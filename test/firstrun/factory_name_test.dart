@@ -43,7 +43,7 @@ void main() {
     });
 
     test('a chosen name is left alone, and a key too short to compare is no match', () {
-      expect(looksLikeFactoryName('Tall-7 Mobile', key), isFalse);
+      expect(looksLikeFactoryName('Ida Lund', key), isFalse);
       expect(looksLikeFactoryName('1A2B0C', const [0x1A, 0x2B, 0x0C]), isFalse);
     });
   });
@@ -52,8 +52,8 @@ void main() {
     const limit = RadioSession.maxNameBytes;
 
     test('is counted in UTF-8 bytes, without the spaces around it', () {
-      expect(nameBytes('Tall-7'), 6);
-      expect(nameBytes('  Tall-7 '), 6);
+      expect(nameBytes('Ida L.'), 6);
+      expect(nameBytes('  Ida L. '), 6);
       expect(nameBytes('Räven'), 6);
       expect(nameBytes('山'), 3);
     });
@@ -102,8 +102,8 @@ void main() {
     });
 
     test('a name with a line break is kept on one line', () {
-      const radio = KeptRadio(RadioKind.bluetooth, 'id', name: 'Tall\n7');
-      expect(KeptRadio.read(radio.written), const KeptRadio(RadioKind.bluetooth, 'id', name: 'Tall 7'));
+      const radio = KeptRadio(RadioKind.bluetooth, 'id', name: 'Ida\nL');
+      expect(KeptRadio.read(radio.written), const KeptRadio(RadioKind.bluetooth, 'id', name: 'Ida L'));
     });
 
     test('nothing saved, and anything else, is no radio', () {

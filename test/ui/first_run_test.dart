@@ -817,11 +817,11 @@ void main() {
       expect(find.text('Your name'), findsOneWidget, reason: 'the field says what goes in it');
       expect(find.byKey(const Key('name-room')), findsNothing, reason: 'the limit is not said before it is near');
       expect(enabled(tester, 'Continue'), isFalse, reason: 'no name yet');
-      await tester.enterText(find.byKey(const Key('name')), ' Tall-7 Mobile ');
+      await tester.enterText(find.byKey(const Key('name')), ' Ida Lund ');
       await tester.pump();
       await press(tester, 'Continue');
-      expect(rig.sent.where((f) => f[0] == cmdSetName).single, [cmdSetName, ...utf8.encode('Tall-7 Mobile')]);
-      expect(rig.app.status.radioName, 'Tall-7 Mobile');
+      expect(rig.sent.where((f) => f[0] == cmdSetName).single, [cmdSetName, ...utf8.encode('Ida Lund')]);
+      expect(rig.app.status.radioName, 'Ida Lund');
       await closed(tester);
       expect(find.byType(FirstRunScreen), findsNothing);
     });
@@ -870,7 +870,7 @@ void main() {
       final rig = await factoryRig(tester);
       rig.radio.refuseName = true;
       await pairBox(tester, rig);
-      await tester.enterText(find.byKey(const Key('name')), 'Tall-7');
+      await tester.enterText(find.byKey(const Key('name')), 'Ida L.');
       await tester.pump();
       await press(tester, 'Continue');
       expect(words(tester, 'problem'), strings.radioNoAnswer);
@@ -879,7 +879,7 @@ void main() {
       await press(tester, 'Continue');
       await closed(tester);
       expect(find.text('What should people call you?'), findsNothing);
-      expect(rig.radio.name, 'Tall-7');
+      expect(rig.radio.name, 'Ida L.');
     });
 
     testWidgets('"Skip for now" sends nothing, and the question is asked once per radio', (tester) async {

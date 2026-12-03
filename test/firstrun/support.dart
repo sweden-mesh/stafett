@@ -79,7 +79,7 @@ class FakePermissions implements PhonePermissions {
 /// A radio as the first run meets it: a name, radio settings, and answers to what setup sends.
 /// Everything else is answered as [Radio] does.
 class SetupRadio {
-  String name = 'Tall-7 Mobile';
+  String name = 'Ida Lund';
   List<int> key = publicKey;
   int frequencyKhz = 869618;
   int bandwidthHz = 62500;
@@ -184,7 +184,7 @@ class AnsweringDevice extends FakeBleDevice {
 const boxId = 'C4:5B:BE:00:1A:2B';
 const boxName = 'MeshCore-1A2B';
 const otherId = 'C4:5B:BE:00:77:AF';
-const otherName = 'MeshCore-Tall-7 Mobile';
+const otherName = 'MeshCore-3C4D';
 const usbPort = '/dev/bus/usb/001/004 - Heltec V3 - 303A:1001';
 
 /// The app on a link nobody chose yet, a phone with fake Bluetooth and permissions, and one radio

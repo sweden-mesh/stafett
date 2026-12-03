@@ -146,12 +146,12 @@ void main() {
       final rig = await openRig(tester, kept: kept);
       await openMyRadio(tester, rig);
       expect(find.widgetWithText(AppBar, 'My radio'), findsOneWidget);
-      expect(words(tester, 'radio-name'), 'Tall-7 Mobile');
+      expect(words(tester, 'radio-name'), 'Ida Lund');
       final picture = tester.widget<SenderPicture>(find.descendant(of: find.byKey(const Key('profile')), matching: find.byType(SenderPicture)));
-      expect(picture.name, 'Tall-7 Mobile');
+      expect(picture.name, 'Ida Lund');
       expect(picture.channel, isFalse);
       expect(picture.size, Shape.pictureProfile);
-      expect(find.descendant(of: find.byKey(const Key('profile')), matching: find.text('TM')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('profile')), matching: find.text('IL')), findsOneWidget);
       expect(find.text('The name others see.\nTap to change it.'), findsOneWidget);
       expect(words(tester, 'link'), 'Connected.');
       expect(words(tester, 'radios-nearby'), 'Waiting to hear other radios.');
@@ -297,18 +297,18 @@ void main() {
       await openMyRadio(tester, rig);
       expect(find.byKey(const Key('name')), findsNothing);
       await tapProfile(tester);
-      expect(tester.widget<TextField>(find.byKey(const Key('name'))).controller!.text, 'Tall-7 Mobile');
+      expect(tester.widget<TextField>(find.byKey(const Key('name'))).controller!.text, 'Ida Lund');
       expect(find.text('Others see this name next to your messages.'), findsOneWidget);
       expect(find.text('The name others see.\nTap to change it.'), findsNothing, reason: 'it is open');
       expect(enabled(tester, 'Save the name'), isFalse, reason: 'it is the name the radio has');
-      await tester.enterText(find.byKey(const Key('name')), ' Tall-8 Cabin ');
+      await tester.enterText(find.byKey(const Key('name')), ' Ida Cabin ');
       await tester.pump();
       await press(tester, 'Save the name');
-      expect(rig.sent.where((f) => f[0] == cmdSetName).single, [cmdSetName, ...utf8.encode('Tall-8 Cabin')]);
-      expect(words(tester, 'radio-name'), 'Tall-8 Cabin');
+      expect(rig.sent.where((f) => f[0] == cmdSetName).single, [cmdSetName, ...utf8.encode('Ida Cabin')]);
+      expect(words(tester, 'radio-name'), 'Ida Cabin');
       expect(find.byKey(const Key('name')), findsNothing);
       expect(find.text('The name others see.\nTap to change it.'), findsOneWidget);
-      expect(find.descendant(of: find.byKey(const Key('profile')), matching: find.text('TC')), findsOneWidget, reason: 'the picture follows the name');
+      expect(find.descendant(of: find.byKey(const Key('profile')), matching: find.text('IC')), findsOneWidget, reason: 'the picture follows the name');
     });
 
     testWidgets('31 bytes fit, 32 do not, an empty one does not, and the room is said from 8 left', (tester) async {
@@ -345,15 +345,15 @@ void main() {
       rig.radio.refuseName = true;
       await openMyRadio(tester, rig);
       await tapProfile(tester);
-      await tester.enterText(find.byKey(const Key('name')), 'Tall-8 Cabin');
+      await tester.enterText(find.byKey(const Key('name')), 'Ida Cabin');
       await tester.pump();
       await press(tester, 'Save the name');
       expect(words(tester, 'name-problem'), strings.radioNoAnswer);
       expect(find.byKey(const Key('name')), findsOneWidget);
-      expect(words(tester, 'radio-name'), 'Tall-7 Mobile');
+      expect(words(tester, 'radio-name'), 'Ida Lund');
       rig.radio.refuseName = false;
       await press(tester, 'Save the name');
-      expect(words(tester, 'radio-name'), 'Tall-8 Cabin');
+      expect(words(tester, 'radio-name'), 'Ida Cabin');
       expect(find.byKey(const Key('name-problem')), findsNothing);
     });
 
@@ -361,15 +361,15 @@ void main() {
       final rig = await openRig(tester, kept: kept);
       await openMyRadio(tester, rig);
       await tapProfile(tester);
-      await tester.enterText(find.byKey(const Key('name')), 'Tall-8 Cabin');
+      await tester.enterText(find.byKey(const Key('name')), 'Ida Cabin');
       await tester.pump();
       await press(tester, 'Cancel');
       expect(find.byKey(const Key('name')), findsNothing);
-      expect(words(tester, 'radio-name'), 'Tall-7 Mobile');
+      expect(words(tester, 'radio-name'), 'Ida Lund');
       expect(rig.count(cmdSetName), 0);
       // Opened again, the field holds the radio's name, not what was typed and left.
       await tapProfile(tester);
-      expect(tester.widget<TextField>(find.byKey(const Key('name'))).controller!.text, 'Tall-7 Mobile');
+      expect(tester.widget<TextField>(find.byKey(const Key('name'))).controller!.text, 'Ida Lund');
     });
   });
 
@@ -404,7 +404,7 @@ void main() {
       await press(tester, 'Set it for Sweden');
       expect(rig.sent.where((f) => f[0] == cmdSetRadio).single, [cmdSetRadio, ...u32(869618), ...u32(62500), 8, 8]);
       expect(words(tester, 'about-settings'), '869.618 MHz, 62.5 kHz, SF8, CR8');
-      expect(words(tester, 'radio-name'), 'Tall-7 Mobile', reason: 'the name stays');
+      expect(words(tester, 'radio-name'), 'Ida Lund', reason: 'the name stays');
       expect(find.byKey(const Key('area-safe')), findsNothing);
       expect(find.text('Set it for Sweden'), findsNothing);
       expect(find.byKey(const Key('area')), findsNothing);
@@ -505,7 +505,7 @@ void main() {
     testWidgets('a radio that answered before and is away now keeps the person\'s name, not the radio\'s Bluetooth name', (tester) async {
       final rig = await openRig(tester, kept: kept);
       await showShell(tester, rig);
-      expect(await rig.store.loadOwnName(), 'Tall-7 Mobile', reason: 'remembered when the radio said it');
+      expect(await rig.store.loadOwnName(), 'Ida Lund', reason: 'remembered when the radio said it');
       rig.box.connectError = const BleFailure(BleFailureKind.timeout);
       rig.box.drop(19);
       await settle(tester);
@@ -513,9 +513,9 @@ void main() {
       await settle(tester);
       await tester.pump(const Duration(seconds: 1));
       expect(words(tester, 'link'), 'Radio out of reach. Trying again.');
-      expect(words(tester, 'radio-name'), 'Tall-7 Mobile');
+      expect(words(tester, 'radio-name'), 'Ida Lund');
       expect(find.text(boxName), findsNothing);
-      expect(find.descendant(of: find.byKey(const Key('profile')), matching: find.text('TM')), findsOneWidget, reason: 'the same picture as when connected');
+      expect(find.descendant(of: find.byKey(const Key('profile')), matching: find.text('IL')), findsOneWidget, reason: 'the same picture as when connected');
     });
 
     testWidgets('a new name is remembered too', (tester) async {
@@ -582,7 +582,7 @@ void main() {
       rig.box.connectError = null;
       await tester.runAsync(() async => rig.timers.elapse(const Duration(seconds: 1)));
       await settle(tester);
-      expect(words(tester, 'radio-name'), 'Tall-7 Mobile');
+      expect(words(tester, 'radio-name'), 'Ida Lund');
       expect(words(tester, 'link'), 'Connected.');
       expect(find.text('Search for radios'), findsNothing);
       expect(find.byKey(const Key('advanced')), findsOneWidget);
@@ -894,7 +894,7 @@ void main() {
       testWidgets('the name open for a change, with little room left, ${mode.name}', (tester) async {
         await heard(tester);
         await tapProfile(tester);
-        await tester.enterText(find.byKey(const Key('name')), 'Tall-7 Mobile at the north cabin');
+        await tester.enterText(find.byKey(const Key('name')), 'Ida Lund up at the northern huts');
         await tester.pump();
         await golden(tester, 'rename');
       });
@@ -913,7 +913,7 @@ void main() {
       testWidgets('the radio out of reach, ${mode.name}', (tester) async {
         final rig = await openRig(tester, kept: kept);
         // As after any earlier connection: the name the radio gave for itself is remembered.
-        await tester.runAsync(() => rig.store.saveOwnName('Tall-7 Mobile'));
+        await tester.runAsync(() => rig.store.saveOwnName('Ida Lund'));
         rig.box.connectError = const BleFailure(BleFailureKind.timeout);
         await openMyRadio(tester, rig, mode: mode, tall: false);
         await golden(tester, 'no_radio');
