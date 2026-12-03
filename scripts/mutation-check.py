@@ -6,7 +6,8 @@ a line `----`, the text to put instead, a line `----`, the test path to run. A m
 tests passing is reported: its rule has no test.
 
 A mutation can make the code loop or allocate without end. Each test run is therefore watched: past
-LIMIT_SECONDS or LIMIT_MB of memory its whole process group is killed, and the mutation counts as caught."""
+LIMIT_SECONDS or LIMIT_MB of memory its whole process group is killed, and the mutation counts as caught.
+The tests run through scripts/test.sh, which adds the kernel's own memory cap."""
 import os
 import signal
 import subprocess
@@ -24,7 +25,7 @@ def group_mb(pgid):
 
 def run_watched(test):
     """True when the tests pass; False when they fail, run too long or grow too big."""
-    proc = subprocess.Popen(["flutter", "test", "--concurrency=2", test], stdout=subprocess.DEVNULL,
+    proc = subprocess.Popen(["scripts/test.sh", test], stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL, start_new_session=True)
     start = time.monotonic()
     while proc.poll() is None:
