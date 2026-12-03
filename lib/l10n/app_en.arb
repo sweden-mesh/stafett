@@ -74,6 +74,9 @@
     }
   },
   "more": "More",
+  "searchChats": "Search chats",
+  "searchClose": "Close the search",
+  "noChatNamed": "No chat by that name.",
   "licences": "Licences",
   "noMessagesYet": "No messages yet",
   "unread": "{count, plural, one{{count} unread message} other{{count} unread messages}}",

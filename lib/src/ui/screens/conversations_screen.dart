@@ -42,6 +42,21 @@ Future<List<ConversationRow>> loadRows(ChatStore store) async {
   return rows;
 }
 
+/// The rows whose chat has [typed] in its name, in the order they came. Capital letters and spaces
+/// around what was typed make no difference, and nothing typed gives every row.
+///
+/// Only the name is looked at. What was written in the chats is not: the store has no index that
+/// finds a word inside a text, so every letter typed would read every message kept, and a row
+/// found that way would also have to show the message that was meant.
+List<ConversationRow> rowsNamed(List<ConversationRow> rows, String typed) {
+  final wanted = typed.trim().toLowerCase();
+  if (wanted.isEmpty) return rows;
+  return [
+    for (final row in rows)
+      if (row.conversation.title.toLowerCase().contains(wanted)) row,
+  ];
+}
+
 /// The app's first screen, laid out as chat apps lay theirs out: the app's name with the status line
 /// under it, the conversations, and a round "New chat" button that floats at the lower right.
 ///
@@ -55,6 +70,10 @@ Future<List<ConversationRow>> loadRows(ChatStore store) async {
 ///
 /// The three dots are on the list and on the welcome: "My radio" once a radio is chosen, "What the
 /// ticks mean", "Report a problem" where there are [reports], and "Licences".
+///
+/// Beside the dots, once there is a chat to find: a magnifying glass that turns the header into a
+/// field. What is typed narrows the list to the chats with it in their name ([rowsNamed]). The
+/// arrow beside the field, and the phone's own way back, end the search and bring every chat back.
 ///
 /// Under the header stands at most one quiet band, the most pressing first ([headerBand]): the way
 /// to connect a radio when none is chosen; what to do about a radio that is away, with "Search for
@@ -109,6 +128,10 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   /// The report an earlier run kept, until the person has answered the line about it.
   late String? _report = widget.reports?.waiting;
 
+  /// The search field is open in place of the header's name and line.
+  bool _searching = false;
+  final TextEditingController _search = TextEditingController();
+
   /// The bands the person has closed. A closed band comes back when what it was about has ended
   /// and happens again.
   final Set<HeaderBand> _hidden = {};
@@ -127,6 +150,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     _changes.cancel();
     _statuses.cancel();
     _untilHint?.cancel();
+    _search.dispose();
     super.dispose();
   }
 
@@ -258,6 +282,12 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     );
   }
 
+  /// Ends the search: the field goes, and every chat is back.
+  void _closeSearch() => setState(() {
+    _searching = false;
+    _search.clear();
+  });
+
   void _openLicences() => showLicensePage(context: context, applicationName: appName);
 
   /// The three dots. "My radio" is in it once a radio is chosen; the rest is there from the start.
@@ -271,11 +301,18 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   @override
   Widget build(BuildContext context) {
     final rows = _rows;
+    final found = rows == null ? null : rowsNamed(rows, _searching ? _search.text : '');
     final dark = Theme.of(context).brightness == Brightness.dark;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       // There is no app bar to say it: the phone's own icons are dark on the light paper.
       value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
-      child: Scaffold(
+      // The phone's way back ends a search before it leaves the app.
+      child: PopScope(
+        canPop: !_searching,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _closeSearch();
+        },
+        child: Scaffold(
         // Nothing yet, not even a radio: the welcome, which is all of the screen.
         body: !widget.hasRadio && rows != null && rows.isEmpty
             ? _Welcome(onPairRadio: widget.onPairRadio, menu: _menu(), report: _reportLine())
@@ -299,6 +336,11 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                         onOpenRadio: widget.onOpenRadio,
                         menu: _menu(),
                         band: _band(words),
+                        // Nothing to find until there is a chat.
+                        onSearch: rows == null || rows.isEmpty ? null : () => setState(() => _searching = true),
+                        search: _searching ? _search : null,
+                        onSearchChanged: () => setState(() {}),
+                        onSearchClosed: _closeSearch,
                       );
                     },
                   ),
@@ -325,14 +367,23 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                                 );
                               },
                             )
+                          : found!.isEmpty
+                          ? Padding(
+                              padding: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.xl, Space.m),
+                              child: Text(
+                                strings.noChatNamed,
+                                key: const Key('no-chat-named'),
+                                style: StafettType.body.copyWith(color: StafettColors.of(context).ink),
+                              ),
+                            )
                           : ListView.builder(
                               // The last row can be scrolled clear of the floating button.
                               padding: EdgeInsets.only(bottom: widget.hasRadio ? Shape.floating + Space.xl : 0),
-                              itemCount: rows.length,
+                              itemCount: found.length,
                               itemBuilder: (context, i) => _Row(
-                                rows[i],
+                                found[i],
                                 now: widget.now(),
-                                onTap: () => _open(rows[i].conversation),
+                                onTap: () => _open(found[i].conversation),
                               ),
                             ),
                     ),
@@ -342,6 +393,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         // The button is there at once: nothing grows into place.
         floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
         floatingActionButton: widget.hasRadio ? _NewChatButton(onPressed: _newChat) : null,
+        ),
       ),
     );
   }
@@ -393,7 +445,17 @@ class _Menu extends StatelessWidget {
 /// and a line that is still too long ends in three dots. A fault is bold, in the warning colour,
 /// with the "not sent" disc before it. Under the line stands at most one quiet [band].
 class _Header extends StatelessWidget {
-  const _Header(this.status, {required this.onPairRadio, required this.onOpenRadio, required this.menu, this.band});
+  const _Header(
+    this.status, {
+    required this.onPairRadio,
+    required this.onOpenRadio,
+    required this.menu,
+    this.band,
+    this.onSearch,
+    this.search,
+    this.onSearchChanged,
+    this.onSearchClosed,
+  });
 
   final HeaderWords status;
   final VoidCallback? onPairRadio;
@@ -402,6 +464,15 @@ class _Header extends StatelessWidget {
 
   /// The one band, right under the line it adds to.
   final Widget? band;
+
+  /// Opens the search. Null while there is no chat to find: the magnifying glass is not there then.
+  final VoidCallback? onSearch;
+
+  /// What is typed in the search, while it is open: the field then stands in place of the name
+  /// and the line, as high as the two, so that the chats under it do not move.
+  final TextEditingController? search;
+  final VoidCallback? onSearchChanged;
+  final VoidCallback? onSearchClosed;
 
   @override
   Widget build(BuildContext context) {
@@ -414,6 +485,11 @@ class _Header extends StatelessWidget {
     final line = status.isFault
         ? StafettType.bodyBold.copyWith(color: colors.warning)
         : StafettType.body.copyWith(color: colors.ink);
+    final search = this.search;
+    final onSearch = this.onSearch;
+    final scaler = MediaQuery.textScalerOf(context);
+    // The name's line, the gap, and the status line: what the search field stands in place of.
+    final nameAndLine = scaler.scale(30) + Space.xs + scaler.scale(26);
     return DecoratedBox(
       key: const Key('header'),
       // The rows scroll under the header: the hairline says where it ends.
@@ -428,6 +504,35 @@ class _Header extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (search != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(Space.xs, Space.m, Space.m, Space.s + Space.xs),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: nameAndLine),
+                      child: Row(
+                        children: [
+                          IconButton(
+                            key: const Key('search-close'),
+                            onPressed: onSearchClosed,
+                            tooltip: strings.searchClose,
+                            icon: const Icon(Icons.arrow_back),
+                          ),
+                          Expanded(
+                            child: TextField(
+                              key: const Key('chat-search'),
+                              controller: search,
+                              autofocus: true,
+                              autocorrect: false,
+                              textInputAction: TextInputAction.search,
+                              onChanged: (_) => onSearchChanged?.call(),
+                              decoration: InputDecoration(hintText: strings.searchChats),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else
                 InkWell(
                   onTap: onTap,
                   child: Padding(
@@ -466,10 +571,28 @@ class _Header extends StatelessWidget {
                     ),
                   ),
                 ),
-                ?band,
+                // While a chat is looked for, nothing else asks for attention.
+                if (search == null) ?band,
               ],
             ),
-            Positioned(top: Space.xs, right: Space.xs, child: menu),
+            if (search == null)
+              Positioned(
+                top: Space.xs,
+                right: Space.xs,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (onSearch != null)
+                      IconButton(
+                        key: const Key('search'),
+                        onPressed: onSearch,
+                        tooltip: strings.searchChats,
+                        icon: const Icon(Icons.search),
+                      ),
+                    menu,
+                  ],
+                ),
+              ),
           ],
         ),
       ),

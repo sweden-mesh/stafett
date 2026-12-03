@@ -815,6 +815,174 @@ void main() {
     });
   });
 
+  group('search in the list', () {
+    ConversationRow row(String title, {String? said}) => ConversationRow(
+      Conversation(id: ConversationId.contact(person(title.hashCode % 200 + 1, title)), title: title, lastMessageAt: null, unread: 0),
+      said == null
+          ? null
+          : StoredMessage(
+              id: 1,
+              conversation: ConversationId.contact(person(title.hashCode % 200 + 1, title)),
+              outgoing: false,
+              text: said,
+              senderName: null,
+              senderTime: 1,
+              localTime: noon,
+              state: null,
+              attempts: 0,
+            ),
+    );
+    List<String> named(List<ConversationRow> rows, String typed) => [for (final found in rowsNamed(rows, typed)) found.conversation.title];
+
+    test('the rows with what was typed anywhere in their name, in the order they came', () {
+      final rows = [row('Karin'), row('#vandring'), row('Nils'), row('Ann-Charlotte Bergman Sundqvist'), row('Public')];
+      expect(named(rows, 'an'), ['#vandring', 'Ann-Charlotte Bergman Sundqvist']);
+      expect(named(rows, 'n'), ['Karin', '#vandring', 'Nils', 'Ann-Charlotte Bergman Sundqvist']);
+      expect(named(rows, 'Public'), ['Public']);
+      expect(named(rows, '#'), ['#vandring']);
+      expect(named(rows, 'zzz'), isEmpty);
+    });
+
+    test('capital letters and spaces around what was typed make no difference; nothing typed gives every row', () {
+      final rows = [row('Karin'), row('Olle Berg')];
+      expect(named(rows, 'KAR'), ['Karin']);
+      expect(named(rows, '  olle b '), ['Olle Berg']);
+      expect(named(rows, ''), ['Karin', 'Olle Berg']);
+      expect(named(rows, '   '), ['Karin', 'Olle Berg']);
+      expect(rowsNamed(const [], 'a'), isEmpty);
+    });
+
+    test('only the name is looked at, not what was written in the chat', () {
+      final rows = [row('Karin', said: 'See you at the shelter'), row('Shelter crew', said: 'Hello')];
+      expect(named(rows, 'shelter'), ['Shelter crew']);
+    });
+
+    testWidgets('a magnifying glass beside the three dots, once there is a chat to find', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await show(tester, scene.bench.app, onOpenRadio: () {});
+      expect(find.byKey(const Key('search')), findsNothing, reason: 'no chat yet: nothing to find');
+      await scene.fiveConversations();
+      await tester.pumpAndSettle();
+      final glass = find.byKey(const Key('search'));
+      expect(tester.getSize(glass).shortestSide, greaterThanOrEqualTo(Shape.touch));
+      expect(tester.getRect(glass).right, tester.getRect(find.byKey(const Key('menu'))).left, reason: 'right beside the dots');
+      expect(tester.getRect(glass).top, tester.getRect(find.byKey(const Key('menu'))).top);
+      expect(find.byTooltip('Search chats'), findsOneWidget);
+      expect(find.byKey(const Key('chat-search')), findsNothing);
+    });
+
+    testWidgets('a tap turns the header into a field, as high as before, and what is typed narrows the chats by name', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.twelveConversations();
+      await show(tester, scene.bench.app, onOpenRadio: () {});
+      final header = find.byKey(const Key('header'));
+      final high = tester.getSize(header).height;
+      final firstRow = tester.getTopLeft(find.text(longName)).dy;
+      await tester.tap(find.byKey(const Key('search')));
+      await tester.pump();
+      final field = find.byKey(const Key('chat-search'));
+      expect(tester.widget<TextField>(field).autofocus, isTrue);
+      expect(tester.widget<TextField>(field).decoration!.hintText, 'Search chats');
+      expect(find.text('Stafett'), findsNothing, reason: 'the field took the title\'s place');
+      expect(find.byKey(const Key('status-line')), findsNothing);
+      expect(find.byKey(const Key('menu')), findsNothing);
+      expect(find.byKey(const Key('search')), findsNothing);
+      expect(tester.getSize(header).height, high, reason: 'the chats do not move when the search opens');
+      expect(tester.getTopLeft(find.text(longName)).dy, firstRow);
+      expect(tester.getRect(field).right, 390 - Space.m);
+      await tester.enterText(field, 'ber');
+      await tester.pump();
+      expect(find.text(longName), findsOneWidget);
+      expect(find.text('Olle Berg'), findsOneWidget);
+      expect(find.text('Elsa'), findsNothing);
+      expect(find.text('#vandring'), findsNothing);
+      await tester.enterText(field, 'VAND');
+      await tester.pump();
+      expect(find.text('#vandring'), findsOneWidget);
+      expect(find.text('Olle Berg'), findsNothing);
+      await tester.enterText(field, 'car park');
+      await tester.pump();
+      expect(find.text('Elsa'), findsNothing, reason: 'what was written in a chat is not searched');
+      final none = tester.widget<Text>(find.byKey(const Key('no-chat-named')));
+      expect(none.data, 'No chat by that name.');
+      expect(newChatButton, findsOneWidget, reason: 'a new chat can still be started');
+    });
+
+    testWidgets('the arrow beside the field ends the search: the header and every chat are back', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.fiveConversations();
+      await show(tester, scene.bench.app, onOpenRadio: () {});
+      await tester.tap(find.byKey(const Key('search')));
+      await tester.pump();
+      await tester.enterText(find.byKey(const Key('chat-search')), 'nils');
+      await tester.pump();
+      expect(find.text(hill), findsNothing);
+      final arrow = find.byKey(const Key('search-close'));
+      expect(tester.getSize(arrow).shortestSide, greaterThanOrEqualTo(Shape.touch));
+      expect(find.byTooltip('Close the search'), findsOneWidget);
+      await tester.tap(arrow);
+      await tester.pump();
+      expect(find.byKey(const Key('chat-search')), findsNothing);
+      expect(find.text('Stafett'), findsOneWidget);
+      expect(statusLine(tester), 'Connected');
+      for (final title in [tall, hill, '#vandring', lake, 'Public']) {
+        expect(find.text(title), findsOneWidget, reason: title);
+      }
+      await tester.tap(find.byKey(const Key('search')));
+      await tester.pump();
+      expect(tester.widget<TextField>(find.byKey(const Key('chat-search'))).controller!.text, isEmpty, reason: 'a new search starts empty');
+    });
+
+    testWidgets('the phone\'s own way back ends the search and does not leave the app', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.fiveConversations();
+      await show(tester, scene.bench.app, onOpenRadio: () {});
+      await tester.tap(find.byKey(const Key('search')));
+      await tester.pump();
+      await tester.enterText(find.byKey(const Key('chat-search')), 'nils');
+      await tester.pump();
+      expect(await tester.binding.handlePopRoute(), isTrue, reason: 'the app took the way back itself');
+      await tester.pump();
+      expect(find.byKey(const Key('chat-search')), findsNothing);
+      expect(find.byType(ConversationsScreen), findsOneWidget);
+      expect(find.text(hill), findsOneWidget);
+    });
+
+    testWidgets('a chat that was found opens at a tap, and the search is as it was on the way back', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.fiveConversations();
+      await show(tester, scene.bench.app, onOpenRadio: () {});
+      await tester.tap(find.byKey(const Key('search')));
+      await tester.pump();
+      await tester.enterText(find.byKey(const Key('chat-search')), 'nils');
+      await tester.pump();
+      await tester.tap(find.text(lake));
+      await tester.pumpAndSettle();
+      expect(find.byType(ChatScreen), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(find.byKey(const Key('chat-search'))).controller!.text, 'nils');
+      expect(find.text(hill), findsNothing);
+    });
+
+    testWidgets('while a chat is looked for, no band stands under the field', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.fiveConversations();
+      await show(tester, scene.bench.app, onPairRadio: () {}, onOpenRadio: () {});
+      await really(tester, () async {
+        scene.bench.link.drop(LinkFault.outOfRange);
+        await scene.bench.settle();
+      });
+      expect(find.byKey(const Key('band')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('search')));
+      await tester.pump();
+      expect(find.byKey(const Key('band')), findsNothing);
+      await tester.tap(find.byKey(const Key('search-close')));
+      await tester.pump();
+      expect(find.byKey(const Key('band')), findsOneWidget);
+    });
+  });
+
   group('new chat', () {
     Future<Scene> opened(WidgetTester tester, {Scene? scene, NearbyHello? hello}) async {
       final Scene shown = scene ?? await really<Scene>(tester, () => Scene.open());
@@ -1199,6 +1367,22 @@ void main() {
         });
         await show(tester, scene.bench.app, onOpenRadio: () {}, mode: mode);
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/list_twelve_${mode.name}.png'));
+      });
+
+      testWidgets('the search in the list, with what was typed, ${mode.name}', (tester) async {
+        final scene = await really(tester, () => Scene.open());
+        await scene.twelveConversations();
+        await really(tester, () async {
+          for (final repeater in [0x4c, 0x5a]) {
+            await scene.bench.hear(heardFrame(path: [repeater], payload: [1, 2]));
+          }
+        });
+        await show(tester, scene.bench.app, onOpenRadio: () {}, mode: mode);
+        await tester.tap(find.byKey(const Key('search')));
+        await tester.pump();
+        await tester.enterText(find.byKey(const Key('chat-search')), 'an');
+        await tester.pump();
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/list_search_${mode.name}.png'));
       });
 
       // As a release build shows it: with the words that make the radio say its name. The radio
