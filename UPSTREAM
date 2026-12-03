@@ -1,0 +1,29 @@
+Upstream: https://github.com/zjs81/meshcore-open (MIT)
+Commit:   89504e4
+Taken unchanged (scripts/sync-upstream.sh brings a newer commit's copies; do not edit them here):
+
+lib/connector/meshcore_protocol.dart
+lib/connector/pending_command_replies.dart
+lib/connector/raw_packet.dart
+lib/connector/meshcore_uuids.dart
+lib/services/usb_serial_service.dart
+lib/services/usb_serial_service_native.dart
+lib/services/usb_serial_service_web.dart
+lib/services/usb_serial_frame_codec.dart
+lib/services/app_debug_log_service.dart
+lib/utils/macos_usb_device_names.dart
+lib/utils/platform_info.dart
+lib/utils/usb_port_labels.dart
+lib/utils/browser_detection.dart
+lib/utils/browser_detection_stub.dart
+lib/utils/browser_detection_web.dart
+android/app/src/main/kotlin/com/meshcore/meshcore_open/MeshcoreUsbFunctions.kt
+third_party/flserial/
+test/connector/auto_add_config_frame_test.dart
+test/connector/meshcore_protocol_strings_test.dart
+test/connector/build_update_contact_path_frame_test.dart
+test/connector/pending_command_replies_test.dart
+test/services/usb_serial_frame_codec_test.dart
+
+The tests differ from upstream in one thing: `package:meshcore_open/` is written `package:stafett/`.
+`lib/services/image_chunk_transport.dart` has upstream's file name but is Stafett's own (one constant).

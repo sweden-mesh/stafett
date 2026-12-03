@@ -30,12 +30,8 @@ migrate_working_dir/
 .flutter-plugins-dependencies
 .pub-cache/
 .pub/
-pubspec.lock
 /build/
 /coverage/
-# fvm project files
-.fvm/
-.fvmrc
 
 # Symbolication related
 app.*.symbols
@@ -48,52 +44,5 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-# Flutter plugin generated files
-.flutter-plugins
-.flutter-plugins-dependencies
-
-# Environment and secrets
-.env
-*.env
-secrets.dart
-
-# macOS
-.DS_Store
-.AppleDouble
-.LSOverride
-macos/Flutter/GeneratedPluginRegistrant.swift
-
-# iOS
-**/ios/Pods/
-**/ios/.symlinks/
-**/ios/Flutter/Flutter.framework
-**/ios/Flutter/Flutter.podspec
-
-# Android
-.gradle/
-**/android/.gradle/
-**/android/captures/
-**/android/local.properties
-**/android/.externalNativeBuild/
-*.jks
-key.properties
-keystore.properties
-
-# Generated files
-*.g.dart
-*.freezed.dart
-*.mocks.dart
-
-# IDE
-.vscode/launch.json
-.vscode/settings.json
-.contextstream/
-
-# Cloudflare Wrangler
-.wrangler
-
-# Claude Code local working dir (worktrees, jobs, settings)
-.claude/
-
-# Written by scripts/onnx.sh off (ONNX-free build)
-/pubspec_overrides.yaml
+# Widget Preview related
+.widget_preview/

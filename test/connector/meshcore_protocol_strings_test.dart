@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meshcore_open/connector/meshcore_protocol.dart';
+import 'package:stafett/connector/meshcore_protocol.dart';
 
 void main() {
   group('utf8BoundaryLength', () {
