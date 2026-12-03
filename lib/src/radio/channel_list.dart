@@ -1,13 +1,15 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
+
 import '../../connector/meshcore_protocol.dart';
 import 'device_info.dart';
 import 'radio_exception.dart';
 import 'radio_session.dart';
 
 /// One of the radio's channel slots. The channel's secret is read from the frame only to tell an
-/// empty slot from a used one, and is not kept.
+/// empty slot from a used one and to work out [hash], and is not kept.
 ///
 /// The layout is the companion firmware's (MyMesh.cpp, CMD_GET_CHANNEL), response 18:
 /// ```
@@ -20,7 +22,7 @@ import 'radio_session.dart';
 /// every slot it has. A slot with no name and a secret of only zeros is empty, as in upstream's
 /// client.
 class ChannelSlot {
-  const ChannelSlot({required this.index, required this.name, required this.isEmpty});
+  const ChannelSlot({required this.index, required this.name, required this.isEmpty, required this.hash});
 
   static const int frameLength = 50;
 
@@ -28,11 +30,21 @@ class ChannelSlot {
   final String name;
   final bool isEmpty;
 
+  /// The byte that every packet of the channel starts with on the air: the first byte of the
+  /// SHA-256 of the secret (BaseChatMesh::setChannel). Anyone in range can read it; it is how a
+  /// repeat of a sent message is told from other channels' traffic.
+  final int hash;
+
   /// Throws [RadioBadFrame] when [frame] is too short.
   static ChannelSlot parse(Uint8List frame) {
     if (frame.length < frameLength) throw RadioBadFrame('channel info', frame.length, frameLength);
     final name = fixedText(frame, 2, 32);
-    return ChannelSlot(index: frame[1], name: name, isEmpty: name.isEmpty && frame.sublist(34, 50).every((b) => b == 0));
+    return ChannelSlot(
+      index: frame[1],
+      name: name,
+      isEmpty: name.isEmpty && frame.sublist(34, 50).every((b) => b == 0),
+      hash: sha256.convert(frame.sublist(34, 50)).bytes[0],
+    );
   }
 
   @override

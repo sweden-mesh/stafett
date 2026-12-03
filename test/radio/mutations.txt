@@ -33,9 +33,10 @@ test/radio/radio_session_test.dart
 ====
 lib/src/radio/radio_session.dart
 ----
-if (identical(_waiting, waiting)) _fail(RadioTimeout(waiting.command, timeout));
+      _unsettled = true;
+      _fail(RadioTimeout(waiting.command, timeout));
 ----
-if (identical(_waiting, waiting)) {}
+      _unsettled = true;
 ----
 test/radio/radio_session_test.dart
 ====

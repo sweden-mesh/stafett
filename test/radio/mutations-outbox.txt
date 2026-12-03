@@ -1,0 +1,427 @@
+lib/src/radio/radio_session.dart
+----
+    if (_unsettled) await _untilQuiet();
+
+----
+
+
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+      _unsettled = true;
+      _fail(RadioTimeout
+----
+      _fail(RadioTimeout
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+    if (_quietTimer != null) _restartQuiet();
+
+----
+
+
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+      _unsettled = false;
+      _quietTimer = null;
+----
+      _quietTimer = null;
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+}) : settle = settle ?? timeout {
+----
+}) : settle = settle ?? Duration.zero {
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+      _unsettled = true;
+      _fail(RadioTimeout(waiting.command, timeout));
+----
+      _unsettled = true;
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/heard_packet.dart
+----
+bool get isFlood => routeType == 0 || routeType == 1;
+----
+bool get isFlood => routeType == 1;
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/heard_packet.dart
+----
+bool get isRelayed => isFlood && hops > 0;
+----
+bool get isRelayed => isFlood;
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/heard_packet.dart
+----
+bool get isRelayed => isFlood && hops > 0;
+----
+bool get isRelayed => hops > 0;
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/heard_packet.dart
+----
+var at = route == 0 || route == 3 ? 8 : 4;
+----
+var at = 4;
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/heard_packet.dart
+----
+if (bytesPerHop == 4 || pathBytes > 64) return null;
+----
+if (pathBytes > 64) return null;
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/heard_packet.dart
+----
+if (bytesPerHop == 4 || pathBytes > 64) return null;
+----
+if (bytesPerHop == 4) return null;
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/heard_packet.dart
+----
+    at += 1 + pathBytes;
+    if (frame.length <= at) return null;
+----
+    at += 1 + pathBytes;
+    if (frame.length < at) return null;
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/heard_packet.dart
+----
+getInt8(1) / 4.0,
+----
+getUint8(1) / 4.0,
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/heard_packet.dart
+----
+final pathBytes = (pathLength & 63) * bytesPerHop;
+----
+final pathBytes = pathLength & 63;
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/channel_list.dart
+----
+hash: sha256.convert(frame.sublist(34, 50)).bytes[0],
+----
+hash: sha256.convert(frame.sublist(34, 50)).bytes[1],
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+this.repeatWindow = const Duration(seconds: 15)
+----
+this.repeatWindow = const Duration(seconds: 16)
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+if (_awaited.length > confirmationsKept) _awaited.remove(_awaited.keys.first);
+----
+if (_awaited.length > confirmationsKept) {}
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+static const int confirmationsKept = 8;
+----
+static const int confirmationsKept = 7;
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+if (message.attempts > 0 && !message.flooded) {
+----
+if (message.attempts > 0) {
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+if (message.attempts > 0 && !message.flooded) {
+----
+if (!message.flooded) {
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+message.flooded = answer[1] == 1;
+----
+message.flooded = false;
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+if (code != 0) {
+----
+if (true) {
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+if (message.flooded) _openWindow(message);
+----
+_openWindow(message);
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+    if (message.state == DeliveryState.delivered) return;
+    _set(message, DeliveryState.sent);
+----
+    _set(message, DeliveryState.sent);
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+_after(wait > 0 ? Duration(milliseconds: wait) : repeatWindow,
+----
+_after(Duration(milliseconds: wait),
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+_set(message, message.attempts == 0 ? DeliveryState.failed : DeliveryState.notConfirmed);
+----
+_set(message, DeliveryState.failed);
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+    if (message.state != DeliveryState.sent) return;
+    if (message.attempts >= 2) {
+----
+    if (message.attempts >= 2) {
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+if (message.attempts >= 2) {
+----
+if (message.attempts >= 3) {
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+if (message.attempts >= 2) {
+----
+if (message.attempts >= 1) {
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+repeated: window.repeated || confirmed));
+----
+repeated: window.repeated));
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+      if (message.channel != null) _notConfirmed(message);
+    });
+----
+      _notConfirmed(message);
+    });
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+      if (frame.length < 5) return;
+----
+      if (frame.length < 4) return;
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+if (message == null || message.state == DeliveryState.delivered) return;
+----
+if (message == null) return;
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+if (heard == null || !heard.isRelayed) return;
+----
+if (heard == null) return;
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+if (message.channel != null && message.state == DeliveryState.sent) _set(message, DeliveryState.repeated);
+----
+if (message.state == DeliveryState.sent) _set(message, DeliveryState.repeated);
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+    if (payload.length != message.packetLength) return false;
+
+----
+
+
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+heard.payloadType == HeardPacket.payloadChannelText && payload[0] == channel.hash;
+----
+heard.payloadType == HeardPacket.payloadChannelText;
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+heard.payloadType == HeardPacket.payloadChannelText && payload[0] == channel.hash;
+----
+payload[0] == channel.hash;
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+        payload[0] == message.to!.publicKey[0] &&
+
+----
+
+
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+        payload[1] == self[0];
+----
+        true;
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+return heard.payloadType == HeardPacket.payloadText &&
+----
+return heard.payloadType != -1 &&
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+3 + _blocks(5 + utf8.encode(name).length + 2 + length)
+----
+3 + _blocks(5 + utf8.encode(name).length + length)
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+4 + _blocks(5 + length)
+----
+4 + _blocks(length)
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+(bytes + 15) ~/ 16 * 16;
+----
+(bytes + 16) ~/ 16 * 16;
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+if (length == 0) throw
+----
+if (length < 0) throw
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+if (length > most) throw
+----
+if (length >= most) throw
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+int _seconds() => session.now().millisecondsSinceEpoch ~/ 1000;
+----
+int _seconds() => session.now().millisecondsSinceEpoch;
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+      timer.cancel();
+    }
+    _timers.clear();
+----
+    }
+    _timers.clear();
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+attempt: message.attempts, timestampSeconds
+----
+attempt: 0, timestampSeconds
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+final wait = data.getUint32(6, Endian.little);
+----
+final wait = data.getUint32(2, Endian.little);
+----
+test/radio/outbox_test.dart

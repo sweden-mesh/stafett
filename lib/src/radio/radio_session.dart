@@ -38,11 +38,21 @@ class _Waiting {
 ///   to and with the first frame that ends it;
 /// - a request with no answer within [timeout] fails with [RadioTimeout]. In an answer of several
 ///   frames the time is counted from the last frame that came;
+/// - the answers carry no number, so after a timeout a late answer could be taken for the answer to
+///   the next request. So after a timeout the next command is held back until the radio has sent no
+///   answer frame for [settle]; what comes in that time is dropped;
 /// - when the link leaves "connected", the waiting request fails at once with [RadioLinkLost] and the
 ///   session is not started until [start] is called again.
 /// No clock of its own: the caller passes [now].
 class RadioSession {
-  RadioSession(this.link, {required this.now, this.timeout = defaultTimeout, this.appName = 'Stafett'}) {
+  RadioSession(
+    this.link, {
+    required this.now,
+    this.timeout = defaultTimeout,
+    Duration? settle,
+    this.appName = 'Stafett',
+    this.newTimer = Timer.new,
+  }) : settle = settle ?? timeout {
     _frames = link.frames.listen(_onFrame);
     _states = link.states.listen(_onState);
   }
@@ -65,6 +75,14 @@ class RadioSession {
   /// How long a request waits for its answer.
   final Duration timeout;
 
+  /// How long the radio must be quiet after a timeout before the next command goes out. The same as
+  /// [timeout] when nothing else is said.
+  final Duration settle;
+
+  /// Makes every timer of the session and of what is built on it. A test passes its own, so that no
+  /// test waits.
+  final Timer Function(Duration, void Function()) newTimer;
+
   /// The name the app gives the radio at app start. The firmware only logs it.
   final String appName;
 
@@ -74,6 +92,9 @@ class RadioSession {
   late final StreamSubscription<LinkState> _states;
   Future<void> _turn = Future<void>.value();
   _Waiting? _waiting;
+  bool _unsettled = false;
+  Timer? _quietTimer;
+  Completer<void>? _quiet;
   bool _started = false;
   DeviceInfo? _deviceInfo;
   SelfInfo? _selfInfo;
@@ -169,6 +190,7 @@ class RadioSession {
   }
 
   Future<List<Uint8List>> _one(Uint8List command, Set<int> collect, Set<int> end) async {
+    if (_unsettled) await _untilQuiet();
     final waiting = _Waiting(command[0], collect, end);
     final answer = waiting.answer.future..ignore();
     _waiting = waiting;
@@ -187,8 +209,27 @@ class RadioSession {
   /// Starts the wait for the next frame of [waiting] anew.
   void _arm(_Waiting waiting) {
     waiting.timer?.cancel();
-    waiting.timer = Timer(timeout, () {
-      if (identical(_waiting, waiting)) _fail(RadioTimeout(waiting.command, timeout));
+    waiting.timer = newTimer(timeout, () {
+      if (!identical(_waiting, waiting)) return;
+      _unsettled = true;
+      _fail(RadioTimeout(waiting.command, timeout));
+    });
+  }
+
+  /// Ends when the radio has sent no answer frame for [settle].
+  Future<void> _untilQuiet() {
+    final quiet = _quiet = Completer<void>();
+    _restartQuiet();
+    return quiet.future;
+  }
+
+  void _restartQuiet() {
+    _quietTimer?.cancel();
+    _quietTimer = newTimer(settle, () {
+      _unsettled = false;
+      _quietTimer = null;
+      _quiet?.complete();
+      _quiet = null;
     });
   }
 
@@ -199,6 +240,7 @@ class RadioSession {
       if (!_pushes.isClosed) _pushes.add(frame);
       return;
     }
+    if (_quietTimer != null) _restartQuiet();
     final waiting = _waiting;
     if (waiting == null) return;
     if (waiting.end.contains(code)) {

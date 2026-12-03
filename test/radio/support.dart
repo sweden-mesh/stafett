@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -132,3 +133,73 @@ List<int> channelMessageFrame({
 ];
 
 const noMoreMessages = [10];
+
+/// Timers that fire when a test says time has passed, so no test waits.
+class FakeTimers {
+  Duration time = Duration.zero;
+  final List<FakeTimer> _waiting = [];
+
+  /// How many timers wait to fire.
+  int get pending => _waiting.length;
+
+  Timer call(Duration wait, void Function() then) {
+    final timer = FakeTimer(this, time + wait, then);
+    _waiting.add(timer);
+    return timer;
+  }
+
+  /// Lets [span] pass and fires what falls due, earliest first.
+  void elapse(Duration span) {
+    final until = time + span;
+    while (true) {
+      final due = _waiting.where((t) => t.due <= until).toList()..sort((a, b) => a.due.compareTo(b.due));
+      if (due.isEmpty) break;
+      _waiting.remove(due.first);
+      time = due.first.due;
+      due.first.then();
+    }
+    time = until;
+  }
+}
+
+class FakeTimer implements Timer {
+  FakeTimer(this.timers, this.due, this.then);
+
+  final FakeTimers timers;
+  final Duration due;
+  final void Function() then;
+
+  @override
+  void cancel() => timers._waiting.remove(this);
+
+  @override
+  bool get isActive => timers._waiting.contains(this);
+
+  @override
+  int get tick => 0;
+}
+
+const cmdSendDirect = 2;
+const cmdSendChannel = 3;
+const cmdResetPath = 13;
+
+/// Response 6: the radio sent a direct message.
+List<int> sentFrame({bool flood = false, int code = 0x11223344, int wait = 4000}) => [6, flood ? 1 : 0, ...u32(code), ...u32(wait)];
+
+/// Push 0x82: the receiver confirmed.
+List<int> confirmedFrame(int code) => [0x82, ...u32(code), ...u32(1234)];
+
+/// Push 0x88: a packet heard on the air. Route 1 is a flood, 2 direct, 0 and 3 carry transport codes.
+List<int> heardFrame({
+  int snr = 0,
+  int rssi = 0xA6,
+  int route = 1,
+  int type = 5,
+  List<int> path = const [0x4C],
+  int? pathLength,
+  required List<int> payload,
+}) => [
+  0x88, snr, rssi, (type << 2) | route,
+  if (route == 0 || route == 3) ...[1, 2, 3, 4],
+  pathLength ?? path.length, ...path, ...payload,
+];
