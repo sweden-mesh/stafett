@@ -59,6 +59,25 @@ void main() {
       expect(() => ConversationId.contactKey([...ada.publicKey, 0]), throwsArgumentError);
     });
 
+    test('a sender that is not a contact is known by the 6 bytes its message carries', () {
+      final unknown = ConversationId.unknownSender(ada.publicKey.sublist(0, 6));
+      expect(unknown.value, 'p:${hex(ada.publicKey.sublist(0, 6))}');
+      expect(unknown.isUnknownSender, isTrue);
+      expect(unknown.isChannel, isFalse);
+      expect(adaId.isUnknownSender, isFalse);
+      expect(pratId.isUnknownSender, isFalse);
+      expect(ConversationId.parse(unknown.value), unknown);
+      expect(unknown.isPrefixOf(ada.publicKey), isTrue);
+      expect(unknown.isPrefixOf(bo.publicKey), isFalse);
+      expect(unknown.isPrefixOf([0, ...ada.publicKey.sublist(0, 31)]), isFalse);
+      expect(adaId.isPrefixOf(ada.publicKey), isFalse, reason: 'only an unknown sender is a prefix');
+      expect(() => ConversationId.unknownSender(ada.publicKey.sublist(0, 5)), throwsArgumentError);
+      expect(() => ConversationId.unknownSender(ada.publicKey.sublist(0, 7)), throwsArgumentError);
+      for (final bad in ['p:', 'p:${prat.id}', 'p:ABCDEF012345', 'p:${unknown.value.substring(2)}00', 'x${unknown.value}']) {
+        expect(() => ConversationId.parse(bad), throwsArgumentError, reason: bad);
+      }
+    });
+
     test('only the two written forms are read', () {
       expect(ConversationId.parse(adaId.value), adaId);
       expect(ConversationId.parse(pratId.value), pratId);

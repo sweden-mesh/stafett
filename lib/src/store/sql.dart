@@ -15,7 +15,8 @@ const String sqlForeignKeysOn = 'PRAGMA foreign_keys = ON';
 /// database. A later version adds its steps here; the steps of a released version never change.
 const Map<int, List<String>> schemaSteps = {
   0: [
-    // id: 'c:' and the channel's id, or 'd:' and the contact's public key, in hex.
+    // id: 'c:' and the channel's id, or 'd:' and the contact's public key, in hex; 'p:' and the first
+    //   6 bytes of the key for a sender that is not among the contacts.
     // last_message_at: the phone's clock, milliseconds; null while the conversation is empty.
     '''
 CREATE TABLE conversations (
@@ -90,6 +91,12 @@ const String sqlAddUnread = 'UPDATE conversations SET unread = unread + 1 WHERE 
 /// Args: id.
 const String sqlClearUnread = 'UPDATE conversations SET unread = 0 WHERE id = ? AND unread <> 0';
 
+/// Args: unread, last message time, id.
+const String sqlSetCounts = 'UPDATE conversations SET unread = ?, last_message_at = ? WHERE id = ?';
+
+/// Args: id. Its messages have to be gone first.
+const String sqlDeleteConversation = 'DELETE FROM conversations WHERE id = ?';
+
 // Messages.
 
 const String _messageColumns = 'id, conversation, outgoing, text, sender_name, sender_time, local_time, state, attempts';
@@ -125,6 +132,13 @@ const String sqlForgetOutboxIds = 'UPDATE messages SET outbox_id = NULL WHERE ou
 /// Args: conversation, the id to stay below, the most rows. Newest first.
 const String sqlMessages =
     'SELECT $_messageColumns FROM messages WHERE conversation = ? AND id < ? ORDER BY id DESC LIMIT ?';
+
+/// Args: the conversation to move to, the one to move from. A message that would be a second copy
+/// of an incoming one stays where it is.
+const String sqlMoveMessages = 'UPDATE OR IGNORE messages SET conversation = ? WHERE conversation = ?';
+
+/// Args: conversation.
+const String sqlDeleteMessages = 'DELETE FROM messages WHERE conversation = ?';
 
 // Settings.
 

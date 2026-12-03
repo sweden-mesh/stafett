@@ -314,6 +314,114 @@ void storeRules(String name, Future<ChatStore> Function(DateTime Function() now)
       expect(ids, [...ids]..sort());
     });
 
+    group('merging', () {
+      final unknown = ConversationId.unknownSender(ada.publicKey.sublist(0, 6));
+
+      test('moves the messages in the order they were stored, and the old conversation is gone', () async {
+        await store.addIncoming(unknown, direct('ett', time: 1), title: '?');
+        await store.addIncoming(adaId, direct('två', time: 2), title: 'Ada');
+        await store.addOutgoing(adaId, out(1, 'tre'), title: 'Ada');
+        await store.addIncoming(unknown, direct('fyra', time: 4), title: '?');
+        await store.addIncoming(boId, direct('annan'), title: 'Bo');
+        expect(await store.mergeConversation(unknown, adaId, title: 'Ada L'), isTrue);
+        expect(await store.conversation(unknown), isNull);
+        expect(await store.messages(unknown), isEmpty);
+        final messages = await store.messages(adaId);
+        expect(messages.map((m) => m.text), ['ett', 'två', 'tre', 'fyra']);
+        expect(messages.every((m) => m.conversation == adaId), isTrue);
+        expect(messages.map((m) => m.outgoing), [false, false, true, false]);
+        expect((await store.conversation(adaId))!.title, 'Ada L');
+        expect((await store.conversations()).map((c) => c.id), unorderedEquals([adaId, boId]));
+        expect((await store.messages(boId)).single.text, 'annan');
+      });
+
+      test('adds the unread counts and keeps the later of the latest times', () async {
+        await store.addIncoming(adaId, direct('ett', time: 1), title: 'Ada');
+        clock.tick();
+        await store.addIncoming(unknown, direct('två', time: 2), title: '?');
+        await store.addIncoming(unknown, direct('tre', time: 3), title: '?');
+        final late = clock.at;
+        await store.mergeConversation(unknown, adaId, title: 'Ada');
+        var kept = (await store.conversation(adaId))!;
+        expect(kept.unread, 3);
+        expect(kept.lastMessageAt, late);
+
+        // The other way round: the one moved is the older.
+        await store.addIncoming(unknown, direct('gammal', time: 4), title: '?');
+        clock.tick();
+        await store.addIncoming(adaId, direct('ny', time: 5), title: 'Ada');
+        await store.mergeConversation(unknown, adaId, title: 'Ada');
+        kept = (await store.conversation(adaId))!;
+        expect(kept.unread, 5);
+        expect(kept.lastMessageAt, clock.at);
+      });
+
+      test('into a conversation that is not there yet makes it, with everything', () async {
+        await store.addIncoming(unknown, direct('ett'), title: '?');
+        final at = clock.at;
+        clock.tick();
+        expect(await store.mergeConversation(unknown, adaId, title: 'Ada'), isTrue);
+        final kept = (await store.conversations()).single;
+        expect(kept.id, adaId);
+        expect(kept.title, 'Ada');
+        expect(kept.unread, 1);
+        expect(kept.lastMessageAt, at);
+        // An empty one into an empty one: still no time.
+        await store.keepConversation(unknown, title: '?');
+        await store.mergeConversation(unknown, boId, title: 'Bo');
+        expect((await store.conversation(boId))!.lastMessageAt, isNull);
+      });
+
+      test('drops an incoming message the other conversation holds already, and keeps outgoing ones', () async {
+        await store.addIncoming(adaId, direct('hej', time: 7), title: 'Ada');
+        await store.addOutgoing(adaId, out(1, 'svar', time: 7), title: 'Ada');
+        await store.addIncoming(unknown, direct('hej', time: 7), title: '?');
+        await store.addIncoming(unknown, direct('svar', time: 7), title: '?');
+        await store.addIncoming(unknown, direct('mer', time: 8), title: '?');
+        await store.addOutgoing(unknown, out(2, 'hej', time: 7), title: '?');
+        // The same words at another time are another message.
+        await store.addIncoming(unknown, direct('hej', time: 9), title: '?');
+        await store.mergeConversation(unknown, adaId, title: 'Ada');
+        expect((await store.messages(adaId)).map((m) => '${m.outgoing ? 'ut' : 'in'} ${m.text}'), [
+          'in hej',
+          'ut svar',
+          'in svar',
+          'in mer',
+          'ut hej',
+          'in hej',
+        ]);
+        // The moved messages are known there now: the radio handing one over again adds nothing.
+        expect(await store.addIncoming(adaId, direct('mer', time: 8), title: 'Ada'), isFalse);
+      });
+
+      test('a report still finds an outgoing message that was moved', () async {
+        await store.addOutgoing(boId, out(1, 'hej'), title: 'Bo');
+        await store.mergeConversation(boId, adaId, title: 'Ada');
+        expect(await store.updateOutgoing(out(1, 'hej', state: DeliveryState.delivered, attempts: 1)), isTrue);
+        expect((await store.messages(adaId)).single.state, DeliveryState.delivered);
+      });
+
+      test('nothing to move changes nothing; channels and a conversation into itself are refused', () async {
+        await store.addIncoming(adaId, direct('hej'), title: 'Ada');
+        await store.addIncoming(pratId, onChannel('hallå'), title: '#prat');
+        var events = 0;
+        final listening = store.changes.listen((_) => events++);
+        expect(await store.mergeConversation(unknown, adaId, title: 'Annan'), isFalse);
+        expect(() => store.mergeConversation(pratId, adaId, title: 'x'), throwsArgumentError);
+        expect(() => store.mergeConversation(adaId, pratId, title: 'x'), throwsArgumentError);
+        expect(() => store.mergeConversation(adaId, adaId, title: 'x'), throwsArgumentError);
+        await pumpEventQueue();
+        expect(events, 0);
+        expect((await store.conversation(adaId))!.title, 'Ada');
+        expect(await store.messages(adaId), hasLength(1));
+        expect(await store.messages(pratId), hasLength(1));
+        await store.mergeConversation(adaId, boId, title: 'Bo');
+        await pumpEventQueue();
+        expect(events, 1);
+        await listening.cancel();
+      });
+    });
+
     test('a setting is kept, replaced and taken away', () async {
       await store.putSetting('a', 'ett');
       await store.putSetting('b', 'två');

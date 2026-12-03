@@ -133,6 +133,29 @@ class SqfliteChatStore implements ChatStore {
   }
 
   @override
+  Future<bool> mergeConversation(ConversationId from, ConversationId into, {required String title}) async {
+    checkMerge(from, into);
+    final merged = await _db.transaction((txn) async {
+      final old = await txn.rawQuery(sqlConversation, [from.value]);
+      if (old.isEmpty) return false;
+      await txn.execute(sqlUpsertConversation, [into.value, title]);
+      final kept = (await txn.rawQuery(sqlConversation, [into.value])).first;
+      await txn.rawUpdate(sqlMoveMessages, [into.value, from.value]);
+      await txn.rawDelete(sqlDeleteMessages, [from.value]);
+      final a = old.first['last_message_at'] as int?, b = kept['last_message_at'] as int?;
+      await txn.rawUpdate(sqlSetCounts, [
+        (old.first['unread']! as int) + (kept['unread']! as int),
+        a == null || (b != null && b > a) ? b : a,
+        into.value,
+      ]);
+      await txn.rawDelete(sqlDeleteConversation, [from.value]);
+      return true;
+    });
+    if (merged) _changed();
+    return merged;
+  }
+
+  @override
   Future<void> markRead(ConversationId id) async {
     if (await _db.rawUpdate(sqlClearUnread, [id.value]) > 0) _changed();
   }

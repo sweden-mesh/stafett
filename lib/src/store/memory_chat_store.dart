@@ -20,7 +20,9 @@ class MemoryChatStore implements ChatStore {
   final DateTime Function() _now;
   final StreamController<void> _changes = StreamController<void>.broadcast();
   final Map<ConversationId, _Kept> _conversations = {};
-  final List<StoredMessage> _messages = [];
+  /// By id, in the order stored.
+  final Map<int, StoredMessage> _messages = {};
+  int _lastId = 0;
   final Map<int, int> _byOutboxId = {};
   final Map<String, String> _settings = {};
 
@@ -71,7 +73,7 @@ class MemoryChatStore implements ChatStore {
   @override
   Future<List<StoredMessage>> messages(ConversationId id, {int limit = 100, int? before}) async {
     final found = [
-      for (final message in _messages)
+      for (final message in _messages.values)
         if (message.conversation == id && (before == null || message.id < before)) message,
     ];
     return found.sublist(found.length > limit ? found.length - limit : 0);
@@ -82,7 +84,7 @@ class MemoryChatStore implements ChatStore {
     checkKind(id, channelMessage: message is ChannelMessage);
     final kept = _keep(id, title);
     final name = senderNameOf(message);
-    final again = _messages.any(
+    final again = _messages.values.any(
       (m) =>
           !m.outgoing &&
           m.conversation == id &&
@@ -92,9 +94,9 @@ class MemoryChatStore implements ChatStore {
     );
     if (again) return false;
     final at = _now();
-    _messages.add(
-      StoredMessage(
-        id: _messages.length + 1,
+    final stored = ++_lastId;
+    _messages[stored] = StoredMessage(
+        id: stored,
         conversation: id,
         outgoing: false,
         text: message.text,
@@ -103,7 +105,6 @@ class MemoryChatStore implements ChatStore {
         localTime: at,
         state: null,
         attempts: 0,
-      ),
     );
     kept.lastMessageAt = at.millisecondsSinceEpoch;
     kept.unread++;
@@ -119,7 +120,7 @@ class MemoryChatStore implements ChatStore {
     final kept = _keep(id, title);
     final at = _now();
     final stored = StoredMessage(
-      id: _messages.length + 1,
+      id: ++_lastId,
       conversation: id,
       outgoing: true,
       text: message.text,
@@ -129,26 +130,27 @@ class MemoryChatStore implements ChatStore {
       state: message.state,
       attempts: message.attempts,
     );
-    _messages.add(stored);
+    _messages[stored.id] = stored;
     _byOutboxId[message.id] = stored.id;
     kept.lastMessageAt = at.millisecondsSinceEpoch;
     _changed();
     return stored.id;
   }
 
+  StoredMessage _copy(StoredMessage old, {ConversationId? conversation, DeliveryState? state, int? attempts}) => StoredMessage(
+    id: old.id,
+    conversation: conversation ?? old.conversation,
+    outgoing: old.outgoing,
+    text: old.text,
+    senderName: old.senderName,
+    senderTime: old.senderTime,
+    localTime: old.localTime,
+    state: state ?? old.state,
+    attempts: attempts ?? old.attempts,
+  );
+
   void _restate(int id, DeliveryState state, int attempts) {
-    final old = _messages[id - 1];
-    _messages[id - 1] = StoredMessage(
-      id: old.id,
-      conversation: old.conversation,
-      outgoing: true,
-      text: old.text,
-      senderName: null,
-      senderTime: old.senderTime,
-      localTime: old.localTime,
-      state: state,
-      attempts: attempts,
-    );
+    _messages[id] = _copy(_messages[id]!, state: state, attempts: attempts);
   }
 
   @override
@@ -164,7 +166,7 @@ class MemoryChatStore implements ChatStore {
   Future<int> settleOutgoing() async {
     var settled = 0;
     for (final id in _byOutboxId.values) {
-      final message = _messages[id - 1];
+      final message = _messages[id]!;
       if (!unsettledStates.contains(message.state)) continue;
       _restate(id, DeliveryState.notConfirmed, message.attempts);
       settled++;
@@ -172,6 +174,29 @@ class MemoryChatStore implements ChatStore {
     _byOutboxId.clear();
     if (settled > 0) _changed();
     return settled;
+  }
+
+  @override
+  Future<bool> mergeConversation(ConversationId from, ConversationId into, {required String title}) async {
+    checkMerge(from, into);
+    final old = _conversations[from];
+    if (old == null) return false;
+    final kept = _keep(into, title);
+    bool same(StoredMessage a, StoredMessage b) => a.senderName == b.senderName && a.senderTime == b.senderTime && a.text == b.text;
+    final there = [..._messages.values.where((m) => m.conversation == into && !m.outgoing)];
+    for (final message in _messages.values.where((m) => m.conversation == from).toList()) {
+      if (!message.outgoing && there.any((m) => same(m, message))) {
+        _messages.remove(message.id);
+      } else {
+        _messages[message.id] = _copy(message, conversation: into);
+      }
+    }
+    kept.unread += old.unread;
+    final a = old.lastMessageAt, b = kept.lastMessageAt;
+    kept.lastMessageAt = a == null || (b != null && b > a) ? b : a;
+    _conversations.remove(from);
+    _changed();
+    return true;
   }
 
   @override

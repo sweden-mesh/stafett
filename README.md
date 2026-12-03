@@ -22,7 +22,7 @@ Flutter 3.47.9, Java 17, the Android SDK.
 ## Layout
 
     lib/connector, lib/services, lib/utils   upstream's files, unchanged (see UPSTREAM)
-    lib/src/                                 Stafett: link, radio, scope, store, ui
+    lib/src/                                 Stafett: link, radio, scope, store, app, ui
     third_party/flserial                     upstream's serial library
 
 ## Licence

@@ -1,0 +1,305 @@
+import 'dart:async';
+
+import '../link/link.dart';
+import '../radio/channel_list.dart';
+import '../radio/contact.dart';
+import '../radio/contact_book.dart';
+import '../radio/inbox.dart';
+import '../radio/incoming_message.dart';
+import '../radio/outbox.dart';
+import '../radio/radio_exception.dart';
+import '../radio/radio_session.dart';
+import '../scope/scope_controller.dart';
+import '../scope/scope_engine.dart';
+import '../store/chat_store.dart';
+import '../store/kept_owner_scope.dart';
+
+/// What the status line shows, at one moment.
+class AppStatus {
+  const AppStatus({required this.link, required this.fault, required this.radioName, required this.scope});
+
+  final LinkState link;
+
+  /// Why the link went off by itself. Null while it is not off, or was closed on purpose.
+  final LinkFault? fault;
+
+  /// The radio's name. Null while the radio has not answered the start.
+  final String? radioName;
+
+  /// The scope in use and where it came from.
+  final ScopeChoice scope;
+
+  /// The link is up and the radio answered the start.
+  bool get isStarted => radioName != null;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AppStatus && other.link == link && other.fault == fault && other.radioName == radioName && other.scope == scope;
+
+  @override
+  int get hashCode => Object.hash(link, fault, radioName, scope);
+
+  @override
+  String toString() => 'AppStatus(${link.name}, ${radioName ?? 'not started'}, $scope)';
+}
+
+/// The one object the screens read: a radio session with everything built on it, and the store,
+/// connected to each other. No Flutter in it.
+///
+/// The rules:
+/// - [open] settles the messages the last run left unfinished and gives the scope controller the
+///   owner's saved choice, both before anything can be sent to the radio;
+/// - whenever the link is connected and the session is not started, the session is started. After
+///   every start the contacts and the channels are read. The inbox fetches the waiting messages by
+///   itself;
+/// - every incoming message goes to the store, one at a time and in the order the radio gave them,
+///   and not before the lists of that start are read:
+///   - a channel message goes to the conversation of the channel in its slot. A slot that is not
+///     known, or is empty, makes the channels be read once more; if it is still not known the
+///     message is counted in [unplaced] and not kept, as there is no telling which channel it is;
+///   - a direct message carries the first 6 bytes of its sender's key. It goes to the conversation
+///     of the contact whose key starts with them; with no such contact the contacts are read once
+///     more. The radio only takes direct messages from its contacts, so a sender that is still not
+///     there was dropped by the radio after the message came: the message is kept in a conversation
+///     known by those 6 bytes, with them as its title;
+/// - whenever the contacts change, each such conversation whose sender is a contact again is merged
+///   into that contact's conversation;
+/// - [sendChannel] and [sendDirect] give the message to the outbox, store it in its conversation
+///   and store every later report of the outbox for it. A message sent on the outbox directly is
+///   not stored;
+/// - [status] is said again on [statuses] whenever it changes;
+/// - a radio that fails is not an error here: what failed is tried again at the next start. What
+///   else goes wrong while storing goes to [errors], and the next message is still handled.
+class AppState {
+  AppState._(this.link, this.store, this.session, this.contacts, this.channels, this.inbox, this.outbox, this.scope);
+
+  /// Builds everything on [link], which may be off: [connect] opens it. [now] is the phone's clock
+  /// and [newTimer] makes every timer, so a test waits for nothing. [countryCode] is the phone's
+  /// country, for the scope.
+  static Future<AppState> open(
+    Link link,
+    ChatStore store, {
+    DateTime Function() now = DateTime.now,
+    Timer Function(Duration, void Function()) newTimer = Timer.new,
+    Duration timeout = RadioSession.defaultTimeout,
+    String? countryCode,
+  }) async {
+    final session = RadioSession(link, now: now, timeout: timeout, newTimer: newTimer);
+    final contacts = ContactBook(session);
+    final channels = ChannelList(session);
+    final outbox = Outbox(session);
+    final scope = ScopeController(session, outbox, engine: ScopeEngine(countryCode: countryCode));
+    final app = AppState._(link, store, session, contacts, channels, Inbox(session), outbox, scope);
+    app._last = app.status;
+    app._subscriptions = [
+      session.starts.listen((_) => app._onStart()),
+      app.inbox.messages.listen((message) => app._inTurn(() => app._place(message))),
+      outbox.updates.listen((message) => app._inTurn(() => app._follow(message))),
+      contacts.changed.listen((_) => app._inTurn(app._mergeKnown)),
+      scope.choices.listen((_) => app._tell()),
+    ];
+    await store.settleOutgoing();
+    app._ownerScope = await KeptOwnerScope.attach(store, scope);
+    app._subscriptions.add(link.states.listen(app._onLink));
+    app._tell();
+    if (link.state == LinkState.connected) await app._startSession();
+    return app;
+  }
+
+  final Link link;
+  final ChatStore store;
+  final RadioSession session;
+  final ContactBook contacts;
+  final ChannelList channels;
+  final Inbox inbox;
+  final Outbox outbox;
+  final ScopeController scope;
+
+  final StreamController<AppStatus> _statuses = StreamController<AppStatus>.broadcast();
+  final StreamController<Object> _errors = StreamController<Object>.broadcast();
+  late final List<StreamSubscription<Object?>> _subscriptions;
+  late final KeptOwnerScope _ownerScope;
+  late AppStatus _last;
+
+  /// The conversation and its title, by the outbox's id, of every message sent from here.
+  final Map<int, (ConversationId, String)> _sent = {};
+  final Set<int> _stored = {};
+  Future<void> _work = Future<void>.value();
+  Future<void> _lists = Future<void>.value();
+  Future<bool>? _starting;
+  int _unplaced = 0;
+
+  AppStatus get status =>
+      AppStatus(link: link.state, fault: link.fault, radioName: session.selfInfo?.name, scope: scope.choice);
+
+  /// Every change of [status].
+  Stream<AppStatus> get statuses => _statuses.stream;
+
+  /// What the owner chose for the scope: a name, no scope, or automatic.
+  OwnerScope get ownerScope => _ownerScope.ownerScope;
+
+  /// Channel messages that were not kept because their slot held no known channel.
+  int get unplaced => _unplaced;
+
+  /// What went wrong while storing, other than a radio that failed.
+  Stream<Object> get errors => _errors.stream;
+
+  /// Ends when everything that has come in so far is in the store.
+  Future<void> get settled async {
+    Future<void> work;
+    do {
+      work = _work;
+      await work;
+    } while (!identical(work, _work));
+    await _ownerScope.saved;
+  }
+
+  /// Opens the link and starts the session. True when the radio answered the start. Throws
+  /// [LinkException] when the link cannot be opened.
+  Future<bool> connect() async {
+    await link.open();
+    return _startSession();
+  }
+
+  /// Sends [text] on a channel and stores it. Gives the outbox's id of the message. Throws
+  /// [ArgumentError] as [Outbox.sendChannel] does, and for an empty slot.
+  int sendChannel(ChannelSlot channel, String text) {
+    final conversation = ConversationId.channel(channel);
+    final id = outbox.sendChannel(channel, text);
+    _sent[id] = (conversation, channel.name);
+    return id;
+  }
+
+  /// Sends [text] to one contact and stores it. Gives the outbox's id of the message. Throws
+  /// [ArgumentError] as [Outbox.sendDirect] does.
+  int sendDirect(Contact to, String text) {
+    final id = outbox.sendDirect(to, text);
+    _sent[id] = (ConversationId.contact(to), to.name);
+    return id;
+  }
+
+  /// Gives the radio a new name, as [RadioSession.setName] does, and says the new status.
+  Future<void> setRadioName(String name) async {
+    await session.setName(name);
+    _tell();
+  }
+
+  /// Stops everything and closes the store. The link stays as it is.
+  Future<void> dispose() async {
+    for (final subscription in _subscriptions) {
+      await subscription.cancel();
+    }
+    await _ownerScope.dispose();
+    await scope.dispose();
+    await outbox.dispose();
+    await inbox.dispose();
+    await channels.dispose();
+    await contacts.dispose();
+    await session.dispose();
+    await _statuses.close();
+    await _errors.close();
+    await store.close();
+  }
+
+  void _tell() {
+    final now = status;
+    if (now == _last) return;
+    _last = now;
+    if (!_statuses.isClosed) _statuses.add(now);
+  }
+
+  void _onLink(LinkState state) {
+    _tell();
+    if (state == LinkState.connected) _startSession();
+  }
+
+  /// One start at a time: who asks while one runs gets that one's end.
+  Future<bool> _startSession() => _starting ??= _quietly(session.start).whenComplete(() => _starting = null);
+
+  void _onStart() {
+    _tell();
+    _lists = () async {
+      await _quietly(contacts.refresh);
+      await _quietly(channels.read);
+    }();
+  }
+
+  /// True when [work] ended without the radio failing.
+  static Future<bool> _quietly(Future<void> Function() work) async {
+    try {
+      await work();
+      return true;
+    } on RadioException {
+      return false;
+    }
+  }
+
+  /// One piece of work with the store at a time, in the order it came.
+  void _inTurn(Future<void> Function() work) {
+    _work = _work.then((_) => work()).catchError((Object error) {
+      if (!_errors.isClosed) _errors.add(error);
+    });
+  }
+
+  Future<void> _place(IncomingMessage message) async {
+    await _lists;
+    switch (message) {
+      case ChannelMessage():
+        var slot = _slot(message.channelIndex);
+        if (slot == null) {
+          await _quietly(channels.read);
+          slot = _slot(message.channelIndex);
+        }
+        if (slot == null) {
+          _unplaced++;
+          return;
+        }
+        await store.addIncoming(ConversationId.channel(slot), message, title: slot.name);
+      case DirectMessage():
+        final unknown = ConversationId.unknownSender(message.senderKeyPrefix);
+        var sender = _sender(unknown);
+        if (sender == null) {
+          await _quietly(contacts.refresh);
+          sender = _sender(unknown);
+        }
+        if (sender == null) {
+          await store.addIncoming(unknown, message, title: unknown.value.substring(2));
+        } else {
+          await store.addIncoming(ConversationId.contact(sender), message, title: sender.name);
+        }
+    }
+  }
+
+  ChannelSlot? _slot(int index) {
+    for (final slot in channels.slots) {
+      if (slot.index == index && !slot.isEmpty) return slot;
+    }
+    return null;
+  }
+
+  /// The contact an unknown sender's bytes belong to.
+  Contact? _sender(ConversationId unknown) {
+    for (final contact in contacts.contacts) {
+      if (unknown.isPrefixOf(contact.publicKey)) return contact;
+    }
+    return null;
+  }
+
+  Future<void> _mergeKnown() async {
+    for (final conversation in await store.conversations()) {
+      if (!conversation.id.isUnknownSender) continue;
+      final sender = _sender(conversation.id);
+      if (sender != null) await store.mergeConversation(conversation.id, ConversationId.contact(sender), title: sender.name);
+    }
+  }
+
+  Future<void> _follow(OutgoingMessage message) async {
+    final where = _sent[message.id];
+    if (where == null) return;
+    if (_stored.add(message.id)) {
+      await store.addOutgoing(where.$1, message, title: where.$2);
+    } else {
+      await store.updateOutgoing(message);
+    }
+  }
+}

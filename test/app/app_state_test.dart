@@ -1,0 +1,531 @@
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/app/app_state.dart';
+import 'package:stafett/src/link/link.dart';
+import 'package:stafett/src/link/scripted_link.dart';
+import 'package:stafett/src/radio/channel_list.dart';
+import 'package:stafett/src/radio/contact.dart';
+import 'package:stafett/src/radio/incoming_message.dart';
+import 'package:stafett/src/radio/outbox.dart';
+import 'package:stafett/src/scope/scope_engine.dart';
+import 'package:stafett/src/store/chat_store.dart';
+import 'package:stafett/src/store/memory_chat_store.dart';
+
+import '../radio/support.dart';
+import '../scope/scope_controller_test.dart' show announcement, cmdGetScope, cmdSetScope, setScope;
+
+final secret = List<int>.generate(16, (i) => 0xC0 + i);
+final otherSecret = List<int>.generate(16, (i) => 0x30 + i);
+final prat = ChannelSlot.parse(Uint8List.fromList(channelFrame(2, '#prat', secret: secret)));
+final ada = Contact.parse(Uint8List.fromList(contactFrame(seed: 1, name: 'Ada')));
+final bo = Contact.parse(Uint8List.fromList(contactFrame(seed: 9, name: 'Bo')));
+final pratId = ConversationId.channel(prat);
+final adaId = ConversationId.contact(ada);
+final boId = ConversationId.contact(bo);
+final boUnknown = ConversationId.unknownSender(key(9).sublist(0, 6));
+
+/// A radio with contacts, channels and a queue of messages.
+class Radio {
+  List<List<int>> contacts = [contactFrame(seed: 1, name: 'Ada')];
+  Map<int, List<int>> slots = {0: channelFrame(0, 'Public', secret: otherSecret), 2: channelFrame(2, '#prat', secret: secret)};
+  final List<List<int>> waiting = [];
+
+  /// When set, the answer to "get contacts".
+  List<List<int>>? contactsAnswer;
+  bool silent = false;
+
+  final Iterable<List<int>> Function(Uint8List) _start = radio();
+
+  Iterable<List<int>> answer(Uint8List f) {
+    if (silent) return const [];
+    return switch (f[0]) {
+      cmdGetContacts => contactsAnswer ?? contactList(contacts),
+      cmdGetChannel => [slots[f[1]] ?? (f[1] < 4 ? channelFrame(f[1], '') : [1, 2])],
+      cmdNextMessage => [waiting.isEmpty ? noMoreMessages : waiting.removeAt(0)],
+      cmdContactByKey => [
+        contacts.firstWhere((c) => c[1] == f[1], orElse: () => [1, 2]),
+      ],
+      cmdGetScope => [
+        [28],
+      ],
+      cmdSetScope => [ok],
+      cmdSendChannel => [ok],
+      cmdSendDirect => [sentFrame(code: 7, wait: 20000)],
+      cmdResetPath => [ok],
+      _ => _start(f),
+    };
+  }
+}
+
+class Bench {
+  Bench(this.link, this.radio, this.timers, this.store, this.app) {
+    app.statuses.listen(statuses.add);
+    app.errors.listen(errors.add);
+  }
+
+  final ScriptedLink link;
+  final Radio radio;
+  final FakeTimers timers;
+  final ChatStore store;
+  final AppState app;
+  final List<AppStatus> statuses = [];
+  final List<Object> errors = [];
+
+  int count(int command) => link.sent.where((f) => f[0] == command).length;
+
+  Future<void> settle() async {
+    await pumpEventQueue();
+    await app.settled;
+    await pumpEventQueue();
+  }
+
+  /// The radio has a message for the app: it is queued, and the radio says so.
+  Future<void> receive(List<int> frame) async {
+    radio.waiting.add(frame);
+    link.fromRadio([0x83]);
+    await settle();
+  }
+
+  Future<void> hear(List<int> frame) async {
+    link.fromRadio(frame);
+    await settle();
+  }
+
+  Future<void> pass(Duration span) async {
+    timers.elapse(span);
+    await settle();
+  }
+
+  Future<List<String>> texts(ConversationId id) async => [for (final m in await store.messages(id)) m.text];
+}
+
+Future<Bench> bench({ChatStore? store, String? country, bool connect = true, Radio? radio}) async {
+  final timers = FakeTimers();
+  final link = ScriptedLink();
+  radio ??= Radio();
+  link.onSend = radio.answer;
+  store ??= MemoryChatStore(now: () => phoneTime.add(timers.time));
+  final app = await AppState.open(link, store, now: () => phoneTime.add(timers.time), newTimer: timers.call, countryCode: country);
+  final b = Bench(link, radio, timers, store, app);
+  if (connect) {
+    expect(await app.connect(), isTrue);
+    await b.settle();
+  }
+  return b;
+}
+
+/// A store whose next [failures] calls to store an incoming message fail.
+class FailingStore extends MemoryChatStore {
+  int failures = 0;
+
+  @override
+  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title}) {
+    if (failures > 0) {
+      failures--;
+      throw StateError('the disk is full');
+    }
+    return super.addIncoming(id, message, title: title);
+  }
+}
+
+void main() {
+  group('opening', () {
+    test('sends nothing, and the status says: link off, radio not started', () async {
+      final b = await bench(connect: false);
+      expect(b.link.sent, isEmpty);
+      expect(b.app.status.link, LinkState.off);
+      expect(b.app.status.radioName, isNull);
+      expect(b.app.status.isStarted, isFalse);
+      expect(b.app.status.scope, const ScopeChoice(null, ScopeSource.none));
+    });
+
+    test('settles the messages the last run left unfinished', () async {
+      final store = MemoryChatStore();
+      await store.addOutgoing(
+        adaId,
+        const OutgoingMessage(id: 1, channelIndex: null, text: 'gammal', senderTime: 1, state: DeliveryState.sent, attempts: 1),
+        title: 'Ada',
+      );
+      final b = await bench(store: store);
+      expect((await store.messages(adaId)).single.state, DeliveryState.notConfirmed);
+      // The new outbox's first message has the old one's id, and is a message of its own.
+      b.app.sendDirect(ada, 'ny');
+      await b.settle();
+      expect((await store.messages(adaId)).map((m) => '${m.text} ${m.state!.name}'), ['gammal notConfirmed', 'ny sent']);
+    });
+
+    test("gives the scope controller the owner's saved choice before the radio can be given a scope", () async {
+      final store = MemoryChatStore();
+      await store.saveOwnerScope(OwnerScope.named('se-jkp'));
+      final b = await bench(store: store, country: 'SE');
+      expect(b.app.ownerScope, OwnerScope.named('se-jkp'));
+      expect(b.link.sent.where((f) => f[0] == cmdSetScope), [setScope('se-jkp')]);
+      expect(b.app.status.scope, const ScopeChoice('se-jkp', ScopeSource.chosen));
+    });
+
+    test("the phone's country reaches the scope engine", () async {
+      final b = await bench(country: 'SE');
+      expect(b.app.status.scope, const ScopeChoice('se', ScopeSource.country));
+      expect(b.link.sent.where((f) => f[0] == cmdSetScope), [setScope('se')]);
+    });
+
+    test('on a link that is connected already, starts the session', () async {
+      final link = ScriptedLink()..onSend = Radio().answer;
+      await link.open();
+      final app = await AppState.open(link, MemoryChatStore(), now: () => phoneTime, newTimer: FakeTimers().call);
+      expect(app.session.isStarted, isTrue);
+      expect(app.status.radioName, 'Räven');
+    });
+  });
+
+  group('connecting', () {
+    test('starts the session once, then reads the contacts and the channels', () async {
+      final b = await bench();
+      expect(b.app.session.isStarted, isTrue);
+      expect(b.count(cmdDeviceQuery), 1, reason: 'one start, though both connect and the link\'s state ask for it');
+      expect(b.count(cmdGetContacts), 1);
+      expect(b.app.contacts.contacts.map((c) => c.name), ['Ada']);
+      expect(b.app.channels.inUse.map((c) => c.name), ['Public', '#prat']);
+      final codes = b.link.sent.map((f) => f[0]).toList();
+      expect(codes.indexOf(cmdGetContacts), greaterThan(codes.indexOf(cmdSetTime)));
+      expect(codes.indexOf(cmdGetChannel), greaterThan(codes.indexOf(cmdGetContacts)));
+    });
+
+    test('a radio that does not answer: connect says false, and the status says not started', () async {
+      final b = await bench(connect: false, radio: Radio()..silent = true);
+      var answer = 'none';
+      b.app.connect().then((started) => answer = '$started');
+      await pumpEventQueue();
+      expect(answer, 'none');
+      await b.pass(const Duration(seconds: 6));
+      expect(answer, 'false');
+      expect(b.app.status.link, LinkState.connected);
+      expect(b.app.status.isStarted, isFalse);
+    });
+
+    test('a link that cannot be opened: connect throws the link\'s fault', () async {
+      final b = await bench(connect: false);
+      b.link.refuseOpen = LinkFault.outOfRange;
+      await expectLater(b.app.connect(), throwsA(isA<LinkException>()));
+      await b.settle();
+      expect(b.app.status.link, LinkState.off);
+      expect(b.app.status.fault, LinkFault.outOfRange);
+    });
+
+    test('a link that comes back by itself gets the session started and the lists read again', () async {
+      final b = await bench();
+      b.link.drop();
+      await b.settle();
+      expect(b.app.status.isStarted, isFalse);
+      b.radio.contacts.add(contactFrame(seed: 9, name: 'Bo'));
+      await b.link.open();
+      await b.settle();
+      expect(b.app.session.isStarted, isTrue);
+      expect(b.count(cmdDeviceQuery), 2);
+      expect(b.app.contacts.contacts.map((c) => c.name), ['Ada', 'Bo']);
+      expect(b.app.status.radioName, 'Räven');
+    });
+
+    test('a radio that fails on the contacts still gets its channels read', () async {
+      final b = await bench(radio: Radio()..contactsAnswer = [[1, 9]]);
+      expect(b.app.contacts.contacts, isEmpty);
+      expect(b.app.channels.inUse, hasLength(2));
+      expect(b.errors, isEmpty);
+    });
+  });
+
+  group('the status', () {
+    test('is said at every change, and only then', () async {
+      final b = await bench(connect: false);
+      expect(b.statuses, isEmpty);
+      await b.app.connect();
+      await b.settle();
+      expect(b.statuses.map((s) => '${s.link.name} ${s.radioName}'), ['connected null', 'connected Räven']);
+
+      await b.hear(announcement('jkp'));
+      expect(b.statuses.last.scope, const ScopeChoice('jkp', ScopeSource.learned));
+      expect(b.statuses, hasLength(3));
+      await b.hear(announcement('jkp', repeater: 2));
+      expect(b.statuses, hasLength(3), reason: 'nothing changed');
+
+      b.link.drop(LinkFault.outOfRange);
+      await b.settle();
+      expect(b.statuses, hasLength(4));
+      expect(b.statuses.last.link, LinkState.off);
+      expect(b.statuses.last.fault, LinkFault.outOfRange);
+      expect(b.statuses.last.radioName, isNull);
+      expect(b.app.status, b.statuses.last);
+    });
+
+    test('has the radio\'s new name when it is changed here', () async {
+      final b = await bench();
+      await b.app.setRadioName('Grävling');
+      await b.settle();
+      expect(b.statuses.last.radioName, 'Grävling');
+      expect(b.app.status.isStarted, isTrue);
+    });
+
+    test('two are equal when all four parts are', () {
+      const a = AppStatus(link: LinkState.connected, fault: null, radioName: 'R', scope: ScopeChoice('se', ScopeSource.country));
+      expect(a, const AppStatus(link: LinkState.connected, fault: null, radioName: 'R', scope: ScopeChoice('se', ScopeSource.country)));
+      expect(a.hashCode, const AppStatus(link: LinkState.connected, fault: null, radioName: 'R', scope: ScopeChoice('se', ScopeSource.country)).hashCode);
+      expect(a, isNot(const AppStatus(link: LinkState.off, fault: null, radioName: 'R', scope: ScopeChoice('se', ScopeSource.country))));
+      expect(a, isNot(const AppStatus(link: LinkState.connected, fault: LinkFault.other, radioName: 'R', scope: ScopeChoice('se', ScopeSource.country))));
+      expect(a, isNot(const AppStatus(link: LinkState.connected, fault: null, radioName: 'S', scope: ScopeChoice('se', ScopeSource.country))));
+      expect(a, isNot(const AppStatus(link: LinkState.connected, fault: null, radioName: 'R', scope: ScopeChoice('se', ScopeSource.learned))));
+    });
+  });
+
+  group('incoming', () {
+    test('a channel message goes to the conversation of the channel in its slot', () async {
+      final b = await bench();
+      await b.receive(channelMessageFrame(channel: 2, text: 'Bo: hallå', time: 1234));
+      final conversation = (await b.store.conversations()).single;
+      expect(conversation.id, pratId);
+      expect(conversation.title, '#prat');
+      expect(conversation.unread, 1);
+      final message = (await b.store.messages(pratId)).single;
+      expect(message.text, 'hallå');
+      expect(message.senderName, 'Bo');
+      expect(message.senderTime, 1234);
+      expect(b.app.unplaced, 0);
+    });
+
+    test('a direct message goes to the conversation of the contact whose key starts with its 6 bytes', () async {
+      final b = await bench();
+      await b.receive(directFrame(seed: 1, text: 'hej', time: 77));
+      final conversation = (await b.store.conversations()).single;
+      expect(conversation.id, adaId);
+      expect(conversation.title, 'Ada');
+      expect((await b.store.messages(adaId)).single.text, 'hej');
+      expect(b.count(cmdGetContacts), 1, reason: 'a known sender needs no second reading');
+    });
+
+    test('a message the radio hands over twice is stored once', () async {
+      final b = await bench();
+      await b.receive(directFrame(text: 'hej'));
+      await b.receive(directFrame(text: 'hej'));
+      expect(await b.texts(adaId), ['hej']);
+      expect((await b.store.conversation(adaId))!.unread, 1);
+    });
+
+    test('messages that waited on the radio are placed after the lists of that start are read', () async {
+      final radio = Radio()
+        ..waiting.addAll([
+          directFrame(seed: 1, text: 'ett'),
+          channelMessageFrame(channel: 2, text: 'Ada: två'),
+          directFrame(seed: 1, text: 'tre', time: 1700000201),
+        ]);
+      final b = await bench(radio: radio);
+      expect(await b.texts(adaId), ['ett', 'tre']);
+      expect(await b.texts(pratId), ['två']);
+      expect((await b.store.conversations()).map((c) => c.id), unorderedEquals([adaId, pratId]));
+      expect(b.count(cmdGetContacts), 1);
+      expect(b.count(cmdGetChannel), 5, reason: 'slots 0 to 3 and the refusal, once');
+      expect(b.app.unplaced, 0);
+    });
+
+    test('messages are stored in the order the radio gave them, also when one needs a second reading', () async {
+      final b = await bench();
+      b.radio.contacts.add(contactFrame(seed: 9, name: 'Bo'));
+      b.radio.waiting.addAll([
+        directFrame(seed: 9, text: 'från Bo'),
+        directFrame(seed: 1, text: 'från Ada'),
+        channelMessageFrame(channel: 2, text: 'Ada: på kanalen'),
+      ]);
+      b.link.fromRadio([0x83]);
+      await b.settle();
+      final all = [...await b.store.messages(boId), ...await b.store.messages(adaId), ...await b.store.messages(pratId)];
+      all.sort((x, y) => x.id.compareTo(y.id));
+      expect(all.map((m) => m.text), ['från Bo', 'från Ada', 'på kanalen']);
+    });
+
+    test('a channel message in a slot not known makes the channels be read once more', () async {
+      final b = await bench();
+      b.radio.slots[3] = channelFrame(3, 'Nytt', secret: List.filled(16, 7));
+      await b.receive(channelMessageFrame(channel: 3, text: 'Ada: hej'));
+      expect(b.count(cmdGetChannel), 10);
+      final conversation = (await b.store.conversations()).single;
+      expect(conversation.title, 'Nytt');
+      expect(conversation.id, ConversationId.channel(b.app.channels.slots[3]));
+      expect(b.app.unplaced, 0);
+    });
+
+    test('a channel message whose slot is still empty or missing is counted and not kept', () async {
+      final b = await bench();
+      await b.receive(channelMessageFrame(channel: 3, text: 'Ada: tom plats'));
+      await b.receive(channelMessageFrame(channel: 30, text: 'Ada: ingen plats'));
+      expect(await b.store.conversations(), isEmpty);
+      expect(b.app.unplaced, 2);
+      expect(b.errors, isEmpty);
+      await b.receive(channelMessageFrame(channel: 2, text: 'Ada: hej'));
+      expect(await b.texts(pratId), ['hej'], reason: 'the next message is handled');
+    });
+
+    test('a sender not among the contacts makes the contacts be read once more', () async {
+      final b = await bench();
+      b.radio.contacts.add(contactFrame(seed: 9, name: 'Bo'));
+      await b.receive(directFrame(seed: 9, text: 'hej'));
+      expect(b.count(cmdGetContacts), 2);
+      final conversation = (await b.store.conversations()).single;
+      expect(conversation.id, boId);
+      expect(conversation.title, 'Bo');
+    });
+
+    test('a sender the radio no longer has is kept by its 6 bytes, and merged when the contact is back', () async {
+      final b = await bench();
+      await b.receive(directFrame(seed: 9, text: 'ett', time: 1));
+      await b.receive(directFrame(seed: 9, text: 'två', time: 2));
+      expect(b.count(cmdGetContacts), 3, reason: 'one more reading for each such message');
+      var conversation = (await b.store.conversations()).single;
+      expect(conversation.id, boUnknown);
+      expect(conversation.title, '090a0b0c0d0e');
+      expect(conversation.unread, 2);
+
+      // The radio hears Bo's advert and keeps the contact: push 0x80 with the key.
+      b.radio.contacts.add(contactFrame(seed: 9, name: 'Bo'));
+      await b.hear([0x80, ...key(9)]);
+      conversation = (await b.store.conversations()).single;
+      expect(conversation.id, boId);
+      expect(conversation.title, 'Bo');
+      expect(conversation.unread, 2);
+      expect(await b.texts(boId), ['ett', 'två']);
+
+      await b.receive(directFrame(seed: 9, text: 'tre', time: 3));
+      expect(await b.texts(boId), ['ett', 'två', 'tre']);
+      expect(await b.store.conversation(boUnknown), isNull);
+    });
+
+    test('a change of the contacts merges only the senders that are contacts now', () async {
+      final b = await bench();
+      await b.receive(directFrame(seed: 9, text: 'från nio'));
+      await b.receive(directFrame(seed: 50, text: 'från femtio'));
+      b.radio.contacts.add(contactFrame(seed: 50, name: 'Cesar'));
+      await b.hear([0x80, ...key(50)]);
+      final ids = (await b.store.conversations()).map((c) => c.id).toList();
+      expect(ids, unorderedEquals([boUnknown, ConversationId.contactKey(key(50))]));
+      expect(await b.texts(boUnknown), ['från nio']);
+    });
+
+    test('a store that fails is said on errors, and the next message is still stored', () async {
+      final store = FailingStore();
+      final b = await bench(store: store);
+      store.failures = 1;
+      await b.receive(directFrame(text: 'tappad'));
+      expect(b.errors.single, isStateError);
+      await b.receive(directFrame(text: 'kvar', time: 5));
+      expect(await b.texts(adaId), ['kvar']);
+      expect(b.errors, hasLength(1));
+    });
+  });
+
+  group('outgoing', () {
+    test('a channel message is stored in its channel\'s conversation and follows the outbox to "repeated"', () async {
+      final b = await bench();
+      final id = b.app.sendChannel(prat, 'hej');
+      expect(id, 1);
+      await pumpEventQueue();
+      await b.app.settled;
+      var message = (await b.store.messages(pratId)).single;
+      expect(message.outgoing, isTrue);
+      expect(message.text, 'hej');
+      expect(message.state, DeliveryState.sent);
+      expect(message.attempts, 1);
+      final conversation = (await b.store.conversations()).single;
+      expect(conversation.title, '#prat');
+      expect(conversation.unread, 0);
+
+      await b.hear(heardFrame(payload: [prat.hash, ...List.filled(18, 0x77)]));
+      message = (await b.store.messages(pratId)).single;
+      expect(message.state, DeliveryState.repeated);
+      expect(b.count(cmdSendChannel), 1);
+    });
+
+    test('a channel message nobody repeats is sent once more and ends "not confirmed"', () async {
+      final b = await bench();
+      b.app.sendChannel(prat, 'hej');
+      await b.settle();
+      await b.pass(const Duration(seconds: 15));
+      expect((await b.store.messages(pratId)).single.attempts, 2);
+      await b.pass(const Duration(seconds: 15));
+      final message = (await b.store.messages(pratId)).single;
+      expect(message.state, DeliveryState.notConfirmed);
+      expect(message.attempts, 2);
+    });
+
+    test('a direct message is stored in the contact\'s conversation and follows the outbox to "delivered"', () async {
+      final b = await bench();
+      b.app.sendDirect(ada, 'hej Ada');
+      await b.settle();
+      var message = (await b.store.messages(adaId)).single;
+      expect(message.state, DeliveryState.sent);
+      expect((await b.store.conversation(adaId))!.title, 'Ada');
+      await b.hear(confirmedFrame(7));
+      message = (await b.store.messages(adaId)).single;
+      expect(message.state, DeliveryState.delivered);
+      expect(message.text, 'hej Ada');
+    });
+
+    test('each message follows its own reports', () async {
+      final b = await bench();
+      b.app.sendDirect(ada, 'ett');
+      b.app.sendChannel(prat, 'hej');
+      await b.settle();
+      await b.hear(heardFrame(payload: [prat.hash, ...List.filled(18, 0x77)]));
+      expect((await b.store.messages(adaId)).single.state, DeliveryState.sent);
+      expect((await b.store.messages(pratId)).single.state, DeliveryState.repeated);
+      expect(await b.texts(adaId), ['ett']);
+    });
+
+    test('a message the radio refuses is stored as failed', () async {
+      final b = await bench();
+      b.link.drop();
+      await b.settle();
+      b.app.sendDirect(ada, 'hej');
+      await b.settle();
+      expect((await b.store.messages(adaId)).single.state, DeliveryState.failed);
+    });
+
+    test('a message given to the outbox directly is not stored', () async {
+      final b = await bench();
+      b.app.outbox.sendChannel(prat, 'förbi');
+      await b.settle();
+      expect(await b.store.conversations(), isEmpty);
+      expect(b.errors, isEmpty);
+    });
+
+    test('an empty slot is refused and nothing goes out', () async {
+      final b = await bench();
+      final empty = ChannelSlot.parse(Uint8List.fromList(channelFrame(1, '')));
+      expect(() => b.app.sendChannel(empty, 'hej'), throwsArgumentError);
+      await b.settle();
+      expect(b.count(cmdSendChannel), 0);
+      expect(await b.store.conversations(), isEmpty);
+    });
+  });
+
+  test("the owner's scope choice is saved when it changes", () async {
+    final b = await bench(country: 'SE');
+    b.app.scope.chooseScope('se-jkp');
+    await b.settle();
+    expect(await b.store.loadOwnerScope(), OwnerScope.named('se-jkp'));
+    expect(b.app.ownerScope, OwnerScope.named('se-jkp'));
+    expect(b.statuses.last.scope, const ScopeChoice('se-jkp', ScopeSource.chosen));
+  });
+
+  test('put away, it stops every timer, stores nothing more and closes the store', () async {
+    final b = await bench();
+    var closed = false;
+    b.store.changes.listen((_) {}, onDone: () => closed = true);
+    await b.app.dispose();
+    await pumpEventQueue();
+    expect(closed, isTrue);
+    expect(b.timers.pending, 0);
+    b.radio.waiting.add(directFrame(text: 'för sent'));
+    b.link.fromRadio([0x83]);
+    await pumpEventQueue();
+    expect(b.count(cmdNextMessage), 1, reason: 'only the one at the start');
+    expect(b.link.state, LinkState.connected, reason: 'the link is not the app state\'s to close');
+  });
+}

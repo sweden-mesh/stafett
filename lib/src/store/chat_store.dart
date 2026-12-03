@@ -11,6 +11,11 @@ import '../scope/scope_engine.dart';
 /// A channel is known by [ChannelSlot.id] and a contact by its public key, not by a slot index or a
 /// name: those change, and the conversation has to stay the same one. Written `c:` and 16 hex digits
 /// for a channel, `d:` and 64 hex digits for a contact.
+///
+/// A direct message carries only the first 6 bytes of its sender's key. When the radio's contacts do
+/// not hold the sender (the radio dropped it before the message was fetched), the conversation is
+/// known by those 6 bytes, written `p:` and 12 hex digits, until the contact is seen again and
+/// [ChatStore.mergeConversation] moves it to the contact's own.
 class ConversationId {
   const ConversationId._(this.value);
 
@@ -28,17 +33,33 @@ class ConversationId {
     return ConversationId._('d:${publicKey.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}');
   }
 
+  /// For a direct message whose sender is not among the contacts. Throws [ArgumentError] when
+  /// [keyPrefix] is not 6 bytes.
+  factory ConversationId.unknownSender(List<int> keyPrefix) {
+    if (keyPrefix.length != 6) throw ArgumentError.value(keyPrefix.length, 'keyPrefix', 'a sender prefix is 6 bytes');
+    return ConversationId._('p:${keyPrefix.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}');
+  }
+
   /// Reads the written form. Throws [ArgumentError] for anything else.
   factory ConversationId.parse(String value) {
-    if (!_form.hasMatch(value)) throw ArgumentError.value(value, 'value', 'not a conversation id');
+    if (!_form.hasMatch(value) && !_prefixForm.hasMatch(value)) throw ArgumentError.value(value, 'value', 'not a conversation id');
     return ConversationId._(value);
   }
 
   static final RegExp _form = RegExp(r'^(c:[0-9a-f]{16}|d:[0-9a-f]{64})$');
 
+  static final RegExp _prefixForm = RegExp(r'^p:[0-9a-f]{12}$');
+
   final String value;
 
   bool get isChannel => value.startsWith('c:');
+
+  /// A direct conversation known only by the first bytes of the sender's key.
+  bool get isUnknownSender => value.startsWith('p:');
+
+  /// Whether [publicKey] starts with the bytes this unknown sender is known by.
+  bool isPrefixOf(List<int> publicKey) =>
+      isUnknownSender && ConversationId.contactKey(publicKey).value.startsWith(value.substring(2), 2);
 
   @override
   bool operator ==(Object other) => other is ConversationId && other.value == value;
@@ -128,6 +149,9 @@ class StoredMessage {
 ///   listened to;
 /// - a channel conversation takes channel messages and a contact's takes direct messages; the other
 ///   kind is refused with [ArgumentError];
+/// - [mergeConversation] moves one direct conversation into another: its messages keep their ids, so
+///   the two read in the order they were stored; an incoming message the other already holds is
+///   dropped; the unread counts are added and the later of the two latest times is kept;
 /// - no channel secret and no key but a contact's public key is taken or kept.
 abstract interface class ChatStore {
   /// One event after every call that changed what is kept.
@@ -162,6 +186,11 @@ abstract interface class ChatStore {
   /// Gives the number of messages whose state changed.
   Future<int> settleOutgoing();
 
+  /// Moves everything of [from] into [into], gives [into] the [title], and takes [from] away. False
+  /// when there is no [from]: nothing changes then. Throws [ArgumentError] when either is a channel
+  /// or the two are the same.
+  Future<bool> mergeConversation(ConversationId from, ConversationId into, {required String title});
+
   /// The conversation was opened: its unread count becomes 0.
   Future<void> markRead(ConversationId id);
 
@@ -179,6 +208,12 @@ void checkKind(ConversationId id, {required bool channelMessage}) {
   if (id.isChannel != channelMessage) {
     throw ArgumentError.value(id, 'id', channelMessage ? 'a channel message needs a channel' : 'a direct message needs a contact');
   }
+}
+
+/// Throws [ArgumentError] when [from] cannot be merged into [into].
+void checkMerge(ConversationId from, ConversationId into) {
+  if (from.isChannel || into.isChannel) throw ArgumentError.value(from, 'from', 'a channel is not merged');
+  if (from == into) throw ArgumentError.value(from, 'from', 'a conversation is not merged into itself');
 }
 
 /// The name kept for an incoming message's sender: the channel message's, else none.

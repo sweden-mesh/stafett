@@ -1,0 +1,567 @@
+lib/src/app/app_state.dart
+----
+    await store.settleOutgoing();
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+if (link.state == LinkState.connected) await app._startSession();
+----
+if (link.state == LinkState.off) await app._startSession();
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+if (state == LinkState.connected) _startSession();
+----
+if (state == LinkState.connected) {}
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+_starting ??= _quietly(session.start)
+----
+_starting = _quietly(session.start)
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+.whenComplete(() => _starting = null);
+----
+;
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+      await _quietly(contacts.refresh);
+      await _quietly(channels.read);
+----
+      await _quietly(channels.read);
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+      await _quietly(contacts.refresh);
+      await _quietly(channels.read);
+----
+      await _quietly(contacts.refresh);
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    _tell();
+    _lists = () async {
+----
+    _lists = () async {
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    await _lists;
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+_work = _work.then((_) => work()).catchError(
+----
+_work = work().catchError(
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+if (!_errors.isClosed) _errors.add(error);
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+          await _quietly(channels.read);
+          slot = _slot
+----
+          slot = _slot
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+          _unplaced++;
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+          await _quietly(contacts.refresh);
+          sender = _sender
+----
+          sender = _sender
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+title: unknown.value.substring(2));
+----
+title: unknown.value);
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+await store.addIncoming(ConversationId.contact(sender), message, title: sender.name);
+----
+await store.addIncoming(ConversationId.contact(sender), message, title: '');
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+message, title: slot.name);
+----
+message, title: '');
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+if (slot.index == index && !slot.isEmpty) return slot;
+----
+if (slot.index == index) return slot;
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+if (slot.index == index && !slot.isEmpty) return slot;
+----
+if (!slot.isEmpty) return slot;
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+if (unknown.isPrefixOf(contact.publicKey)) return contact;
+----
+if (contact.publicKey.isNotEmpty) return contact;
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+      contacts.changed.listen((_) => app._inTurn(app._mergeKnown)),
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+ConversationId.contact(sender), title: sender.name);
+    }
+----
+ConversationId.contact(sender), title: '');
+    }
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+if (_stored.add(message.id)) {
+----
+if (_stored.isEmpty && _stored.add(message.id)) {
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    _sent[id] = (conversation, channel.name);
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+_sent[id] = (conversation, channel.name);
+----
+_sent[id] = (conversation, '');
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    _sent[id] = (ConversationId.contact(to), to.name);
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+_sent[id] = (ConversationId.contact(to), to.name);
+----
+_sent[id] = (ConversationId.contact(to), '');
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    final conversation = ConversationId.channel(channel);
+    final id = outbox.sendChannel(channel, text);
+----
+    final id = outbox.sendChannel(channel, text);
+    final conversation = ConversationId.channel(channel);
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    await session.setName(name);
+    _tell();
+----
+    await session.setName(name);
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+if (now == _last) return;
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    _last = now;
+    if (!_statuses
+----
+    if (!_statuses
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+      scope.choices.listen((_) => app._tell()),
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    _tell();
+    if (state ==
+----
+    if (state ==
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    await store.close();
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    await scope.dispose();
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    await _ownerScope.dispose();
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+ScopeEngine(countryCode: countryCode)
+----
+ScopeEngine()
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+other.link == link && 
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+other.fault == fault && 
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+other.radioName == radioName && 
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+ && other.scope == scope;
+----
+;
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+bool get isStarted => radioName != null;
+----
+bool get isStarted => true;
+----
+test/app/app_state_test.dart
+====
+lib/src/store/sql.dart
+----
+UPDATE OR IGNORE messages SET conversation
+----
+UPDATE OR REPLACE messages SET conversation
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+'DELETE FROM messages WHERE conversation = ?'
+----
+'DELETE FROM messages WHERE conversation = ? AND 0'
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+'DELETE FROM conversations WHERE id = ?'
+----
+'DELETE FROM conversations WHERE id = ? AND 0'
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+(old.first['unread']! as int) + (kept['unread']! as int),
+----
+(kept['unread']! as int),
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+a == null || (b != null && b > a) ? b : a,
+----
+b ?? a,
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+a == null || (b != null && b > a) ? b : a,
+----
+a ?? b,
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+if (old.isEmpty) return false;
+----
+if (old.isEmpty) return true;
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+if (merged) _changed();
+----
+_changed();
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+    checkMerge(from, into);
+----
+
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+await txn.execute(sqlUpsertConversation, [into.value, title]);
+      final kept
+----
+await txn.execute(sqlUpsertConversation, [into.value, '']);
+      final kept
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+    checkMerge(from, into);
+----
+
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+if (!message.outgoing && there.any(
+----
+if (there.any(
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+m.conversation == into && !m.outgoing)
+----
+m.conversation == into)
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+a.senderTime == b.senderTime && a.text == b.text;
+----
+a.text == b.text;
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+    kept.unread += old.unread;
+----
+
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+kept.lastMessageAt = a == null || (b != null && b > a) ? b : a;
+----
+kept.lastMessageAt = b ?? a;
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+kept.lastMessageAt = a == null || (b != null && b > a) ? b : a;
+----
+kept.lastMessageAt = a ?? b;
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+    _conversations.remove(from);
+----
+
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+final kept = _keep(into, title);
+    bool same
+----
+final kept = _keep(into, '');
+    bool same
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/chat_store.dart
+----
+if (from.isChannel || into.isChannel) throw
+----
+if (from.isChannel) throw
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/chat_store.dart
+----
+if (from.isChannel || into.isChannel) throw
+----
+if (into.isChannel) throw
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/chat_store.dart
+----
+if (from == into) throw
+----
+if (from == into && from.isChannel) throw
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/chat_store.dart
+----
+if (keyPrefix.length != 6) throw
+----
+if (keyPrefix.length < 6) throw
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/chat_store.dart
+----
+if (keyPrefix.length != 6) throw
+----
+if (keyPrefix.length > 6) throw
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/chat_store.dart
+----
+r'^p:[0-9a-f]{12}$'
+----
+r'^p:[0-9a-f]{12}'
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/chat_store.dart
+----
+      isUnknownSender && ConversationId.contactKey
+----
+      ConversationId.contactKey
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/chat_store.dart
+----
+.startsWith(value.substring(2), 2);
+----
+.contains(value.substring(2));
+----
+test/store/chat_store_test.dart
