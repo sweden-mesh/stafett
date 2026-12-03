@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -101,6 +102,44 @@ class ChannelList {
     }
     _slots = List.unmodifiable(read);
     _changed.add(null);
+  }
+
+  /// A hashtag channel's name as it is kept, from what a person typed: lower case, with one `#` in
+  /// front, then letters a to z, digits and single hyphens. Null when [typed] is no such name or is
+  /// longer than the radio's 31 bytes.
+  static String? hashtagName(String typed) {
+    var name = typed.trim().toLowerCase();
+    if (!name.startsWith('#')) name = '#$name';
+    return name.length <= 31 && _hashtag.hasMatch(name) ? name : null;
+  }
+
+  static final RegExp _hashtag = RegExp(r'^#[a-z0-9]+(-[a-z0-9]+)*$');
+
+  /// Puts the hashtag channel [typed] in the first empty slot (command 32: the slot, the name in 32
+  /// bytes, the secret in 16) and gives the slot. A hashtag channel's secret is the first 16 bytes
+  /// of the SHA-256 of its name, `#` included, so anyone who knows the name can read it. The secret
+  /// is worked out, sent, and not kept.
+  ///
+  /// When a slot holds the channel already, that slot is given and nothing is sent. Throws
+  /// [ArgumentError] when [typed] is no hashtag name, [RadioNoRoom] when no slot is empty, and a
+  /// [RadioException] when the radio fails; [slots] is then as it was.
+  Future<ChannelSlot> joinHashtag(String typed) async {
+    final name = hashtagName(typed);
+    if (name == null) throw ArgumentError.value(typed, 'typed', 'not a hashtag channel name');
+    if (!session.isStarted) throw const RadioNotStarted();
+    final secret = Uint8List.fromList(sha256.convert(utf8.encode(name)).bytes.sublist(0, 16));
+    final id = sha256.convert(secret).toString().substring(0, 16);
+    for (final slot in _slots) {
+      if (!slot.isEmpty && slot.id == id) return slot;
+    }
+    final free = _slots.indexWhere((slot) => slot.isEmpty);
+    if (free < 0) throw const RadioNoRoom();
+    final index = _slots[free].index;
+    await session.request(buildSetChannelFrame(index, name, secret), expect: const {respCodeOk});
+    final set = ChannelSlot.parse(await session.request(buildGetChannelFrame(index), expect: const {respCodeChannelInfo}));
+    _slots = List.unmodifiable([..._slots]..[free] = set);
+    _changed.add(null);
+    return set;
   }
 
   Future<void> dispose() => _changed.close();

@@ -273,8 +273,9 @@ void main() {
 
       await b.hear(announcement('jkp'));
       expect(b.statuses.last.scope, const ScopeChoice('jkp', ScopeSource.learned));
-      expect(b.statuses, hasLength(3));
-      await b.hear(announcement('jkp', repeater: 2));
+      expect(b.statuses, hasLength(3), reason: 'the repeater heard and the new scope are said together');
+      expect(b.statuses.last.repeatersHeard, 1);
+      await b.hear(announcement('jkp'));
       expect(b.statuses, hasLength(3), reason: 'nothing changed');
 
       b.link.drop(LinkFault.outOfRange);

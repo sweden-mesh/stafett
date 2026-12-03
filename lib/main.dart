@@ -1,21 +1,22 @@
-import 'package:flutter/material.dart';
+import 'dart:ui';
 
-import 'src/ui/theme/stafett_theme.dart';
+import 'package:flutter/widgets.dart';
+import 'package:sqflite/sqflite.dart';
 
-void main() {
-  runApp(const StafettApp());
-}
+import 'src/app/app_state.dart';
+import 'src/link/link.dart';
+import 'src/link/no_link.dart';
+import 'src/store/sqflite_chat_store.dart';
+import 'src/ui/stafett_app.dart';
 
-class StafettApp extends StatelessWidget {
-  const StafettApp({super.key});
+/// The radio's link. Until the first run can pair one there is none: the app opens on what the
+/// store holds and says that it has no radio. The first run replaces this.
+Link chooseLink() => NoLink();
 
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Stafett',
-      theme: StafettTheme.light,
-      darkTheme: StafettTheme.dark,
-      home: const Scaffold(body: Center(child: Text('Stafett'))),
-    );
-  }
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final store = await SqfliteChatStore.open(databaseFactory, '${await getDatabasesPath()}/stafett.db');
+  final link = chooseLink();
+  final app = await AppState.open(link, store, countryCode: PlatformDispatcher.instance.locale.countryCode);
+  runApp(StafettApp(app: app, hasRadio: link is! NoLink));
 }

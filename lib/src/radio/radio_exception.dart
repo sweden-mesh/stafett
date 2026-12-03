@@ -51,6 +51,14 @@ class RadioBadFrame extends RadioException {
   String toString() => 'RadioBadFrame($what: $length bytes, needs $needed)';
 }
 
+/// The radio has no empty channel slot for a new channel.
+class RadioNoRoom extends RadioException {
+  const RadioNoRoom();
+
+  @override
+  String toString() => 'RadioNoRoom';
+}
+
 /// A request was made before [RadioSession.start] finished, or after the link went off.
 class RadioNotStarted extends RadioException {
   const RadioNotStarted();

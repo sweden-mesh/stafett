@@ -24,11 +24,14 @@ class HeardPacket {
     required this.routeType,
     required this.payloadType,
     required this.pathLength,
+    required Uint8List lastHop,
     required Uint8List payload,
-  }) : payload = Uint8List.fromList(payload).asUnmodifiableView();
+  }) : lastHop = Uint8List.fromList(lastHop).asUnmodifiableView(),
+       payload = Uint8List.fromList(payload).asUnmodifiableView();
 
   static const int code = 0x88;
   static const int payloadText = 2;
+  static const int payloadAdvert = 4;
   static const int payloadChannelText = 5;
 
   /// dB.
@@ -43,6 +46,10 @@ class HeardPacket {
 
   /// As the packet has it. See [hops].
   final int pathLength;
+
+  /// The last entry of the path: the first bytes (1 to 3) of the key of the node that sent the
+  /// packet on last. For a relayed flood that is the repeater this radio heard. Empty with no hops.
+  final Uint8List lastHop;
   final Uint8List payload;
 
   bool get isFlood => routeType == 0 || routeType == 1;
@@ -65,6 +72,7 @@ class HeardPacket {
     if (bytesPerHop == 4 || pathBytes > 64) return null;
     at += 1 + pathBytes;
     if (frame.length <= at) return null;
+    final lastHop = frame.sublist(pathBytes == 0 ? at : at - bytesPerHop, at);
     final data = ByteData.sublistView(frame);
     return HeardPacket(
       snr: data.getInt8(1) / 4.0,
@@ -72,6 +80,7 @@ class HeardPacket {
       routeType: route,
       payloadType: (frame[3] >> 2) & 0x0F,
       pathLength: pathLength,
+      lastHop: lastHop,
       payload: frame.sublist(at),
     );
   }

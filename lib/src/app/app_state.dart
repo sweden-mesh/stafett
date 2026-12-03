@@ -15,10 +15,17 @@ import '../scope/scope_engine.dart';
 import '../store/chat_store.dart';
 import '../store/kept_owner_scope.dart';
 import 'contact_tidier.dart';
+import 'repeaters_heard.dart';
 
 /// What the status line shows, at one moment.
 class AppStatus {
-  const AppStatus({required this.link, required this.fault, required this.radioName, required this.scope});
+  const AppStatus({
+    required this.link,
+    required this.fault,
+    required this.radioName,
+    required this.scope,
+    this.repeatersHeard = 0,
+  });
 
   final LinkState link;
 
@@ -31,15 +38,24 @@ class AppStatus {
   /// The scope in use and where it came from.
   final ScopeChoice scope;
 
+  /// The repeaters this radio heard itself in the last 30 minutes. See [RepeatersHeard] for what
+  /// counts as hearing one.
+  final int repeatersHeard;
+
   /// The link is up and the radio answered the start.
   bool get isStarted => radioName != null;
 
   @override
   bool operator ==(Object other) =>
-      other is AppStatus && other.link == link && other.fault == fault && other.radioName == radioName && other.scope == scope;
+      other is AppStatus &&
+      other.link == link &&
+      other.fault == fault &&
+      other.radioName == radioName &&
+      other.scope == scope &&
+      other.repeatersHeard == repeatersHeard;
 
   @override
-  int get hashCode => Object.hash(link, fault, radioName, scope);
+  int get hashCode => Object.hash(link, fault, radioName, scope, repeatersHeard);
 
   @override
   String toString() => 'AppStatus(${link.name}, ${radioName ?? 'not started'}, $scope)';
@@ -72,12 +88,27 @@ class AppStatus {
 /// - [sendChannel] and [sendDirect] give the message to the outbox, store it in its conversation
 ///   and store every later report of the outbox for it. A message sent on the outbox directly is
 ///   not stored;
+/// - whenever the contacts or the channels change, every conversation whose contact or channel has
+///   another name than its title gets that name as its title. A name that is empty changes nothing;
+/// - every frame the radio pushes is shown to [RepeatersHeard]. The count is part of [status], and
+///   it is said again when a repeater leaves the 30 minutes without anything being heard;
 /// - [status] is said again on [statuses] whenever it changes;
 /// - a radio that fails is not an error here: what failed is tried again at the next start. What
 ///   else goes wrong while storing goes to [errors], and the next message is still handled.
 class AppState {
-  AppState._(this.link, this.store, this.session, this.contacts, this.channels, this.inbox, this.outbox, this.scope)
-    : tidier = ContactTidier(contacts, store);
+  AppState._(
+    this.link,
+    this.store,
+    this.session,
+    this.contacts,
+    this.channels,
+    this.inbox,
+    this.outbox,
+    this.scope,
+    DateTime Function() now,
+    this._newTimer,
+  ) : tidier = ContactTidier(contacts, store),
+      _repeaters = RepeatersHeard(now: now);
 
   /// Builds everything on [link], which may be off: [connect] opens it. [now] is the phone's clock
   /// and [newTimer] makes every timer, so a test waits for nothing. [countryCode] is the phone's
@@ -95,16 +126,19 @@ class AppState {
     final channels = ChannelList(session);
     final outbox = Outbox(session);
     final scope = ScopeController(session, outbox, engine: ScopeEngine(countryCode: countryCode));
-    final app = AppState._(link, store, session, contacts, channels, Inbox(session), outbox, scope);
+    final app = AppState._(link, store, session, contacts, channels, Inbox(session), outbox, scope, now, newTimer);
     app._last = app.status;
     app._subscriptions = [
       session.starts.listen((_) => app._onStart()),
       app.inbox.messages.listen((message) => app._inTurn(() => app._place(message))),
       outbox.updates.listen((message) => app._inTurn(() => app._follow(message))),
       contacts.changed.listen((_) => app._inTurn(app._mergeKnown)),
+      contacts.changed.listen((_) => app._inTurn(app._retitle)),
+      channels.changed.listen((_) => app._inTurn(app._retitle)),
       scope.choices.listen((_) => app._tell()),
       session.pushes.listen((frame) {
         if (frame[0] == pushCodeContactsFull) app._tidy();
+        if (app._repeaters.take(frame)) app._heardRepeater();
       }),
     ];
     await store.settleOutgoing();
@@ -124,6 +158,9 @@ class AppState {
   final Outbox outbox;
   final ScopeController scope;
   final ContactTidier tidier;
+  final RepeatersHeard _repeaters;
+  final Timer Function(Duration, void Function()) _newTimer;
+  Timer? _repeaterLeaves;
 
   final StreamController<AppStatus> _statuses = StreamController<AppStatus>.broadcast();
   final StreamController<Object> _errors = StreamController<Object>.broadcast();
@@ -140,7 +177,13 @@ class AppState {
   int _unplaced = 0;
 
   AppStatus get status =>
-      AppStatus(link: link.state, fault: link.fault, radioName: session.selfInfo?.name, scope: scope.choice);
+      AppStatus(
+        link: link.state,
+        fault: link.fault,
+        radioName: session.selfInfo?.name,
+        scope: scope.choice,
+        repeatersHeard: _repeaters.count,
+      );
 
   /// Every change of [status].
   Stream<AppStatus> get statuses => _statuses.stream;
@@ -199,6 +242,7 @@ class AppState {
     for (final subscription in _subscriptions) {
       await subscription.cancel();
     }
+    _repeaterLeaves?.cancel();
     await _ownerScope.dispose();
     await scope.dispose();
     await outbox.dispose();
@@ -216,6 +260,17 @@ class AppState {
     if (now == _last) return;
     _last = now;
     if (!_statuses.isClosed) _statuses.add(now);
+  }
+
+  /// Says the new count, and sees to it that it is said again when the oldest repeater leaves.
+  void _heardRepeater() {
+    _tell();
+    final wait = _repeaters.untilNextChange;
+    if (_repeaterLeaves != null || wait == null) return;
+    _repeaterLeaves = _newTimer(wait, () {
+      _repeaterLeaves = null;
+      _heardRepeater();
+    });
   }
 
   void _onLink(LinkState state) {
@@ -308,6 +363,30 @@ class AppState {
       final sender = _sender(conversation.id);
       if (sender != null) await store.mergeConversation(conversation.id, ConversationId.contact(sender), title: sender.name);
     }
+  }
+
+  Future<void> _retitle() async {
+    for (final conversation in await store.conversations()) {
+      final name = _nameOf(conversation.id);
+      if (name != null && name.isNotEmpty && name != conversation.title) {
+        await store.keepConversation(conversation.id, title: name);
+      }
+    }
+  }
+
+  /// The name the radio has now for a conversation's channel or contact. Null when it has none,
+  /// as for an unknown sender: no contact's key is its id.
+  String? _nameOf(ConversationId id) {
+    if (id.isChannel) {
+      for (final slot in channels.inUse) {
+        if (ConversationId.channel(slot) == id) return slot.name;
+      }
+      return null;
+    }
+    for (final contact in contacts.contacts) {
+      if (ConversationId.contact(contact) == id) return contact.name;
+    }
+    return null;
   }
 
   Future<void> _follow(OutgoingMessage message) async {

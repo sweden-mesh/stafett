@@ -1,0 +1,345 @@
+lib/src/app/app_state.dart
+----
+if (app._repeaters.take(frame)) app._heardRepeater();
+----
+app._repeaters.take(frame);
+----
+test/app/app_state_shell_test.dart
+====
+lib/src/app/app_state.dart
+----
+repeatersHeard: _repeaters.count,
+----
+repeatersHeard: 0,
+----
+test/app/app_state_shell_test.dart
+====
+lib/src/app/app_state.dart
+----
+other.repeatersHeard == repeatersHeard;
+----
+true;
+----
+test/app/app_state_shell_test.dart
+====
+lib/src/app/app_state.dart
+----
+Object.hash(link, fault, radioName, scope, repeatersHeard)
+----
+Object.hash(link, fault, radioName, scope)
+----
+test/app/app_state_shell_test.dart
+====
+lib/src/app/app_state.dart
+----
+if (_repeaterLeaves != null || wait == null) return;
+----
+if (wait == null) return;
+----
+test/app/app_state_shell_test.dart
+====
+lib/src/app/app_state.dart
+----
+      _repeaterLeaves = null;
+      _heardRepeater();
+----
+      _repeaterLeaves = null;
+----
+test/app/app_state_shell_test.dart
+====
+lib/src/app/app_state.dart
+----
+      _repeaterLeaves = null;
+      _heardRepeater();
+----
+      _heardRepeater();
+----
+test/app/app_state_shell_test.dart
+====
+lib/src/app/app_state.dart
+----
+    _repeaterLeaves?.cancel();
+
+----
+
+----
+test/app/app_state_shell_test.dart
+====
+lib/src/app/app_state.dart
+----
+      contacts.changed.listen((_) => app._inTurn(app._retitle)),
+
+----
+
+----
+test/app/app_state_shell_test.dart
+====
+lib/src/app/app_state.dart
+----
+      channels.changed.listen((_) => app._inTurn(app._retitle)),
+
+----
+
+----
+test/app/app_state_shell_test.dart
+====
+lib/src/app/app_state.dart
+----
+name != null && name.isNotEmpty && name != conversation.title
+----
+name != null && name != conversation.title
+----
+test/app/app_state_shell_test.dart
+====
+lib/src/app/app_state.dart
+----
+name != null && name.isNotEmpty && name != conversation.title
+----
+name != null && name.isNotEmpty
+----
+test/app/app_state_shell_test.dart
+====
+lib/src/app/app_state.dart
+----
+if (ConversationId.channel(slot) == id) return slot.name;
+----
+return slot.name;
+----
+test/app/app_state_shell_test.dart
+====
+lib/src/app/app_state.dart
+----
+if (ConversationId.contact(contact) == id) return contact.name;
+----
+return contact.name;
+----
+test/app/app_state_shell_test.dart
+====
+lib/src/app/repeaters_heard.dart
+----
+if (announcement != null) return announcement.repeater;
+----
+
+----
+test/app/repeaters_heard_test.dart
+====
+lib/src/app/repeaters_heard.dart
+----
+if (heard.isRelayed) return _hex(heard.lastHop);
+----
+if (heard.hops > 0) return _hex(heard.lastHop);
+----
+test/app/repeaters_heard_test.dart
+====
+lib/src/app/repeaters_heard.dart
+----
+heard.isFlood && heard.payloadType == HeardPacket.payloadAdvert;
+----
+heard.payloadType == HeardPacket.payloadAdvert;
+----
+test/app/repeaters_heard_test.dart
+====
+lib/src/app/repeaters_heard.dart
+----
+heard.isFlood && heard.payloadType == HeardPacket.payloadAdvert;
+----
+heard.isFlood;
+----
+test/app/repeaters_heard_test.dart
+====
+lib/src/app/repeaters_heard.dart
+----
+heard.payload.length > advertFlagsOffset &&
+----
+heard.payload.length >= advertFlagsOffset &&
+----
+test/app/repeaters_heard_test.dart
+====
+lib/src/app/repeaters_heard.dart
+----
+heard.payload[advertFlagsOffset] & 0x0F == advertTypeRepeater
+----
+heard.payload[advertFlagsOffset] == advertTypeRepeater
+----
+test/app/repeaters_heard_test.dart
+====
+lib/src/app/repeaters_heard.dart
+----
+heard.payload.sublist(0, 4)
+----
+heard.payload.sublist(0, 3)
+----
+test/app/repeaters_heard_test.dart
+====
+lib/src/app/repeaters_heard.dart
+----
+_last[repeater] = _now();
+----
+_last.putIfAbsent(repeater, _now);
+----
+test/app/repeaters_heard_test.dart
+====
+lib/src/app/repeaters_heard.dart
+----
+other.length > one.length && other.startsWith(one)
+----
+other.length > one.length && other.contains(one)
+----
+test/app/repeaters_heard_test.dart
+====
+lib/src/app/repeaters_heard.dart
+----
+other.length > one.length && other.startsWith(one)
+----
+other.startsWith(one)
+----
+test/app/repeaters_heard_test.dart
+====
+lib/src/app/repeaters_heard.dart
+----
+now.difference(at) >= window
+----
+now.difference(at) > window
+----
+test/app/repeaters_heard_test.dart
+====
+lib/src/app/repeaters_heard.dart
+----
+a.isBefore(b) ? a : b
+----
+a.isBefore(b) ? b : a
+----
+test/app/repeaters_heard_test.dart
+====
+lib/src/app/repeaters_heard.dart
+----
+  int get count {
+    _forget();
+----
+  int get count {
+----
+test/app/repeaters_heard_test.dart
+====
+lib/src/app/repeaters_heard.dart
+----
+  Duration? get untilNextChange {
+    _forget();
+----
+  Duration? get untilNextChange {
+----
+test/app/repeaters_heard_test.dart
+====
+lib/src/app/repeaters_heard.dart
+----
+window = const Duration(minutes: 30)
+----
+window = const Duration(minutes: 31)
+----
+test/app/repeaters_heard_test.dart
+====
+lib/src/radio/heard_packet.dart
+----
+pathBytes == 0 ? at : at - bytesPerHop
+----
+at - bytesPerHop
+----
+test/app/repeaters_heard_test.dart
+====
+lib/src/radio/heard_packet.dart
+----
+pathBytes == 0 ? at : at - bytesPerHop
+----
+pathBytes == 0 ? at : at - 1
+----
+test/app/repeaters_heard_test.dart
+====
+lib/src/radio/channel_list.dart
+----
+if (!name.startsWith('#')) name = '#$name';
+----
+name = '#$name';
+----
+test/app/app_state_shell_test.dart
+====
+lib/src/radio/channel_list.dart
+----
+var name = typed.trim().toLowerCase();
+----
+var name = typed.trim();
+----
+test/app/app_state_shell_test.dart
+====
+lib/src/radio/channel_list.dart
+----
+var name = typed.trim().toLowerCase();
+----
+var name = typed.toLowerCase();
+----
+test/app/app_state_shell_test.dart
+====
+lib/src/radio/channel_list.dart
+----
+name.length <= 31 && _hashtag
+----
+name.length <= 32 && _hashtag
+----
+test/app/app_state_shell_test.dart
+====
+lib/src/radio/channel_list.dart
+----
+sha256.convert(utf8.encode(name)).bytes.sublist(0, 16)
+----
+sha256.convert(utf8.encode(name.substring(1))).bytes.sublist(0, 16)
+----
+test/app/app_state_shell_test.dart
+====
+lib/src/radio/channel_list.dart
+----
+if (!slot.isEmpty && slot.id == id) return slot;
+----
+if (!slot.isEmpty && slot.name == name) return slot;
+----
+test/app/app_state_shell_test.dart
+====
+lib/src/radio/channel_list.dart
+----
+if (!slot.isEmpty && slot.id == id) return slot;
+----
+
+----
+test/app/app_state_shell_test.dart
+====
+lib/src/radio/channel_list.dart
+----
+    if (free < 0) throw const RadioNoRoom();
+
+----
+
+----
+test/app/app_state_shell_test.dart
+====
+lib/src/radio/channel_list.dart
+----
+    if (!session.isStarted) throw const RadioNotStarted();
+
+----
+
+----
+test/app/app_state_shell_test.dart
+====
+lib/src/radio/channel_list.dart
+----
+List.unmodifiable([..._slots]..[free] = set)
+----
+List.unmodifiable([..._slots])
+----
+test/app/app_state_shell_test.dart
+====
+lib/src/radio/channel_list.dart
+----
+    _changed.add(null);
+    return set;
+----
+    return set;
+----
+test/app/app_state_shell_test.dart
