@@ -1,4 +1,4 @@
-package se.meshcoresverige.stafett
+package se.telamon.stafett
 
 import android.app.Notification
 import android.app.NotificationManager
