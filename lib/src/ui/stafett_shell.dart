@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
+import '../background/background.dart';
 import '../firstrun/kept_radio.dart';
 import '../firstrun/start_connect.dart';
 import '../link/chosen_link.dart';
-import '../link/link.dart';
+import '../store/chat_store.dart';
+import 'screens/chat_screen.dart';
 import 'screens/first_run_screen.dart';
 import 'screens/my_radio_screen.dart';
 import 'stafett_app.dart';
@@ -13,7 +17,9 @@ import 'widgets/rebuild_on.dart';
 /// The app with its first run: [StafettApp] on a link that the owner chooses.
 ///
 /// - With no radio chosen, "Pair a radio" and the status line open the first run.
-/// - With one chosen, its link is opened at the start and tried again while the radio is away.
+/// - With one chosen, its link is opened at the start, tried again while the radio is away, and
+///   opened again after a drop when it does not reconnect by itself (see [StartConnect]).
+/// - A tap on a message's notification opens that conversation, over whatever screen is open.
 /// - With one chosen, a tap on the status line opens "My radio", connected or not. From there the
 ///   first run is opened again: by "Search for radios" while the link is off, with the remembered
 ///   radio kept, and by "Use another radio", which first disconnects and forgets it.
@@ -23,6 +29,7 @@ class StafettShell extends StatefulWidget {
     required this.app,
     required this.link,
     required this.firstRun,
+    this.background,
     this.now = DateTime.now,
     this.useInheritedMediaQuery = false,
   });
@@ -30,6 +37,9 @@ class StafettShell extends StatefulWidget {
   final AppState app;
   final ChosenLink link;
   final FirstRun firstRun;
+
+  /// The service and the notifications. Null where there are none: "My radio" then has no switch.
+  final Background? background;
   final DateTime Function() now;
   final bool useInheritedMediaQuery;
 
@@ -40,18 +50,32 @@ class StafettShell extends StatefulWidget {
 class _StafettShellState extends State<StafettShell> {
   final GlobalKey<NavigatorState> _navigator = GlobalKey<NavigatorState>();
   late final StartConnect _starter = StartConnect(widget.app, timer: widget.firstRun.radios.timer);
+  StreamSubscription<ConversationId>? _taps;
   bool _pairing = false;
 
   @override
   void initState() {
     super.initState();
     if (widget.link.hasRadio) _starter.start();
+    _taps = widget.background?.opened.listen(_openChat);
   }
 
   @override
   void dispose() {
     _starter.stop();
+    _taps?.cancel();
     super.dispose();
+  }
+
+  /// The conversation of a tapped notification, unless it is the one on the screen or is gone.
+  Future<void> _openChat(ConversationId id) async {
+    final kept = await widget.app.store.conversation(id);
+    if (kept == null || !mounted || widget.app.attention.onScreen == id) return;
+    _navigator.currentState?.push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChatScreen(app: widget.app, id: id, title: kept.title, now: widget.now),
+      ),
+    );
   }
 
   Future<void> _pair() async {
@@ -66,7 +90,7 @@ class _StafettShellState extends State<StafettShell> {
     _pairing = false;
     if (!mounted) return;
     setState(() {});
-    if (widget.link.hasRadio && widget.link.state == LinkState.off) _starter.start();
+    if (widget.link.hasRadio) _starter.start();
   }
 
   void _openRadio() {
@@ -76,6 +100,8 @@ class _StafettShellState extends State<StafettShell> {
           app: widget.app,
           link: widget.link,
           countryCode: widget.firstRun.countryCode,
+          service: widget.background?.service,
+          permissions: widget.firstRun.permissions,
           onSearch: _searchFromRadio,
           onUseAnother: _useAnother,
         ),

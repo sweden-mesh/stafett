@@ -4,6 +4,7 @@ import 'dart:convert';
 import '../radio/channel_list.dart';
 import '../radio/contact.dart';
 import '../radio/outbox.dart';
+import '../background/message_notices.dart';
 import '../store/chat_store.dart';
 import 'app_state.dart';
 
@@ -37,8 +38,12 @@ enum SendRefusal {
 /// - a channel message carries only its sender's name. [peopleNamed] gives every person among the
 ///   radio's contacts with exactly that name: none, the one, or several. Nothing here picks among
 ///   several;
-/// - between [open] and [close] the conversation's unread count is kept at 0: at once, and again
-///   after every message that comes in.
+/// - while the conversation is on the screen its unread count is kept at 0: at once, and again
+///   after every message that comes in. It is on the screen between [open] and [close], while no
+///   other screen covers it ([cover]) and the app is in front: [AppState.attention] holds that
+///   rule. In the background, or under another screen, what comes in counts as unread;
+/// - the first time it is on the screen, the conversation is marked as opened, which is what lets
+///   a channel notify (see `notifiesFor`).
 class Chat {
   Chat(this.app, this.id);
 
@@ -48,6 +53,10 @@ class Chat {
   final AppState app;
   final ConversationId id;
   StreamSubscription<void>? _changes;
+  StreamSubscription<ConversationId?>? _attention;
+  bool _shown = false;
+  bool _covered = false;
+  bool _marked = false;
 
   /// The length of [text] as the radio counts it.
   static int bytesOf(String text) => utf8.encode(text).length;
@@ -117,15 +126,49 @@ class Chat {
       if (person.name == name) person,
   ];
 
-  /// The conversation is on the screen: it is read, and stays read while messages come in.
+  /// The conversation's screen was opened. It is read at once when it is on the screen.
   Future<void> open() {
-    _changes ??= app.store.changes.listen((_) => app.store.markRead(id));
-    return app.store.markRead(id);
+    _attention ??= app.attention.changes.listen((_) => _follow());
+    _shown = true;
+    return _place();
   }
 
-  /// The conversation left the screen: what comes in from now on counts as unread.
+  /// Another screen lies over the conversation's, or no longer does.
+  Future<void> cover(bool covered) {
+    _covered = covered;
+    return _place();
+  }
+
+  /// The conversation's screen was closed: what comes in from now on counts as unread.
   Future<void> close() async {
-    await _changes?.cancel();
-    _changes = null;
+    _shown = false;
+    app.attention.leave(id);
+    await _attention?.cancel();
+    _attention = null;
+    await _follow();
+  }
+
+  Future<void> _place() {
+    if (_shown && !_covered) {
+      app.attention.show(id);
+    } else {
+      app.attention.leave(id);
+    }
+    return _follow();
+  }
+
+  /// Reads the conversation, and keeps it read, for as long as it is the one on the screen.
+  Future<void> _follow() async {
+    if (app.attention.onScreen != id) {
+      await _changes?.cancel();
+      _changes = null;
+      return;
+    }
+    _changes ??= app.store.changes.listen((_) => app.store.markRead(id));
+    if (!_marked) {
+      _marked = true;
+      await app.store.markChatOpened(id);
+    }
+    await app.store.markRead(id);
   }
 }

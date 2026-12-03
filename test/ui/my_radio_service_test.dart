@@ -1,0 +1,298 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/background/background.dart';
+import 'package:stafett/src/firstrun/kept_radio.dart';
+import 'package:stafett/src/link/ble_radio.dart';
+import 'package:stafett/src/store/chat_store.dart';
+import 'package:stafett/src/ui/screens/chat_screen.dart';
+import 'package:stafett/src/ui/screens/first_run_screen.dart';
+import 'package:stafett/src/ui/screens/my_radio_screen.dart';
+import 'package:stafett/src/ui/stafett_app.dart';
+import 'package:stafett/src/ui/strings.dart';
+
+import '../background/support.dart';
+import '../radio/support.dart';
+import 'first_run_support.dart';
+import 'support.dart';
+
+const kept = KeptRadio(RadioKind.bluetooth, boxId, name: boxName);
+
+/// The app with a remembered Bluetooth radio, and its background on fakes.
+class Phone {
+  Phone(this.rig, this.notifier, this.lifecycle, this.background);
+
+  final Rig rig;
+  final FakeNotifier notifier;
+  final FakeLifecycle lifecycle;
+  final Background background;
+
+  ConversationId get lakeId => ConversationId.contact(lakeContact);
+  ConversationId get hillId => ConversationId.contact(hillContact);
+
+  /// A direct message comes in from the radio's contact with [seed].
+  Future<void> receive(WidgetTester tester, {required int seed, required String text, int time = 1700000200}) async {
+    var arrived = false;
+    final arrivals = rig.app.arrivals.listen((_) => arrived = true);
+    rig.radio.rest.waiting.add(directFrame(seed: seed, text: text, time: time));
+    rig.box.notify([0x83]);
+    for (var round = 0; round < 10 && !arrived; round++) {
+      await settle(tester);
+    }
+    arrivals.cancel();
+    expect(arrived, isTrue, reason: 'the message was stored');
+    await tester.runAsync(() => background.messages.settled);
+    await settle(tester);
+  }
+
+  Future<int> unread(WidgetTester tester, ConversationId id) async =>
+      (await tester.runAsync(() => rig.store.conversation(id)))?.unread ?? 0;
+}
+
+Future<Phone> openPhone(WidgetTester tester, {ThemeMode mode = ThemeMode.light, bool notifications = true}) async {
+  final lifecycle = FakeLifecycle();
+  final rig = (await tester.runAsync(() => Rig.open(kept: kept, lifecycle: lifecycle)))!;
+  rig.permissions.notifications = notifications;
+  rig.radio.rest.contacts = [contactFrame(seed: 1, name: hill), contactFrame(seed: 40, name: lake)];
+  final notifier = FakeNotifier();
+  final background = (await tester.runAsync(() => Background.start(rig.app, rig.link, notifier, newTimer: rig.timers.call)))!;
+  await showShell(tester, rig, mode: mode, background: background);
+  return Phone(rig, notifier, lifecycle, background);
+}
+
+Future<void> openMyRadio(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('status-line')));
+  await settle(tester);
+  await tester.pump(const Duration(seconds: 1));
+}
+
+String text(WidgetTester tester, String key) {
+  final keyed = find.byKey(Key(key));
+  final words = tester.widget(keyed) is Text ? keyed : find.descendant(of: keyed, matching: find.byType(Text));
+  return tester.widget<Text>(words).data!;
+}
+
+/// The screen change after a push or a pop.
+Future<void> changed(WidgetTester tester) async {
+  await settle(tester);
+  await tester.pump(const Duration(seconds: 1));
+  await settle(tester);
+}
+
+void main() {
+  setUpAll(loadFonts);
+
+  group('the switch on "My radio"', () {
+    testWidgets('is on from the start, and says what that means and what off would', (tester) async {
+      final phone = await openPhone(tester);
+      await openMyRadio(tester);
+      expect(find.text('Stay connected in the background'), findsOneWidget);
+      expect(text(tester, 'service-state'), 'On');
+      expect(
+        text(tester, 'service-what'),
+        'Messages come in with the screen off too, and Android shows one notification for it. '
+        'Switched off, they come in only while Stafett is open. '
+        'After the phone is restarted, Stafett connects when you open it.',
+      );
+      expect(phone.notifier.service!.title, 'Connected to Tall-7 Mobile.');
+      expect(find.byKey(const Key('notifications-refused')), findsNothing);
+    });
+
+    testWidgets('a tap turns it off: the service stops, and the sentence says what off means', (tester) async {
+      final phone = await openPhone(tester);
+      await openMyRadio(tester);
+      await tester.tap(find.byKey(const Key('service-switch')));
+      await settle(tester);
+      expect(text(tester, 'service-state'), 'Off');
+      expect(text(tester, 'service-what'), 'Messages come in only while Stafett is open.');
+      expect(phone.notifier.service, isNull);
+      expect(phone.background.service.on, isFalse);
+      await tester.tap(find.byKey(const Key('service-switch')));
+      await settle(tester);
+      expect(text(tester, 'service-state'), 'On');
+      expect(phone.notifier.service, isNotNull);
+    });
+
+    testWidgets('it is a row of at least 56, said as a switch to a screen reader', (tester) async {
+      await openPhone(tester);
+      await openMyRadio(tester);
+      final handle = tester.ensureSemantics();
+      expect(tester.getSize(find.byKey(const Key('service-switch'))).height, greaterThanOrEqualTo(56));
+      expect(
+        tester.getSemantics(find.byKey(const Key('service-switch'))),
+        isSemantics(hasToggledState: true, isToggled: true, hasTapAction: true),
+      );
+      handle.dispose();
+    });
+
+    testWidgets('it is there while the radio is away too', (tester) async {
+      final lifecycle = FakeLifecycle();
+      final rig = (await tester.runAsync(() => Rig.open(kept: kept, lifecycle: lifecycle)))!;
+      rig.box.connectError = const BleFailure(BleFailureKind.timeout);
+      final notifier = FakeNotifier();
+      final background = (await tester.runAsync(() => Background.start(rig.app, rig.link, notifier, newTimer: rig.timers.call)))!;
+      await showShell(tester, rig, background: background);
+      await openMyRadio(tester);
+      expect(text(tester, 'service-state'), 'On');
+      expect(notifier.service!.title, 'Radio out of reach. Trying again.');
+    });
+
+    testWidgets('without a service there is no switch', (tester) async {
+      final rig = await openRig(tester, kept: kept);
+      await showShell(tester, rig);
+      await openMyRadio(tester);
+      expect(find.byType(MyRadioScreen), findsOneWidget);
+      expect(find.byKey(const Key('service-switch')), findsNothing);
+    });
+
+    testWidgets('"Forget this radio" stops the service', (tester) async {
+      final phone = await openPhone(tester);
+      await openMyRadio(tester);
+      await press(tester, 'Use another radio');
+      await press(tester, 'Forget this radio');
+      await changed(tester);
+      expect(find.byType(FirstRunScreen), findsOneWidget);
+      expect(phone.notifier.service, isNull);
+      expect(phone.notifier.calls.last, 'service stopped');
+    });
+  });
+
+  group('notifications that were refused', () {
+    testWidgets('one sentence says what that costs, and a button opens the phone\'s settings', (tester) async {
+      final phone = await openPhone(tester, notifications: false);
+      await openMyRadio(tester);
+      expect(
+        text(tester, 'notifications-refused'),
+        'Stafett may not show notifications, so a new message shows only when you open the app. '
+        'They are allowed in the phone\'s settings.',
+      );
+      await press(tester, 'Open settings');
+      expect(phone.rig.permissions.calls, ['openAppSettings']);
+      expect(text(tester, 'service-state'), 'On', reason: 'the app works without them');
+    });
+
+    testWidgets('allowed in the settings: the sentence goes when the app is in front again', (tester) async {
+      final phone = await openPhone(tester, notifications: false);
+      await openMyRadio(tester);
+      phone.lifecycle.toBack();
+      phone.rig.permissions.notifications = true;
+      await settle(tester);
+      expect(find.byKey(const Key('notifications-refused')), findsOneWidget, reason: 'not asked while in the background');
+      phone.lifecycle.toFront();
+      await settle(tester);
+      expect(find.byKey(const Key('notifications-refused')), findsNothing);
+      expect(find.text('Open settings'), findsNothing);
+    });
+  });
+
+  group('a tap on a message\'s notification', () {
+    testWidgets('opens that conversation and clears the notification', (tester) async {
+      final phone = await openPhone(tester);
+      await phone.receive(tester, seed: 40, text: 'Back at the cabin now');
+      expect(phone.notifier.messages.keys, [phone.lakeId]);
+      expect(phone.notifier.messages[phone.lakeId]!.title, lake);
+      phone.notifier.tap(phone.lakeId);
+      await changed(tester);
+      expect(find.byType(ChatScreen), findsOneWidget);
+      expect(find.widgetWithText(AppBar, lake), findsOneWidget);
+      expect(find.text('Back at the cabin now'), findsOneWidget);
+      expect(phone.notifier.messages, isEmpty);
+      expect(await phone.unread(tester, phone.lakeId), 0);
+    });
+
+    testWidgets('for the conversation on the screen opens nothing more; for one that is gone, nothing', (tester) async {
+      final phone = await openPhone(tester);
+      await phone.receive(tester, seed: 40, text: 'Back at the cabin now');
+      phone.notifier.tap(phone.lakeId);
+      await changed(tester);
+      phone.notifier.tap(phone.lakeId);
+      phone.notifier.tap(phone.hillId);
+      await changed(tester);
+      expect(find.byType(ChatScreen), findsOneWidget);
+    });
+  });
+
+  group('a chat that is not what the person looks at', () {
+    testWidgets('under another screen: its messages are unread and notified, until it is uncovered', (tester) async {
+      final phone = await openPhone(tester);
+      await phone.receive(tester, seed: 40, text: 'first');
+      await phone.receive(tester, seed: 1, text: 'from the hill', time: 1700000300);
+      phone.notifier.tap(phone.lakeId);
+      await changed(tester);
+      phone.notifier.tap(phone.hillId);
+      await changed(tester);
+      expect(find.widgetWithText(AppBar, hill), findsOneWidget);
+      expect(phone.rig.app.attention.onScreen, phone.hillId);
+      await phone.receive(tester, seed: 40, text: 'second', time: 1700000201);
+      expect(await phone.unread(tester, phone.lakeId), 1);
+      expect(phone.notifier.messages.keys, [phone.lakeId]);
+      await tester.pageBack();
+      await changed(tester);
+      expect(find.widgetWithText(AppBar, lake), findsOneWidget);
+      expect(phone.rig.app.attention.onScreen, phone.lakeId);
+      expect(await phone.unread(tester, phone.lakeId), 0);
+      expect(phone.notifier.messages, isEmpty);
+    });
+
+    testWidgets('with the app in the background: unread and notified, and read when the app is back', (tester) async {
+      final phone = await openPhone(tester);
+      await phone.receive(tester, seed: 40, text: 'first');
+      phone.notifier.tap(phone.lakeId);
+      await changed(tester);
+      phone.lifecycle.toBack();
+      await phone.receive(tester, seed: 40, text: 'second', time: 1700000201);
+      expect(await phone.unread(tester, phone.lakeId), 1);
+      expect(phone.notifier.messages.keys, [phone.lakeId]);
+      phone.lifecycle.toFront();
+      await settle(tester);
+      expect(await phone.unread(tester, phone.lakeId), 0);
+      expect(phone.notifier.messages, isEmpty);
+    });
+
+    testWidgets('closed: what comes in is unread again', (tester) async {
+      final phone = await openPhone(tester);
+      await phone.receive(tester, seed: 40, text: 'first');
+      phone.notifier.tap(phone.lakeId);
+      await changed(tester);
+      await tester.pageBack();
+      await changed(tester);
+      expect(phone.rig.app.attention.onScreen, isNull);
+      await phone.receive(tester, seed: 40, text: 'second', time: 1700000201);
+      expect(await phone.unread(tester, phone.lakeId), 1);
+    });
+  });
+
+  group('how the switch looks', () {
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      Future<void> golden(WidgetTester tester, String name) =>
+          expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/myradio_service_${name}_${mode.name}.png'));
+
+      testWidgets('on, ${mode.name}', (tester) async {
+        await openPhone(tester, mode: mode);
+        await openMyRadio(tester);
+        await golden(tester, 'on');
+      });
+
+      testWidgets('off, with notifications refused, ${mode.name}', (tester) async {
+        await openPhone(tester, mode: mode, notifications: false);
+        await openMyRadio(tester);
+        await tester.tap(find.byKey(const Key('service-switch')));
+        await settle(tester);
+        await golden(tester, 'off_refused');
+      });
+    }
+  });
+
+  test('the words of the switch and of the channels are plain sentences', () {
+    for (final words in [
+      Strings.stayConnectedOn,
+      Strings.stayConnectedOff,
+      Strings.notificationsRefused,
+      Strings.serviceChannelAbout,
+      Strings.messagesChannelAbout,
+    ]) {
+      expect(words.endsWith('.'), isTrue, reason: words);
+      expect(words.contains('!'), isFalse, reason: words);
+    }
+    expect(Strings.newMessages(3), '3 new messages');
+  });
+}

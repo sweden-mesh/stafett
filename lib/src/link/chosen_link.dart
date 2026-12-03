@@ -14,12 +14,16 @@ class ChosenLink implements Link {
   Link? _link;
   StreamSubscription<LinkState>? _stateSubscription;
   StreamSubscription<Uint8List>? _frameSubscription;
+  final StreamController<void> _choices = StreamController<void>.broadcast();
 
   /// A radio was chosen.
   bool get hasRadio => _link != null;
 
   /// The chosen radio's own link.
   Link? get chosen => _link;
+
+  /// One event after every [choose], whatever was chosen.
+  Stream<void> get choices => _choices.stream;
 
   /// Closes the link in use and puts [link] in its place; null for no radio. The new link is not
   /// opened here.
@@ -34,6 +38,7 @@ class ChosenLink implements Link {
     if (!wasOff) _states.add(LinkState.off);
     await old?.close();
     _link = link;
+    _choices.add(null);
     if (link == null) return;
     _stateSubscription = link.states.listen(_states.add);
     _frameSubscription = link.frames.listen(_frames.add);
@@ -51,6 +56,9 @@ class ChosenLink implements Link {
 
   @override
   Stream<Uint8List> get frames => _frames.stream;
+
+  @override
+  bool get reconnectsItself => _link?.reconnectsItself ?? false;
 
   @override
   Future<void> open() async {

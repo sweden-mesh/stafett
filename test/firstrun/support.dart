@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:stafett/src/app/app_state.dart';
+import 'package:stafett/src/background/app_lifecycle.dart';
 import 'package:stafett/src/firstrun/kept_radio.dart';
 import 'package:stafett/src/firstrun/phone_permissions.dart';
 import 'package:stafett/src/firstrun/radios.dart';
@@ -203,7 +204,12 @@ class Rig {
   late final FirstRun firstRun;
 
   /// [advert] turns the setup advert on. Nothing here reaches a radio: every link is a fake.
-  static Future<Rig> open({String? country = 'SE', bool advert = false, KeptRadio? kept}) async {
+  static Future<Rig> open({
+    String? country = 'SE',
+    bool advert = false,
+    KeptRadio? kept,
+    AppLifecycle lifecycle = const AlwaysInFront(),
+  }) async {
     final timers = FakeTimers();
     final rig = Rig._(MemoryChatStore(now: () => phoneTime.add(timers.time)), timers);
     rig.ble.devices[boxId] = rig.box;
@@ -217,6 +223,7 @@ class Rig {
       now: () => phoneTime.add(timers.time),
       newTimer: timers.call,
       countryCode: country,
+      lifecycle: lifecycle,
     );
     rig.firstRun = FirstRun(
       radios: rig.radios,

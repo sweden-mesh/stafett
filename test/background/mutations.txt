@@ -1,0 +1,507 @@
+lib/src/background/app_lifecycle.dart
+----
+    appInFront ? topChat : null;
+----
+    topChat;
+----
+test/background/background_test.dart
+====
+lib/src/background/app_lifecycle.dart
+----
+    if (_top != id) return;
+    _top = null;
+----
+    _top = null;
+----
+test/background/background_test.dart
+====
+lib/src/background/app_lifecycle.dart
+----
+    if (now == _last) return;
+    _last = now;
+----
+    _last = now;
+----
+test/background/background_test.dart
+====
+lib/src/background/app_lifecycle.dart
+----
+    _subscription = lifecycle.changes.listen((_) => _tell());
+----
+    _subscription = lifecycle.changes.listen((_) {});
+----
+test/background/background_test.dart
+====
+lib/src/background/message_notices.dart
+----
+    !onScreen && (!channel || opened);
+----
+    (!channel || opened);
+----
+test/background/background_test.dart
+====
+lib/src/background/message_notices.dart
+----
+    !onScreen && (!channel || opened);
+----
+    !onScreen && (channel || opened);
+----
+test/background/background_test.dart
+====
+lib/src/background/message_notices.dart
+----
+    !onScreen && (!channel || opened);
+----
+    !onScreen;
+----
+test/background/background_test.dart
+====
+lib/src/background/message_notices.dart
+----
+now.difference(lastSound) < MessageNotices.soundGap;
+----
+now.difference(lastSound) <= MessageNotices.soundGap;
+----
+test/background/background_test.dart
+====
+lib/src/background/message_notices.dart
+----
+lastSound != null && now.difference
+----
+lastSound == null || now.difference
+----
+test/background/background_test.dart
+====
+lib/src/background/message_notices.dart
+----
+Duration soundGap = Duration(seconds: 10);
+----
+Duration soundGap = Duration(seconds: 9);
+----
+test/background/background_test.dart
+====
+lib/src/background/message_notices.dart
+----
+final opened = id.isChannel && await app.store.chatOpened(id);
+----
+final opened = id.isChannel;
+----
+test/background/background_test.dart
+====
+lib/src/background/message_notices.dart
+----
+onScreen: app.attention.onScreen == id)
+----
+onScreen: false)
+----
+test/background/background_test.dart
+====
+lib/src/background/message_notices.dart
+----
+    if (!quiet) _sounded[id] = now;
+----
+    _sounded[id] = now;
+----
+test/background/background_test.dart
+====
+lib/src/background/message_notices.dart
+----
+countWords: count > 1 ?
+----
+countWords: count > 2 ?
+----
+test/background/background_test.dart
+====
+lib/src/background/message_notices.dart
+----
+text: sender == null ? arrival.text : Strings.fromSender(sender, arrival.text),
+----
+text: arrival.text,
+----
+test/background/background_test.dart
+====
+lib/src/background/message_notices.dart
+----
+    _counts.remove(id);
+
+----
+
+----
+test/background/background_test.dart
+====
+lib/src/background/message_notices.dart
+----
+    _sounded.remove(id);
+
+----
+
+----
+test/background/background_test.dart
+====
+lib/src/background/message_notices.dart
+----
+    _work = _work.then((_) => notifier.clearMessage(id));
+----
+
+----
+test/background/background_test.dart
+====
+lib/src/background/radio_gone.dart
+----
+status.link == LinkState.connected && status.isStarted) return LinkHealth.working;
+----
+status.link == LinkState.connected) return LinkHealth.working;
+----
+test/background/background_test.dart
+====
+lib/src/background/radio_gone.dart
+----
+status.link == LinkState.off && status.fault == null) return LinkHealth.closed;
+----
+status.link == LinkState.off) return LinkHealth.closed;
+----
+test/background/background_test.dart
+====
+lib/src/background/radio_gone.dart
+----
+static const Duration grace = Duration(minutes: 2);
+----
+static const Duration grace = Duration(seconds: 119);
+----
+test/background/background_test.dart
+====
+lib/src/background/radio_gone.dart
+----
+        if (!_worked || _said || _wait != null) return;
+----
+        if (_said || _wait != null) return;
+----
+test/background/background_test.dart
+====
+lib/src/background/radio_gone.dart
+----
+        if (!_worked || _said || _wait != null) return;
+----
+        if (!_worked || _wait != null) return;
+----
+test/background/background_test.dart
+====
+lib/src/background/radio_gone.dart
+----
+        if (!_worked || _said || _wait != null) return;
+----
+        if (!_worked || _said) return;
+----
+test/background/background_test.dart
+====
+lib/src/background/radio_gone.dart
+----
+      case LinkHealth.closed:
+        _worked = false;
+----
+      case LinkHealth.closed:
+----
+test/background/background_test.dart
+====
+lib/src/background/radio_gone.dart
+----
+    if (linkHealth(status) != LinkHealth.down) return;
+    _said = true;
+----
+    _said = true;
+----
+test/background/background_test.dart
+====
+lib/src/background/radio_gone.dart
+----
+    _wait?.cancel();
+    _wait = null;
+    if (!_said) return;
+----
+    if (!_said) return;
+----
+test/background/background_test.dart
+====
+lib/src/background/radio_gone.dart
+----
+    _said = false;
+    notifier.clearRadioGone();
+----
+    notifier.clearRadioGone();
+----
+test/background/background_test.dart
+====
+lib/src/background/radio_gone.dart
+----
+      choices.listen((_) => _follow(app.status)),
+----
+      choices.listen((_) {}),
+----
+test/background/background_test.dart
+====
+lib/src/background/radio_gone.dart
+----
+radioGoneWords(status.fault, _name)
+----
+radioGoneWords(null, _name)
+----
+test/background/background_test.dart
+====
+lib/src/background/radio_gone.dart
+----
+radioName == null || radioName.isEmpty ? Strings.theRadio
+----
+radioName == null ? Strings.theRadio
+----
+test/background/background_test.dart
+====
+lib/src/background/link_service.dart
+----
+hasRadio && switchedOn;
+----
+hasRadio || switchedOn;
+----
+test/background/background_test.dart
+====
+lib/src/background/link_service.dart
+----
+status.link == LinkState.connected && status.isStarted) {
+----
+status.link == LinkState.connected) {
+----
+test/background/background_test.dart
+====
+lib/src/background/link_service.dart
+----
+await setting(key) != 'off';
+----
+await setting(key) == 'off';
+----
+test/background/background_test.dart
+====
+lib/src/background/link_service.dart
+----
+    if (words == _shown) return;
+
+----
+
+----
+test/background/background_test.dart
+====
+lib/src/background/link_service.dart
+----
+_shown = await notifier.keepAlive(words) ? words : null;
+----
+await notifier.keepAlive(words);
+    _shown = words;
+----
+test/background/background_test.dart
+====
+lib/src/background/link_service.dart
+----
+      link.choices.listen((_) => service._look()),
+----
+      link.choices.listen((_) {}),
+----
+test/background/background_test.dart
+====
+lib/src/background/link_service.dart
+----
+      if (!_running) return;
+
+----
+
+----
+test/background/background_test.dart
+====
+lib/src/background/link_service.dart
+----
+    await app.store.saveServiceOn(on);
+
+----
+
+----
+test/background/background_test.dart
+====
+lib/src/app/chat.dart
+----
+    if (_shown && !_covered) {
+----
+    if (_shown) {
+----
+test/background/background_test.dart
+====
+lib/src/app/chat.dart
+----
+    if (_shown && !_covered) {
+----
+    if (!_covered) {
+----
+test/background/background_test.dart
+====
+lib/src/app/chat.dart
+----
+    if (app.attention.onScreen != id) {
+      await _changes?.cancel();
+      _changes = null;
+      return;
+    }
+----
+
+----
+test/background/background_test.dart
+====
+lib/src/app/chat.dart
+----
+    _attention ??= app.attention.changes.listen((_) => _follow());
+----
+
+----
+test/background/background_test.dart
+====
+lib/src/app/chat.dart
+----
+      await app.store.markChatOpened(id);
+----
+
+----
+test/background/background_test.dart
+====
+lib/src/app/app_state.dart
+----
+    if (!await store.addIncoming(id, message, title: title)) return;
+----
+    await store.addIncoming(id, message, title: title);
+----
+test/background/background_test.dart
+====
+lib/src/firstrun/start_connect.dart
+----
+fault != null && !needsPerson(fault) && !reconnectsItself;
+----
+fault != null && !needsPerson(fault);
+----
+test/background/reconnect_test.dart
+====
+lib/src/firstrun/start_connect.dart
+----
+fault != null && !needsPerson(fault) && !reconnectsItself;
+----
+fault != null && !reconnectsItself;
+----
+test/background/reconnect_test.dart
+====
+lib/src/firstrun/start_connect.dart
+----
+      state == LinkState.off && fault != null &&
+----
+      fault != null &&
+----
+test/background/reconnect_test.dart
+====
+lib/src/firstrun/start_connect.dart
+----
+    if (_trying || app.link.state != LinkState.off) return;
+----
+    if (_trying) return;
+----
+test/background/reconnect_test.dart
+====
+lib/src/firstrun/start_connect.dart
+----
+    _watch?.cancel();
+    _watch = null;
+----
+
+----
+test/background/reconnect_test.dart
+====
+lib/src/firstrun/start_connect.dart
+----
+  void _begin() {
+    _trying = true;
+    _tries = 0;
+----
+  void _begin() {
+    _trying = true;
+----
+test/background/reconnect_test.dart
+====
+lib/src/link/ble_link.dart
+----
+      _tries = 0;
+      _schedule();
+      return;
+----
+      _schedule();
+      return;
+----
+test/background/reconnect_test.dart
+====
+lib/src/link/ble_link.dart
+----
+if (state != LinkState.off || fault != LinkFault.bluetoothOff || _timer != null) return;
+----
+if (state != LinkState.off || _timer != null) return;
+----
+test/background/reconnect_test.dart
+====
+lib/src/link/ble_link.dart
+----
+if (state != LinkState.off || fault != LinkFault.bluetoothOff || _timer != null) return;
+----
+if (state != LinkState.off || fault != LinkFault.bluetoothOff) return;
+----
+test/background/reconnect_test.dart
+====
+lib/src/link/ble_link.dart
+----
+  bool get reconnectsItself => true;
+----
+  bool get reconnectsItself => false;
+----
+test/background/reconnect_test.dart
+====
+lib/src/link/chosen_link.dart
+----
+_link?.reconnectsItself ?? false;
+----
+false;
+----
+test/background/reconnect_test.dart
+====
+lib/src/link/chosen_link.dart
+----
+    _choices.add(null);
+    if (link == null) return;
+----
+    if (link == null) return;
+    _choices.add(null);
+----
+test/background/reconnect_test.dart
+====
+lib/src/background/phone/widgets_lifecycle.dart
+----
+state == null || state == AppLifecycleState.resumed;
+----
+state == AppLifecycleState.resumed;
+----
+test/background/reconnect_test.dart
+====
+lib/src/background/phone/widgets_lifecycle.dart
+----
+    if (now == _inFront) return;
+
+----
+
+----
+test/background/reconnect_test.dart
+
+====
+lib/src/link/usb_link.dart
+----
+present.length == 1 ? present.single : remembered;
+----
+present.length >= 1 ? present.first : remembered;
+----
+test/background/reconnect_test.dart

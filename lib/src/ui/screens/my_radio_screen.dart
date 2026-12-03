@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/app_state.dart';
+import '../../background/link_service.dart';
 import '../../firstrun/factory_name.dart';
 import '../../firstrun/kept_radio.dart';
+import '../../firstrun/phone_permissions.dart';
 import '../../link/chosen_link.dart';
 import '../../link/link.dart';
 import '../../radio/contact_tidy.dart';
@@ -62,7 +64,11 @@ String keyHex(List<int> key) => key.map((b) => b.toRadixString(16).padLeft(2, '0
 /// and the two ways to the pairing are shown.
 ///
 /// "Advanced", closed until it is opened: the region in use with the owner's four choices, the
-/// radio's public key, and how full its contact list is. Nothing else belongs here: no position,
+/// radio's public key, and how full its contact list is.
+///
+/// With a [service]: one switch for staying connected in the background, with what it means in
+/// the state it is in. With [permissions], and notifications refused: one sentence that says so
+/// and a button to the phone's settings. It is asked again each time the app comes to the front. Nothing else belongs here: no position,
 /// no telemetry, no repeater administration, and no key but the public one.
 class MyRadioScreen extends StatefulWidget {
   const MyRadioScreen({
@@ -70,6 +76,8 @@ class MyRadioScreen extends StatefulWidget {
     required this.app,
     required this.link,
     required this.countryCode,
+    this.service,
+    this.permissions,
     required this.onSearch,
     required this.onUseAnother,
   });
@@ -79,6 +87,12 @@ class MyRadioScreen extends StatefulWidget {
 
   /// The phone's country, for the preset check. Null when it is not known.
   final String? countryCode;
+
+  /// The foreground service and its switch. Null where there is none: no switch is shown.
+  final LinkService? service;
+
+  /// For whether notifications are allowed, and the way to the phone's settings.
+  final PhonePermissions? permissions;
 
   /// Opens the pairing with the remembered radio kept, for a radio that is away or has a fault.
   final VoidCallback onSearch;
@@ -97,6 +111,10 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
   final TextEditingController _name = TextEditingController();
   final TextEditingController _region = TextEditingController();
   KeptRadio? _kept;
+  StreamSubscription<bool>? _front;
+
+  /// Whether Android lets the app show notifications. Null until it has answered.
+  bool? _mayNotify;
   bool _naming = false;
   bool _busy = false;
   bool _forgetting = false;
@@ -117,10 +135,26 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     _app.store.loadKeptRadio().then((kept) {
       if (mounted) setState(() => _kept = kept);
     });
+    _front = _app.attention.lifecycle.changes.listen((inFront) {
+      if (inFront) _askNotifications();
+    });
+    _askNotifications();
+  }
+
+  Future<void> _askNotifications() async {
+    final may = await widget.permissions?.hasNotifications();
+    if (mounted && may != _mayNotify) setState(() => _mayNotify = may);
+  }
+
+  Future<void> _switchService() async {
+    final service = widget.service!;
+    await service.setOn(!service.on);
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _front?.cancel();
     _name.dispose();
     _region.dispose();
     super.dispose();
@@ -241,6 +275,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
           const SizedBox(height: Space.s),
           _Words(Strings.restWhenConnected, style: body),
         ],
+        if (widget.service != null || _mayNotify == false) ..._backgroundParts(colors, body),
         const SizedBox(height: Space.l),
         if (status.link == LinkState.off && !_forgetting)
           Padding(
@@ -346,6 +381,33 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
           child: FilledButton(
             onPressed: _busy ? null : () => _switchSettings(check.suggested),
             child: const Text(Strings.switchSettings),
+          ),
+        ),
+      ],
+    ];
+  }
+
+  /// The switch for staying connected with what it means, and what refused notifications cost.
+  List<Widget> _backgroundParts(StafettColors colors, TextStyle body) {
+    final service = widget.service;
+    return [
+      const SizedBox(height: Space.m),
+      if (service != null) ...[
+        _Switch(title: Strings.stayConnected, on: service.on, onTap: _switchService),
+        _Words(
+          service.on ? Strings.stayConnectedOn : Strings.stayConnectedOff,
+          key: const Key('service-what'),
+          style: StafettType.meta.copyWith(color: colors.inkMuted),
+        ),
+      ],
+      if (_mayNotify == false) ...[
+        const SizedBox(height: Space.m),
+        _Words(Strings.notificationsRefused, key: const Key('notifications-refused'), style: body),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, 0),
+          child: OutlinedButton(
+            onPressed: widget.permissions!.openAppSettings,
+            child: const Text(Strings.openSettings),
           ),
         ),
       ],
@@ -547,6 +609,53 @@ class _LinkLine extends StatelessWidget {
           const SizedBox(height: Space.xs),
           Text(after, key: const Key('link-todo'), style: body),
         ],
+      ),
+    );
+  }
+}
+
+/// A switch as this app draws one: what it is for, and the word "On" or "Off" in a box that is
+/// filled while it is on. The whole row is the tap target, and nothing moves.
+class _Switch extends StatelessWidget {
+  const _Switch({required this.title, required this.on, required this.onTap});
+
+  final String title;
+  final bool on;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = StafettColors.of(context);
+    return Semantics(
+      toggled: on,
+      child: InkWell(
+        key: const Key('service-switch'),
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: Shape.touch),
+          padding: const EdgeInsets.symmetric(horizontal: Space.m),
+          child: Row(
+            children: [
+              Expanded(child: Text(title, style: StafettType.bodyBold.copyWith(color: colors.ink))),
+              const SizedBox(width: Space.m),
+              Container(
+                constraints: const BoxConstraints(minWidth: Space.xxl),
+                padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: Space.xs),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: on ? colors.ink : null,
+                  border: Border.all(color: colors.ink, width: Shape.line),
+                  borderRadius: BorderRadius.circular(Shape.corner),
+                ),
+                child: Text(
+                  on ? Strings.switchOn : Strings.switchOff,
+                  key: const Key('service-state'),
+                  style: StafettType.metaBold.copyWith(color: on ? colors.paper : colors.ink),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

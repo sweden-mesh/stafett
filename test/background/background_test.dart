@@ -1,0 +1,604 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/app/app_state.dart';
+import 'package:stafett/src/app/chat.dart';
+import 'package:stafett/src/background/app_lifecycle.dart';
+import 'package:stafett/src/background/link_service.dart';
+import 'package:stafett/src/background/message_notices.dart';
+import 'package:stafett/src/background/notifier.dart';
+import 'package:stafett/src/background/radio_gone.dart';
+import 'package:stafett/src/link/ble_link.dart';
+import 'package:stafett/src/link/link.dart';
+import 'package:stafett/src/scope/scope_engine.dart';
+import 'package:stafett/src/store/chat_store.dart';
+import 'package:stafett/src/store/memory_chat_store.dart';
+import 'package:stafett/src/ui/status_line.dart';
+
+import '../app/app_state_test.dart' show ada, adaId, bo, boId, pratId;
+import '../radio/support.dart';
+import '../scope/scope_controller_test.dart' show announcement;
+import 'support.dart';
+
+AppStatus status(LinkState link, {LinkFault? fault, String? name, int repeaters = 0}) => AppStatus(
+  link: link,
+  fault: fault,
+  radioName: name,
+  scope: const ScopeChoice(null, ScopeSource.none),
+  repeatersHeard: repeaters,
+);
+
+List<int> onPrat(String text, {int time = 1700000300}) => channelMessageFrame(channel: 2, text: text, time: time);
+List<int> fromAda(String text, {int time = 1700000200}) => directFrame(seed: 1, text: text, time: time);
+
+Future<int> unread(Back back, ConversationId id) async => (await back.app.store.conversation(id))?.unread ?? 0;
+
+void main() {
+  group('which conversation is on the screen', () {
+    test('the top chat while the app is in front, none behind another app', () {
+      expect(conversationOnScreen(topChat: adaId, appInFront: true), adaId);
+      expect(conversationOnScreen(topChat: adaId, appInFront: false), isNull);
+      expect(conversationOnScreen(topChat: null, appInFront: true), isNull);
+      expect(conversationOnScreen(topChat: null, appInFront: false), isNull);
+    });
+
+    test('follows the chats shown and left, and the app going back and front, said once per change', () {
+      final lifecycle = FakeLifecycle();
+      final attention = Attention(lifecycle);
+      final seen = <ConversationId?>[];
+      attention.changes.listen(seen.add);
+      expect(attention.onScreen, isNull);
+      attention.show(adaId);
+      attention.show(adaId);
+      expect(attention.onScreen, adaId);
+      lifecycle.toBack();
+      expect(attention.onScreen, isNull);
+      lifecycle.toFront();
+      attention.leave(adaId);
+      attention.leave(adaId);
+      expect(seen, [adaId, null, adaId, null]);
+    });
+
+    test('a chat that leaves after another became the top one does not take that one away', () {
+      final attention = Attention(const AlwaysInFront());
+      attention.show(adaId);
+      attention.show(pratId);
+      attention.leave(adaId);
+      expect(attention.onScreen, pratId);
+      attention.leave(pratId);
+      expect(attention.onScreen, isNull);
+    });
+
+    test('an app with nobody to ask is always in front', () async {
+      expect(const AlwaysInFront().inFront, isTrue);
+      expect(await const AlwaysInFront().changes.isEmpty, isTrue);
+    });
+  });
+
+  group('unread and the screen', () {
+    test('a chat on the screen stays read while messages come', () async {
+      final back = await Back.open();
+      final chat = Chat(back.app, adaId);
+      await chat.open();
+      await back.receive(fromAda('one'));
+      expect(await unread(back, adaId), 0);
+      expect(back.app.attention.onScreen, adaId);
+    });
+
+    test('a chat does not count as open while the app is in the background, and is read when it is back', () async {
+      final back = await Back.open();
+      final chat = Chat(back.app, adaId);
+      await chat.open();
+      back.lifecycle.toBack();
+      await back.receive(fromAda('one'));
+      await back.receive(fromAda('two', time: 1700000201));
+      expect(await unread(back, adaId), 2);
+      back.lifecycle.toFront();
+      await back.settle();
+      expect(await unread(back, adaId), 0);
+      await back.receive(fromAda('three', time: 1700000202));
+      expect(await unread(back, adaId), 0);
+    });
+
+    test('a chat covered by another screen does not count as open, and is read when it is uncovered', () async {
+      final back = await Back.open();
+      final chat = Chat(back.app, adaId);
+      await chat.open();
+      await chat.cover(true);
+      expect(back.app.attention.onScreen, isNull);
+      await back.receive(fromAda('one'));
+      expect(await unread(back, adaId), 1);
+      await chat.cover(false);
+      expect(await unread(back, adaId), 0);
+      expect(back.app.attention.onScreen, adaId);
+    });
+
+    test('a chat that was covered before it was opened, or is closed, is not on the screen', () async {
+      final back = await Back.open();
+      final chat = Chat(back.app, adaId);
+      await chat.cover(false);
+      expect(back.app.attention.onScreen, isNull, reason: 'not opened yet');
+      await chat.open();
+      await chat.close();
+      expect(back.app.attention.onScreen, isNull);
+      back.lifecycle.toBack();
+      back.lifecycle.toFront();
+      await back.receive(fromAda('one'));
+      expect(await unread(back, adaId), 1, reason: 'a closed chat no longer follows the app');
+    });
+
+    test('a chat is marked as opened the first time it is on the screen, not before', () async {
+      final back = await Back.open();
+      back.lifecycle.toBack();
+      final chat = Chat(back.app, pratId);
+      await chat.open();
+      expect(await back.app.store.chatOpened(pratId), isFalse);
+      back.lifecycle.toFront();
+      await back.settle();
+      expect(await back.app.store.chatOpened(pratId), isTrue);
+      expect(await back.app.store.chatOpened(adaId), isFalse);
+    });
+  });
+
+  group('whether a message notifies', () {
+    test('the rule: never on the screen, a direct message always, a channel once it was opened', () {
+      expect(notifiesFor(channel: false, opened: false, onScreen: false), isTrue);
+      expect(notifiesFor(channel: false, opened: false, onScreen: true), isFalse);
+      expect(notifiesFor(channel: true, opened: false, onScreen: false), isFalse);
+      expect(notifiesFor(channel: true, opened: true, onScreen: false), isTrue);
+      expect(notifiesFor(channel: true, opened: true, onScreen: true), isFalse);
+    });
+
+    test('the sound: for the first message, and again from 10 seconds after the last sound', () {
+      final at = DateTime(2026, 12, 3, 12);
+      expect(staysQuiet(lastSound: null, now: at), isFalse);
+      expect(staysQuiet(lastSound: at, now: at), isTrue);
+      expect(staysQuiet(lastSound: at, now: at.add(const Duration(milliseconds: 9999))), isTrue);
+      expect(staysQuiet(lastSound: at, now: at.add(const Duration(seconds: 10))), isFalse);
+    });
+  });
+
+  group('message notifications', () {
+    test('a direct message with no chat open: the person as title, the message as text, no count', () async {
+      final back = await Back.open();
+      await back.receive(fromAda('Kettle is on'));
+      final notice = back.notifier.messages[adaId]!;
+      expect(notice.title, 'Ada');
+      expect(notice.text, 'Kettle is on');
+      expect(notice.count, 1);
+      expect(notice.countWords, isNull);
+      expect(notice.quiet, isFalse);
+      expect(back.notifier.messages, hasLength(1));
+    });
+
+    test('more messages in one conversation: still one notification, the newest text, and how many', () async {
+      final back = await Back.open();
+      await back.receive(fromAda('one'));
+      await back.receive(fromAda('two', time: 1700000201));
+      expect(back.notifier.messages[adaId]!.countWords, '2 new messages');
+      await back.receive(fromAda('three', time: 1700000202));
+      expect(back.notifier.messages, hasLength(1));
+      final notice = back.notifier.messages[adaId]!;
+      expect(notice.text, 'three');
+      expect(notice.count, 3);
+      expect(notice.countWords, '3 new messages');
+      expect(back.notifier.said('message:'), hasLength(3));
+    });
+
+    test('a message the radio hands over twice is notified once', () async {
+      final back = await Back.open();
+      await back.receive(fromAda('one'));
+      await back.receive(fromAda('one'));
+      expect(back.notifier.messages[adaId]!.count, 1);
+      expect(back.notifier.said('message:'), hasLength(1));
+    });
+
+    test('a channel nobody opened stays silent, and its messages count as unread', () async {
+      final back = await Back.open();
+      await back.receive(onPrat('Bo: anyone there'));
+      expect(back.notifier.messages, isEmpty);
+      expect(await unread(back, pratId), 1);
+    });
+
+    test('a channel that was opened once notifies, with the sender before the text', () async {
+      final back = await Back.open();
+      final chat = Chat(back.app, pratId);
+      await chat.open();
+      await chat.close();
+      await back.receive(onPrat('Bo: anyone there'));
+      final notice = back.notifier.messages[pratId]!;
+      expect(notice.title, '#prat');
+      expect(notice.text, 'Bo: anyone there');
+      await back.receive(onPrat('no name here', time: 1700000301));
+      expect(back.notifier.messages[pratId]!.text, 'no name here');
+    });
+
+    test('the opened mark is kept in the store: a channel opened in an earlier run notifies', () async {
+      final store = MemoryChatStore(now: () => phoneTime);
+      await store.markChatOpened(pratId);
+      final back = await Back.open(store: store);
+      await back.receive(onPrat('Bo: anyone there'));
+      expect(back.notifier.messages.keys, [pratId]);
+    });
+
+    test('the conversation on the screen is not notified; one behind it is', () async {
+      final back = await Back.open();
+      final chat = Chat(back.app, adaId);
+      await chat.open();
+      await back.receive(fromAda('one'));
+      expect(back.notifier.messages, isEmpty);
+      back.b.radio.contacts.add(contactFrame(seed: 9, name: 'Bo'));
+      await back.receive(directFrame(seed: 9, text: 'from Bo', time: 1700000400));
+      expect(back.notifier.messages.keys, [boId]);
+      expect(back.notifier.messages[boId]!.title, bo.name);
+    });
+
+    test('with the app in the background the open chat is notified too', () async {
+      final back = await Back.open();
+      final chat = Chat(back.app, adaId);
+      await chat.open();
+      back.lifecycle.toBack();
+      await back.receive(fromAda('one'));
+      expect(back.notifier.messages.keys, [adaId]);
+      expect(back.notifier.messages[adaId]!.title, ada.name);
+    });
+
+    test('opening the conversation clears its notification and starts the count over', () async {
+      final back = await Back.open();
+      await back.receive(fromAda('one'));
+      await back.receive(fromAda('two', time: 1700000201));
+      final chat = Chat(back.app, adaId);
+      await chat.open();
+      await back.settle();
+      expect(back.notifier.messages, isEmpty);
+      await chat.close();
+      await back.receive(fromAda('three', time: 1700000202));
+      expect(back.notifier.messages[adaId]!.count, 1);
+      expect(back.notifier.messages[adaId]!.quiet, isFalse);
+    });
+
+    test('coming back to the app with the chat open clears its notification', () async {
+      final back = await Back.open();
+      final chat = Chat(back.app, adaId);
+      await chat.open();
+      back.lifecycle.toBack();
+      await back.receive(fromAda('one'));
+      expect(back.notifier.messages, hasLength(1));
+      back.lifecycle.toFront();
+      await back.settle();
+      expect(back.notifier.messages, isEmpty);
+    });
+
+    test('a conversation that comes on the screen clears a notification left by an earlier run', () async {
+      final back = await Back.open();
+      final chat = Chat(back.app, adaId);
+      await chat.open();
+      await back.settle();
+      expect(back.notifier.calls, contains('message cleared: $adaId'));
+    });
+
+    test('a queue of messages sounds once; one that comes 10 seconds later sounds again', () async {
+      final back = await Back.open();
+      await back.receive(fromAda('one'));
+      await back.receive(fromAda('two', time: 1700000201));
+      expect(back.notifier.messages[adaId]!.quiet, isTrue);
+      await back.pass(const Duration(seconds: 9));
+      await back.receive(fromAda('three', time: 1700000202));
+      expect(back.notifier.messages[adaId]!.quiet, isTrue, reason: '9 s after the sound');
+      await back.pass(const Duration(seconds: 1));
+      await back.receive(fromAda('four', time: 1700000203));
+      expect(back.notifier.messages[adaId]!.quiet, isFalse, reason: '10 s after the sound');
+      await back.receive(fromAda('five', time: 1700000204));
+      expect(back.notifier.messages[adaId]!.quiet, isTrue, reason: 'the gap counts from the last sound');
+    });
+
+    test('nothing is notified after the notices are put away', () async {
+      final back = await Back.open();
+      await back.background.dispose();
+      await back.receive(fromAda('one'));
+      expect(back.notifier.messages, isEmpty);
+    });
+  });
+
+  group('how the link is, for "radio disconnected"', () {
+    test('working only when connected and started; closed when off with no fault; down otherwise', () {
+      expect(linkHealth(status(LinkState.connected, name: 'Räven')), LinkHealth.working);
+      expect(linkHealth(status(LinkState.connected)), LinkHealth.down);
+      expect(linkHealth(status(LinkState.connecting, name: 'Räven')), LinkHealth.down);
+      expect(linkHealth(status(LinkState.off, fault: LinkFault.radioGone)), LinkHealth.down);
+      expect(linkHealth(status(LinkState.off)), LinkHealth.closed);
+    });
+
+    test('the words: what happened, then what to do, for each fault', () {
+      expect(
+        radioGoneWords(LinkFault.outOfRange, 'Räven'),
+        const NoticeWords('Radio out of reach', 'Räven has been out of reach for 2 minutes. Switch it on and hold it close to the phone.'),
+      );
+      expect(radioGoneWords(LinkFault.radioGone, 'Räven'), radioGoneWords(LinkFault.outOfRange, 'Räven'));
+      expect(radioGoneWords(LinkFault.other, 'Räven'), radioGoneWords(null, 'Räven'));
+      expect(radioGoneWords(LinkFault.outOfRange, null).text, startsWith('The radio has been out of reach'));
+      expect(radioGoneWords(LinkFault.outOfRange, '').text, startsWith('The radio has been'));
+      expect(
+        radioGoneWords(LinkFault.bluetoothOff, 'Räven'),
+        const NoticeWords('Bluetooth is off', 'Räven cannot be reached. Switch Bluetooth on.'),
+      );
+      expect(
+        radioGoneWords(LinkFault.staleBond, 'Räven'),
+        const NoticeWords('Pairing was lost', 'Räven cannot be reached. Open Stafett and search for radios to pair it again.'),
+      );
+      expect(radioGoneWords(LinkFault.pairingRefused, 'Räven'), radioGoneWords(LinkFault.staleBond, 'Räven'));
+      expect(
+        radioGoneWords(LinkFault.permissionMissing, 'Räven'),
+        const NoticeWords(
+          'Stafett may not use Bluetooth',
+          'Räven cannot be reached. Open Stafett, search for radios, and allow it when Android asks.',
+        ),
+      );
+    });
+
+    test('the grace time is 2 minutes: longer than the quick tries of the reconnect schedule take', () {
+      final quick = BleLink.reconnectDelays.take(4).fold(Duration.zero, (sum, wait) => sum + wait + BleLink.connectTimeout);
+      expect(quick, const Duration(seconds: 78));
+      expect(RadioGone.grace, const Duration(minutes: 2));
+      expect(RadioGone.grace, greaterThan(quick + BleLink.reconnectDelays[4]));
+    });
+  });
+
+  group('"radio disconnected"', () {
+    test('a working link that drops: nothing for 2 minutes, then one notification', () async {
+      final back = await Back.open();
+      await back.drop();
+      await back.pass(RadioGone.grace - const Duration(milliseconds: 1));
+      expect(back.notifier.radioGone, isNull);
+      expect(back.background.radioGone.said, isFalse);
+      await back.pass(const Duration(milliseconds: 1));
+      expect(back.notifier.radioGone, radioGoneWords(LinkFault.radioGone, 'Räven'));
+      expect(back.background.radioGone.said, isTrue);
+    });
+
+    test('it is said once, however long the link stays down and whatever it tries', () async {
+      final back = await Back.open();
+      await back.drop();
+      await back.pass(RadioGone.grace);
+      back.b.link.refuseOpen = LinkFault.outOfRange;
+      for (var i = 0; i < 3; i++) {
+        await expectLater(back.app.connect(), throwsA(isA<LinkException>()));
+        await back.pass(const Duration(minutes: 5));
+      }
+      expect(back.notifier.said('radio gone:'), hasLength(1));
+    });
+
+    test('tries to reconnect during the wait do not start it over', () async {
+      final back = await Back.open();
+      await back.drop();
+      await back.pass(const Duration(seconds: 100));
+      back.b.link.refuseOpen = LinkFault.bluetoothOff;
+      await expectLater(back.app.connect(), throwsA(isA<LinkException>()));
+      await back.settle();
+      await back.pass(const Duration(seconds: 20));
+      expect(back.notifier.radioGone, radioGoneWords(LinkFault.bluetoothOff, 'Räven'), reason: 'the fault it has then');
+      await back.pass(const Duration(minutes: 5));
+      expect(back.notifier.said('radio gone:'), hasLength(1), reason: 'one wait, however many tries');
+    });
+
+    test('a link that is back within the wait: nothing is said, then or later', () async {
+      final back = await Back.open();
+      await back.drop();
+      await back.pass(const Duration(seconds: 119));
+      expect(await back.app.connect(), isTrue);
+      await back.pass(const Duration(minutes: 10));
+      expect(back.notifier.calls.where((c) => c.startsWith('radio gone')), isEmpty);
+    });
+
+    test('a link that was back and drops again waits its own 2 minutes, not what was left of the first', () async {
+      final back = await Back.open();
+      await back.drop();
+      await back.pass(const Duration(seconds: 60));
+      expect(await back.app.connect(), isTrue);
+      await back.settle();
+      await back.pass(const Duration(seconds: 40));
+      await back.drop();
+      await back.pass(const Duration(seconds: 119));
+      expect(back.notifier.radioGone, isNull);
+      await back.pass(const Duration(seconds: 1));
+      expect(back.notifier.radioGone, isNotNull);
+    });
+
+    test('a link that is back after it was said: the notification is withdrawn, and a new drop is said again', () async {
+      final back = await Back.open();
+      await back.drop();
+      await back.pass(RadioGone.grace);
+      expect(await back.app.connect(), isTrue);
+      await back.settle();
+      expect(back.notifier.radioGone, isNull);
+      expect(back.notifier.said('radio gone cleared'), hasLength(1));
+      await back.drop();
+      await back.pass(RadioGone.grace);
+      expect(back.notifier.said('radio gone:'), hasLength(2));
+    });
+
+    test('a link closed on purpose says nothing, and withdraws what was said', () async {
+      final back = await Back.open();
+      await back.drop();
+      await back.pass(RadioGone.grace);
+      await back.chosen.choose(null);
+      await back.settle();
+      expect(back.notifier.radioGone, isNull);
+
+      final other = await Back.open();
+      await other.drop();
+      await other.pass(const Duration(seconds: 30));
+      await other.chosen.choose(null);
+      await other.pass(const Duration(minutes: 10));
+      expect(other.notifier.calls.where((c) => c.startsWith('radio gone')), isEmpty);
+    });
+
+    test('after a link was closed on purpose, one that never worked since says nothing', () async {
+      final back = await Back.open();
+      await back.chosen.close();
+      await back.settle();
+      back.b.link.refuseOpen = LinkFault.outOfRange;
+      await expectLater(back.app.connect(), throwsA(isA<LinkException>()));
+      await back.settle();
+      await back.pass(const Duration(minutes: 10));
+      expect(back.notifier.radioGone, isNull);
+    });
+
+    test('a radio that was never reached since the app started says nothing', () async {
+      final back = await Back.open(connect: false);
+      back.b.link.refuseOpen = LinkFault.outOfRange;
+      await expectLater(back.app.connect(), throwsA(isA<LinkException>()));
+      await back.settle();
+      await back.pass(const Duration(minutes: 10));
+      expect(back.notifier.radioGone, isNull);
+    });
+
+    test('put away during the wait: nothing is said', () async {
+      final back = await Back.open();
+      await back.drop();
+      await back.background.dispose();
+      await back.pass(RadioGone.grace);
+      expect(back.notifier.radioGone, isNull);
+    });
+  });
+
+  group('what the service\'s notification says', () {
+    test('the status line\'s words, with the radio\'s name when connected', () {
+      expect(serviceWords(status(LinkState.connected, name: 'Räven', repeaters: 3)), const NoticeWords('Connected to Räven.'));
+      expect(serviceWords(status(LinkState.connected, name: '')), const NoticeWords('Connected.'));
+      expect(serviceWords(status(LinkState.connected)), const NoticeWords('Connecting…'));
+      expect(serviceWords(status(LinkState.connecting)), const NoticeWords('Connecting…'));
+      expect(serviceWords(status(LinkState.connecting, name: 'Räven')), const NoticeWords('Connecting to Räven…'));
+      expect(serviceWords(status(LinkState.off)), const NoticeWords('Not connected.'));
+    });
+
+    test('a fault: the status line\'s sentence, then what to do', () {
+      for (final fault in [LinkFault.outOfRange, LinkFault.radioGone, LinkFault.other]) {
+        expect(
+          serviceWords(status(LinkState.off, fault: fault)),
+          const NoticeWords('Radio out of reach. Trying again.', 'Switch it on and hold it close to the phone.'),
+        );
+      }
+      expect(
+        serviceWords(status(LinkState.off, fault: LinkFault.bluetoothOff)),
+        const NoticeWords('Bluetooth is off.', 'Switch it on to reach the radio.'),
+      );
+      expect(serviceWords(status(LinkState.off, fault: LinkFault.staleBond)), const NoticeWords('Pairing was lost.', 'Open Stafett to fix it.'));
+      expect(serviceWords(status(LinkState.off, fault: LinkFault.pairingRefused)), const NoticeWords('Pairing was lost.', 'Open Stafett to fix it.'));
+      expect(
+        serviceWords(status(LinkState.off, fault: LinkFault.permissionMissing)),
+        const NoticeWords('Stafett may not use Bluetooth.', 'Open Stafett to fix it.'),
+      );
+    });
+
+    test('every state says what the status line says, but for the repeaters', () {
+      for (final s in [
+        status(LinkState.connecting, name: 'Räven'),
+        status(LinkState.off),
+        status(LinkState.off, fault: LinkFault.outOfRange),
+        status(LinkState.off, fault: LinkFault.bluetoothOff),
+      ]) {
+        expect(serviceWords(s).title, statusWords(s, hasRadio: true).words);
+      }
+    });
+
+    test('it runs while a radio is chosen and the switch is on', () {
+      expect(serviceWanted(hasRadio: true, switchedOn: true), isTrue);
+      expect(serviceWanted(hasRadio: true, switchedOn: false), isFalse);
+      expect(serviceWanted(hasRadio: false, switchedOn: true), isFalse);
+    });
+  });
+
+  group('the service', () {
+    test('runs from the start with a radio chosen, and follows the link in the status line\'s words', () async {
+      final back = await Back.open(connect: false);
+      expect(back.notifier.service, const NoticeWords('Not connected.'));
+      expect(await back.app.connect(), isTrue);
+      await back.settle();
+      expect(back.notifier.service, const NoticeWords('Connected to Räven.'));
+      back.b.link.drop();
+      await back.settle();
+      expect(back.notifier.service!.title, 'Radio out of reach. Trying again.');
+    });
+
+    test('its notification is written again only when its words change', () async {
+      final back = await Back.open();
+      final before = back.notifier.said('service:').length;
+      await back.b.hear(regionFrame(1));
+      await back.b.hear(regionFrame(2));
+      expect(back.app.status.repeatersHeard, 2);
+      expect(back.notifier.said('service:'), hasLength(before));
+    });
+
+    test('with no radio chosen it does not run; it starts when one is chosen', () async {
+      final back = await Back.open(connect: false, radio: false);
+      expect(back.notifier.calls, isEmpty);
+      await back.chosen.choose(back.b.link);
+      await back.settle();
+      expect(back.notifier.service, const NoticeWords('Not connected.'));
+    });
+
+    test('"Use another radio" with none chosen stops it', () async {
+      final back = await Back.open();
+      await back.chosen.choose(null);
+      await back.settle();
+      expect(back.notifier.service, isNull);
+      expect(back.notifier.calls.last, 'service stopped');
+      expect(back.notifier.said('service stopped'), hasLength(1));
+    });
+
+    test('the switch is on by default; off stops the service and is remembered; on starts it again', () async {
+      final store = MemoryChatStore(now: () => phoneTime);
+      final back = await Back.open(store: store);
+      final service = back.background.service;
+      expect(service.on, isTrue);
+      await service.setOn(false);
+      expect(service.on, isFalse);
+      expect(back.notifier.service, isNull);
+      expect(await store.loadServiceOn(), isFalse);
+      back.b.link.drop();
+      await back.settle();
+      expect(back.notifier.service, isNull, reason: 'a status change does not start it');
+      expect(back.notifier.said('service stopped'), hasLength(1));
+      await service.setOn(true);
+      expect(back.notifier.service!.title, 'Radio out of reach. Trying again.');
+      expect(await store.loadServiceOn(), isTrue);
+    });
+
+    test('a switch that was turned off in an earlier run is off, and nothing is started', () async {
+      final store = MemoryChatStore(now: () => phoneTime);
+      await store.saveServiceOn(false);
+      final back = await Back.open(store: store);
+      expect(back.background.service.on, isFalse);
+      expect(back.notifier.said('service'), isEmpty);
+    });
+
+    test('a start that Android has not confirmed is asked for again at the next change', () async {
+      final refused = await Back.open(connect: false, radio: false);
+      refused.notifier.refuseService = true;
+      await refused.chosen.choose(refused.b.link);
+      await refused.settle();
+      await refused.chosen.choose(refused.b.link);
+      await refused.settle();
+      expect(refused.notifier.said('service:'), ['service: Not connected.', 'service: Not connected.']);
+    });
+
+    test('messages are notified with the switch off too, while the app lives', () async {
+      final back = await Back.open();
+      await back.background.service.setOn(false);
+      await back.receive(fromAda('one'));
+      expect(back.notifier.messages, hasLength(1));
+    });
+
+    test('put away, it follows nothing more', () async {
+      final back = await Back.open();
+      final calls = back.notifier.calls.length;
+      await back.background.dispose();
+      back.b.link.drop();
+      await back.chosen.choose(null);
+      await pumpEventQueue();
+      expect(back.notifier.calls, hasLength(calls));
+    });
+  });
+}
+
+/// A repeater says a region: one more repeater heard.
+List<int> regionFrame(int repeater) => announcement('se-xxx', repeater: repeater);

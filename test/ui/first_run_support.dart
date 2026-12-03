@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/background/background.dart';
 import 'package:stafett/src/firstrun/kept_radio.dart';
 import 'package:stafett/src/link/ble_radio.dart';
 import 'package:stafett/src/ui/stafett_shell.dart';
@@ -21,7 +22,13 @@ Future<Rig> openRig(WidgetTester tester, {String? country = 'SE', bool advert = 
     (await tester.runAsync(() => Rig.open(country: country, advert: advert, kept: kept)))!;
 
 /// The app as it starts, on a phone of 390 by 844.
-Future<void> showShell(WidgetTester tester, Rig rig, {ThemeMode mode = ThemeMode.light, bool still = false}) async {
+Future<void> showShell(
+  WidgetTester tester,
+  Rig rig, {
+  ThemeMode mode = ThemeMode.light,
+  bool still = false,
+  Background? background,
+}) async {
   phone(tester);
   await tester.pumpWidget(
     MediaQuery(
@@ -31,7 +38,14 @@ Future<void> showShell(WidgetTester tester, Rig rig, {ThemeMode mode = ThemeMode
         disableAnimations: still,
         platformBrightness: mode == ThemeMode.dark ? Brightness.dark : Brightness.light,
       ),
-      child: StafettShell(app: rig.app, link: rig.link, firstRun: rig.firstRun, now: () => noon, useInheritedMediaQuery: true),
+      child: StafettShell(
+        app: rig.app,
+        link: rig.link,
+        firstRun: rig.firstRun,
+        background: background,
+        now: () => noon,
+        useInheritedMediaQuery: true,
+      ),
     ),
   );
   await settle(tester);

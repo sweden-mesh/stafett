@@ -10,10 +10,12 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     // The USB bridge is upstream's file, kept unchanged in its own package.
     private val usbFunctions by lazy { MeshcoreUsbFunctions(this) }
+    private var notices: Notices? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         usbFunctions.configureFlutterEngine(flutterEngine)
+        notices = Notices(this, flutterEngine.dartExecutor.binaryMessenger)
         // The phone's Bluetooth settings, where an old pairing is removed.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "stafett/phone")
             .setMethodCallHandler { call, result ->
@@ -26,7 +28,15 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        notices?.onNewIntent(intent)
+    }
+
     override fun onDestroy() {
+        // The Dart side ends with this screen, and the link with it: a service left running would
+        // say "connected" for a link that is gone.
+        LinkService.stop(this)
         usbFunctions.dispose()
         super.onDestroy()
     }

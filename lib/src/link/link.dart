@@ -17,6 +17,10 @@ abstract class Link {
   /// Why the link went off by itself, if it did.
   LinkFault? get fault;
 
+  /// After a drop this link tries to connect again by itself. One that does not is opened again
+  /// from outside: see `StartConnect`.
+  bool get reconnectsItself;
+
   /// Frames from the radio, one event per frame, without transport framing.
   Stream<Uint8List> get frames;
 
@@ -57,6 +61,9 @@ abstract class LinkBase implements Link {
 
   @override
   Stream<Uint8List> get frames => _frames.stream;
+
+  @override
+  bool get reconnectsItself => false;
 
   void setState(LinkState next, {LinkFault? fault}) {
     _fault = next == LinkState.off ? fault : null;

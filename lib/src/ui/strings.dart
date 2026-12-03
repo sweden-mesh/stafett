@@ -218,6 +218,41 @@ abstract final class Strings {
   static const forgetRadio = 'Forget this radio';
   static const keepRadio = 'Keep this radio';
 
+  // My radio: staying connected, and notifications.
+  static const stayConnected = 'Stay connected in the background';
+  static const switchOn = 'On';
+  static const switchOff = 'Off';
+  static const stayConnectedOn =
+      'Messages come in with the screen off too, and Android shows one notification for it. Switched off, they come in only while Stafett is open. After the phone is restarted, Stafett connects when you open it.';
+  static const stayConnectedOff = 'Messages come in only while Stafett is open.';
+  static const notificationsRefused =
+      'Stafett may not show notifications, so a new message shows only when you open the app. They are allowed in the phone\'s settings.';
+
+  // The notification while Stafett stays connected.
+  static String serviceConnectedTo(String radio) => 'Connected to $radio.';
+  static const serviceOpenToFix = 'Open Stafett to fix it.';
+  static const serviceChannel = 'Connection to the radio';
+  static const serviceChannelAbout = 'One silent notification while Stafett stays connected to the radio.';
+
+  // The notifications for messages.
+  static const messagesChannel = 'Messages';
+  static const messagesChannelAbout = 'New messages, and one notification when the radio has been out of reach for a while.';
+  static String newMessages(int count) => '$count new messages';
+
+  // The "radio disconnected" notification: what happened, then what to do.
+  static const theRadio = 'The radio';
+  static const goneOutOfReach = 'Radio out of reach';
+  static String goneOutOfReachDo(String radio, int minutes) =>
+      '$radio has been out of reach for $minutes minutes. Switch it on and hold it close to the phone.';
+  static const goneBluetoothOff = 'Bluetooth is off';
+  static String goneBluetoothOffDo(String radio) => '$radio cannot be reached. Switch Bluetooth on.';
+  static const gonePairingLost = 'Pairing was lost';
+  static String gonePairingLostDo(String radio) =>
+      '$radio cannot be reached. Open Stafett and search for radios to pair it again.';
+  static const goneNotAllowed = 'Stafett may not use Bluetooth';
+  static String goneNotAllowedDo(String radio) =>
+      '$radio cannot be reached. Open Stafett, search for radios, and allow it when Android asks.';
+
   // My radio: the Advanced part.
   static const advanced = 'Advanced';
   static const show = 'Show';

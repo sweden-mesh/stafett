@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../connector/meshcore_protocol.dart';
+import '../background/app_lifecycle.dart';
 import '../link/link.dart';
 import '../radio/channel_list.dart';
 import '../radio/contact.dart';
@@ -61,6 +62,23 @@ class AppStatus {
   String toString() => 'AppStatus(${link.name}, ${radioName ?? 'not started'}, $scope)';
 }
 
+/// An incoming message that was stored: one the store dropped as a duplicate is none.
+class Arrival {
+  const Arrival(this.conversation, this.title, this.senderName, this.text);
+
+  final ConversationId conversation;
+
+  /// The conversation's name.
+  final String title;
+
+  /// Who wrote a channel message. Null for a direct message, and for a text that carried no name.
+  final String? senderName;
+  final String text;
+
+  @override
+  String toString() => 'Arrival($conversation, $title, ${senderName ?? '-'}: $text)';
+}
+
 /// The one object the screens read: a radio session with everything built on it, and the store,
 /// connected to each other. No Flutter in it.
 ///
@@ -93,6 +111,9 @@ class AppStatus {
 /// - every frame the radio pushes is shown to [RepeatersHeard]. The count is part of [status], and
 ///   it is said again when a repeater leaves the 30 minutes without anything being heard;
 /// - [status] is said again on [statuses] whenever it changes;
+/// - every incoming message that was stored is said on [arrivals], after it is in the store;
+/// - [attention] knows which conversation is on the screen. It is asked by whoever treats a
+///   message there as read;
 /// - a radio that fails is not an error here: what failed is tried again at the next start. What
 ///   else goes wrong while storing goes to [errors], and the next message is still handled.
 class AppState {
@@ -107,12 +128,14 @@ class AppState {
     this.scope,
     DateTime Function() now,
     this._newTimer,
+    AppLifecycle lifecycle,
   ) : tidier = ContactTidier(contacts, store),
+      attention = Attention(lifecycle),
       _repeaters = RepeatersHeard(now: now);
 
   /// Builds everything on [link], which may be off: [connect] opens it. [now] is the phone's clock
   /// and [newTimer] makes every timer, so a test waits for nothing. [countryCode] is the phone's
-  /// country, for the scope.
+  /// country, for the scope. [lifecycle] says whether the app is in front; without one it always is.
   static Future<AppState> open(
     Link link,
     ChatStore store, {
@@ -120,13 +143,14 @@ class AppState {
     Timer Function(Duration, void Function()) newTimer = Timer.new,
     Duration timeout = RadioSession.defaultTimeout,
     String? countryCode,
+    AppLifecycle lifecycle = const AlwaysInFront(),
   }) async {
     final session = RadioSession(link, now: now, timeout: timeout, newTimer: newTimer);
     final contacts = ContactBook(session);
     final channels = ChannelList(session);
     final outbox = Outbox(session);
     final scope = ScopeController(session, outbox, engine: ScopeEngine(countryCode: countryCode));
-    final app = AppState._(link, store, session, contacts, channels, Inbox(session), outbox, scope, now, newTimer);
+    final app = AppState._(link, store, session, contacts, channels, Inbox(session), outbox, scope, now, newTimer, lifecycle);
     app._last = app.status;
     app._subscriptions = [
       session.starts.listen((_) => app._onStart()),
@@ -158,12 +182,14 @@ class AppState {
   final Outbox outbox;
   final ScopeController scope;
   final ContactTidier tidier;
+  final Attention attention;
   final RepeatersHeard _repeaters;
   final Timer Function(Duration, void Function()) _newTimer;
   Timer? _repeaterLeaves;
 
   final StreamController<AppStatus> _statuses = StreamController<AppStatus>.broadcast();
   final StreamController<Object> _errors = StreamController<Object>.broadcast();
+  final StreamController<Arrival> _arrivals = StreamController<Arrival>.broadcast();
   late final List<StreamSubscription<Object?>> _subscriptions;
   late final KeptOwnerScope _ownerScope;
   late AppStatus _last;
@@ -187,6 +213,9 @@ class AppState {
 
   /// Every change of [status].
   Stream<AppStatus> get statuses => _statuses.stream;
+
+  /// Every incoming message that was stored, in the order they were.
+  Stream<Arrival> get arrivals => _arrivals.stream;
 
   /// What the owner chose for the scope: a name, no scope, automatic, or that the radio decides.
   OwnerScope get ownerScope => _ownerScope.ownerScope;
@@ -250,8 +279,10 @@ class AppState {
     await channels.dispose();
     await contacts.dispose();
     await session.dispose();
+    await attention.dispose();
     await _statuses.close();
     await _errors.close();
+    await _arrivals.close();
     await store.close();
   }
 
@@ -326,7 +357,7 @@ class AppState {
           _unplaced++;
           return;
         }
-        await store.addIncoming(ConversationId.channel(slot), message, title: slot.name);
+        await _keep(ConversationId.channel(slot), message, slot.name);
       case DirectMessage():
         final unknown = ConversationId.unknownSender(message.senderKeyPrefix);
         var sender = _sender(unknown);
@@ -335,11 +366,16 @@ class AppState {
           sender = _sender(unknown);
         }
         if (sender == null) {
-          await store.addIncoming(unknown, message, title: unknown.value.substring(2));
+          await _keep(unknown, message, unknown.value.substring(2));
         } else {
-          await store.addIncoming(ConversationId.contact(sender), message, title: sender.name);
+          await _keep(ConversationId.contact(sender), message, sender.name);
         }
     }
+  }
+
+  Future<void> _keep(ConversationId id, IncomingMessage message, String title) async {
+    if (!await store.addIncoming(id, message, title: title)) return;
+    if (!_arrivals.isClosed) _arrivals.add(Arrival(id, title, senderNameOf(message), message.text));
   }
 
   ChannelSlot? _slot(int index) {

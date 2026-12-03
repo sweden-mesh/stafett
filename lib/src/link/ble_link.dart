@@ -38,12 +38,26 @@ void _requireOn(BleAdapter adapter) {
 /// A radio over Bluetooth LE. One notification from the radio is one frame, and one frame to the radio
 /// is one write: this transport has no framing of its own (USB has).
 ///
-/// After a drop it connects again by itself, waiting [reconnectDelays] between tries, until [close],
-/// until Bluetooth is switched off, or until a fault that needs the person (pairing, permission).
+/// After a drop it connects again by itself, waiting [reconnectDelays] between tries: see there
+/// for when the tries end and when they start again.
 class BleLink extends LinkBase {
   BleLink(this.radioId, {required BleRadio radio, TimerFactory timer = Timer.new}) : _radio = radio, _newTimer = timer;
 
-  /// The waits between tries to reconnect; the last one repeats.
+  /// The waits between tries to connect: 1, 2, 5, 10 and 30 seconds, and then 30 seconds again
+  /// for as long as it takes. There is no last try. This is the one schedule of the app, and the
+  /// one place that says it:
+  ///
+  /// - a Bluetooth link that dropped runs it by itself, from the first wait. A try that fails
+  ///   takes the next wait; one that connects ends it, and the next drop starts at 1 second;
+  /// - `StartConnect` runs the same waits around a link that could not be opened when the app
+  ///   started, and around a USB link that dropped: a cable's radio is opened again when it is
+  ///   plugged back in;
+  /// - the tries end at [close], and at a fault only the person can mend: the pairing, the
+  ///   permission, Bluetooth switched off;
+  /// - Bluetooth switched on again starts them over, from 1 second;
+  /// - nothing here knows whether the app is on the screen. The timers run in the app's process,
+  ///   which the foreground service keeps alive with the screen off: the schedule is the same
+  ///   there.
   static const List<Duration> reconnectDelays = [
     Duration(seconds: 1),
     Duration(seconds: 2),
@@ -87,6 +101,9 @@ class BleLink extends LinkBase {
   bool get reconnecting => _timer != null;
 
   @override
+  bool get reconnectsItself => true;
+
+  @override
   Future<void> open() async {
     if (state != LinkState.off) return;
     _wanted = true;
@@ -110,9 +127,9 @@ class BleLink extends LinkBase {
     _bonded = false;
     try {
       await _radio.stopScan();
+      _adapterSubscription ??= _radio.adapterChanges.listen(_onAdapter);
       _requireOn(await _radio.adapter());
       _stillWanted(run);
-      _adapterSubscription ??= _radio.adapterChanges.listen(_onAdapter);
       final device = _device = _radio.device(radioId);
       _bonded = await device.bonded();
       _stillWanted(run);
@@ -164,6 +181,13 @@ class BleLink extends LinkBase {
   }
 
   void _onAdapter(BleAdapter adapter) {
+    if (adapter == BleAdapter.on) {
+      // Bluetooth is back, and it was the reason the link is off: the tries start over.
+      if (state != LinkState.off || fault != LinkFault.bluetoothOff || _timer != null) return;
+      _tries = 0;
+      _schedule();
+      return;
+    }
     if (adapter != BleAdapter.off) return;
     if (state == LinkState.off && _timer == null) return;
     _run++;

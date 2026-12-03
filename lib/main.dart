@@ -4,6 +4,9 @@ import 'package:flutter/widgets.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'src/app/app_state.dart';
+import 'src/background/background.dart';
+import 'src/background/phone/phone_notifier.dart';
+import 'src/background/phone/widgets_lifecycle.dart';
 import 'src/firstrun/country.dart';
 import 'src/firstrun/handler_permissions.dart';
 import 'src/firstrun/kept_radio.dart';
@@ -29,11 +32,13 @@ Future<void> main() async {
   final kept = await store.loadKeptRadio();
   if (kept != null) await link.choose(radios.linkFor(kept));
   final country = countryOf(PlatformDispatcher.instance.locale);
-  final app = await AppState.open(link, store, countryCode: country);
+  final app = await AppState.open(link, store, countryCode: country, lifecycle: WidgetsLifecycle());
+  final background = await Background.start(app, link, PhoneNotifier());
   runApp(
     StafettShell(
       app: app,
       link: link,
+      background: background,
       firstRun: FirstRun(
         radios: radios,
         permissions: HandlerPermissions(),

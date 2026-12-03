@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The baton's three bars for the status bar: the launcher icon's paths, drawn to the edge of 24. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="56"
+    android:viewportHeight="56">
+    <group
+        android:translateX="-26"
+        android:translateY="-26">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M28.37,72.21 L40.74,59.83 L48.17,67.26 L35.79,79.63 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M44.10,56.47 L56.47,44.10 L63.90,51.53 L51.53,63.90 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M59.83,40.74 L72.21,28.37 L79.63,35.79 L67.26,48.17 Z" />
+    </group>
+</vector>

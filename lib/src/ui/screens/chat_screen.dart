@@ -69,6 +69,13 @@ class _ChatScreenState extends State<ChatScreen> {
     _load();
   }
 
+  /// Another screen over this one, or the way back to it: the chat is told.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _chat.cover(!(ModalRoute.isCurrentOf(context) ?? true));
+  }
+
   @override
   void dispose() {
     _chat.close();

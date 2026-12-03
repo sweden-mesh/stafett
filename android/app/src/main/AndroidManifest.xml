@@ -9,10 +9,20 @@
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false"/>
     <!-- Android 13 and newer ask the owner before the app may show a notification. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- The service that keeps the link to the radio alive with the screen off. Nothing starts the
+         app after the phone restarts: there is no boot permission and no receiver. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
     <application
         android:label="Stafett"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <!-- Ends with the app when it is swiped away: the link lives in the app's process. -->
+        <service
+            android:name=".LinkService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice"
+            android:stopWithTask="true" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

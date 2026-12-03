@@ -16,7 +16,7 @@ for block in blocks:
         sys.exit(f"{path}: {old!r} occurs {source.count(old)} times, need 1")
     open(path, "w").write(source.replace(old, new))
     try:
-        passed = subprocess.run(["flutter", "test", test], capture_output=True).returncode == 0
+        passed = subprocess.run(["flutter", "test", "--concurrency=2", test], capture_output=True).returncode == 0
     finally:
         open(path, "w").write(source)
     survived += passed

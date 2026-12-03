@@ -1,0 +1,96 @@
+import 'dart:async';
+
+import '../app/app_state.dart';
+import '../store/chat_store.dart';
+import '../ui/strings.dart';
+import 'notifier.dart';
+
+/// Whether a message that just came gets a notification.
+///
+/// - Never for the conversation that is on the screen: it is read there.
+/// - A direct message always.
+/// - A channel message only when the owner has opened that channel's chat at least once. Writing
+///   in a channel is done from its chat, so a channel written in is an opened one. A channel the
+///   radio came with and nobody looked at stays silent: its messages wait in the list.
+bool notifiesFor({required bool channel, required bool opened, required bool onScreen}) =>
+    !onScreen && (!channel || opened);
+
+/// Whether a notification only changes its words. The phone makes its sound for a conversation's
+/// first message, and again for one that comes [MessageNotices.soundGap] or more after the last
+/// sound: a queue of messages read from the radio in one go sounds once.
+bool staysQuiet({required DateTime? lastSound, required DateTime now}) =>
+    lastSound != null && now.difference(lastSound) < MessageNotices.soundGap;
+
+/// The opened mark of a conversation, among the store's settings.
+extension OpenedChats on ChatStore {
+  /// The chat of [id] was on the screen at least once.
+  Future<bool> chatOpened(ConversationId id) async => await setting('chat.opened.$id') != null;
+
+  Future<void> markChatOpened(ConversationId id) => putSetting('chat.opened.$id', '1');
+}
+
+/// One notification per conversation with messages the person has not seen.
+///
+/// The rules:
+/// - a stored incoming message is notified when [notifiesFor] says so. The notification's title is
+///   the conversation's name and its text the newest message, in a channel with the sender's name
+///   before it; from the second message on it says how many came;
+/// - a conversation that comes on the screen loses its notification and its count, also one left
+///   in the phone's list by an earlier run of the app;
+/// - a message the store dropped as a duplicate never gets here: [AppState.arrivals] has none.
+class MessageNotices {
+  MessageNotices(this.app, this.notifier, {DateTime Function() now = DateTime.now}) : _now = now {
+    _subscriptions = [
+      app.arrivals.listen((arrival) => _work = _work.then((_) => _arrived(arrival))),
+      app.attention.changes.listen(_seen),
+    ];
+  }
+
+  static const Duration soundGap = Duration(seconds: 10);
+
+  final AppState app;
+  final Notifier notifier;
+  final DateTime Function() _now;
+  late final List<StreamSubscription<Object?>> _subscriptions;
+  final Map<ConversationId, int> _counts = {};
+  final Map<ConversationId, DateTime> _sounded = {};
+  Future<void> _work = Future<void>.value();
+
+  /// Ends when every message that has come so far was looked at.
+  Future<void> get settled => _work;
+
+  Future<void> _arrived(Arrival arrival) async {
+    final id = arrival.conversation;
+    final opened = id.isChannel && await app.store.chatOpened(id);
+    if (!notifiesFor(channel: id.isChannel, opened: opened, onScreen: app.attention.onScreen == id)) return;
+    final count = (_counts[id] ?? 0) + 1;
+    _counts[id] = count;
+    final now = _now();
+    final quiet = staysQuiet(lastSound: _sounded[id], now: now);
+    if (!quiet) _sounded[id] = now;
+    final sender = arrival.senderName;
+    await notifier.showMessage(
+      MessageNotice(
+        conversation: id,
+        title: arrival.title,
+        text: sender == null ? arrival.text : Strings.fromSender(sender, arrival.text),
+        count: count,
+        countWords: count > 1 ? Strings.newMessages(count) : null,
+        quiet: quiet,
+      ),
+    );
+  }
+
+  void _seen(ConversationId? id) {
+    if (id == null) return;
+    _counts.remove(id);
+    _sounded.remove(id);
+    _work = _work.then((_) => notifier.clearMessage(id));
+  }
+
+  Future<void> dispose() async {
+    for (final subscription in _subscriptions) {
+      await subscription.cancel();
+    }
+  }
+}
