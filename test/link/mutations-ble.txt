@@ -1,0 +1,562 @@
+lib/src/link/ble_faults.dart
+----
+        case 8: // supervision timeout
+
+----
+
+----
+test/link/ble_faults_test.dart
+====
+lib/src/link/ble_faults.dart
+----
+        case 62: // the connection was never established
+
+----
+
+----
+test/link/ble_faults_test.dart
+====
+lib/src/link/ble_faults.dart
+----
+        case 133: // Android's catch-all for a connect that failed
+
+----
+
+----
+test/link/ble_faults_test.dart
+====
+lib/src/link/ble_faults.dart
+----
+        case 19: // ended by the radio
+
+----
+
+----
+test/link/ble_faults_test.dart
+====
+lib/src/link/ble_faults.dart
+----
+        case 21: // the radio switched off
+
+----
+
+----
+test/link/ble_faults_test.dart
+====
+lib/src/link/ble_faults.dart
+----
+        case 5: // authentication failure
+
+----
+
+----
+test/link/ble_faults_test.dart
+====
+lib/src/link/ble_faults.dart
+----
+        case 6: // PIN or key missing
+
+----
+
+----
+test/link/ble_faults_test.dart
+====
+lib/src/link/ble_faults.dart
+----
+return settingUp ? refused : gone;
+----
+return refused;
+----
+test/link/ble_faults_test.dart
+====
+lib/src/link/ble_faults.dart
+----
+return settingUp ? refused : gone;
+----
+return gone;
+----
+test/link/ble_faults_test.dart
+====
+lib/src/link/ble_faults.dart
+----
+        case 5: // insufficient authentication
+
+----
+
+----
+test/link/ble_faults_test.dart
+====
+lib/src/link/ble_faults.dart
+----
+        case 8: // insufficient authorisation
+
+----
+
+----
+test/link/ble_faults_test.dart
+====
+lib/src/link/ble_faults.dart
+----
+        case 15: // insufficient encryption
+
+----
+
+----
+test/link/ble_faults_test.dart
+====
+lib/src/link/ble_faults.dart
+----
+        case 137: // authentication failed
+
+----
+
+----
+test/link/ble_faults_test.dart
+====
+lib/src/link/ble_faults.dart
+----
+          return refused;
+        case 133:
+          return away;
+----
+          return refused;
+        case 133:
+          return gone;
+----
+test/link/ble_faults_test.dart
+====
+lib/src/link/ble_faults.dart
+----
+  final refused = bonded
+
+----
+  final refused = !bonded
+
+----
+test/link/ble_faults_test.dart
+====
+lib/src/link/ble_faults.dart
+----
+'Bluetooth failed (code $code).'
+----
+'Bluetooth failed.'
+----
+test/link/ble_faults_test.dart
+====
+lib/src/link/ble_faults.dart
+----
+    case BleFailureKind.timeout:
+      return away;
+----
+    case BleFailureKind.timeout:
+      return gone;
+----
+test/link/ble_faults_test.dart
+====
+lib/src/link/ble_faults.dart
+----
+      fault == LinkFault.staleBond ||
+
+----
+
+----
+test/link/ble_faults_test.dart
+====
+lib/src/link/ble_faults.dart
+----
+      fault == LinkFault.pairingRefused ||
+
+----
+
+----
+test/link/ble_faults_test.dart
+====
+lib/src/link/ble_faults.dart
+----
+      fault == LinkFault.bluetoothOff ||
+
+----
+
+----
+test/link/ble_faults_test.dart
+====
+lib/src/link/ble_faults.dart
+----
+fault == LinkFault.permissionMissing;
+----
+false;
+----
+test/link/ble_faults_test.dart
+====
+lib/src/link/ble_faults.dart
+----
+Remove the radio from the phone\'s Bluetooth settings and pair again.
+----
+Pair again.
+----
+test/link/ble_faults_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    Duration(seconds: 1),
+
+----
+
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    Duration(seconds: 5),
+
+----
+
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    Duration(seconds: 30),
+
+----
+    Duration(seconds: 60),
+
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+reconnectDelays[_tries < reconnectDelays.length ? _tries : reconnectDelays.length - 1]
+----
+reconnectDelays[_tries % reconnectDelays.length]
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+      if (fault == null) {
+        _tries = 0;
+
+----
+      if (fault == null) {
+
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    _cancelTimer();
+    _tries = 0;
+
+----
+    _cancelTimer();
+
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    _wanted = true;
+    _cancelTimer();
+
+----
+    _wanted = true;
+
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+} else if (!identical(fault, _closed) && _wanted && !fault.needsPerson) {
+----
+} else if (!identical(fault, _closed) && _wanted) {
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+      if (!fault.needsPerson) _schedule();
+----
+      _schedule();
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+      if (!fault.needsPerson) _schedule();
+----
+
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    _wanted = false;
+    _run++;
+    _cancelTimer();
+
+----
+    _wanted = false;
+    _run++;
+
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    _wanted = false;
+    _run++;
+
+----
+    _wanted = false;
+
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    _run++;
+    _cancelTimer();
+    unawaited(_letGo());
+    _fail(const BleFault(LinkFault.bluetoothOff
+----
+    _run++;
+    unawaited(_letGo());
+    _fail(const BleFault(LinkFault.bluetoothOff
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    if (state == LinkState.off && _timer == null) return;
+
+----
+
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    if (adapter != BleAdapter.off) return;
+
+----
+
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+      await _radio.stopScan();
+      _requireOn
+----
+      _requireOn
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+      _requireOn(await _radio.adapter());
+      _stillWanted(run);
+----
+      _stillWanted(run);
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+  if (adapter == BleAdapter.unauthorized) throw const BleFailure(BleFailureKind.permission);
+
+----
+
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+        _mtu = device.mtu;
+----
+        rethrow;
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+await device.requestMtu(wantedMtu)
+----
+await device.requestMtu(23)
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    await connection?.cancel();
+
+----
+
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    await notify?.cancel();
+
+----
+
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    await device?.disconnect();
+
+----
+
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    await adapter?.cancel();
+
+----
+
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+      if (_droppedInSetup) throw BleFailure(BleFailureKind.link, code: _dropCode);
+
+----
+
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+      final cause = error is BleFailure && error.code == null && _droppedInSetup
+
+----
+      final cause = error is BleFailure && error.code == null && false
+
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+      _droppedInSetup = true;
+      _dropCode = event.code;
+----
+      _droppedInSetup = true;
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    if (frame.isNotEmpty) deliver(frame);
+----
+    deliver(frame);
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    if (frame.length > maxFrame) {
+----
+    if (frame.length >= maxFrame) {
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    if (frame.length > maxFrame) {
+----
+    if (frame.length > maxFrame + 1) {
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+  static const int _writeOverhead = 3;
+----
+  static const int _writeOverhead = 0;
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    requireConnected();
+    if (frame.length
+----
+    if (frame.length
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    if (state != LinkState.off) return;
+
+----
+
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    if (identical(fault, _closed) && this.fault != null) throw LinkException(this.fault!, _words);
+
+----
+
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+      await device.connect(connectTimeout);
+      _stillWanted(run);
+----
+      await device.connect(connectTimeout);
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+      final fault = bleFault(error, bonded: _bonded, settingUp: false);
+      throw LinkException(fault.fault, fault.words);
+----
+      rethrow;
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+      _bonded = await device.bonded();
+----
+      await device.bonded();
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    _words = fault.words;
+
+----
+
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+String? get faultWords => fault == null ? null : _words;
+----
+String? get faultWords => _words;
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+bleFault(BleFailure(BleFailureKind.link, code: event.code), bonded: _bonded, settingUp: false)
+----
+bleFault(BleFailure(BleFailureKind.link, code: event.code), bonded: _bonded, settingUp: true)
+----
+test/link/ble_link_test.dart

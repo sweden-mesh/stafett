@@ -4,7 +4,7 @@ import 'dart:typed_data';
 enum LinkState { off, connecting, connected }
 
 /// Why a link is off, in words the app can show. Null while it is not off, or was closed on purpose.
-enum LinkFault { outOfRange, pairingRefused, staleBond, permissionMissing, radioGone, other }
+enum LinkFault { outOfRange, pairingRefused, staleBond, bluetoothOff, permissionMissing, radioGone, other }
 
 /// A byte pipe to one radio: whole companion frames in, whole frames out. Bluetooth and USB are links;
 /// everything above (the session, the scope engine, the screens) sees only this.

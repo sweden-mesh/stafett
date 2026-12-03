@@ -1,0 +1,241 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'ble_faults.dart';
+import 'ble_radio.dart';
+import 'link.dart';
+
+typedef TimerFactory = Timer Function(Duration delay, void Function() run);
+
+/// Finds radios. A scan ends by itself after [timeout], and when a [BleLink] starts to connect.
+class BleScanner {
+  BleScanner(this._radio, {this.timeout = const Duration(seconds: 10)});
+
+  final BleRadio _radio;
+  final Duration timeout;
+
+  Stream<FoundRadio> get found => _radio.found;
+
+  /// Throws [LinkException] when the phone cannot scan (Bluetooth off, permission missing).
+  Future<void> start() async {
+    try {
+      _requireOn(await _radio.adapter());
+      await _radio.startScan(timeout);
+    } catch (error) {
+      final fault = bleFault(error, bonded: false, settingUp: true);
+      throw LinkException(fault.fault, fault.words);
+    }
+  }
+
+  Future<void> stop() => _radio.stopScan();
+}
+
+void _requireOn(BleAdapter adapter) {
+  if (adapter == BleAdapter.off) throw const BleFailure(BleFailureKind.adapterOff);
+  if (adapter == BleAdapter.unauthorized) throw const BleFailure(BleFailureKind.permission);
+}
+
+/// A radio over Bluetooth LE. One notification from the radio is one frame, and one frame to the radio
+/// is one write: this transport has no framing of its own (USB has).
+///
+/// After a drop it connects again by itself, waiting [reconnectDelays] between tries, until [close],
+/// until Bluetooth is switched off, or until a fault that needs the person (pairing, permission).
+class BleLink extends LinkBase {
+  BleLink(this.radioId, {required BleRadio radio, TimerFactory timer = Timer.new}) : _radio = radio, _newTimer = timer;
+
+  /// The waits between tries to reconnect; the last one repeats.
+  static const List<Duration> reconnectDelays = [
+    Duration(seconds: 1),
+    Duration(seconds: 2),
+    Duration(seconds: 5),
+    Duration(seconds: 10),
+    Duration(seconds: 30),
+  ];
+
+  /// What upstream asks for: room for the longest companion frame in one write.
+  static const int wantedMtu = 185;
+  static const Duration connectTimeout = Duration(seconds: 15);
+
+  /// Bytes of each write that the link itself uses.
+  static const int _writeOverhead = 3;
+
+  final String radioId;
+  final BleRadio _radio;
+  final TimerFactory _newTimer;
+
+  BleDevice? _device;
+  StreamSubscription<BleAdapter>? _adapterSubscription;
+  StreamSubscription<BleConnection>? _connectionSubscription;
+  StreamSubscription<Uint8List>? _notifySubscription;
+  Timer? _timer;
+  String _words = '';
+  int _mtu = 23;
+  int _run = 0;
+  int _tries = 0;
+  bool _wanted = false;
+  bool _bonded = false;
+  bool _droppedInSetup = false;
+  int? _dropCode;
+
+  /// The sentence for [fault], or null when there is none.
+  String? get faultWords => fault == null ? null : _words;
+
+  /// The longest frame [send] takes on the link as it is now.
+  int get maxFrame => _mtu - _writeOverhead;
+
+  /// A try to reconnect is waiting.
+  bool get reconnecting => _timer != null;
+
+  @override
+  Future<void> open() async {
+    if (state != LinkState.off) return;
+    _wanted = true;
+    _cancelTimer();
+    _tries = 0;
+    final fault = await _attempt();
+    if (fault == null) return;
+    // Stopped from outside while connecting: by close(), or by Bluetooth being switched off.
+    if (identical(fault, _closed) && this.fault != null) throw LinkException(this.fault!, _words);
+    throw LinkException(fault.fault, fault.words);
+  }
+
+  static const BleFault _closed = BleFault(LinkFault.other, 'closed');
+
+  /// One try to connect. Returns null when connected, the fault when not, [_closed] when [close] came first.
+  Future<BleFault?> _attempt() async {
+    final run = ++_run;
+    setState(LinkState.connecting);
+    _droppedInSetup = false;
+    _dropCode = null;
+    _bonded = false;
+    try {
+      await _radio.stopScan();
+      _requireOn(await _radio.adapter());
+      _stillWanted(run);
+      _adapterSubscription ??= _radio.adapterChanges.listen(_onAdapter);
+      final device = _device = _radio.device(radioId);
+      _bonded = await device.bonded();
+      _stillWanted(run);
+      await device.connect(connectTimeout);
+      _stillWanted(run);
+      _connectionSubscription = device.connection.listen(_onConnection);
+      try {
+        _mtu = await device.requestMtu(wantedMtu);
+      } on BleFailure {
+        _mtu = device.mtu;
+      }
+      _stillWanted(run);
+      await device.discover();
+      _stillWanted(run);
+      _notifySubscription = device.notifications.listen(_onNotification);
+      await device.subscribe();
+      _stillWanted(run);
+      if (_droppedInSetup) throw BleFailure(BleFailureKind.link, code: _dropCode);
+      setState(LinkState.connected);
+      return null;
+    } catch (error) {
+      if (run != _run) return _closed;
+      final cause = error is BleFailure && error.code == null && _droppedInSetup
+          ? BleFailure(BleFailureKind.link, code: _dropCode)
+          : error;
+      final fault = bleFault(cause, bonded: _bonded, settingUp: true);
+      await _letGo();
+      if (run != _run) return _closed;
+      _fail(fault);
+      return fault;
+    }
+  }
+
+  void _stillWanted(int run) {
+    if (run != _run) throw const BleFailure(BleFailureKind.other, text: 'closed');
+  }
+
+  void _onConnection(BleConnection event) {
+    if (event.connected) return;
+    if (state == LinkState.connected) {
+      final fault = bleFault(BleFailure(BleFailureKind.link, code: event.code), bonded: _bonded, settingUp: false);
+      unawaited(_letGo());
+      _fail(fault);
+      if (!fault.needsPerson) _schedule();
+    } else {
+      _droppedInSetup = true;
+      _dropCode = event.code;
+    }
+  }
+
+  void _onAdapter(BleAdapter adapter) {
+    if (adapter != BleAdapter.off) return;
+    if (state == LinkState.off && _timer == null) return;
+    _run++;
+    _cancelTimer();
+    unawaited(_letGo());
+    _fail(const BleFault(LinkFault.bluetoothOff, bluetoothOffWords));
+  }
+
+  void _onNotification(Uint8List frame) {
+    if (frame.isNotEmpty) deliver(frame);
+  }
+
+  void _fail(BleFault fault) {
+    _words = fault.words;
+    setState(LinkState.off, fault: fault.fault);
+  }
+
+  void _schedule() {
+    final delay = reconnectDelays[_tries < reconnectDelays.length ? _tries : reconnectDelays.length - 1];
+    _tries++;
+    _timer = _newTimer(delay, () async {
+      _timer = null;
+      final fault = await _attempt();
+      if (fault == null) {
+        _tries = 0;
+      } else if (!identical(fault, _closed) && _wanted && !fault.needsPerson) {
+        _schedule();
+      }
+    });
+  }
+
+  void _cancelTimer() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  /// Ends the subscriptions and the connection of the try that is over.
+  Future<void> _letGo() async {
+    final connection = _connectionSubscription;
+    final notify = _notifySubscription;
+    final device = _device;
+    _connectionSubscription = null;
+    _notifySubscription = null;
+    _device = null;
+    await connection?.cancel();
+    await notify?.cancel();
+    await device?.disconnect();
+  }
+
+  @override
+  Future<void> send(Uint8List frame) async {
+    requireConnected();
+    if (frame.length > maxFrame) {
+      throw LinkException(LinkFault.other, 'A frame of ${frame.length} bytes does not fit in one write of $maxFrame.');
+    }
+    try {
+      await _device!.write(frame);
+    } on BleFailure catch (error) {
+      final fault = bleFault(error, bonded: _bonded, settingUp: false);
+      throw LinkException(fault.fault, fault.words);
+    }
+  }
+
+  @override
+  Future<void> close() async {
+    _wanted = false;
+    _run++;
+    _cancelTimer();
+    final adapter = _adapterSubscription;
+    _adapterSubscription = null;
+    setState(LinkState.off);
+    await adapter?.cancel();
+    await _letGo();
+  }
+}

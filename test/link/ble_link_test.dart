@@ -1,0 +1,517 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/link/ble_link.dart';
+import 'package:stafett/src/link/ble_radio.dart';
+import 'package:stafett/src/link/link.dart';
+
+import 'fake_ble_radio.dart';
+
+class Bench {
+  Bench() {
+    link = BleLink('R1', radio: phone, timer: timers.call);
+    link.states.listen(states.add);
+    link.frames.listen(frames.add);
+  }
+
+  final FakeBleRadio phone = FakeBleRadio();
+  final FakeTimers timers = FakeTimers();
+  late final BleLink link;
+  final List<LinkState> states = [];
+  final List<Uint8List> frames = [];
+
+  FakeBleDevice get radio => phone.radio('R1');
+
+  /// Lets the waiting reconnect timer run out and the try finish.
+  Future<void> fire() async {
+    timers.fire();
+    await pumpEventQueue();
+  }
+}
+
+Matcher throwsFault(LinkFault fault) => throwsA(isA<LinkException>().having((e) => e.fault, 'fault', fault));
+
+const link8 = BleFailure(BleFailureKind.link, code: 8);
+const link133 = BleFailure(BleFailureKind.link, code: 133);
+
+void main() {
+  group('connecting', () {
+    test('open stops the scan, connects, asks for the MTU, discovers and subscribes, in that order', () async {
+      final b = Bench();
+      await b.link.open();
+      await pumpEventQueue();
+      expect(b.phone.calls, ['stopScan', 'connect', 'requestMtu', 'discover', 'subscribe']);
+      expect(b.states, [LinkState.connecting, LinkState.connected]);
+      expect(b.link.fault, isNull);
+      expect(b.link.faultWords, isNull);
+      expect(b.radio.askedMtu, 185);
+      expect(b.radio.connectTimeout, const Duration(seconds: 15));
+    });
+
+    test('a running scan is stopped when a connect starts', () async {
+      final b = Bench();
+      await BleScanner(b.phone).start();
+      expect(b.phone.scanning, isTrue);
+      b.radio.connectGate = Completer<void>();
+      final opening = b.link.open();
+      await pumpEventQueue();
+      expect(b.phone.scanning, isFalse);
+      expect(b.link.state, LinkState.connecting);
+      b.radio.connectGate!.complete();
+      await opening;
+    });
+
+    test('a second open while connected does nothing', () async {
+      final b = Bench();
+      await b.link.open();
+      await b.link.open();
+      expect(b.phone.calls.where((c) => c == 'connect'), hasLength(1));
+      expect(b.radio.notificationListeners, hasLength(1));
+    });
+
+    test('a refused MTU request is not a fault: the link keeps the size it has', () async {
+      final b = Bench();
+      b.radio
+        ..mtuError = const BleFailure(BleFailureKind.gatt, code: 4)
+        ..mtu = 23;
+      await b.link.open();
+      expect(b.link.state, LinkState.connected);
+      expect(b.link.maxFrame, 20);
+    });
+
+    test('with Bluetooth off nothing is tried, and the fault says so', () async {
+      final b = Bench()..phone.adapterNow = BleAdapter.off;
+      await expectLater(b.link.open(), throwsFault(LinkFault.bluetoothOff));
+      expect(b.link.state, LinkState.off);
+      expect(b.link.fault, LinkFault.bluetoothOff);
+      expect(b.link.faultWords, 'Bluetooth is switched off on the phone.');
+      expect(b.phone.calls, isNot(contains('connect')));
+      expect(b.timers.asked, isEmpty);
+    });
+
+    test('without the permission nothing is tried, and the fault says so', () async {
+      final b = Bench()..phone.adapterNow = BleAdapter.unauthorized;
+      await expectLater(b.link.open(), throwsFault(LinkFault.permissionMissing));
+      expect(b.link.fault, LinkFault.permissionMissing);
+      expect(b.phone.calls, isNot(contains('connect')));
+    });
+
+    test('a radio that is not there: off, out of range, the words in the exception, no retry by itself', () async {
+      final b = Bench()..radio.connectError = link133;
+      await expectLater(
+        b.link.open(),
+        throwsA(
+          isA<LinkException>()
+              .having((e) => e.fault, 'fault', LinkFault.outOfRange)
+              .having((e) => e.detail, 'detail', contains('not found')),
+        ),
+      );
+      await pumpEventQueue();
+      expect(b.states, [LinkState.connecting, LinkState.off]);
+      expect(b.link.fault, LinkFault.outOfRange);
+      expect(b.link.faultWords, contains('not found'));
+      expect(b.phone.calls.last, 'disconnect');
+      expect(b.timers.asked, isEmpty);
+    });
+
+    test('a connect that times out is a radio out of range', () async {
+      final b = Bench()..radio.connectError = const BleFailure(BleFailureKind.timeout);
+      await expectLater(b.link.open(), throwsFault(LinkFault.outOfRange));
+    });
+
+    test('a refusal at subscribe is a wrong PIN when the phone had no pairing', () async {
+      final b = Bench()..radio.subscribeError = const BleFailure(BleFailureKind.gatt, code: 5);
+      await expectLater(b.link.open(), throwsFault(LinkFault.pairingRefused));
+      expect(b.link.fault, LinkFault.pairingRefused);
+      expect(b.radio.notificationListeners, isEmpty);
+      expect(b.radio.connectionListeners, isEmpty);
+      expect(b.radio.connected, isFalse);
+    });
+
+    test('the same refusal is a stale bond when the phone had a pairing', () async {
+      final b = Bench();
+      b.radio
+        ..isBonded = true
+        ..subscribeError = const BleFailure(BleFailureKind.gatt, code: 15);
+      await expectLater(b.link.open(), throwsFault(LinkFault.staleBond));
+      expect(b.link.faultWords, contains('Remove the radio from the phone\'s Bluetooth settings and pair again.'));
+    });
+
+    test('a device without the MeshCore service is refused in words', () async {
+      final b = Bench()..radio.discoverError = const BleFailure(BleFailureKind.notMeshCore);
+      await expectLater(b.link.open(), throwsFault(LinkFault.other));
+      expect(b.link.faultWords, contains('MeshCore'));
+      expect(b.phone.calls, isNot(contains('subscribe')));
+    });
+
+    test('a drop while the phone asks for the PIN fails the open with the drop\'s reason', () async {
+      final b = Bench();
+      b.radio
+        ..isBonded = true
+        ..duringSubscribe = () => b.radio.drop(22);
+      await expectLater(b.link.open(), throwsFault(LinkFault.staleBond));
+      expect(b.link.state, LinkState.off);
+      expect(b.timers.asked, isEmpty);
+    });
+
+    test('an operation that fails because the link dropped takes the drop\'s reason', () async {
+      final b = Bench();
+      b.radio
+        ..duringSubscribe = (() => b.radio.drop(8))
+        ..subscribeError = const BleFailure(BleFailureKind.link);
+      await expectLater(b.link.open(), throwsFault(LinkFault.outOfRange));
+    });
+
+    test('an unknown code keeps its number', () async {
+      final b = Bench()..radio.connectError = const BleFailure(BleFailureKind.link, code: 59);
+      await expectLater(
+        b.link.open(),
+        throwsA(isA<LinkException>().having((e) => e.detail, 'detail', 'Bluetooth failed (code 59).')),
+      );
+    });
+
+    test('close during a connect: off without a fault, nothing left listening, and no later change', () async {
+      final b = Bench();
+      b.radio.connectGate = Completer<void>();
+      final opening = b.link.open();
+      final failed = expectLater(opening, throwsA(isA<LinkException>()));
+      await pumpEventQueue();
+      await b.link.close();
+      b.radio.connectGate!.complete();
+      await failed;
+      await pumpEventQueue();
+      expect(b.states, [LinkState.connecting, LinkState.off]);
+      expect(b.link.fault, isNull);
+      expect(b.radio.notificationListeners, isEmpty);
+      expect(b.radio.connectionListeners, isEmpty);
+      expect(b.phone.adapterListeners, isEmpty);
+      expect(b.phone.calls, isNot(contains('discover')));
+    });
+  });
+
+  group('frames', () {
+    test('one notification is one frame, as it came', () async {
+      final b = Bench();
+      await b.link.open();
+      b.radio.notify([5, 1, 2, 3]);
+      b.radio.notify([6]);
+      await pumpEventQueue();
+      expect(b.frames, [
+        [5, 1, 2, 3],
+        [6],
+      ]);
+    });
+
+    test('an empty notification is no frame', () async {
+      final b = Bench();
+      await b.link.open();
+      b.radio.notify([]);
+      await pumpEventQueue();
+      expect(b.frames, isEmpty);
+    });
+
+    test('one frame is one write, unchanged', () async {
+      final b = Bench();
+      await b.link.open();
+      final frame = Uint8List.fromList(List.generate(182, (i) => i));
+      await b.link.send(frame);
+      expect(b.radio.written, [frame]);
+    });
+
+    test('a frame longer than the MTU allows is refused, not cut', () async {
+      final b = Bench();
+      await b.link.open();
+      expect(b.link.maxFrame, 182);
+      await expectLater(
+        b.link.send(Uint8List(183)),
+        throwsA(isA<LinkException>().having((e) => e.detail, 'detail', contains('183'))),
+      );
+      expect(b.radio.written, isEmpty);
+      expect(b.link.state, LinkState.connected);
+    });
+
+    test('sending while off is refused', () async {
+      final b = Bench();
+      await expectLater(b.link.send(Uint8List.fromList([1])), throwsFault(LinkFault.radioGone));
+      expect(b.radio.written, isEmpty);
+    });
+
+    test('a write the phone refuses is thrown in words and leaves the state alone', () async {
+      final b = Bench();
+      await b.link.open();
+      b.radio.writeError = link8;
+      await expectLater(b.link.send(Uint8List.fromList([1])), throwsFault(LinkFault.outOfRange));
+      expect(b.link.state, LinkState.connected);
+    });
+  });
+
+  group('a drop and the way back', () {
+    test('a drop turns the link off with the reason and tries again after 1 s', () async {
+      final b = Bench();
+      await b.link.open();
+      b.radio.drop(19);
+      await pumpEventQueue();
+      expect(b.states, [LinkState.connecting, LinkState.connected, LinkState.off]);
+      expect(b.link.fault, LinkFault.radioGone);
+      expect(b.link.faultWords, 'The radio dropped the link.');
+      expect(b.timers.asked, [const Duration(seconds: 1)]);
+      expect(b.link.reconnecting, isTrue);
+      expect(b.radio.notificationListeners, isEmpty);
+      expect(b.radio.connectionListeners, isEmpty);
+    });
+
+    test('a supervision timeout says out of range, and is retried too', () async {
+      final b = Bench();
+      await b.link.open();
+      b.radio.drop(8);
+      await pumpEventQueue();
+      expect(b.link.fault, LinkFault.outOfRange);
+      expect(b.timers.waiting, 1);
+    });
+
+    test('the waits are 1, 2, 5, 10, 30 s and then 30 s each time', () async {
+      final b = Bench();
+      await b.link.open();
+      b.radio.connectError = link133;
+      b.radio.drop(8);
+      await pumpEventQueue();
+      for (var i = 0; i < 7; i++) {
+        await b.fire();
+      }
+      expect(b.timers.asked.map((d) => d.inSeconds), [1, 2, 5, 10, 30, 30, 30, 30]);
+      expect(b.timers.waiting, 1);
+      expect(b.link.state, LinkState.off);
+      expect(b.link.fault, LinkFault.outOfRange);
+    });
+
+    test('a try shows as connecting, and a reconnect leaves one subscription and one frame per notification', () async {
+      final b = Bench();
+      await b.link.open();
+      b.radio.drop(19);
+      await pumpEventQueue();
+      await b.fire();
+      expect(b.states, [LinkState.connecting, LinkState.connected, LinkState.off, LinkState.connecting, LinkState.connected]);
+      expect(b.link.fault, isNull);
+      expect(b.link.reconnecting, isFalse);
+      expect(b.timers.waiting, 0);
+      expect(b.radio.notificationListeners, hasLength(1));
+      expect(b.radio.connectionListeners, hasLength(1));
+      expect(b.phone.adapterListeners, hasLength(1));
+      b.radio.notify([7, 7]);
+      await pumpEventQueue();
+      expect(b.frames, [
+        [7, 7],
+      ]);
+      await b.link.send(Uint8List.fromList([1]));
+      expect(b.radio.written, hasLength(1));
+    });
+
+    test('after a reconnect the waits start from 1 s again', () async {
+      final b = Bench();
+      await b.link.open();
+      b.radio.connectError = link133;
+      b.radio.drop(19);
+      await pumpEventQueue();
+      await b.fire();
+      await b.fire();
+      b.radio.connectError = null;
+      await b.fire();
+      expect(b.link.state, LinkState.connected);
+      b.radio.drop(19);
+      await pumpEventQueue();
+      expect(b.timers.asked.map((d) => d.inSeconds), [1, 2, 5, 1]);
+    });
+
+    test('close stops the retries', () async {
+      final b = Bench();
+      await b.link.open();
+      b.radio.drop(19);
+      await pumpEventQueue();
+      await b.link.close();
+      expect(b.timers.waiting, 0);
+      expect(b.link.reconnecting, isFalse);
+      expect(b.link.state, LinkState.off);
+      expect(b.link.fault, isNull);
+      expect(b.link.faultWords, isNull);
+      expect(b.phone.adapterListeners, isEmpty);
+    });
+
+    test('close on a connected link disconnects, without a fault or a retry', () async {
+      final b = Bench();
+      await b.link.open();
+      await b.link.close();
+      b.radio.drop(22);
+      await pumpEventQueue();
+      expect(b.states, [LinkState.connecting, LinkState.connected, LinkState.off]);
+      expect(b.link.fault, isNull);
+      expect(b.radio.connected, isFalse);
+      expect(b.phone.calls.last, 'disconnect');
+      expect(b.timers.asked, isEmpty);
+      expect(b.radio.notificationListeners, isEmpty);
+      expect(b.radio.connectionListeners, isEmpty);
+    });
+
+    test('close during a retry leaves the link off for good', () async {
+      final b = Bench();
+      await b.link.open();
+      b.radio.drop(19);
+      await pumpEventQueue();
+      b.radio.connectGate = Completer<void>();
+      b.timers.fire();
+      await pumpEventQueue();
+      expect(b.link.state, LinkState.connecting);
+      await b.link.close();
+      b.radio.connectError = link133;
+      b.radio.connectGate!.complete();
+      await pumpEventQueue();
+      expect(b.link.state, LinkState.off);
+      expect(b.link.fault, isNull);
+      expect(b.timers.waiting, 0);
+    });
+
+    test('Bluetooth switched off while connected: that fault, and no retry', () async {
+      final b = Bench();
+      await b.link.open();
+      b.phone.switchAdapter(BleAdapter.off);
+      b.radio.drop(22);
+      await pumpEventQueue();
+      expect(b.link.state, LinkState.off);
+      expect(b.link.fault, LinkFault.bluetoothOff);
+      expect(b.link.faultWords, 'Bluetooth is switched off on the phone.');
+      expect(b.timers.waiting, 0);
+    });
+
+    test('Bluetooth switched off during a connect fails the open with that fault', () async {
+      final b = Bench();
+      b.radio.connectGate = Completer<void>();
+      final failed = expectLater(b.link.open(), throwsFault(LinkFault.bluetoothOff));
+      await pumpEventQueue();
+      b.phone.switchAdapter(BleAdapter.off);
+      b.radio.connectGate!.complete();
+      await failed;
+      await pumpEventQueue();
+      expect(b.states, [LinkState.connecting, LinkState.off]);
+      expect(b.link.fault, LinkFault.bluetoothOff);
+      expect(b.radio.connectionListeners, isEmpty);
+    });
+
+    test('Bluetooth switched off while a retry waits stops the retries', () async {
+      final b = Bench();
+      await b.link.open();
+      b.radio.drop(22);
+      await pumpEventQueue();
+      expect(b.timers.waiting, 1);
+      b.phone.switchAdapter(BleAdapter.off);
+      await pumpEventQueue();
+      expect(b.timers.waiting, 0);
+      expect(b.link.reconnecting, isFalse);
+      expect(b.link.fault, LinkFault.bluetoothOff);
+    });
+
+    test('a retry that finds Bluetooth off stops the retries', () async {
+      final b = Bench();
+      await b.link.open();
+      b.radio.drop(19);
+      await pumpEventQueue();
+      b.phone.adapterNow = BleAdapter.off;
+      await b.fire();
+      expect(b.link.fault, LinkFault.bluetoothOff);
+      expect(b.timers.waiting, 0);
+    });
+
+    test('a retry that ends in a pairing fault stops the retries', () async {
+      final b = Bench();
+      await b.link.open();
+      b.radio.drop(19);
+      await pumpEventQueue();
+      b.radio
+        ..isBonded = true
+        ..subscribeError = const BleFailure(BleFailureKind.gatt, code: 5);
+      await b.fire();
+      expect(b.link.state, LinkState.off);
+      expect(b.link.fault, LinkFault.staleBond);
+      expect(b.timers.waiting, 0);
+      expect(b.timers.asked, hasLength(1));
+    });
+
+    test('a drop for a pairing reason is not retried', () async {
+      final b = Bench();
+      await b.link.open();
+      b.radio.drop(5);
+      await pumpEventQueue();
+      expect(b.link.fault, LinkFault.pairingRefused);
+      expect(b.timers.asked, isEmpty);
+    });
+
+    test('Bluetooth coming back on, or a change on a closed link, changes nothing', () async {
+      final b = Bench();
+      await b.link.open();
+      b.phone.switchAdapter(BleAdapter.on);
+      await pumpEventQueue();
+      expect(b.link.state, LinkState.connected);
+      b.radio.connectError = link133;
+      b.radio.drop(19);
+      await pumpEventQueue();
+      b.phone.adapterNow = BleAdapter.unauthorized;
+      await b.fire();
+      expect(b.link.fault, LinkFault.permissionMissing);
+      b.phone.switchAdapter(BleAdapter.off);
+      await pumpEventQueue();
+      expect(b.link.fault, LinkFault.permissionMissing);
+    });
+
+    test('open by hand during the wait replaces the retry and starts the waits over', () async {
+      final b = Bench();
+      await b.link.open();
+      b.radio.connectError = link133;
+      b.radio.drop(19);
+      await pumpEventQueue();
+      await b.fire();
+      expect(b.timers.asked.map((d) => d.inSeconds), [1, 2]);
+      b.radio.connectError = null;
+      await b.link.open();
+      expect(b.timers.waiting, 0);
+      expect(b.link.state, LinkState.connected);
+      b.radio.drop(19);
+      await pumpEventQueue();
+      expect(b.timers.asked.map((d) => d.inSeconds), [1, 2, 1]);
+    });
+  });
+
+  group('scanning', () {
+    test('found radios come through with name, id and signal', () async {
+      final phone = FakeBleRadio();
+      final scanner = BleScanner(phone);
+      final seen = <FoundRadio>[];
+      scanner.found.listen(seen.add);
+      await scanner.start();
+      expect(phone.scanTimeout, const Duration(seconds: 10));
+      phone.see(const FoundRadio(id: 'AA:BB', name: 'MeshCore-Lou', signal: -61));
+      await pumpEventQueue();
+      expect(seen.single.id, 'AA:BB');
+      expect(seen.single.name, 'MeshCore-Lou');
+      expect(seen.single.signal, -61);
+      await scanner.stop();
+      expect(phone.scanning, isFalse);
+    });
+
+    test('with Bluetooth off the scan is not started, and says why', () async {
+      final phone = FakeBleRadio()..adapterNow = BleAdapter.off;
+      await expectLater(BleScanner(phone).start(), throwsFault(LinkFault.bluetoothOff));
+      expect(phone.calls, isEmpty);
+    });
+
+    test('a scan the phone refuses for the permission says so', () async {
+      final phone = FakeBleRadio()..scanError = const BleFailure(BleFailureKind.permission);
+      await expectLater(
+        BleScanner(phone).start(),
+        throwsA(
+          isA<LinkException>()
+              .having((e) => e.fault, 'fault', LinkFault.permissionMissing)
+              .having((e) => e.detail, 'detail', contains('not allowed')),
+        ),
+      );
+    });
+  });
+}
