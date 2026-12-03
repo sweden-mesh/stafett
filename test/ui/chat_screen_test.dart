@@ -9,6 +9,7 @@ import 'package:stafett/src/ui/screens/conversations_screen.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
 import 'package:stafett/src/ui/theme/stafett_theme.dart';
 import 'package:stafett/src/ui/widgets/delivery_mark.dart';
+import 'package:stafett/src/ui/widgets/sender_picture.dart';
 
 import '../radio/support.dart';
 import 'screens_test.dart' show really, show;
@@ -47,8 +48,13 @@ Future<void> pressSend(WidgetTester tester) async {
 
 FilledButton sendButton(WidgetTester tester) => tester.widget<FilledButton>(find.byType(FilledButton));
 
-/// The yellow block around one of your own messages.
+/// The bubble around a message.
 Finder blockOf(String text) => find.ancestor(of: find.text(text), matching: find.byType(Container)).first;
+
+/// The pictures beside the messages, without the one in the top bar.
+final picturesInList = find.descendant(of: find.byType(ListView), matching: find.byType(SenderPicture));
+
+BoxDecoration bubbleOf(WidgetTester tester, String text) => tester.widget<Container>(blockOf(text)).decoration! as BoxDecoration;
 
 DeliveryMark markUnder(WidgetTester tester, String text) => tester.widget<DeliveryMark>(
   find.descendant(
@@ -175,49 +181,160 @@ void main() {
       expect(find.text('09:05'), findsOneWidget);
     });
 
-    testWidgets('yours is a yellow block at the right, at most four fifths of the width', (tester) async {
+    testWidgets('yours is a bubble at the right in the accent, at most four fifths of the width', (tester) async {
       final scene = await really(tester, () => Scene.open());
-      await scene.wrote(lakeId, lake, 'Short', DeliveryState.sent, outboxId: 1);
-      await scene.wrote(lakeId, lake, 'A long one that has to be broken over more than one line to fit in its block', DeliveryState.sent, outboxId: 2);
+      const long = 'A long one that has to be broken over more than one line to fit in its bubble';
+      await scene.wrote(lakeId, lake, 'Ok', DeliveryState.sent, outboxId: 1);
+      await scene.wrote(lakeId, lake, long, DeliveryState.sent, outboxId: 2);
       await openChat(tester, scene, lake);
-      for (final text in ['Short', 'A long one that has to be broken over more than one line to fit in its block']) {
-        final block = tester.widget<Container>(blockOf(text));
-        final decoration = block.decoration! as BoxDecoration;
-        expect(decoration.color, StafettColors.light.accent);
-        expect(decoration.border, Border.all(color: StafettColors.light.ink, width: Shape.line), reason: 'the ink edge on white paper');
-        expect(decoration.borderRadius, BorderRadius.circular(Shape.corner));
-        expect(tester.widget<Text>(find.text(text)).style!.color, StafettColors.light.onAccent);
+      for (final text in ['Ok', long]) {
+        final decoration = bubbleOf(tester, text);
+        expect(decoration.color, StafettColors.light.bubbleOwn);
+        expect(decoration.color, StafettColors.light.accent, reason: 'by day the bubble is the yellow itself');
+        expect(decoration.border, isNull);
+        expect(tester.widget<Text>(find.text(text)).style!.color, StafettColors.light.onBubbleOwn);
         final box = tester.getRect(blockOf(text));
         expect(box.right, 390 - Space.m);
         expect(box.width, lessThanOrEqualTo(390 * 0.8));
       }
-      expect(tester.getRect(blockOf('A long one that has to be broken over more than one line to fit in its block')).width, 390 * 0.8);
+      expect(tester.getRect(blockOf(long)).width, 390 * 0.8);
+      expect(tester.getRect(blockOf('Ok')).width, lessThan(390 * 0.4), reason: 'a short message has a short bubble');
     });
 
-    testWidgets('theirs is plain text from the left margin to 48 short of the right edge, in no box', (tester) async {
+    testWidgets('by night your bubble is a dark tone of the yellow, not the yellow', (tester) async {
       final scene = await really(tester, () => Scene.open());
-      await scene.heardFrom(lakeContact, 'What somebody else wrote is what you read, so it gets the whole line and no frame around it');
-      await openChat(tester, scene, lake);
-      final words = find.textContaining('What somebody else wrote');
-      final box = tester.getRect(words);
-      expect(box.left, Space.m);
-      expect(box.right, lessThanOrEqualTo(390 - Space.xxl));
-      expect(box.width, greaterThan(390 * 0.8));
-      expect(find.ancestor(of: words, matching: find.byType(Container)), findsNothing);
-      expect(find.ancestor(of: words, matching: find.byType(Card)), findsNothing);
-      expect(tester.widget<Text>(words).style!.fontSize, 18);
+      await scene.wrote(lakeId, lake, 'Ok', DeliveryState.sent, outboxId: 1);
+      await openChat(tester, scene, lake, mode: ThemeMode.dark);
+      expect(bubbleOf(tester, 'Ok').color, StafettColors.dark.bubbleOwn);
+      expect(StafettColors.dark.bubbleOwn, isNot(StafettColors.dark.accent));
+      expect(tester.widget<Text>(find.text('Ok')).style!.color, StafettColors.dark.onBubbleOwn);
     });
 
-    testWidgets('in a channel every message of somebody else has its sender\'s name over it, in bold', (tester) async {
+    testWidgets('theirs is a bubble at the left on the quiet tone, at most four fifths of the width', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      const long = 'What somebody else wrote stands in a bubble too, and a long one is broken over more than one line';
+      await scene.heardFrom(lakeContact, long);
+      await scene.heardFrom(lakeContact, 'Ok', time: 9);
+      await openChat(tester, scene, lake);
+      for (final text in ['Ok', long]) {
+        expect(bubbleOf(tester, text).color, StafettColors.light.bubbleTheirs);
+        expect(tester.getRect(blockOf(text)).left, Space.m);
+        expect(tester.widget<Text>(find.text(text)).style!.color, StafettColors.light.ink);
+        expect(tester.widget<Text>(find.text(text)).style!.fontSize, 18);
+      }
+      expect(tester.getRect(blockOf(long)).width, 390 * 0.8);
+      expect(tester.getRect(blockOf('Ok')).width, lessThan(390 * 0.4));
+    });
+
+    testWidgets('the time is inside the bubble: on a short message\'s line, under a long message', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      const long = 'A long one that has to be broken over more than one line and fills the last one too';
+      scene.time = DateTime(2026, 12, 3, 9, 5);
+      await scene.heardFrom(lakeContact, 'Ok', time: 1);
+      scene.time = DateTime(2026, 12, 3, 9, 30);
+      await scene.wrote(lakeId, lake, long, DeliveryState.sent, outboxId: 1);
+      await openChat(tester, scene, lake);
+      final short = tester.getRect(find.text('Ok'));
+      final shortTime = tester.getRect(find.text('09:05'));
+      final shortBubble = tester.getRect(blockOf('Ok'));
+      expect(shortTime.left, greaterThan(short.right));
+      expect(shortTime.bottom, lessThanOrEqualTo(short.bottom), reason: 'on the same line');
+      expect(shortTime.right, shortBubble.right - Space.m);
+      expect(shortBubble.height, 26 + 2 * Space.s, reason: 'one line high');
+      final words = tester.getRect(find.text(long));
+      final mark = tester.getRect(find.byType(DeliveryMark));
+      final bubble = tester.getRect(blockOf(long));
+      expect(tester.getRect(find.text('09:30')).top, greaterThanOrEqualTo(words.bottom - 26), reason: 'not over the text');
+      expect(mark.right, bubble.right - Space.m);
+      expect(mark.bottom, lessThanOrEqualTo(bubble.bottom - Space.s + 1));
+      expect(tester.widget<Text>(find.text('09:30')).style!.fontSize, 13);
+    });
+
+    testWidgets('one corner of the last bubble of a run is small: the lower one on the writer\'s side', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.heardFrom(lakeContact, 'Theirs', time: 1);
+      await scene.wrote(lakeId, lake, 'Mine', DeliveryState.sent, outboxId: 1);
+      await openChat(tester, scene, lake);
+      const round = Radius.circular(Shape.bubble), small = Radius.circular(Shape.bubbleTail);
+      expect(bubbleOf(tester, 'Mine').borderRadius, const BorderRadius.only(topLeft: round, topRight: round, bottomLeft: round, bottomRight: small));
+      expect(bubbleOf(tester, 'Theirs').borderRadius, const BorderRadius.only(topLeft: round, topRight: round, bottomLeft: small, bottomRight: round));
+    });
+
+    testWidgets('messages one person wrote within five minutes are one run: close together, one small corner', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      scene.time = DateTime(2026, 12, 3, 9, 0);
+      await scene.wrote(lakeId, lake, 'One', DeliveryState.sent, outboxId: 1);
+      scene.time = DateTime(2026, 12, 3, 9, 5);
+      await scene.wrote(lakeId, lake, 'Two', DeliveryState.sent, outboxId: 2);
+      scene.time = DateTime(2026, 12, 3, 9, 10, 1);
+      await scene.wrote(lakeId, lake, 'Three', DeliveryState.sent, outboxId: 3);
+      scene.time = DateTime(2026, 12, 3, 9, 11);
+      await scene.heardFrom(lakeContact, 'Four', time: 1);
+      await openChat(tester, scene, lake);
+      double gap(String over, String under) => tester.getRect(blockOf(under)).top - tester.getRect(blockOf(over)).bottom;
+      expect(gap('One', 'Two'), Space.xs, reason: 'five minutes: the same run');
+      expect(gap('Two', 'Three'), Space.m, reason: 'a second more than five minutes: a new run');
+      expect(gap('Three', 'Four'), Space.m, reason: 'another writer: a new run');
+      const round = Radius.circular(Shape.bubble);
+      expect(bubbleOf(tester, 'One').borderRadius, const BorderRadius.all(round), reason: 'not the last of its run');
+      expect(bubbleOf(tester, 'Two').borderRadius, isNot(const BorderRadius.all(round)));
+    });
+
+    testWidgets('a run does not reach over midnight', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      scene.time = DateTime(2026, 12, 2, 23, 59);
+      await scene.heardFrom(lakeContact, 'Late', time: 1);
+      scene.time = DateTime(2026, 12, 3, 0, 1);
+      await scene.heardFrom(lakeContact, 'Early', time: 2);
+      await openChat(tester, scene, lake);
+      expect(bubbleOf(tester, 'Late').borderRadius, isNot(const BorderRadius.all(Radius.circular(Shape.bubble))));
+    });
+
+    testWidgets('a day\'s name is a small label in the middle', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.heardFrom(lakeContact, 'Morning');
+      await openChat(tester, scene, lake);
+      final label = tester.getRect(find.text('Today'));
+      expect(label.center.dx, 390 / 2);
+      expect(tester.widget<Text>(find.text('Today')).style!.fontSize, 15);
+      expect(bubbleOf(tester, 'Today').color, StafettColors.light.bubbleTheirs);
+    });
+
+    testWidgets('in a channel a sender\'s name stands over the first bubble of a run, in the sender\'s colour', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await threeSenders(scene);
       await openChat(tester, scene, '#vandring');
-      expect(find.text(hill), findsNWidgets(2), reason: 'both of its messages');
+      expect(find.text(hill), findsNWidgets(2), reason: 'two runs');
       expect(find.text(tall), findsOneWidget);
       expect(find.text(lake), findsOneWidget);
-      expect(tester.widget<Text>(find.text(tall)).style!.fontWeight, StafettType.bold);
-      expect(tester.getTopLeft(find.text(tall)).dy, lessThan(tester.getTopLeft(find.text('Thanks. Taking the south side then')).dy));
-      expect(tester.getTopLeft(find.text(tall)).dx, Space.m);
+      final name = tester.widget<Text>(find.text(tall));
+      expect(name.style!.fontWeight, StafettType.bold);
+      expect(name.style!.color, StafettColors.light.senders[senderTone(tall, StafettColors.light.senders.length)]);
+      final bubble = tester.getRect(blockOf('Thanks. Taking the south side then'));
+      expect(tester.getRect(find.text(tall)).bottom, lessThanOrEqualTo(bubble.top));
+      expect(tester.getRect(find.text(tall)).left, bubble.left + Space.m, reason: 'in line with the text under it');
+    });
+
+    testWidgets('in a channel a run has the name once, over its first bubble, and the picture once, beside its last', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      scene.time = DateTime(2026, 12, 3, 10, 0);
+      await scene.heardOnChannel(trailSlot, '$tall: First', time: 1);
+      scene.time = DateTime(2026, 12, 3, 10, 2);
+      await scene.heardOnChannel(trailSlot, '$tall: Second', time: 2);
+      scene.time = DateTime(2026, 12, 3, 10, 3);
+      await scene.heardOnChannel(trailSlot, '$lake: Third', time: 3);
+      await openChat(tester, scene, '#vandring');
+      expect(find.text(tall), findsOneWidget);
+      expect(tester.getRect(find.text(tall)).bottom, lessThanOrEqualTo(tester.getRect(blockOf('First')).top));
+      expect(picturesInList, findsNWidgets(2), reason: 'one for each run');
+      final pictures = tester.widgetList<SenderPicture>(picturesInList).toList();
+      expect([for (final picture in pictures) picture.name], unorderedEquals([tall, lake]));
+      final picture = tester.getRect(picturesInList.at(pictures.indexWhere((p) => p.name == tall)));
+      final second = tester.getRect(blockOf('Second'));
+      expect(picture.size, const Size(Shape.picture, Shape.picture));
+      expect(picture.bottom, second.bottom);
+      expect(picture.right, lessThan(second.left));
+      expect(tester.getRect(blockOf('First')).left, second.left, reason: 'the bubbles of a run stand in line');
     });
 
     testWidgets('a channel message that carried no name shows without one', (tester) async {
@@ -237,6 +354,7 @@ void main() {
       await scene.heardFrom(lakeContact, 'Back at the cabin now');
       await openChat(tester, scene, lake);
       expect(find.text(lake), findsOneWidget, reason: 'the title only');
+      expect(picturesInList, findsNothing, reason: 'the top bar has the picture');
     });
   });
 
@@ -253,31 +371,56 @@ void main() {
       expect(find.byType(DeliveryMark), findsNWidgets(5));
     });
 
-    testWidgets('the words stand beside the newest of yours and beside every problem, and nowhere else', (tester) async {
+    testWidgets('the ticks stand without words; a message that did not get through says so in words', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await everyState(scene);
-      await scene.wrote(hillId, hill, 'Newest', DeliveryState.sent, outboxId: 806);
       await openChat(tester, scene, hill);
-      expect(markUnder(tester, 'Newest').showWords, isTrue);
       expect(markUnder(tester, 'I brought the spare antenna').showWords, isTrue, reason: 'not sent');
-      expect(markUnder(tester, 'Is the gate open?').showWords, isTrue, reason: 'not confirmed');
+      expect(markUnder(tester, 'Is the gate open?').showWords, isTrue, reason: 'may not have arrived');
       expect(markUnder(tester, 'Yes, around ten').showWords, isFalse);
       expect(markUnder(tester, 'Leaving now').showWords, isFalse);
       expect(markUnder(tester, 'At the gate').showWords, isFalse);
-      expect(find.text('Sent'), findsOneWidget);
       expect(find.text('Not sent'), findsOneWidget);
-      expect(find.text('Not confirmed'), findsOneWidget);
+      expect(find.text('May not have arrived'), findsOneWidget);
+      for (final words in ['Sent', 'Sending', 'Delivered']) {
+        expect(find.text(words), findsNothing);
+      }
     });
 
-    testWidgets('a message of somebody else after yours does not take the words from your newest', (tester) async {
+    testWidgets('a screen reader gets the ticks as words', (tester) async {
+      final handle = tester.ensureSemantics();
       final scene = await really(tester, () => Scene.open());
-      await scene.wrote(lakeId, lake, 'Older', DeliveryState.delivered, outboxId: 1);
-      await scene.wrote(lakeId, lake, 'Newer', DeliveryState.delivered, outboxId: 2);
-      await scene.heardFrom(lakeContact, 'Got it');
-      await openChat(tester, scene, lake);
-      expect(markUnder(tester, 'Newer').showWords, isTrue);
-      expect(markUnder(tester, 'Older').showWords, isFalse);
-      expect(find.text('Delivered'), findsOneWidget);
+      await everyState(scene);
+      await openChat(tester, scene, hill);
+      const read = {
+        'Yes, around ten': 'Delivered',
+        'Is the gate open?': 'May not have arrived',
+        'Leaving now': 'Sent',
+        'At the gate': 'Sending',
+        'I brought the spare antenna': 'Not sent',
+      };
+      read.forEach((text, words) {
+        expect(find.bySemanticsLabel(RegExp('${RegExp.escape(text)}[\\s\\S]*\\b$words\\b')), findsWidgets, reason: words);
+      });
+      handle.dispose();
+    });
+
+    testWidgets('the ticks are inside the bubble, after the time; the words of a problem are under it', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await everyState(scene);
+      await openChat(tester, scene, hill);
+      Rect markOf(String text) => tester.getRect(
+        find.descendant(of: find.ancestor(of: find.text(text), matching: find.byType(Column)).first, matching: find.byType(DeliveryMark)),
+      );
+      for (final text in ['Yes, around ten', 'Leaving now', 'At the gate']) {
+        final bubble = tester.getRect(blockOf(text));
+        expect(bubble.contains(markOf(text).topLeft) && bubble.contains(markOf(text).bottomRight), isTrue, reason: text);
+        expect(tester.widget<DeliveryMark>(find.descendant(of: blockOf(text), matching: find.byType(DeliveryMark))).color, StafettColors.light.onBubbleOwn);
+      }
+      for (final text in ['Is the gate open?', 'I brought the spare antenna']) {
+        expect(markOf(text).top, greaterThanOrEqualTo(tester.getRect(blockOf(text)).bottom), reason: text);
+        expect(find.descendant(of: blockOf(text), matching: find.byType(DeliveryMark)), findsNothing);
+      }
     });
 
     testWidgets('the mark follows the message: sending, sent, delivered', (tester) async {
@@ -290,19 +433,20 @@ void main() {
       await really(tester, () => scene.bench.hear(confirmedFrame(7)));
       await tester.pump();
       expect(markUnder(tester, 'On my way').state, DeliveryState.delivered);
-      expect(find.text('Delivered'), findsOneWidget);
     });
 
-    testWidgets('under your message: the time, then the mark, at the right', (tester) async {
+    testWidgets('in your bubble: the time, then the ticks, at the lower right', (tester) async {
       final scene = await really(tester, () => Scene.open());
       scene.time = DateTime(2026, 12, 3, 11, 47);
       await scene.wrote(lakeId, lake, 'On my way up', DeliveryState.delivered, outboxId: 1);
       await openChat(tester, scene, lake);
       final time = tester.getRect(find.text('11:47'));
       final mark = tester.getRect(find.byType(DeliveryMark));
-      expect(time.top, greaterThan(tester.getRect(blockOf('On my way up')).bottom));
+      final bubble = tester.getRect(blockOf('On my way up'));
+      expect(time.left, greaterThan(tester.getRect(find.text('On my way up')).right));
       expect(mark.left, greaterThan(time.right));
-      expect(mark.right, 390 - Space.m);
+      expect(mark.right, bubble.right - Space.m);
+      expect(tester.widget<Text>(find.text('11:47')).style!.color, StafettColors.light.onBubbleOwn);
     });
 
     testWidgets('the newest of yours, when it did not get through, says what happened and what may be why', (tester) async {
@@ -327,7 +471,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('#vandring'));
       await tester.pumpAndSettle();
-      expect(find.text('No repeater was heard passing the message on. There may be no repeater in reach.'), findsOneWidget);
+      expect(find.text('No other radio was heard passing the message on. There may be none in reach.'), findsOneWidget);
     });
   });
 
@@ -465,6 +609,32 @@ void main() {
       expect(button.width, greaterThanOrEqualTo(Shape.touch));
       expect(button.bottom, field.bottom);
     });
+
+    testWidgets('the button is round, and the field is round like a bubble', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.store.keepConversation(hillId, title: hill);
+      await openChat(tester, scene, hill);
+      final button = tester.getSize(find.byType(FilledButton));
+      expect(button.width, button.height);
+      Material material() => tester.widget<Material>(find.descendant(of: find.byType(FilledButton), matching: find.byType(Material)));
+      expect(material().shape, isA<CircleBorder>());
+      expect(material().color, StafettColors.light.surface, reason: 'nothing to send: not the accent');
+      await write(tester, 'a');
+      expect(material().color, StafettColors.light.accent);
+      final border = tester.widget<TextField>(find.byType(TextField)).decoration!.enabledBorder! as OutlineInputBorder;
+      expect(border.borderRadius, BorderRadius.circular(24));
+    });
+
+    testWidgets('the field grows with what is written, to six lines and no further', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.store.keepConversation(hillId, title: hill);
+      await openChat(tester, scene, hill);
+      final one = tester.getSize(find.byType(TextField)).height;
+      await write(tester, 'a\nb\nc');
+      expect(tester.getSize(find.byType(TextField)).height, one + 2 * 26);
+      await write(tester, 'a\nb\nc\nd\ne\nf\ng\nh');
+      expect(tester.getSize(find.byType(TextField)).height, one + 5 * 26);
+    });
   });
 
   group('with no radio connected', () {
@@ -552,11 +722,35 @@ void main() {
       expect(find.descendant(of: find.byType(AppBar), matching: find.text('#vandring')), findsOneWidget, reason: 'back is the channel');
     });
 
+    testWidgets('a tap on the sender\'s picture offers the same', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await threeSenders(scene);
+      await openChat(tester, scene, '#vandring');
+      final pictures = tester.widgetList<SenderPicture>(picturesInList).toList();
+      expect(pictures, hasLength(4), reason: 'one for each run of somebody else');
+      await tester.tap(picturesInList.at(pictures.indexWhere((p) => p.name == tall)));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(OutlinedButton, 'Message $tall'), findsOneWidget);
+    });
+
+    testWidgets('the place to tap around the picture is 48 by 48', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.heardOnChannel(trailSlot, '$tall: Thanks');
+      await openChat(tester, scene, '#vandring');
+      final place = find.ancestor(of: picturesInList, matching: find.byType(InkWell));
+      expect(tester.getSize(place), const Size(48, 48));
+    });
+
     testWidgets('the press may be on the name, the text or the time', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await threeSenders(scene);
       await openChat(tester, scene, '#vandring');
       await tester.longPress(find.text('Anyone at the shelter today?'));
+      await tester.pumpAndSettle();
+      expect(find.text('Message $lake'), findsOneWidget);
+      await tester.tapAt(const Offset(195, 100));
+      await tester.pumpAndSettle();
+      await tester.longPress(find.text('10:26'));
       await tester.pumpAndSettle();
       expect(find.text('Message $lake'), findsOneWidget);
     });
@@ -657,14 +851,21 @@ void main() {
     });
   });
 
-  group('the title bar', () {
-    testWidgets('has the conversation\'s title and a back arrow, and nothing else', (tester) async {
+  group('the top bar', () {
+    testWidgets('a channel: a back arrow, a picture with "#", the name, and "Group" under it', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await threeSenders(scene);
       await openChat(tester, scene, '#vandring');
       final bar = tester.widget<AppBar>(find.byType(AppBar));
       expect(bar.actions, isNull);
       expect(find.descendant(of: find.byType(AppBar), matching: find.text('#vandring')), findsOneWidget);
+      expect(find.descendant(of: find.byType(AppBar), matching: find.text('Group')), findsOneWidget);
+      final picture = find.descendant(of: find.byType(AppBar), matching: find.byType(SenderPicture));
+      expect(tester.widget<SenderPicture>(picture).channel, isTrue);
+      expect(find.descendant(of: picture, matching: find.text('#')), findsOneWidget);
+      expect(tester.getSize(picture), const Size(40, 40));
+      expect(tester.getRect(picture).right, lessThan(tester.getRect(find.text('#vandring')).left));
+      expect(tester.getRect(find.text('Group')).top, greaterThanOrEqualTo(tester.getRect(find.text('#vandring')).bottom));
       expect(find.descendant(of: find.byType(AppBar), matching: find.byType(BackButton)), findsOneWidget);
       expect(find.descendant(of: find.byType(AppBar), matching: find.byType(IconButton)), findsOneWidget);
       await tester.tap(find.byType(BackButton));
@@ -673,12 +874,50 @@ void main() {
       expect(find.byType(ChatScreen), findsNothing);
     });
 
+    testWidgets('a person: the picture with their initial and the name, and no line under it', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.heardFrom(hillContact, 'Are you there?');
+      await openChat(tester, scene, hill);
+      final picture = find.descendant(of: find.byType(AppBar), matching: find.byType(SenderPicture));
+      expect(tester.widget<SenderPicture>(picture).channel, isFalse);
+      expect(find.descendant(of: picture, matching: find.text('H')), findsOneWidget);
+      expect(find.descendant(of: find.byType(AppBar), matching: find.byType(Text)), findsNWidgets(2), reason: 'the initial and the name');
+      expect(find.text('Group'), findsNothing);
+    });
+
+    testWidgets('with the phone\'s text set large, the bar grows to hold both lines', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await threeSenders(scene);
+      phone(tester);
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(size: Size(390, 844), alwaysUse24HourFormat: true, textScaler: TextScaler.linear(2)),
+          child: StafettApp(app: scene.bench.app, hasRadio: true, now: () => noon, useInheritedMediaQuery: true),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(find.text('#vandring'));
+      await tester.pumpAndSettle();
+      final bar = tester.getRect(find.byType(AppBar));
+      final name = tester.getRect(find.descendant(of: find.byType(AppBar), matching: find.text('#vandring')));
+      final under = tester.getRect(find.text('Group'));
+      expect(name.height, closeTo(1.3 * 26, 0.5), reason: 'the bar\'s text grows to 1.3 times and no further');
+      expect(under.height, closeTo(1.3 * 20, 0.5));
+      expect(bar.height, greaterThan(56));
+      expect(name.top, greaterThanOrEqualTo(bar.top));
+      expect(under.bottom, lessThanOrEqualTo(bar.bottom));
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a title too long for the bar is cut, in one line', (tester) async {
       final scene = await really(tester, () => Scene.open());
       const long = 'SE-XXX-A-very-long-name-on-a-hill-1A2B';
       await scene.store.keepConversation(hillId, title: long);
       await openChat(tester, scene, long);
-      expect(tester.getSize(find.descendant(of: find.byType(AppBar), matching: find.text(long))).height, 30);
+      final title = tester.getRect(find.descendant(of: find.byType(AppBar), matching: find.text(long)));
+      expect(title.height, 26);
+      expect(title.right, lessThanOrEqualTo(390 - Space.m));
     });
   });
 

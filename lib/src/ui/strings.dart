@@ -59,6 +59,9 @@ abstract final class Strings {
   static const today = 'Today';
   static const yesterday = 'Yesterday';
 
+  /// The line under a channel's name in the chat's top bar.
+  static const group = 'Group';
+
   /// What is left of a message's length, said from 20 down.
   static String roomLeft(int left) => left == 0 ? 'No room for more.' : 'Room for $left more.';
   static String tooLongBy(int over) => 'Too long by $over.';
@@ -77,8 +80,8 @@ abstract final class Strings {
     if (state == DeliveryState.failed) return 'The radio did not take the message. Check that it is connected.';
     final twice = attempts >= 2;
     if (channel) {
-      return '${twice ? 'The message went out twice and no repeater was heard passing it on.' : 'No repeater was heard passing the message on.'} '
-          'There may be no repeater in reach.';
+      return '${twice ? 'The message went out twice and no other radio was heard passing it on.' : 'No other radio was heard passing the message on.'} '
+          'There may be none in reach.';
     }
     return '${twice ? 'The message went out twice and no answer came back.' : 'No answer came back to the message.'} '
         'The other radio may be off or out of reach.';

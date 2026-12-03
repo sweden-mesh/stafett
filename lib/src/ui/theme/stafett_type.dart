@@ -24,6 +24,10 @@ abstract final class StafettType {
   /// A time, the status line, the words beside a delivery mark. Nothing is smaller than this.
   static const TextStyle meta = TextStyle(fontFamily: family, fontSize: 15, height: 20 / 15, fontWeight: regular);
 
+  /// The time inside a message bubble, and the letters in a sender's picture. The one size under
+  /// [meta]: it stands beside the message it belongs to and is always ink at 7:1 or better.
+  static const TextStyle small = TextStyle(fontFamily: family, fontSize: 13, height: 16 / 13, fontWeight: regular);
+
   /// [meta] for a fault.
   static const TextStyle metaBold = TextStyle(fontFamily: family, fontSize: 15, height: 20 / 15, fontWeight: bold);
 }

@@ -42,6 +42,22 @@ void main() {
         test('$what is at least 7:1', () => expect(contrast(pair.$1, pair.$2), greaterThanOrEqualTo(7)));
       });
 
+      test('a message bubble: its text, its time and its ticks are at least 7:1', () {
+        expect(contrast(c.onBubbleOwn, c.bubbleOwn), greaterThanOrEqualTo(7));
+        expect(contrast(c.ink, c.bubbleTheirs), greaterThanOrEqualTo(7));
+        expect(contrast(c.inkMuted, c.bubbleTheirs), greaterThanOrEqualTo(7));
+      });
+
+      test('a sender\'s colour is at least 4.5:1 on the bubble and on paper, and under paper-coloured letters', () {
+        expect(c.senders, hasLength(6));
+        expect(c.senders.toSet(), hasLength(6));
+        for (final sender in c.senders) {
+          expect(contrast(sender, c.bubbleTheirs), greaterThanOrEqualTo(4.5), reason: '$sender');
+          expect(contrast(sender, c.paper), greaterThanOrEqualTo(4.5), reason: '$sender');
+          expect(sender.a, 1);
+        }
+      });
+
       test('the warning on a surface is at least 4.5:1', () {
         expect(contrast(c.warning, c.surface), greaterThanOrEqualTo(4.5));
       });
@@ -56,7 +72,7 @@ void main() {
       });
 
       test('no colour is see-through', () {
-        for (final colour in [c.paper, c.surface, c.ink, c.inkMuted, c.rule, c.divider, c.accent, c.warning]) {
+        for (final colour in [c.paper, c.surface, c.ink, c.inkMuted, c.rule, c.divider, c.accent, c.warning, c.bubbleOwn, c.onBubbleOwn, c.bubbleTheirs]) {
           expect(colour.a, 1);
         }
       });
@@ -65,6 +81,13 @@ void main() {
 
   test('the accent is the same yellow in both sets, so "yours" looks the same day and night', () {
     expect(StafettColors.light.accent, StafettColors.dark.accent);
+  });
+
+  test('your bubble: the yellow by day, a dark tone of it by night', () {
+    expect(StafettColors.light.bubbleOwn, StafettColors.light.accent);
+    expect(luminance(StafettColors.dark.bubbleOwn), lessThan(0.1), reason: 'not a bright block in the dark');
+    final own = HSLColor.fromColor(StafettColors.dark.bubbleOwn), yellow = HSLColor.fromColor(StafettColors.dark.accent);
+    expect((own.hue - yellow.hue).abs(), lessThan(6), reason: 'still the yellow\'s hue');
   });
 
   test('each theme carries its own colour set and the bundled typeface', () {
@@ -87,6 +110,11 @@ void main() {
     }
     expect(StafettType.bodyBold.fontSize, StafettType.body.fontSize);
     expect(StafettType.metaBold.fontSize, StafettType.meta.fontSize);
+  });
+
+  test('one size stands under those four: the time in a bubble, at 13', () {
+    expect(StafettType.small.fontSize, 13);
+    expect(StafettType.small.fontFamily, StafettType.family);
   });
 
   test('the spacing scale rises, and a touch target is larger than the platform minimum of 48', () {

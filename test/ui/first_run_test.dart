@@ -609,7 +609,7 @@ void main() {
         expect(find.textContaining(lead, findRichText: true), findsOneWidget);
       }
       expect(find.text('Sent'), findsOneWidget);
-      expect(find.text('Passed on by 2 repeaters'), findsOneWidget);
+      expect(find.text('Passed on by 2 radios'), findsOneWidget);
       expect(find.text('Delivered'), findsOneWidget);
       expect(await rig.store.stepsShown(), isFalse);
       await press(tester, 'Open the chats');

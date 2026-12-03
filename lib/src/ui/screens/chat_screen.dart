@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 
 import '../../app/app_state.dart';
 import '../../app/chat.dart';
@@ -11,22 +13,30 @@ import '../../store/chat_store.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
 import '../widgets/delivery_mark.dart';
+import '../widgets/sender_picture.dart';
 
 /// One conversation, a channel's or a person's: its messages with the oldest at the top, opened at
 /// the newest, and one field to write in.
 ///
-/// Your own messages are yellow blocks at the right with the time and the delivery mark under them.
-/// What others wrote is plain text from the left margin, in a channel under the sender's name. The
-/// newest of your messages and every one that did not get through say the mark in words, and the
-/// ones that did not get through offer "Send again", which sends a new message with the same text.
+/// Every message is a bubble with its time inside: your own at the right, with the ticks that say
+/// how far it got; what others wrote at the left, in a channel under the sender's name and beside
+/// the sender's picture. Messages one person wrote within [ChatScreen.together] of each other stand
+/// close together as one run. A message that did not get through says so in words under its bubble
+/// and offers "Send again", which sends a new message with the same text.
 ///
-/// In a channel, a long press on somebody's message offers a direct chat with its sender, when the
-/// radio knows exactly one person by that name.
+/// In a channel, a long press on somebody's message, or a tap on their picture, offers a direct
+/// chat with the sender, when the radio knows exactly one person by that name.
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key, required this.app, required this.id, required this.title, this.now = DateTime.now});
 
   /// How many messages are read at first, and how many more each time the top is reached.
   static const int page = 100;
+
+  /// How far the text in the top bar grows with the phone's text size.
+  static const double mostBarTextScale = 1.3;
+
+  /// Messages of one sender that came at most this long after each other are one run.
+  static const Duration together = Duration(minutes: 5);
 
   final AppState app;
   final ConversationId id;
@@ -118,7 +128,7 @@ class _ChatScreenState extends State<ChatScreen> {
     setState(() => _refusal = why);
   }
 
-  /// What a long press on a channel message of [name] offers: a direct chat when the radio knows
+  /// What a long press on a channel message of [name], or a tap on its sender's picture, offers: a direct chat when the radio knows
   /// one person by that name, else a sentence that says why not.
   void _person(String name) {
     final found = _chat.peopleNamed(name);
@@ -168,14 +178,27 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  /// The messages with a line for each new day, the newest first: the order the turned list wants.
+  /// Whether [next] goes on the run that [message] is in: the same writer, the same day, and soon
+  /// after.
+  bool _sameRun(StoredMessage message, StoredMessage next) {
+    final at = message.localTime.toLocal(), then = next.localTime.toLocal();
+    return message.outgoing == next.outgoing &&
+        message.senderName == next.senderName &&
+        at.year == then.year &&
+        at.month == then.month &&
+        at.day == then.day &&
+        then.difference(at).abs() <= ChatScreen.together;
+  }
+
+  /// The messages with a label for each new day, the newest first: the order the turned list wants.
   List<Widget> _rows(BuildContext context) {
     final now = widget.now();
     final use24Hour = MediaQuery.alwaysUse24HourFormatOf(context);
     final newestOwn = _messages.lastWhere((m) => m.outgoing, orElse: () => _messages.first);
     final rows = <Widget>[];
     DateTime? day;
-    for (final message in _messages) {
+    for (var i = 0; i < _messages.length; i++) {
+      final message = _messages[i];
       final at = message.localTime.toLocal();
       if (day == null || at.year != day.year || at.month != day.month || at.day != day.day) {
         day = at;
@@ -183,16 +206,27 @@ class _ChatScreenState extends State<ChatScreen> {
       }
       final time = Strings.clock(at, use24Hour: use24Hour);
       final name = message.senderName;
+      final first = i == 0 || !_sameRun(_messages[i - 1], message);
+      final last = i == _messages.length - 1 || !_sameRun(message, _messages[i + 1]);
       rows.add(
         message.outgoing
             ? _Own(
                 message,
                 time: time,
+                first: first,
+                last: last,
                 newest: identical(message, newestOwn),
                 channel: widget.id.isChannel,
                 onSendAgain: () => _sendAgain(message),
               )
-            : _Theirs(message, time: time, onPerson: widget.id.isChannel && name != null ? () => _person(name) : null),
+            : _Theirs(
+                message,
+                time: time,
+                first: first,
+                last: last,
+                channel: widget.id.isChannel,
+                onPerson: widget.id.isChannel && name != null ? () => _person(name) : null,
+              ),
       );
     }
     return rows.reversed.toList();
@@ -200,12 +234,47 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = StafettColors.of(context);
     final rows = _messages.isEmpty ? const <Widget>[] : _rows(context);
+    final title = _title ?? widget.title;
+    // The bar's text grows with the phone's text size up to a point, and the bar grows to hold the
+    // name's line and a channel's second line.
+    final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: ChatScreen.mostBarTextScale);
+    final lines = scaler.scale(26) + (widget.id.isChannel ? scaler.scale(20) : 0);
     return Scaffold(
       appBar: AppBar(
-        title: Text(_title ?? widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        // Messages scroll under the bar: the hairline keeps a sender's name from reading as part of it.
-        shape: Border(bottom: BorderSide(color: StafettColors.of(context).divider, width: Shape.hairline)),
+        toolbarHeight: math.max(kToolbarHeight, lines + Space.s),
+        titleSpacing: 0,
+        title: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: ChatScreen.mostBarTextScale,
+          child: Row(
+            children: [
+              SenderPicture(name: title, size: Shape.pictureLarge, channel: widget.id.isChannel),
+              const SizedBox(width: Space.s),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: StafettType.bodyBold.copyWith(color: colors.ink),
+                    ),
+                    // A direct chat has no second line: the radio knows nothing about the person that
+                    // is true right now.
+                    if (widget.id.isChannel)
+                      Text(Strings.group, maxLines: 1, style: StafettType.meta.copyWith(color: colors.inkMuted)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: Space.m),
+            ],
+          ),
+        ),
+        // Messages scroll under the bar: the hairline keeps a bubble from reading as part of it.
+        shape: Border(bottom: BorderSide(color: colors.divider, width: Shape.hairline)),
       ),
       body: Column(
         children: [
@@ -231,7 +300,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 }
 
-/// The day the messages under it came: the words, then a hairline to the right edge.
+/// The day the messages under it came: a small label in the middle.
 class _Day extends StatelessWidget {
   const _Day(this.words);
 
@@ -241,27 +310,155 @@ class _Day extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = StafettColors.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(Space.m, Space.m, 0, Space.s),
-      child: Row(
-        children: [
-          Semantics(
+      padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, 0),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: Space.xs),
+          decoration: BoxDecoration(color: colors.bubbleTheirs, borderRadius: BorderRadius.circular(Space.s)),
+          child: Semantics(
             header: true,
             child: Text(words, style: StafettType.meta.copyWith(color: colors.inkMuted)),
           ),
-          const SizedBox(width: Space.s),
-          const Expanded(child: Divider()),
+        ),
+      ),
+    );
+  }
+}
+
+/// The space over a message: little inside a run, more where another run starts.
+double _over(bool first) => first ? Space.m : Space.xs;
+
+/// A bubble: the text, and the time at the lower right, on the last line where there is room.
+class _Bubble extends StatelessWidget {
+  const _Bubble({required this.text, required this.own, required this.tail, required this.meta});
+
+  final String text;
+  final bool own;
+
+  /// The last bubble of a run has one small corner, at the bottom on its writer's side.
+  final bool tail;
+
+  /// The time, and for your own message the ticks.
+  final Widget meta;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = StafettColors.of(context);
+    const round = Radius.circular(Shape.bubble);
+    final small = tail ? const Radius.circular(Shape.bubbleTail) : round;
+    return Container(
+      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.8),
+      padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.s),
+      decoration: BoxDecoration(
+        color: own ? colors.bubbleOwn : colors.bubbleTheirs,
+        borderRadius: BorderRadius.only(
+          topLeft: round,
+          topRight: round,
+          bottomLeft: own ? round : small,
+          bottomRight: own ? small : round,
+        ),
+      ),
+      child: _TextAndMeta(
+        children: [
+          Text(text, style: StafettType.body.copyWith(color: own ? colors.onBubbleOwn : colors.ink)),
+          meta,
         ],
       ),
     );
   }
 }
 
-/// What somebody else wrote: plain text on the paper, in a channel under the sender's name.
+/// Lays out a message's text and, after it, its time: on the text's last line when that line has
+/// room left, else on a line of its own. Either way the time ends at the right edge.
+class _TextAndMeta extends MultiChildRenderObjectWidget {
+  const _TextAndMeta({required super.children});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderTextAndMeta();
+}
+
+class _TextAndMetaData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderTextAndMeta extends RenderBox
+    with ContainerRenderObjectMixin<RenderBox, _TextAndMetaData>, RenderBoxContainerDefaultsMixin<RenderBox, _TextAndMetaData> {
+  /// Between the last word and the time.
+  static const double gap = Space.m;
+
+  /// How far the time's line stands over the text line's lower edge, so that the two read as one line.
+  static const double lift = 3;
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _TextAndMetaData) child.parentData = _TextAndMetaData();
+  }
+
+  /// Where the last line of [text] ends. Null when that cannot be said, or the line runs from the
+  /// right: the time then gets its own line.
+  double? _lastLineEnd(RenderBox text) {
+    if (text is! RenderParagraph) return null;
+    final boxes = text.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: text.text.toPlainText().length));
+    if (boxes.isEmpty) return 0;
+    final lowest = boxes.reduce((a, b) => b.bottom > a.bottom ? b : a);
+    var end = 0.0;
+    for (final box in boxes) {
+      final middle = (box.top + box.bottom) / 2;
+      if (middle < lowest.top || middle > lowest.bottom) continue;
+      if (box.direction == TextDirection.rtl) return null;
+      end = math.max(end, box.right);
+    }
+    return end;
+  }
+
+  @override
+  void performLayout() {
+    final text = firstChild!;
+    final meta = childAfter(text)!;
+    final most = constraints.maxWidth;
+    meta.layout(BoxConstraints(maxWidth: most), parentUsesSize: true);
+    text.layout(BoxConstraints(maxWidth: most), parentUsesSize: true);
+    final end = _lastLineEnd(text);
+    final Size mine;
+    final double metaTop;
+    if (end != null && end + gap + meta.size.width <= most) {
+      mine = Size(math.max(text.size.width, end + gap + meta.size.width), math.max(text.size.height, meta.size.height));
+      metaTop = mine.height - meta.size.height - (text.size.height > meta.size.height ? lift : 0);
+    } else {
+      mine = Size(math.max(text.size.width, meta.size.width), text.size.height + meta.size.height);
+      metaTop = text.size.height;
+    }
+    size = constraints.constrain(mine);
+    (text.parentData! as _TextAndMetaData).offset = Offset.zero;
+    (meta.parentData! as _TextAndMetaData).offset = Offset(size.width - meta.size.width, metaTop);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) => defaultPaint(context, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+}
+
+/// What somebody else wrote: a bubble at the left. In a channel the sender's name stands over the
+/// first bubble of a run, in the sender's colour, and the sender's picture beside the last.
 class _Theirs extends StatelessWidget {
-  const _Theirs(this.message, {required this.time, required this.onPerson});
+  const _Theirs(
+    this.message, {
+    required this.time,
+    required this.first,
+    required this.last,
+    required this.channel,
+    required this.onPerson,
+  });
+
+  /// The room at the left of a channel's bubbles: the picture and the space on both sides of it.
+  static const double pictureRoom = Space.s + Shape.picture + Space.s;
 
   final StoredMessage message;
   final String time;
+  final bool first;
+  final bool last;
+  final bool channel;
 
   /// Opens "Message this person". Null where there is nobody to offer: a direct chat, or a channel
   /// message that carried no name.
@@ -272,34 +469,84 @@ class _Theirs extends StatelessWidget {
     final colors = StafettColors.of(context);
     final name = message.senderName;
     final onPerson = this.onPerson;
-    final words = Padding(
-      padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.xxl, Space.s),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    Widget words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (channel && first && name != null)
+          Padding(
+            padding: const EdgeInsets.only(left: Space.m, right: Space.m, bottom: Space.xs),
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: StafettType.metaBold.copyWith(color: senderColor(context, name)),
+            ),
+          ),
+        _Bubble(
+          text: message.text,
+          own: false,
+          tail: last,
+          meta: Text(time, style: StafettType.small.copyWith(color: colors.inkMuted)),
+        ),
+      ],
+    );
+    if (onPerson != null) {
+      words = Semantics(
+        customSemanticsActions: {const CustomSemanticsAction(label: Strings.messageThisPerson): onPerson},
+        child: InkWell(
+          onLongPress: onPerson,
+          borderRadius: BorderRadius.circular(Shape.bubble),
+          child: words,
+        ),
+      );
+    }
+    return Padding(
+      padding: EdgeInsets.only(top: _over(first), right: Space.m),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (name != null) Text(name, style: StafettType.bodyBold.copyWith(color: colors.ink)),
-          Text(message.text, style: StafettType.body.copyWith(color: colors.ink)),
-          const SizedBox(height: Space.xs),
-          Text(time, style: StafettType.meta.copyWith(color: colors.inkMuted)),
+          if (!channel)
+            const SizedBox(width: Space.m)
+          else if (last && name != null && onPerson != null)
+            // The picture is small; the place to tap is the whole room it stands in.
+            InkWell(
+              onTap: onPerson,
+              customBorder: const CircleBorder(),
+              child: SizedBox(
+                width: pictureRoom,
+                height: pictureRoom,
+                child: Align(alignment: Alignment.bottomCenter, child: SenderPicture(name: name)),
+              ),
+            )
+          else
+            const SizedBox(width: pictureRoom),
+          Flexible(child: words),
         ],
       ),
-    );
-    if (onPerson == null) return words;
-    return Semantics(
-      customSemanticsActions: {const CustomSemanticsAction(label: Strings.messageThisPerson): onPerson},
-      child: InkWell(onLongPress: onPerson, child: words),
     );
   }
 }
 
-/// One of your own messages: a yellow block at the right, and under it the time and how far it got.
+/// One of your own messages: a bubble at the right with the time and the ticks in it. One that did
+/// not get through has no tick: the words, and "Send again", stand under the bubble.
 class _Own extends StatelessWidget {
-  const _Own(this.message, {required this.time, required this.newest, required this.channel, required this.onSendAgain});
+  const _Own(
+    this.message, {
+    required this.time,
+    required this.first,
+    required this.last,
+    required this.newest,
+    required this.channel,
+    required this.onSendAgain,
+  });
 
   final StoredMessage message;
   final String time;
+  final bool first;
+  final bool last;
 
-  /// The newest of your messages says its mark in words, so that the shapes are learnt there.
+  /// The newest of your messages, when it did not get through, also says what may be the reason.
   final bool newest;
   final bool channel;
   final VoidCallback onSendAgain;
@@ -309,37 +556,40 @@ class _Own extends StatelessWidget {
     final colors = StafettColors.of(context);
     final state = message.state ?? DeliveryState.sent;
     final isProblem = state == DeliveryState.notConfirmed || state == DeliveryState.failed;
-    final widest = MediaQuery.sizeOf(context).width * 0.8;
+    final when = Text(time, style: StafettType.small.copyWith(color: colors.onBubbleOwn));
     return Padding(
-      padding: EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, isProblem ? 0 : Space.s),
+      padding: EdgeInsets.fromLTRB(Space.m, _over(first), Space.m, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Container(
-            constraints: BoxConstraints(maxWidth: widest),
-            padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.s),
-            decoration: BoxDecoration(
-              color: colors.accent,
-              border: Border.all(color: colors.accentEdge, width: Shape.line),
-              borderRadius: BorderRadius.circular(Shape.corner),
+          _Bubble(
+            text: message.text,
+            own: true,
+            tail: last,
+            meta: isProblem
+                ? when
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      when,
+                      const SizedBox(width: Space.xs),
+                      DeliveryMark(state: state, showWords: false, color: colors.onBubbleOwn),
+                    ],
+                  ),
+          ),
+          if (isProblem)
+            Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: Space.s,
+              children: [
+                DeliveryMark(state: state),
+                TextButton(onPressed: onSendAgain, child: const Text(Strings.sendAgain)),
+              ],
             ),
-            child: Text(message.text, style: StafettType.body.copyWith(color: colors.onAccent)),
-          ),
-          if (!isProblem) const SizedBox(height: Space.xs),
-          Wrap(
-            alignment: WrapAlignment.end,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: Space.s,
-            children: [
-              Text(time, style: StafettType.meta.copyWith(color: colors.inkMuted)),
-              DeliveryMark(state: state, showWords: newest || isProblem),
-              if (isProblem) TextButton(onPressed: onSendAgain, child: const Text(Strings.sendAgain)),
-            ],
-          ),
           if (isProblem && newest)
             Container(
-              constraints: BoxConstraints(maxWidth: widest),
-              padding: const EdgeInsets.only(bottom: Space.s),
+              constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.8),
               child: Text(
                 Strings.problemWords(state, channel: channel, attempts: message.attempts),
                 textAlign: TextAlign.right,
@@ -380,6 +630,11 @@ class _Input extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = StafettColors.of(context);
     final left = this.left;
+    // The field is round like a bubble, and stays so while it grows.
+    OutlineInputBorder round(Color color, double width) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(Space.l),
+      borderSide: BorderSide(color: color, width: width),
+    );
     final why = switch (refusal) {
       SendRefusal.noRadio => Strings.notSentNoRadio,
       SendRefusal.personGone => Strings.notSentPersonGone,
@@ -400,7 +655,7 @@ class _Input extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // The struck bar of "Not sent": the same shape for the same meaning.
+                  // The mark of "Not sent": the same shape for the same meaning.
                   const Padding(
                     // In the middle of the first line of the words.
                     padding: EdgeInsets.only(top: (20 - DeliveryMark.height) / 2),
@@ -445,7 +700,12 @@ class _Input extends StatelessWidget {
                   maxLines: 6,
                   textCapitalization: TextCapitalization.sentences,
                   onChanged: (_) => onChanged(),
-                  decoration: const InputDecoration(hintText: Strings.messageHint),
+                  decoration: InputDecoration(
+                    hintText: Strings.messageHint,
+                    border: round(colors.rule, Shape.line),
+                    enabledBorder: round(colors.rule, Shape.line),
+                    focusedBorder: round(colors.ink, 2),
+                  ),
                 ),
               ),
               const SizedBox(width: Space.s),
@@ -454,7 +714,10 @@ class _Input extends StatelessWidget {
                 height: height,
                 child: FilledButton(
                   onPressed: onSend,
-                  style: const ButtonStyle(padding: WidgetStatePropertyAll(EdgeInsets.zero)),
+                  style: const ButtonStyle(
+                    padding: WidgetStatePropertyAll(EdgeInsets.zero),
+                    shape: WidgetStatePropertyAll(CircleBorder()),
+                  ),
                   // The button's own colours do not reach an icon, so it is given the ink that stands on yellow.
                   child: Icon(
                     Icons.send,

@@ -1,6 +1,8 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/radio/outbox.dart';
@@ -11,9 +13,9 @@ import 'package:stafett/src/ui/widgets/delivery_mark.dart';
 const words = {
   DeliveryState.sending: 'Sending',
   DeliveryState.sent: 'Sent',
-  DeliveryState.repeated: 'Passed on by 3 repeaters',
+  DeliveryState.repeated: 'Passed on by 3 radios',
   DeliveryState.delivered: 'Delivered',
-  DeliveryState.notConfirmed: 'Not confirmed',
+  DeliveryState.notConfirmed: 'May not have arrived',
   DeliveryState.failed: 'Not sent',
 };
 
@@ -75,6 +77,16 @@ void main() {
 
   test('there are words for every state, and the test knows them all', () {
     expect(words.keys.toSet(), DeliveryState.values.toSet());
+    expect(words.values.toSet(), hasLength(DeliveryState.values.length), reason: 'no two states say the same');
+  });
+
+  test('no word in them is a radio person\'s: a repeater is "a radio" here', () {
+    for (final state in DeliveryState.values) {
+      for (final repeats in [0, 1, 3]) {
+        expect(deliveryWords(state, repeats: repeats).toLowerCase(), isNot(contains('repeat')));
+        expect(deliveryWords(state, repeats: repeats).toLowerCase(), isNot(contains('confirm')));
+      }
+    }
   });
 
   for (final state in DeliveryState.values) {
@@ -97,27 +109,84 @@ void main() {
     });
   }
 
-  test('the repeater count: none counted, one, several', () {
-    expect(deliveryWords(DeliveryState.repeated), 'Passed on by a repeater');
-    expect(deliveryWords(DeliveryState.repeated, repeats: 1), 'Passed on by 1 repeater');
-    expect(deliveryWords(DeliveryState.repeated, repeats: 2), 'Passed on by 2 repeaters');
+  test('the count of radios that passed it on: none counted, one, several', () {
+    expect(deliveryWords(DeliveryState.repeated), 'Passed on');
+    expect(deliveryWords(DeliveryState.repeated, repeats: 1), 'Passed on by 1 radio');
+    expect(deliveryWords(DeliveryState.repeated, repeats: 2), 'Passed on by 2 radios');
     expect(deliveryWords(DeliveryState.delivered, repeats: 2), 'Delivered');
   });
 
-  testWidgets('the drawing of each state has its own width, but for the three that are one bar', (tester) async {
-    // One bar: hollow, filled, or hollow and struck through (see the goldens).
+  testWidgets('the width of each drawing: a clock or a disc, one tick, two ticks, a tick and a question mark', (tester) async {
     const expected = {
-      DeliveryState.sending: 14.0,
+      DeliveryState.sending: 16.0,
+      DeliveryState.failed: 16.0,
       DeliveryState.sent: 14.0,
-      DeliveryState.failed: 14.0,
-      DeliveryState.notConfirmed: 28.0,
-      DeliveryState.repeated: 31.0,
-      DeliveryState.delivered: 37.0,
+      DeliveryState.notConfirmed: 23.0,
+      DeliveryState.repeated: 24.0,
+      DeliveryState.delivered: 24.0,
     };
     for (final state in DeliveryState.values) {
       await tester.pumpWidget(inApp(DeliveryMark(state: state, showWords: false)));
       expect(tester.getSize(find.byType(DeliveryMark)).width, expected[state], reason: state.name);
     }
+  });
+
+  testWidgets('no two drawings are the same in one colour, but for the two ticks of passed on and delivered', (tester) async {
+    // Every state is drawn in the same ink, so that only the shape can tell them apart.
+    final drawn = <DeliveryState, List<int>>{};
+    for (final state in DeliveryState.values) {
+      await tester.pumpWidget(
+        inApp(
+          RepaintBoundary(
+            child: SizedBox(
+              width: 32,
+              height: DeliveryMark.height,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: DeliveryMark(state: state, showWords: false, color: const Color(0xFF000000)),
+              ),
+            ),
+          ),
+        ),
+      );
+      final boundary = tester.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).last);
+      final bytes = await tester.runAsync(() async {
+        final image = await boundary.toImage();
+        final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+        image.dispose();
+        return data!.buffer.asUint8List().toList();
+      });
+      // What is not drawn on is see-through, so the fourth byte of a dot says how much ink it has.
+      drawn[state] = [for (var i = 3; i < bytes!.length; i += 4) bytes[i]];
+      expect(drawn[state]!.where((ink) => ink > 192).length, greaterThanOrEqualTo(16), reason: '${state.name} draws something');
+    }
+    int differing(DeliveryState a, DeliveryState b) {
+      var count = 0;
+      for (var i = 0; i < drawn[a]!.length; i++) {
+        // Clearly ink in one and clearly none in the other: the soft edge of a line does not count.
+        final inkA = drawn[a]![i], inkB = drawn[b]![i];
+        if ((inkA > 192 && inkB < 64) || (inkB > 192 && inkA < 64)) count++;
+      }
+      return count;
+    }
+
+    for (final a in DeliveryState.values) {
+      for (final b in DeliveryState.values) {
+        if (a.index >= b.index) continue;
+        final twoTicks = {a, b}.containsAll({DeliveryState.repeated, DeliveryState.delivered});
+        if (twoTicks) {
+          expect(differing(a, b), 0, reason: 'the same two ticks');
+        } else {
+          expect(differing(a, b), greaterThanOrEqualTo(8), reason: '${a.name} and ${b.name}');
+        }
+      }
+    }
+  });
+
+  testWidgets('in a bubble the mark takes the colour it is given, for the drawing and the words', (tester) async {
+    const given = Color(0xFF123456);
+    await tester.pumpWidget(inApp(const DeliveryMark(state: DeliveryState.failed, color: given)));
+    expect(tester.widget<Text>(find.text('Not sent')).style!.color, given);
   });
 
   testWidgets('the colour follows the state and the theme', (tester) async {

@@ -13,6 +13,17 @@ abstract final class Shape {
   /// The corner of a button, a field, the unread count and your own message block.
   static const double corner = 4;
 
+  /// The corner of a message bubble, and of the field a message is written in.
+  static const double bubble = 16;
+
+  /// The one corner of a bubble that says whose it is: the lower one on the writer's side, on the
+  /// last bubble of a run.
+  static const double bubbleTail = corner;
+
+  /// The round picture beside a sender's messages in a channel, and the one in a chat's top bar.
+  static const double picture = 32;
+  static const double pictureLarge = 40;
+
   /// The corner of one bar of the delivery mark.
   static const double markCorner = 1.5;
 
