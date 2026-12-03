@@ -435,6 +435,39 @@ void main() {
       expect(markUnder(tester, 'On my way').state, DeliveryState.delivered);
     });
 
+    testWidgets('in a group: a clock from the moment of sending until another radio is heard passing the message on, then one tick, and never two', (tester) async {
+      final handle = tester.ensureSemantics();
+      final scene = await really(tester, () => Scene.open());
+      await scene.wrote(trailId, '#vandring', 'Heard further on', DeliveryState.repeated, outboxId: 1);
+      await scene.wrote(trailId, '#vandring', 'Out, and nothing heard', DeliveryState.sent, outboxId: 2);
+      await scene.wrote(trailId, '#vandring', 'Not out', DeliveryState.sending, outboxId: 3);
+      await openChat(tester, scene, '#vandring');
+      Tick tickOf(String text) {
+        final mark = markUnder(tester, text);
+        expect(mark.group, isTrue, reason: text);
+        return tickFor(mark.state, group: mark.group);
+      }
+
+      expect(tickOf('Heard further on'), Tick.one);
+      expect(tickOf('Out, and nothing heard'), Tick.clock);
+      expect(tickOf('Not out'), Tick.clock);
+      expect(find.bySemanticsLabel(RegExp(r'Heard further on[\s\S]*\bPassed on\b')), findsWidgets);
+      expect(find.bySemanticsLabel(RegExp(r'Out, and nothing heard[\s\S]*\bSending\b')), findsWidgets);
+      expect(find.bySemanticsLabel(RegExp('Delivered')), findsNothing);
+      handle.dispose();
+    });
+
+    testWidgets('with one person the marks are a person\'s: one tick when the radio has sent it', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await everyState(scene);
+      await openChat(tester, scene, hill);
+      for (final mark in tester.widgetList<DeliveryMark>(find.byType(DeliveryMark))) {
+        expect(mark.group, isFalse);
+      }
+      expect(tickFor(markUnder(tester, 'Leaving now').state, group: false), Tick.one);
+      expect(tickFor(markUnder(tester, 'Yes, around ten').state, group: false), Tick.two);
+    });
+
     testWidgets('in your bubble: the time, then the ticks, at the lower right', (tester) async {
       final scene = await really(tester, () => Scene.open());
       scene.time = DateTime(2026, 12, 3, 11, 47);

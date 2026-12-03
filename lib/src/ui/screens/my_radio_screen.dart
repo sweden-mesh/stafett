@@ -11,7 +11,6 @@ import '../../firstrun/phone_permissions.dart';
 import '../../link/chosen_link.dart';
 import '../../link/link.dart';
 import '../../radio/contact_tidy.dart';
-import '../../radio/outbox.dart';
 import '../../radio/preset.dart';
 import '../../radio/radio_exception.dart';
 import '../../radio/radio_session.dart';
@@ -704,7 +703,7 @@ class _LinkLine extends StatelessWidget {
             children: [
               const Padding(
                 padding: EdgeInsets.only(top: 5, right: Space.s),
-                child: ExcludeSemantics(child: DeliveryMark(state: DeliveryState.failed, showWords: false)),
+                child: ExcludeSemantics(child: DeliveryMark.fault()),
               ),
               Expanded(
                 child: Text(state.words, key: const Key('link'), style: StafettType.bodyBold.copyWith(color: colors.warning)),

@@ -599,7 +599,7 @@ class _Own extends StatelessWidget {
                     children: [
                       when,
                       const SizedBox(width: Space.xs),
-                      DeliveryMark(state: state, showWords: false, color: colors.onBubbleOwn),
+                      DeliveryMark(state: state, group: channel, showWords: false, color: colors.onBubbleOwn),
                     ],
                   ),
           ),
@@ -609,7 +609,7 @@ class _Own extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: Space.s,
               children: [
-                DeliveryMark(state: state),
+                DeliveryMark(state: state, group: channel),
                 TextButton(onPressed: onSendAgain, child: Text(strings.sendAgain)),
               ],
             ),
@@ -688,7 +688,7 @@ class _Input extends StatelessWidget {
                   const Padding(
                     // In the middle of the first line of the words.
                     padding: EdgeInsets.only(top: (20 - DeliveryMark.height) / 2),
-                    child: ExcludeSemantics(child: DeliveryMark(state: DeliveryState.failed, showWords: false)),
+                    child: ExcludeSemantics(child: DeliveryMark.fault()),
                   ),
                   const SizedBox(width: Space.s),
                   Expanded(

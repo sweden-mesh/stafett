@@ -181,8 +181,8 @@ void main() {
 
   test('the words of the ticks have none of them either', () {
     for (final state in DeliveryState.values) {
-      for (final repeats in [0, 1, 3]) {
-        final said = deliveryWords(state, repeats: repeats).toLowerCase();
+      for (final group in [false, true]) {
+        final said = deliveryWords(state, group: group).toLowerCase();
         for (final word in ['repeater', 'node', 'mesh', 'flood', 'confirm']) {
           expect(said.contains(word), isFalse, reason: '$word in $said');
         }

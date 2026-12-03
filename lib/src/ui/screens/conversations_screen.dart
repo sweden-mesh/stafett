@@ -444,7 +444,7 @@ class _Header extends StatelessWidget {
                         Row(
                           children: [
                             if (status.isFault) ...[
-                              const ExcludeSemantics(child: DeliveryMark(state: DeliveryState.failed, showWords: false)),
+                              const ExcludeSemantics(child: DeliveryMark.fault()),
                               const SizedBox(width: Space.s),
                             ],
                             Expanded(
@@ -879,7 +879,7 @@ class _Row extends StatelessWidget {
                       constraints: const BoxConstraints(minHeight: Shape.badge),
                       child: Row(
                         children: [
-                          Expanded(child: _Preview(row.latest, unread: isUnread)),
+                          Expanded(child: _Preview(row.latest, unread: isUnread, group: conversation.id.isChannel)),
                           if (isUnread) ...[const SizedBox(width: Space.s), _Unread(unread)],
                         ],
                       ),
@@ -898,10 +898,13 @@ class _Row extends StatelessWidget {
 /// The latest message in one line. In a group it starts with who wrote it. One of yours starts with
 /// its tick, and with the chat's own words when it did not get through.
 class _Preview extends StatelessWidget {
-  const _Preview(this.message, {required this.unread});
+  const _Preview(this.message, {required this.unread, required this.group});
 
   final StoredMessage? message;
   final bool unread;
+
+  /// Whether the conversation is a group: its ticks are a group's.
+  final bool group;
 
   @override
   Widget build(BuildContext context) {
@@ -924,7 +927,7 @@ class _Preview extends StatelessWidget {
     final isProblem = state == DeliveryState.failed || state == DeliveryState.notConfirmed;
     return Row(
       children: [
-        ExcludeSemantics(excluding: isProblem, child: DeliveryMark(state: state, showWords: false)),
+        ExcludeSemantics(excluding: isProblem, child: DeliveryMark(state: state, group: group, showWords: false)),
         const SizedBox(width: Space.s),
         Expanded(
           child: Text.rich(
@@ -934,7 +937,7 @@ class _Preview extends StatelessWidget {
                 // one: it stands in the row's own quiet tone, told from the message by its weight.
                 if (isProblem)
                   TextSpan(
-                    text: '${deliveryWords(state)}. ',
+                    text: '${deliveryWords(state, group: group)}. ',
                     style: StafettType.metaBold.copyWith(
                       color: state == DeliveryState.failed ? colors.warning : colors.inkMuted,
                     ),

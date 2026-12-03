@@ -340,14 +340,31 @@ void main() {
       await tester.tap(find.text('What the ticks mean'));
       await tester.pumpAndSettle();
       expect(find.byType(TicksScreen), findsOneWidget);
-      for (final state in DeliveryState.values) {
-        expect(find.byKey(Key('tick-${state.name}')), findsOneWidget, reason: state.name);
-        expect(find.text(deliveryWords(state)), findsOneWidget, reason: state.name);
+      // Six rows, one for each thing a mark can say. One tick has two rows: what it says with one
+      // person, and what it says in a group.
+      expect(TicksScreen.marks.map((mark) => (mark.$1, mark.$2)).toList(), [
+        (DeliveryState.sending, false),
+        (DeliveryState.sent, false),
+        (DeliveryState.repeated, true),
+        (DeliveryState.delivered, false),
+        (DeliveryState.notConfirmed, false),
+        (DeliveryState.failed, false),
+      ]);
+      for (final (state, group, _) in TicksScreen.marks) {
+        final mark = tester.widget<DeliveryMark>(find.byKey(Key('tick-${state.name}')));
+        expect(mark.group, group, reason: state.name);
+        expect(find.text(deliveryWords(state, group: group)), findsOneWidget, reason: state.name);
       }
-      expect(TicksScreen.marks.map((mark) => mark.$1).toSet(), DeliveryState.values.toSet());
-      expect(find.text('In a chat with one person: their radio has got your message.'), findsOneWidget);
-      expect(find.text('In a group: it got out. Another radio passed it on. That does not say who has got it.'), findsOneWidget);
-      expect(find.text('Your radio did not send it. Check that the radio is connected, then send it again.'), findsOneWidget);
+      expect(
+        [for (final (state, group, _) in TicksScreen.marks) tickFor(state, group: group)],
+        [Tick.clock, Tick.one, Tick.one, Tick.two, Tick.unsure, Tick.failed],
+        reason: 'two ticks are drawn once on the page: they mean one thing',
+      );
+      expect(find.text('Your message is on its way.'), findsOneWidget);
+      expect(find.text('To one person: your radio has sent it. Their radio has not answered yet.'), findsOneWidget);
+      expect(find.text('In a group: another radio has passed it on. That does not say who has got it.'), findsOneWidget);
+      expect(find.text('The other person\'s radio has got it. Two ticks never mean anything else.'), findsOneWidget);
+      expect(find.text('Your radio did not send it. Check that it is connected.'), findsOneWidget);
       final notRead = find.byKey(const Key('ticks-not-read'));
       expect(tester.widget<Text>(notRead).data, 'No mark says that somebody has read a message. Stafett cannot know that.');
       expect(tester.widget<Text>(notRead).style!.fontSize, StafettType.body.fontSize, reason: 'not small print');
@@ -645,11 +662,36 @@ void main() {
       await scene.fiveConversations();
       await show(tester, scene.bench.app);
       final marks = tester.widgetList<DeliveryMark>(find.byType(DeliveryMark)).toList();
-      expect(marks.map((m) => m.state), [DeliveryState.failed, DeliveryState.repeated]);
+      expect(marks.map((m) => (m.state, m.group)), [(DeliveryState.failed, false), (DeliveryState.repeated, true)], reason: 'a group\'s row draws a group\'s mark');
       expect(marks.every((m) => !m.showWords), isTrue);
       expect(find.textContaining('Not sent. Are you coming up today?', findRichText: true), findsOneWidget);
       expect(find.textContaining('Trail is clear up to the ridge', findRichText: true), findsOneWidget);
       expect(find.textContaining('Not sent. Trail', findRichText: true), findsNothing);
+    });
+
+    testWidgets('the tick before a message of yours: one in a group that passed it on, two only for one person whose radio has it', (tester) async {
+      final handle = tester.ensureSemantics();
+      final scene = await really(tester, () => Scene.open());
+      await scene.wrote(ConversationId.channel(trailSlot), '#vandring', 'Trail is clear', DeliveryState.repeated, outboxId: 1);
+      await scene.wrote(ConversationId.channel(publicSlot), 'Public', 'Anyone there', DeliveryState.sent, outboxId: 2);
+      await scene.wrote(ConversationId.contact(lakeContact), lake, 'On my way', DeliveryState.delivered, outboxId: 3);
+      await scene.wrote(ConversationId.contact(hillContact), hill, 'Hello', DeliveryState.sent, outboxId: 4);
+      await show(tester, scene.bench.app);
+      Tick tickOf(String title) {
+        final mark = tester.widget<DeliveryMark>(find.descendant(of: rowOf(title), matching: find.byType(DeliveryMark)));
+        return tickFor(mark.state, group: mark.group);
+      }
+
+      expect(tickOf('#vandring'), Tick.one);
+      expect(tickOf('Public'), Tick.clock, reason: 'sent, and no radio heard passing it on yet');
+      expect(tickOf(lake), Tick.two);
+      expect(tickOf(hill), Tick.one);
+      // A row is read as one thing: the name, the mark's words, the message.
+      expect(find.bySemanticsLabel(RegExp(r'#vandring[\s\S]*Passed on[\s\S]*Trail is clear')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'Public[\s\S]*Sending[\s\S]*Anyone there')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('$lake[\\s\\S]*Delivered[\\s\\S]*On my way')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('$hill[\\s\\S]*Sent[\\s\\S]*Hello')), findsOneWidget);
+      handle.dispose();
     });
 
     testWidgets('a message with no answer says so in the chat\'s own words', (tester) async {
@@ -665,7 +707,7 @@ void main() {
         final scene = await really(tester, () => Scene.open());
         await scene.wrote(ConversationId.contact(lakeContact), lake, 'Hello?', state, outboxId: 1);
         await show(tester, scene.bench.app);
-        expect(find.textContaining('${deliveryWords(state)}. Hello?', findRichText: true), findsOneWidget, reason: state.name);
+        expect(find.textContaining('${deliveryWords(state, group: false)}. Hello?', findRichText: true), findsOneWidget, reason: state.name);
         await tester.pumpWidget(const SizedBox());
       }
     });
