@@ -312,7 +312,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
       ),
       const SizedBox(height: Space.s),
       if (room == null)
-        _Words(strings.nameWhy(''), style: StafettType.meta.copyWith(color: colors.inkMuted))
+        _Words(strings.nameWhy, style: StafettType.meta.copyWith(color: colors.inkMuted))
       else
         _Words(
           room,

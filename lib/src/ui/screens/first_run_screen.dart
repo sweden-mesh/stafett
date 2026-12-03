@@ -463,7 +463,8 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
           // Right under the title, at the top of the screen: the phone's own PIN question opens over
           // the middle, and this has to be read while it is up.
           if (!_targetUsb) _Words(strings.pinWhere, key: const Key('pin-where'), strong: pinWithoutScreen, style: body),
-          const _Busy(),
+          // A ring alone at the margin reads as something that broke: the word says what it is.
+          _Busy(words: strings.busyConnecting),
         ],
       ),
       _Stage.fault => _Page(
@@ -586,7 +587,6 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
   ];
 
   _Page _namePage(StafettColors colors, TextStyle body) {
-    final factoryName = _app.session.selfInfo?.name.trim() ?? '';
     final problem = nameProblem(_name.text, limit: RadioSession.maxNameBytes);
     final left = RadioSession.maxNameBytes - nameBytes(_name.text);
     final String? room = left < 0
@@ -597,7 +597,9 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
     return _Page(
       headline: strings.nameTitle,
       parts: [
-        _Words(strings.nameWhy(factoryName), style: body),
+        // The radio's own name is a row of letters and digits here. It is not shown: nobody
+        // knows what it is, and it made "Skip for now" read as a trap.
+        _Words(strings.nameWhy, key: const Key('name-why'), style: body),
         const SizedBox(height: Space.m),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: Space.m),
@@ -817,23 +819,22 @@ class _Words extends StatelessWidget {
   }
 }
 
-/// The one thing that moves: a small turning ring while the search or the connection runs, with
-/// the word for it beside it. It is not a bar, so that it is not taken for the bar at the top. With
-/// Android's "remove animations" on, the word alone.
+/// The one thing that moves: a small turning ring while the search or the connection runs, always
+/// with the word for it beside it, because a ring alone reads as something that broke. It is not a
+/// bar, so that it is not taken for the bar at the top. With Android's "remove animations" on, the
+/// word alone.
 class _Busy extends StatelessWidget {
-  const _Busy({this.words});
+  const _Busy({required this.words});
 
-  /// What is going on, when the page's title does not say it already.
-  final String? words;
+  /// What is going on, in a word.
+  final String words;
 
   static const double ring = 16;
 
   @override
   Widget build(BuildContext context) {
     final colors = StafettColors.of(context);
-    final words = this.words;
     final still = MediaQuery.disableAnimationsOf(context);
-    if (still && words == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, Space.s),
       child: Row(
@@ -842,15 +843,12 @@ class _Busy extends StatelessWidget {
             SizedBox(
               width: ring,
               height: ring,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: colors.inkMuted,
-                semanticsLabel: words ?? strings.searching,
-              ),
+              // The word beside it is what a screen reader reads.
+              child: ExcludeSemantics(child: CircularProgressIndicator(strokeWidth: 2, color: colors.inkMuted)),
             ),
             const SizedBox(width: Space.s),
           ],
-          if (words != null) Text(words, style: StafettType.meta.copyWith(color: colors.inkMuted)),
+          Text(words, style: StafettType.meta.copyWith(color: colors.inkMuted)),
         ],
       ),
     );

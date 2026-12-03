@@ -73,7 +73,6 @@ extension Said on AppLocalizations {
   /// Over the list of radios found: which one to pick, for somebody who knows none of the names.
   String get pickClosest => pickClosestSays(signalStrong);
   String usbDetail(String model) => model.isEmpty ? usbPlugged : usbPluggedModel(model);
-  String nameWhy(String factoryName) => factoryName.isEmpty ? nameWhyPlain : nameWhyUntil(factoryName);
 
   /// A country by its two-letter code. A code without a name in the file stands as it is.
   String countryName(String countryCode) => countryNamed(countryCode.toUpperCase());

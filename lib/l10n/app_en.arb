@@ -295,6 +295,7 @@
       }
     }
   },
+  "busyConnecting": "Connecting",
   "@@x-part-first-run-fault": "The first run: what went wrong. The title says what happened, the sentence what to do.",
   "faultAwayTitle": "The radio did not answer",
   "faultAway": "It may be switched off or too far away. Switch it on, hold it close to the phone, and try again.",
@@ -347,15 +348,7 @@
   "notificationsOff": "You will see new messages only when you open Stafett. You can allow notifications later in the phone's settings.",
   "@@x-part-first-run-name": "The first run: the name.",
   "nameTitle": "What should people call you?",
-  "nameWhyPlain": "Others see this name next to your messages.",
-  "nameWhyUntil": "Others see this name next to your messages. Until you choose one, they see {factoryName}.",
-  "@nameWhyUntil": {
-    "placeholders": {
-      "factoryName": {
-        "type": "String"
-      }
-    }
-  },
+  "nameWhy": "Others see this name next to your messages.",
   "yourName": "Your name",
   "skipForNow": "Skip for now",
   "@@x-part-first-run-area": "The first run: a radio that is set for another part of the world.",

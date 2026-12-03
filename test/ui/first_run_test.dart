@@ -538,6 +538,12 @@ void main() {
         closeTo(tester.getBottomLeft(find.text('Connecting to $boxName…')).dy + Space.m, 1),
         reason: 'right under the title',
       );
+      // The ring is not alone: a word stands beside it.
+      final ring = find.byType(CircularProgressIndicator);
+      final word = find.text('Connecting');
+      expect(tester.getCenter(word).dy, closeTo(tester.getCenter(ring).dy, 2), reason: 'on one line');
+      expect(tester.getTopLeft(word).dx, tester.getTopRight(ring).dx + Space.s);
+      expect(tester.getTopLeft(ring).dy, greaterThan(tester.getBottomLeft(find.byKey(const Key('pin-where'))).dy));
       rig.box.connectGate!.complete();
       await closed(tester);
       expect(find.text('Connecting to $boxName…'), findsNothing);
@@ -697,7 +703,7 @@ void main() {
         strings.faultDroppedTitle, strings.faultDropped, strings.faultOtherTitle, strings.faultSilentTitle,
         strings.faultRestart, strings.faultUsbTitle, strings.faultUsb,
         strings.notificationsTitle, strings.notificationsWhy, strings.notificationsOffTitle, strings.notificationsOff,
-        strings.nameTitle, strings.nameWhy('A0A1A2A3'), strings.nameWhy(''), strings.yourName, strings.skipForNow,
+        strings.nameTitle, strings.nameWhy, strings.busyConnecting, strings.yourName, strings.skipForNow,
         strings.areaTitle, strings.areaWhy('SE'), strings.areaSafe, strings.areaSwitch('SE'), strings.areaKeep,
         strings.pickClosest, strings.peopleHow,
         strings.emptyNoChats, strings.emptyWithGroup('Public'), strings.openGroup('Public'),
@@ -806,7 +812,8 @@ void main() {
       final rig = await factoryRig(tester);
       await pairBox(tester, rig);
       expect(find.text('What should people call you?'), findsOneWidget);
-      expect(find.text('Others see this name next to your messages. Until you choose one, they see A0A1A2A3.'), findsOneWidget);
+      expect(tester.widget<Text>(find.descendant(of: find.byKey(const Key('name-why')), matching: find.byType(Text))).data, 'Others see this name next to your messages.');
+      expect(find.textContaining(rig.radio.factoryName), findsNothing, reason: 'the radio\'s own row of letters and digits is not shown to the person');
       expect(find.text('Your name'), findsOneWidget, reason: 'the field says what goes in it');
       expect(find.byKey(const Key('name-room')), findsNothing, reason: 'the limit is not said before it is near');
       expect(enabled(tester, 'Continue'), isFalse, reason: 'no name yet');
