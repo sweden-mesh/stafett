@@ -1,0 +1,121 @@
+lib/src/background/message_notices.dart
+----
+!onScreen && !muted && (!channel || opened);
+----
+!onScreen && (!channel || opened);
+----
+test/background/background_test.dart
+====
+lib/src/background/message_notices.dart
+----
+final muted = (await app.store.conversation(id))?.muted ?? true;
+----
+final muted = (await app.store.conversation(id))?.muted ?? false;
+----
+test/background/background_test.dart
+====
+lib/src/background/message_notices.dart
+----
+if (deleted) await putSetting('chat.opened.$id', null);
+----
+if (!deleted) await putSetting('chat.opened.$id', null);
+----
+test/background/background_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+if (kept == null || kept.muted == muted) return;
+----
+if (kept == null) return;
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+kept.muted = kept.muted || old.muted;
+----
+kept.muted = kept.muted && old.muted;
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+_messages.removeWhere((_, message) => message.conversation == id);
+----
+_messages.removeWhere((_, message) => message.conversation != id);
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+_byOutboxId.removeWhere((_, stored) => !_messages.containsKey(stored));
+----
+_byOutboxId.removeWhere((_, stored) => _messages.containsKey(stored));
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+if (_conversations.remove(id) == null) return false;
+----
+if (_conversations.remove(id) == null) return true;
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+'UPDATE conversations SET muted = ? WHERE id = ? AND muted <> ?'
+----
+'UPDATE conversations SET muted = ? WHERE id = ? AND muted <> ? + 2'
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+'ALTER TABLE conversations ADD COLUMN muted INTEGER NOT NULL DEFAULT 0'
+----
+'ALTER TABLE conversations ADD COLUMN muted INTEGER NOT NULL DEFAULT 1'
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+old.first['muted'] != 0 || kept['muted'] != 0 ? 1 : 0,
+----
+kept['muted'] != 0 ? 1 : 0,
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+return await txn.rawDelete(sqlDeleteConversation, [id.value]) > 0;
+----
+return await txn.rawDelete(sqlDeleteConversation, [id.value]) >= 0;
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+      await txn.rawDelete(sqlDeleteMessages, [id.value]);
+      return await
+----
+      return await
+----
+test/store/chat_store_test.dart
+====
+lib/src/app/chat.dart
+----
+Future<void> setMuted(bool muted) => app.store.setMuted(id, muted: muted);
+----
+Future<void> setMuted(bool muted) => app.store.setMuted(id, muted: !muted);
+----
+test/app/chat_test.dart
+====
+lib/src/app/chat.dart
+----
+    await close();
+    return app.store.deleteChat(id);
+----
+    return app.store.deleteChat(id);
+----
+test/app/chat_test.dart

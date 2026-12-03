@@ -47,7 +47,8 @@ extension OpenedChats on ChatStore {
 ///   ("Name in Group"). Its text is the newest message; from the second on it says how many came;
 /// - a conversation that comes on the screen loses its notification and its count, also one left
 ///   in the phone's list by an earlier run of the app;
-/// - a message the store dropped as a duplicate never gets here: [AppState.arrivals] has none.
+/// - a message the store dropped as a duplicate never gets here: [AppState.arrivals] has none;
+/// - a message whose conversation is muted, or is no longer kept, is not notified.
 class MessageNotices {
   MessageNotices(this.app, this.notifier, {DateTime Function() now = DateTime.now}) : _now = now {
     _subscriptions = [
@@ -72,7 +73,8 @@ class MessageNotices {
   Future<void> _arrived(Arrival arrival) async {
     final id = arrival.conversation;
     final opened = id.isChannel && await app.store.chatOpened(id);
-    final muted = (await app.store.conversation(id))?.muted ?? false;
+    // A chat that was deleted in the instant after its message came has nothing to open: silent.
+    final muted = (await app.store.conversation(id))?.muted ?? true;
     if (!notifiesFor(channel: id.isChannel, opened: opened, onScreen: app.attention.onScreen == id, muted: muted)) return;
     final count = (_counts[id] ?? 0) + 1;
     _counts[id] = count;

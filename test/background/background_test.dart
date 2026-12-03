@@ -31,6 +31,14 @@ List<int> fromAda(String text, {int time = 1700000200}) => directFrame(seed: 1, 
 
 Future<int> unread(Back back, ConversationId id) async => (await back.app.store.conversation(id))?.unread ?? 0;
 
+/// A store that no longer has the conversation when it is asked for it.
+class GoneStore extends MemoryChatStore {
+  GoneStore({super.now});
+
+  @override
+  Future<Conversation?> conversation(ConversationId id) async => null;
+}
+
 void main() {
   group('which conversation is on the screen', () {
     test('the top chat while the app is in front, none behind another app', () {
@@ -238,6 +246,13 @@ void main() {
       final notice = back.notifier.messages[adaId]!;
       expect(notice.text, 'two');
       expect(notice.count, 1, reason: 'the one that came while it was muted was never notified, and is not counted in');
+    });
+
+    test('a message whose chat was deleted in the instant after it came is not notified: there is nothing to open', () async {
+      final back = await Back.open(store: GoneStore(now: () => phoneTime));
+      await back.receive(fromAda('one'));
+      expect(back.notifier.messages, isEmpty);
+      expect(back.notifier.said('message:'), isEmpty);
     });
 
     test('a muted group that was opened is silent too, and only that one', () async {

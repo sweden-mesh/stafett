@@ -1,0 +1,151 @@
+lib/src/ui/widgets/delivery_mark.dart
+----
+DeliveryState.sent => group ? Tick.clock : Tick.one,
+----
+DeliveryState.sent => Tick.one,
+----
+test/ui/delivery_mark_test.dart
+====
+lib/src/ui/widgets/delivery_mark.dart
+----
+DeliveryState.delivered => group ? Tick.one : Tick.two,
+----
+DeliveryState.delivered => Tick.two,
+----
+test/ui/delivery_mark_test.dart
+====
+lib/src/ui/widgets/delivery_mark.dart
+----
+DeliveryState.repeated => Tick.one,
+----
+DeliveryState.repeated => Tick.two,
+----
+test/ui/delivery_mark_test.dart
+====
+lib/src/ui/widgets/delivery_mark.dart
+----
+Tick.one => group ? strings.tickWordPassedOn : strings.tickWordSent,
+----
+Tick.one => strings.tickWordSent,
+----
+test/ui/delivery_mark_test.dart
+====
+lib/src/ui/status_line.dart
+----
+more: canOpenRadio ? strings.headTapToFix : null
+----
+more: strings.headTapToFix
+----
+test/ui/status_line_test.dart
+====
+lib/src/ui/status_line.dart
+----
+return HeaderWords(strings.headOutOfReach, isFault: true, tap: tap);
+----
+return HeaderWords(strings.headOutOfReach, more: strings.headTapToFix, isFault: true, tap: tap);
+----
+test/ui/status_line_test.dart
+====
+lib/src/ui/status_line.dart
+----
+if (!status.isStarted) return HeaderWords(strings.headConnecting, tap: tap);
+----
+if (status.isStarted) return HeaderWords(strings.headConnecting, tap: tap);
+----
+test/ui/status_line_test.dart
+====
+lib/src/ui/status_line.dart
+----
+if (!hasRadio) return HeaderWords(strings.headNoRadio, tap: canPair ? StatusTap.pairing : StatusTap.nothing);
+----
+if (!hasRadio) return HeaderWords(strings.headNoRadio, tap: StatusTap.pairing);
+----
+test/ui/status_line_test.dart
+====
+lib/src/ui/status_line.dart
+----
+if (!hasRadio && canPair) return HeaderBand.connect;
+----
+if (!hasRadio) return HeaderBand.connect;
+----
+test/ui/status_line_test.dart
+====
+lib/src/ui/status_line.dart
+----
+if (hasRadio && canPair && isFault && !hidden.contains(HeaderBand.search)) return HeaderBand.search;
+----
+if (hasRadio && canPair && isFault) return HeaderBand.search;
+----
+test/ui/status_line_test.dart
+====
+lib/src/ui/status_line.dart
+----
+if (hasRadio && canPair && isFault && !hidden.contains(HeaderBand.search)) return HeaderBand.search;
+----
+if (hasRadio && isFault && !hidden.contains(HeaderBand.search)) return HeaderBand.search;
+----
+test/ui/status_line_test.dart
+====
+lib/src/ui/status_line.dart
+----
+if (reportWaiting) return HeaderBand.report;
+----
+if (reportWaiting && !nothingHeard) return HeaderBand.report;
+----
+test/ui/status_line_test.dart
+====
+lib/src/ui/status_line.dart
+----
+if (reportWaiting) return HeaderBand.report;
+----
+if (reportWaiting && !hidden.contains(HeaderBand.report)) return HeaderBand.report;
+----
+test/ui/status_line_test.dart
+====
+lib/src/ui/status_line.dart
+----
+if (hasRadio && nothingHeard && !hidden.contains(HeaderBand.noRadios)) return HeaderBand.noRadios;
+----
+if (nothingHeard && !hidden.contains(HeaderBand.noRadios)) return HeaderBand.noRadios;
+----
+test/ui/status_line_test.dart
+====
+lib/src/ui/status_line.dart
+----
+if (hasRadio && nothingHeard && !hidden.contains(HeaderBand.noRadios)) return HeaderBand.noRadios;
+----
+if (hasRadio && nothingHeard) return HeaderBand.noRadios;
+----
+test/ui/status_line_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+final wanted = typed.trim().toLowerCase();
+----
+final wanted = typed.toLowerCase();
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+if (row.conversation.title.toLowerCase().contains(wanted)) row,
+----
+if (row.conversation.title.toLowerCase().startsWith(wanted)) row,
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+if (row.conversation.title.toLowerCase().contains(wanted)) row,
+----
+if (row.conversation.title.contains(wanted)) row,
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+final fits = whole.width <= width;
+----
+final fits = whole.width > 0;
+----
+test/ui/screens_test.dart
