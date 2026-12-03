@@ -1,0 +1,45 @@
+lib/src/firstrun/handler_permissions.dart
+----
+    if (!await scanNeedsLocation()) return true;
+    try {
+----
+    if (await scanNeedsLocation()) return true;
+    try {
+----
+test/firstrun/handler_permissions_test.dart
+====
+lib/src/firstrun/handler_permissions.dart
+----
+      return !(await handler.Permission.locationWhenInUse.serviceStatus).isDisabled;
+----
+      return (await handler.Permission.locationWhenInUse.serviceStatus).isDisabled;
+----
+test/firstrun/handler_permissions_test.dart
+====
+lib/src/firstrun/handler_permissions.dart
+----
+      return !(await handler.Permission.locationWhenInUse.serviceStatus).isDisabled;
+----
+      return (await handler.Permission.locationWhenInUse.serviceStatus).isEnabled;
+----
+test/firstrun/handler_permissions_test.dart
+====
+lib/src/firstrun/handler_permissions.dart
+----
+      return !(await handler.Permission.locationWhenInUse.serviceStatus).isDisabled;
+    } on PlatformException {
+      return true;
+----
+      return !(await handler.Permission.locationWhenInUse.serviceStatus).isDisabled;
+    } on PlatformException {
+      return false;
+----
+test/firstrun/handler_permissions_test.dart
+====
+lib/src/firstrun/handler_permissions.dart
+----
+      await _phone.invokeMethod<void>('openLocationSettings');
+----
+      await _phone.invokeMethod<void>('openBluetoothSettings');
+----
+test/firstrun/handler_permissions_test.dart

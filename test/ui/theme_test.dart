@@ -125,7 +125,7 @@ void main() {
     expect(Shape.touch, greaterThan(48));
   });
 
-  testWidgets('a filled button is yellow with ink text, at least 56 high, with an ink edge in the light theme', (tester) async {
+  testWidgets('a filled button is yellow with ink text, at least 56 high, round at both ends, with an ink edge in the light theme', (tester) async {
     for (final (theme, c) in [(StafettTheme.light, StafettColors.light), (StafettTheme.dark, StafettColors.dark)]) {
       await tester.pumpWidget(
         MaterialApp(
@@ -139,8 +139,35 @@ void main() {
       expect(tester.getSize(find.byType(FilledButton)).height, greaterThanOrEqualTo(Shape.touch));
       final material = tester.widget<Material>(find.descendant(of: find.byType(FilledButton), matching: find.byType(Material)));
       expect(material.color, c.accent);
-      expect((material.shape! as RoundedRectangleBorder).side.color, c.accentEdge);
+      expect((material.shape! as StadiumBorder).side.color, c.accentEdge);
       expect(material.textStyle!.color, c.onAccent);
     }
+  });
+
+  testWidgets('every button with words has the one shape, and a field has the message field\'s corner', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: StafettTheme.light,
+        home: Scaffold(
+          body: Column(
+            children: [
+              FilledButton(onPressed: () {}, child: const Text('A')),
+              OutlinedButton(onPressed: () {}, child: const Text('B')),
+              TextButton(onPressed: () {}, child: const Text('C')),
+              const TextField(),
+            ],
+          ),
+        ),
+      ),
+    );
+    for (final type in [FilledButton, OutlinedButton, TextButton]) {
+      final material = tester.widget<Material>(find.descendant(of: find.byType(type), matching: find.byType(Material)));
+      expect(material.shape, isA<StadiumBorder>(), reason: '$type');
+    }
+    final field = tester.widget<InputDecorator>(find.byType(InputDecorator));
+    final border = StafettTheme.light.inputDecorationTheme.enabledBorder! as OutlineInputBorder;
+    expect(border.borderRadius, BorderRadius.circular(Shape.field));
+    expect(field.decoration.filled ?? StafettTheme.light.inputDecorationTheme.filled, isTrue);
+    expect(Shape.field, 24);
   });
 }

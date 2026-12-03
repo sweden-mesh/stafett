@@ -17,6 +17,11 @@ abstract class PhonePermissions {
   /// (Android 11 and older). [hasBluetooth] and [askBluetooth] are then about that permission.
   Future<bool> scanNeedsLocation();
 
+  /// Whether the phone's location switch is on. Where [scanNeedsLocation], a search with the
+  /// switch off finds nothing, and Android says nothing about it. True where the search does not
+  /// need it, and where the phone does not say.
+  Future<bool> locationIsOn();
+
   /// Whether the app may already find and connect to nearby devices. Asks nothing.
   Future<bool> hasBluetooth();
 
@@ -34,4 +39,7 @@ abstract class PhonePermissions {
 
   /// Opens the phone's Bluetooth settings.
   Future<void> openBluetoothSettings();
+
+  /// Opens the phone's location settings, where its location switch is.
+  Future<void> openLocationSettings();
 }

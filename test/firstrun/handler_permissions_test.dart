@@ -13,11 +13,19 @@ final int connect = handler.Permission.bluetoothConnect.value;
 
 /// A phone with Android [version], on which the permission package is answered with [status] for
 /// everything. Returns what the package was asked: `check <permission>` and `request <permissions>`.
-List<String> phone(int? version, {handler.PermissionStatus status = handler.PermissionStatus.granted}) {
+List<String> phone(
+  int? version, {
+  handler.PermissionStatus status = handler.PermissionStatus.granted,
+  handler.ServiceStatus? location = handler.ServiceStatus.enabled,
+}) {
   final asked = <String>[];
   final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   messenger.setMockMethodCallHandler(phoneChannel, (call) async {
     if (call.method == 'androidVersion' && version != null) return version;
+    if (call.method == 'openLocationSettings') {
+      asked.add('open location settings');
+      return null;
+    }
     throw MissingPluginException();
   });
   messenger.setMockMethodCallHandler(packageChannel, (call) async {
@@ -25,6 +33,10 @@ List<String> phone(int? version, {handler.PermissionStatus status = handler.Perm
       case 'checkPermissionStatus':
         asked.add('check ${call.arguments}');
         return status.index;
+      case 'checkServiceStatus':
+        asked.add('service ${call.arguments}');
+        if (location == null) throw PlatformException(code: 'no');
+        return location.index;
       case 'requestPermissions':
         final permissions = (call.arguments as List).cast<int>();
         asked.add('request $permissions');
@@ -75,5 +87,30 @@ void main() {
     expect(await permissions.askBluetooth(), Permit.refused);
     phone(30, status: handler.PermissionStatus.permanentlyDenied);
     expect(await HandlerPermissions().askBluetooth(), Permit.refusedForGood);
+  });
+
+  test('Android 11 and older: the phone\'s location switch is read, and an unknown answer counts as on', () async {
+    for (final (status, on) in [
+      (handler.ServiceStatus.enabled, true),
+      (handler.ServiceStatus.disabled, false),
+      (handler.ServiceStatus.notApplicable, true),
+      (null, true),
+    ]) {
+      final asked = phone(30, location: status);
+      expect(await HandlerPermissions().locationIsOn(), on, reason: '$status');
+      expect(asked, ['service $location'], reason: '$status');
+    }
+  });
+
+  test('Android 12 and newer: the location switch is not looked at', () async {
+    final asked = phone(31, location: handler.ServiceStatus.disabled);
+    expect(await HandlerPermissions().locationIsOn(), isTrue);
+    expect(asked, isEmpty);
+  });
+
+  test('the location settings are opened by the phone\'s own channel', () async {
+    final asked = phone(30);
+    await HandlerPermissions().openLocationSettings();
+    expect(asked, ['open location settings']);
   });
 }

@@ -34,9 +34,10 @@ abstract final class StafettTheme {
       shadow: Colors.transparent,
     );
     final pressed = c.ink.withValues(alpha: 0.14);
-    final corner = RoundedRectangleBorder(borderRadius: BorderRadius.circular(Shape.corner));
+    // What is pressed is round: a button with words is the round send button stretched to its words.
+    const corner = StadiumBorder();
     OutlineInputBorder field(Color color, double width) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(Shape.corner),
+      borderRadius: BorderRadius.circular(Shape.field),
       borderSide: BorderSide(color: color, width: width),
     );
     final ink = c.ink;
@@ -104,7 +105,7 @@ abstract final class StafettTheme {
           ),
           minimumSize: const WidgetStatePropertyAll(Size(Shape.touch, Shape.touch)),
           padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: Space.l)),
-          shape: WidgetStatePropertyAll(corner),
+          shape: const WidgetStatePropertyAll(corner),
           textStyle: const WidgetStatePropertyAll(StafettType.bodyBold),
           elevation: const WidgetStatePropertyAll(0),
         ),
@@ -125,7 +126,7 @@ abstract final class StafettTheme {
           ),
           minimumSize: const WidgetStatePropertyAll(Size(Shape.touch, Shape.touch)),
           padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: Space.l)),
-          shape: WidgetStatePropertyAll(corner),
+          shape: const WidgetStatePropertyAll(corner),
           textStyle: const WidgetStatePropertyAll(StafettType.bodyBold),
         ),
       ),
@@ -136,7 +137,7 @@ abstract final class StafettTheme {
           overlayColor: WidgetStatePropertyAll(pressed),
           minimumSize: const WidgetStatePropertyAll(Size(Shape.touch, Shape.touch)),
           padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: Space.s)),
-          shape: WidgetStatePropertyAll(corner),
+          shape: const WidgetStatePropertyAll(corner),
           textStyle: WidgetStatePropertyAll(
             StafettType.bodyBold.copyWith(decoration: TextDecoration.underline),
           ),
@@ -147,7 +148,7 @@ abstract final class StafettTheme {
           foregroundColor: WidgetStatePropertyAll(ink),
           overlayColor: WidgetStatePropertyAll(pressed),
           minimumSize: const WidgetStatePropertyAll(Size(Shape.touch, Shape.touch)),
-          shape: WidgetStatePropertyAll(corner),
+          shape: const WidgetStatePropertyAll(CircleBorder()),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(

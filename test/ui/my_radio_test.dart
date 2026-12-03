@@ -337,7 +337,7 @@ void main() {
       expect(await rig.store.loadKeptRadio(), isNull);
       expect(find.byType(MyRadioScreen), findsNothing);
       expect(find.byType(FirstRunScreen), findsOneWidget);
-      expect(find.text('Radios nearby'), findsOneWidget);
+      expect(find.text('Looking for your radio'), findsOneWidget);
       // A radio is picked there, and it is the app's radio from then on.
       seeTwo(rig);
       await settle(tester);
@@ -357,8 +357,8 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pageBack();
       await closed(tester);
-      expect(statusLine(tester), 'No radio yet. Tap to pair one.');
-      expect(find.text('Pair a radio'), findsOneWidget);
+      expect(find.byKey(const Key('status-line')), findsNothing, reason: 'no radio and no chat: the welcome');
+      expect(find.text('Connect your radio'), findsOneWidget);
       await tester.runAsync(() async => rig.timers.elapse(const Duration(minutes: 5)));
       await settle(tester);
       expect(rig.link.state, LinkState.off);

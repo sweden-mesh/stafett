@@ -632,7 +632,7 @@ class _Input extends StatelessWidget {
     final left = this.left;
     // The field is round like a bubble, and stays so while it grows.
     OutlineInputBorder round(Color color, double width) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(Space.l),
+      borderRadius: BorderRadius.circular(Shape.field),
       borderSide: BorderSide(color: color, width: width),
     );
     final why = switch (refusal) {

@@ -28,6 +28,20 @@ class HandlerPermissions implements PhonePermissions {
   @override
   Future<bool> scanNeedsLocation() async => await _androidVersion() <= lastLocationVersion;
 
+  /// Asked of the permission package, which reads the phone's location switch. Only looked at where
+  /// the search needs it. A phone that does not say is taken to have it on: the search is tried.
+  @override
+  Future<bool> locationIsOn() async {
+    if (!await scanNeedsLocation()) return true;
+    try {
+      return !(await handler.Permission.locationWhenInUse.serviceStatus).isDisabled;
+    } on PlatformException {
+      return true;
+    } on MissingPluginException {
+      return true;
+    }
+  }
+
   /// Android 12 and newer ask for the two Bluetooth permissions and never for location. On Android
   /// 11 and older the package answers "granted" for those two, and the scan needs the location
   /// permission instead.
@@ -61,6 +75,17 @@ class HandlerPermissions implements PhonePermissions {
   Future<void> openBluetoothSettings() async {
     try {
       await _phone.invokeMethod<void>('openBluetoothSettings');
+    } on PlatformException {
+      await handler.openAppSettings();
+    } on MissingPluginException {
+      await handler.openAppSettings();
+    }
+  }
+
+  @override
+  Future<void> openLocationSettings() async {
+    try {
+      await _phone.invokeMethod<void>('openLocationSettings');
     } on PlatformException {
       await handler.openAppSettings();
     } on MissingPluginException {

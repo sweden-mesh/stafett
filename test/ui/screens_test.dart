@@ -12,6 +12,7 @@ import 'package:stafett/src/store/memory_chat_store.dart';
 import 'package:stafett/src/ui/screens/chat_screen.dart';
 import 'package:stafett/src/ui/screens/conversations_screen.dart';
 import 'package:stafett/src/ui/screens/new_chat_screen.dart';
+import 'package:stafett/src/ui/screens/ticks_screen.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
 import 'package:stafett/src/ui/theme/stafett_theme.dart';
 import 'package:stafett/src/ui/widgets/delivery_mark.dart';
@@ -85,36 +86,44 @@ void main() {
   setUpAll(loadFonts);
 
   group('with no radio', () {
-    testWidgets('the list is empty, says what the app needs, and offers the pairing', (tester) async {
+    testWidgets('and no chat: the welcome, with the one button at the foot of the screen', (tester) async {
       var pairings = 0;
       await show(tester, await noRadioApp(tester), hasRadio: false, onPairRadio: () => pairings++);
-      expect(statusLine(tester), 'No radio yet. Tap to pair one.');
-      expect(find.text('Stafett sends messages through a MeshCore radio. Switch yours on and keep it close to the phone.'), findsOneWidget);
+      expect(find.byKey(const Key('status-line')), findsNothing);
+      expect(find.text('Stafett'), findsOneWidget);
+      expect(find.text('Chat with people nearby through small radios, with no mobile coverage and no internet.'), findsOneWidget);
+      expect(find.text('Have your radio switched on and next to the phone.'), findsOneWidget);
       expect(newChatButton, findsNothing, reason: 'with no radio there is nobody to write to');
       expect(find.byKey(const Key('menu')), findsNothing);
-      final button = find.widgetWithText(FilledButton, 'Pair a radio');
-      expect(tester.getCenter(button).dx, 195, reason: 'the one action stands in the middle');
-      expect(tester.getCenter(button).dy, inInclusiveRange(300, 520));
+      final button = find.widgetWithText(FilledButton, 'Connect your radio');
+      expect(find.byType(FilledButton), findsOneWidget);
+      expect(tester.getCenter(button).dx, 195);
+      expect(tester.getSize(button).width, 390 - 2 * Space.m, reason: 'as wide as the buttons of the screens that follow');
+      expect(tester.getBottomLeft(button).dy, 844 - Space.m);
       expect(tester.getSize(button).height, greaterThanOrEqualTo(Shape.touch));
       await tester.tap(button);
       expect(pairings, 1);
-      await tester.tap(find.byKey(const Key('status-line')));
-      expect(pairings, 2, reason: 'the status line opens the pairing too');
     });
 
     testWidgets('while there is no pairing to open, nothing offers it', (tester) async {
       await show(tester, await noRadioApp(tester), hasRadio: false);
-      expect(statusLine(tester), 'No radio yet.');
+      expect(find.byKey(const Key('welcome')), findsOneWidget);
+      expect(find.text('Have your radio switched on and next to the phone.'), findsNothing);
       expect(find.byType(FilledButton), findsNothing);
     });
 
     testWidgets('conversations the store holds are still listed', (tester) async {
       final app = await noRadioApp(tester);
       await app.store.keepConversation(ConversationId.channel(publicSlot), title: 'Public');
-      await show(tester, app, hasRadio: false);
+      var pairings = 0;
+      await show(tester, app, hasRadio: false, onPairRadio: () => pairings++);
+      expect(find.byKey(const Key('welcome')), findsNothing, reason: 'the welcome is for an app with nothing in it');
       expect(find.text('Public'), findsOneWidget);
       expect(find.text('No messages yet'), findsOneWidget);
       expect(newChatButton, findsNothing);
+      expect(statusLine(tester), 'No radio yet. Tap to pair one.');
+      await tester.tap(find.byKey(const Key('status-line')));
+      expect(pairings, 1, reason: 'the status line opens the pairing');
     });
   });
 
@@ -187,6 +196,27 @@ void main() {
       expect(find.text('My radio'), findsNothing, reason: 'the menu closed');
     });
 
+    testWidgets('the menu also has "What the ticks mean": every mark of the chat, with its words and a sentence', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await show(tester, scene.bench.app, onOpenRadio: () {});
+      await tester.tap(find.byKey(const Key('menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('What the ticks mean'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TicksScreen), findsOneWidget);
+      for (final state in DeliveryState.values) {
+        expect(find.byKey(Key('tick-${state.name}')), findsOneWidget, reason: state.name);
+        expect(find.text(deliveryWords(state)), findsOneWidget, reason: state.name);
+      }
+      expect(TicksScreen.marks.map((mark) => mark.$1).toSet(), DeliveryState.values.toSet());
+      expect(find.text('To one person: their radio has got it.'), findsOneWidget);
+      expect(find.text('In a group: another radio has passed it on.'), findsOneWidget);
+      expect(find.textContaining('epeater'), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(ConversationsScreen), findsOneWidget);
+    });
+
     testWidgets('with no "My radio" to open there are no dots', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await show(tester, scene.bench.app);
@@ -222,14 +252,32 @@ void main() {
 
   group('the conversations list', () {
     testWidgets('with a radio and no conversations: one sentence in the middle that says how to start, and the round button', (tester) async {
-      final scene = await really(tester, () => Scene.open());
+      final scene = await really(tester, () => Scene.open(radio: meshRadio()..slots = {}));
       await show(tester, scene.bench.app);
       final words = find.text('No chats yet.\nTap the plus button to start one.');
       expect(tester.getCenter(words).dx, 195);
       expect(tester.getCenter(words).dy, inInclusiveRange(300, 480));
       expect(newChatButton, findsOneWidget);
-      expect(find.text('Pair a radio'), findsNothing);
+      expect(find.byKey(const Key('open-group')), findsNothing);
+      expect(find.text('Connect your radio'), findsNothing);
       expect(find.byType(Card), findsNothing);
+    });
+
+    testWidgets('with a radio that has groups and no conversations: the first group is offered, in an outline', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await show(tester, scene.bench.app);
+      final words = find.text('No chats yet.\nSay hello in the group Public, or tap the plus to start a chat.');
+      expect(tester.getCenter(words).dx, 195);
+      expect(tester.getCenter(words).dy, inInclusiveRange(300, 480));
+      final open = find.widgetWithText(OutlinedButton, 'Open Public');
+      expect(tester.getSize(open).height, greaterThanOrEqualTo(Shape.touch));
+      expect(find.text('Open #vandring'), findsNothing, reason: 'one thing to do');
+      expect(find.byType(FilledButton), findsOneWidget, reason: 'the plus is the one yellow button');
+      await tester.tap(open);
+      await really(tester, pumpEventQueue);
+      await tester.pumpAndSettle();
+      expect(find.byType(ChatScreen), findsOneWidget);
+      expect((await really(tester, () => scene.store.conversations())).single.title, 'Public');
     });
 
     testWidgets('the rows are in the order of the latest message, newest first', (tester) async {
@@ -699,6 +747,17 @@ void main() {
       testWidgets('the empty list with no radio, ${mode.name}', (tester) async {
         await show(tester, await noRadioApp(tester), hasRadio: false, onPairRadio: () {}, mode: mode);
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/list_empty_no_radio_${mode.name}.png'));
+      });
+
+      testWidgets('what the ticks mean, ${mode.name}', (tester) async {
+        final scene = await really(tester, () => Scene.open());
+        await show(tester, scene.bench.app, onOpenRadio: () {}, mode: mode);
+        await tester.tap(find.byKey(const Key('menu')));
+        await tester.pumpAndSettle();
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/menu_${mode.name}.png'));
+        await tester.tap(find.text('What the ticks mean'));
+        await tester.pumpAndSettle();
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/ticks_${mode.name}.png'));
       });
 
       testWidgets('the list with five conversations, ${mode.name}', (tester) async {

@@ -16,7 +16,7 @@ import 'widgets/rebuild_on.dart';
 
 /// The app with its first run: [StafettApp] on a link that the owner chooses.
 ///
-/// - With no radio chosen, "Pair a radio" and the status line open the first run.
+/// - With no radio chosen, the welcome's "Connect your radio" (or, with chats kept, the status line) opens the first run.
 /// - With one chosen, its link is opened at the start, tried again while the radio is away, and
 ///   opened again after a drop when it does not reconnect by itself (see [StartConnect]).
 /// - A tap on a message's notification opens that conversation, over whatever screen is open.

@@ -12,13 +12,11 @@ import '../../link/ble_link.dart';
 import '../../link/ble_radio.dart';
 import '../../link/chosen_link.dart';
 import '../../link/link.dart';
-import '../../radio/outbox.dart';
 import '../../radio/preset.dart';
 import '../../radio/radio_exception.dart';
 import '../../radio/radio_session.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
-import '../widgets/delivery_mark.dart';
 
 /// What the first run works with, besides the app itself.
 class FirstRun {
@@ -39,30 +37,35 @@ class FirstRun {
   final SetupAdvert advert;
 }
 
-enum _Stage { starting, why, refused, searching, connecting, fault, notifications, notificationsOff, name, preset, steps }
+enum _Stage { starting, why, refused, locationOff, searching, connecting, fault, notifications, notificationsOff, name, area }
 
-/// What went wrong, as the fault page shows it.
+/// What went wrong, as the fault page shows it: what happened as the page's title, what to do
+/// under it.
 class _Fault {
-  const _Fault(this.happened, this.todo, {this.settings});
+  const _Fault(this.happened, this.todo, {this.settings, this.details});
 
   final String happened;
   final String todo;
 
   /// Which settings page helps, if one does.
   final _Settings? settings;
+
+  /// The link's own words for a fault that has no plain ones: the only place a code is shown.
+  final String? details;
 }
 
 enum _Settings { app, bluetooth }
 
 /// The first run, from "which radio" to the conversations list: the Bluetooth permission, the list
-/// of radios found, the connection, and then what a new radio still needs. Each part is shown
-/// only when there is something to ask or say:
+/// of radios found, the connection, and then what a new radio still needs. Every part is one
+/// question or one thing to do, and is shown only when there is something to ask or say:
 /// - the sentence before Android's Bluetooth question (on Android 11 and older, its location
 ///   question), while the permission is not given;
+/// - on Android 11 and older, what to do while the phone's location switch is off;
 /// - the sentence before Android's notification question, once;
 /// - the name, once per radio, while the radio has the name the firmware gave it;
-/// - the radio's settings, when they are not the usual ones in the phone's country;
-/// - the three steps, once.
+/// - the radio's settings, when they are not the usual ones in the phone's country.
+/// Nothing is explained before the first chat: what the ticks mean is behind the three dots.
 /// At its end the setup advert is sent, if it is switched on and this radio's has not gone out.
 /// The screen closes itself when it is done.
 class FirstRunScreen extends StatefulWidget {
@@ -72,11 +75,14 @@ class FirstRunScreen extends StatefulWidget {
   final ChosenLink link;
   final FirstRun firstRun;
 
+  /// How long a search may find nothing before one line says what to do with the radio.
+  static const Duration sayHoldCloseAfter = Duration(seconds: 4);
+
   @override
   State<FirstRunScreen> createState() => _FirstRunScreenState();
 }
 
-class _FirstRunScreenState extends State<FirstRunScreen> {
+class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObserver {
   static const Duration _usbLook = Duration(seconds: 2);
 
   /// From how many bytes left the name field says how much room there is.
@@ -86,10 +92,12 @@ class _FirstRunScreenState extends State<FirstRunScreen> {
   late final BleScanner _scanner = widget.firstRun.radios.scanner();
   StreamSubscription<FoundRadio>? _foundSubscription;
   Timer? _scanEnds;
+  Timer? _sayHoldClose;
   Timer? _usbTimer;
   final List<FoundRadio> _found = [];
   List<String> _usb = const [];
   bool _scanning = false;
+  bool _waitedLong = false;
   bool _busy = false;
   bool _forGood = false;
 
@@ -100,6 +108,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> {
   _Fault? _fault;
   String? _problem;
   PresetMismatch? _mismatch;
+  bool _detailsOpen = false;
   final TextEditingController _name = TextEditingController();
 
   AppState get _app => widget.app;
@@ -108,6 +117,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _name.addListener(() => setState(() {}));
     _usbTimer = Timer.periodic(_usbLook, (_) => _lookForUsb());
     _lookForUsb();
@@ -116,12 +126,30 @@ class _FirstRunScreenState extends State<FirstRunScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _usbTimer?.cancel();
     _scanEnds?.cancel();
+    _sayHoldClose?.cancel();
     _foundSubscription?.cancel();
     _scanner.stop();
     _name.dispose();
     super.dispose();
+  }
+
+  /// Back from the phone's settings: when what was missing is there now, the search starts by
+  /// itself.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _backFromSettings();
+  }
+
+  Future<void> _backFromSettings() async {
+    final stage = _stage;
+    if (stage == _Stage.locationOff) {
+      if (await _permissions.locationIsOn() && mounted && _stage == stage) await _search();
+    } else if (stage == _Stage.refused && _forGood) {
+      if (await _permissions.hasBluetooth() && mounted && _stage == stage) await _search();
+    }
   }
 
   void _show(_Stage stage) {
@@ -168,8 +196,14 @@ class _FirstRunScreenState extends State<FirstRunScreen> {
 
   Future<void> _search() async {
     await _endSearch();
+    // Android 11 and older find nothing while the phone's location switch is off, and say nothing.
+    if (_needsLocation && !await _permissions.locationIsOn()) {
+      _show(_Stage.locationOff);
+      return;
+    }
     _found.clear();
     _scanning = true;
+    _waitedLong = false;
     _show(_Stage.searching);
     _foundSubscription = _scanner.found.listen(_onFound);
     try {
@@ -180,6 +214,9 @@ class _FirstRunScreenState extends State<FirstRunScreen> {
       return;
     }
     if (!mounted) return;
+    _sayHoldClose = Timer(FirstRunScreen.sayHoldCloseAfter, () {
+      if (mounted) setState(() => _waitedLong = true);
+    });
     _scanEnds = Timer(_scanner.timeout, () {
       if (mounted) setState(() => _scanning = false);
     });
@@ -188,6 +225,8 @@ class _FirstRunScreenState extends State<FirstRunScreen> {
   Future<void> _endSearch() async {
     _scanEnds?.cancel();
     _scanEnds = null;
+    _sayHoldClose?.cancel();
+    _sayHoldClose = null;
     _scanning = false;
     await _foundSubscription?.cancel();
     _foundSubscription = null;
@@ -230,36 +269,41 @@ class _FirstRunScreenState extends State<FirstRunScreen> {
     // Not this radio: the one chosen before, if there was one, is the app's radio again.
     await widget.link.choose(before == null ? null : widget.firstRun.radios.linkFor(before));
     if (failed == null) {
-      _fault = const _Fault(Strings.radioSilent, Strings.doRestartRadio);
+      _fault = const _Fault(Strings.faultSilentTitle, Strings.faultRestart);
       _show(_Stage.fault);
     } else if (_targetUsb) {
-      _fault = const _Fault(Strings.usbFailed, Strings.doReplug);
+      _fault = const _Fault(Strings.faultUsbTitle, Strings.faultUsb);
       _show(_Stage.fault);
     } else {
       _showFault(failed.fault, failed.detail);
     }
   }
 
-  /// The fault page for a Bluetooth fault: the link's own words for what happened, then what to do.
+  /// The fault page for a Bluetooth fault, in the words of somebody who knows no Bluetooth word.
+  /// [linkWords], the link's own, are shown only for a fault that has no plain ones, as details.
   void _showFault(LinkFault fault, String linkWords) {
-    final (happened, rest) = _firstSentence(linkWords);
-    final (todo, settings) = switch (fault) {
-      LinkFault.outOfRange => (Strings.doOutOfRange, null),
-      LinkFault.pairingRefused => (Strings.doPinAgain, null),
-      LinkFault.staleBond => ('', _Settings.bluetooth),
-      LinkFault.bluetoothOff => (Strings.doBluetoothOn, _Settings.bluetooth),
-      LinkFault.permissionMissing => (Strings.doUsbInstead, _Settings.app),
-      LinkFault.radioGone => (Strings.doHoldClose, null),
-      LinkFault.other => (Strings.doRestartRadio, null),
+    _fault = switch (fault) {
+      LinkFault.outOfRange => const _Fault(Strings.faultAwayTitle, Strings.faultAway),
+      LinkFault.pairingRefused => const _Fault(Strings.faultPinTitle, Strings.faultPin),
+      LinkFault.staleBond => const _Fault(
+        Strings.faultForgottenTitle,
+        Strings.faultForgotten,
+        settings: _Settings.bluetooth,
+      ),
+      LinkFault.bluetoothOff => const _Fault(
+        Strings.faultBluetoothOffTitle,
+        Strings.faultBluetoothOff,
+        settings: _Settings.bluetooth,
+      ),
+      LinkFault.permissionMissing => _Fault(
+        Strings.bluetoothRefusedTitle,
+        Strings.refusedForGood(location: _needsLocation),
+        settings: _Settings.app,
+      ),
+      LinkFault.radioGone => const _Fault(Strings.faultDroppedTitle, Strings.faultDropped),
+      LinkFault.other => _Fault(Strings.faultOtherTitle, Strings.faultRestart, details: linkWords),
     };
-    _fault = _Fault(happened, [rest, todo].where((part) => part.isNotEmpty).join(' '), settings: settings);
     _show(_Stage.fault);
-  }
-
-  /// [words] cut after its first sentence.
-  static (String, String) _firstSentence(String words) {
-    final end = words.indexOf('. ');
-    return end < 0 ? (words, '') : (words.substring(0, end + 1), words.substring(end + 2));
   }
 
   // What a connected radio still needs.
@@ -294,7 +338,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> {
     if (info != null && looksLikeFactoryName(info.name, info.publicKey) && !await _app.store.nameAsked(info.publicKey)) {
       _show(_Stage.name);
     } else {
-      await _toPreset();
+      await _toArea();
     }
   }
 
@@ -317,22 +361,23 @@ class _FirstRunScreenState extends State<FirstRunScreen> {
       return;
     }
     await _nameAsked();
-    await _toPreset();
+    await _toArea();
   }
 
   Future<void> _keepName() async {
     await _nameAsked();
-    await _toPreset();
+    await _toArea();
   }
 
-  Future<void> _toPreset() async {
+  Future<void> _toArea() async {
     final info = _app.session.selfInfo;
     final check = info == null ? null : checkPreset(info, widget.firstRun.countryCode);
     if (check is PresetMismatch) {
       _mismatch = check;
-      _show(_Stage.preset);
+      _detailsOpen = false;
+      _show(_Stage.area);
     } else {
-      await _toSteps();
+      _finish();
     }
   }
 
@@ -349,28 +394,28 @@ class _FirstRunScreenState extends State<FirstRunScreen> {
       }
       return;
     }
-    await _toSteps();
-  }
-
-  Future<void> _toSteps() async {
-    if (await _app.store.stepsShown()) {
-      _finish();
-    } else {
-      _show(_Stage.steps);
-    }
-  }
-
-  Future<void> _stepsRead() async {
-    await _app.store.markStepsShown();
     _finish();
   }
 
+  /// Setup is over: the advert goes out, and the list of chats shows, which says what to do first.
   void _finish() {
     unawaited(widget.firstRun.advert.send(_app, countryCode: widget.firstRun.countryCode));
     if (mounted) Navigator.of(context).pop();
   }
 
   // What each part looks like.
+
+  /// How far setup has come, for the quiet bar at the top. A share and not a count: which parts
+  /// come is not known before the radio has answered. A fault stands where the search does.
+  double? get _done => switch (_stage) {
+    _Stage.starting => null,
+    _Stage.why || _Stage.refused || _Stage.locationOff => 0.15,
+    _Stage.searching || _Stage.fault => 0.3,
+    _Stage.connecting => 0.45,
+    _Stage.notifications || _Stage.notificationsOff => 0.6,
+    _Stage.name => 0.75,
+    _Stage.area => 0.9,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -384,113 +429,126 @@ class _FirstRunScreenState extends State<FirstRunScreen> {
           _Words(_needsLocation ? Strings.locationWhy : Strings.bluetoothWhy, style: body),
           ..._usbRows(hint: false),
         ],
-        main: _Action(Strings.searchForRadios, _busy ? null : _askBluetooth),
+        main: _Action(Strings.next, _busy ? null : _askBluetooth),
       ),
       _Stage.refused => _Page(
         headline: Strings.bluetoothRefusedTitle,
         parts: [
-          _Words(_forGood ? Strings.bluetoothRefusedForGood : Strings.bluetoothRefused, style: body),
-          ..._usbRows(hint: false),
+          _Words(
+            _forGood ? Strings.refusedForGood(location: _needsLocation) : Strings.bluetoothRefused,
+            key: const Key('refused'),
+            style: body,
+          ),
+          ..._usbRows(hint: true),
         ],
         main: _forGood
             ? _Action(Strings.openSettings, _permissions.openAppSettings)
             : _Action(Strings.askAgain, _busy ? null : _askBluetooth),
-        other: _forGood ? _Action(Strings.searchAgain, _busy ? null : _askBluetooth) : null,
+        other: _forGood ? _Action(Strings.tryAgain, _busy ? null : _askBluetooth) : null,
       ),
-      _Stage.searching => _Page(
-        headline: Strings.radiosNearby,
+      _Stage.locationOff => _Page(
+        headline: Strings.locationOffTitle,
         parts: [
-          _Words(Strings.pinWhere, style: body),
-          _SearchBar(running: _scanning),
-          ..._between([
-            ..._usbRows(hint: false),
-            for (final radio in _found)
-              _RadioRow(
-                key: Key('radio-${radio.id}'),
-                name: radio.name.isEmpty ? Strings.radioWithoutName : radio.name,
-                detail: switch (signalOf(radio.signal)) {
-                  Signal.strong => Strings.signalStrong,
-                  Signal.good => Strings.signalGood,
-                  Signal.weak => Strings.signalWeak,
-                },
-                onTap: () => _pick(KeptRadio(RadioKind.bluetooth, radio.id, name: radio.name)),
-              ),
-          ]),
-          if (!_scanning && _found.isEmpty) _Words(Strings.noRadioFound, style: body),
+          _Words(Strings.locationOff, style: body),
+          ..._usbRows(hint: true),
         ],
-        other: _scanning ? null : _Action(Strings.searchAgain, _search),
+        main: _Action(Strings.openLocationSettings, _permissions.openLocationSettings),
+        other: _Action(Strings.tryAgain, _begin),
       ),
+      _Stage.searching => _searchPage(body),
       _Stage.connecting => _Page(
         headline: Strings.connectingTo(_target),
         parts: [
-          if (!_targetUsb) _Words(Strings.pinWhere, style: body),
-          const _SearchBar(running: true),
+          if (!_targetUsb) _Words(Strings.pinWhere, strong: Strings.pinWithoutScreen, style: body),
+          const _Busy(),
         ],
       ),
       _Stage.fault => _Page(
-        headline: Strings.notConnectedTitle,
+        headline: _fault!.happened,
+        headlineKey: const Key('fault-happened'),
         parts: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.m),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Padding(
-                  padding: EdgeInsets.only(top: 5, right: Space.s),
-                  child: ExcludeSemantics(child: DeliveryMark(state: DeliveryState.failed, showWords: false)),
-                ),
-                Expanded(
-                  child: Text(
-                    _fault!.happened,
-                    key: const Key('fault-happened'),
-                    style: StafettType.bodyBold.copyWith(color: colors.warning),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (_fault!.todo.isNotEmpty) ...[
-            const SizedBox(height: Space.s),
-            _Words(_fault!.todo, key: const Key('fault-todo'), style: body),
-          ],
+          _Words(_fault!.todo, key: const Key('fault-todo'), strong: Strings.pinWithoutScreen, style: body),
           ..._usbRows(hint: true),
+          // Last and small: for whoever is asked to help, not for the person.
+          if (_fault!.details != null) ...[
+            const SizedBox(height: Space.m),
+            _Words(
+              '${Strings.details}: ${_fault!.details}',
+              key: const Key('fault-details'),
+              style: StafettType.meta.copyWith(color: colors.inkMuted),
+            ),
+          ],
         ],
         main: switch (_fault!.settings) {
           _Settings.app => _Action(Strings.openSettings, _permissions.openAppSettings),
           _Settings.bluetooth => _Action(Strings.openBluetoothSettings, _permissions.openBluetoothSettings),
-          null => _Action(Strings.searchAgain, _begin),
+          null => _Action(Strings.tryAgain, _begin),
         },
-        other: _fault!.settings == null ? null : _Action(Strings.searchAgain, _begin),
+        other: _fault!.settings == null ? null : _Action(Strings.tryAgain, _begin),
       ),
       _Stage.notifications => _Page(
         headline: Strings.notificationsTitle,
         parts: [_Words(Strings.notificationsWhy, style: body)],
-        main: _Action(Strings.allowNotifications, _busy ? null : _askNotifications),
+        main: _Action(Strings.next, _busy ? null : _askNotifications),
         other: _Action(Strings.notNow, _busy ? null : _skipNotifications),
       ),
       _Stage.notificationsOff => _Page(
         headline: Strings.notificationsOffTitle,
         parts: [_Words(Strings.notificationsOff, style: body)],
-        main: _Action(Strings.withoutNotifications, _toName),
+        main: _Action(Strings.next, _toName),
         other: _forGood
             ? _Action(Strings.openSettings, _permissions.openAppSettings)
             : _Action(Strings.askAgain, _busy ? null : _askNotifications),
       ),
       _Stage.name => _namePage(colors, body),
-      _Stage.preset => _presetPage(colors, body),
-      _Stage.steps => _Page(
-        headline: Strings.stepsTitle,
-        parts: [
-          _Step(Strings.stepRadioLead, Strings.stepRadio, const DeliveryMark(state: DeliveryState.sent)),
-          _Step(Strings.stepRepeaterLead, Strings.stepRepeater, const DeliveryMark(state: DeliveryState.repeated, repeats: 2)),
-          _Step(Strings.stepAnswerLead, Strings.stepAnswer, const DeliveryMark(state: DeliveryState.delivered)),
-        ],
-        main: _Action(Strings.openChats, _stepsRead),
-      ),
+      _Stage.area => _areaPage(colors, body),
     };
+    final done = _done;
     return Scaffold(
-      appBar: AppBar(),
+      appBar: AppBar(titleSpacing: 0, title: done == null ? null : _Progress(done)),
       body: SafeArea(child: page),
+    );
+  }
+
+  /// The radios found. While none is, the page says that it looks, and after a few seconds what to
+  /// do with the radio. When the search has ended with none, that is the page, with one button.
+  _Page _searchPage(TextStyle body) {
+    final none = _found.isEmpty && _usb.isEmpty;
+    if (none && !_scanning) {
+      return _Page(
+        headline: Strings.noRadioTitle,
+        parts: [
+          _Words(Strings.noRadioFound, key: const Key('no-radio'), style: body),
+          ..._usbRows(hint: true),
+        ],
+        main: _Action(Strings.searchAgain, _search),
+      );
+    }
+    return _Page(
+      headline: none ? Strings.lookingForRadio : Strings.whichRadio,
+      parts: [
+        if (none && _waitedLong) _Words(Strings.holdClose, key: const Key('hold-close'), style: body),
+        // Before the tap: Android's question covers the screen once a radio is tapped.
+        if (_found.isNotEmpty) _Words(Strings.pinWhere, strong: Strings.pinWithoutScreen, style: body),
+        if (!none) const SizedBox(height: Space.s),
+        ..._between([
+          ..._usbRows(hint: false),
+          for (final radio in _found)
+            _RadioRow(
+              key: Key('radio-${radio.id}'),
+              name: radio.name.isEmpty ? Strings.radioWithoutName : radio.name,
+              detail: switch (signalOf(radio.signal)) {
+                Signal.strong => Strings.signalStrong,
+                Signal.good => Strings.signalGood,
+                Signal.weak => Strings.signalWeak,
+              },
+              onTap: () => _pick(KeptRadio(RadioKind.bluetooth, radio.id, name: radio.name)),
+            ),
+        ]),
+        // Under the rows: the search goes on, and more may come.
+        if (_scanning) const _Busy(words: Strings.searching),
+      ],
+      other: _scanning ? null : _Action(Strings.searchAgain, _search),
     );
   }
 
@@ -510,7 +568,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> {
         _RadioRow(
           key: Key('usb-$port'),
           name: Strings.usbRadio,
-          detail: Radios.onUsb(port).name,
+          detail: Strings.usbDetail(Radios.onUsb(port).name),
           onTap: () => _pick(Radios.onUsb(port)),
         ),
     ];
@@ -544,7 +602,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> {
             controller: _name,
             style: body,
             textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(hintText: Strings.nameHint),
+            decoration: const InputDecoration(hintText: Strings.yourName),
           ),
         ),
         if (room != null) ...[
@@ -552,6 +610,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> {
           _Words(
             room,
             key: const Key('name-room'),
+            inset: Space.m + Space.m,
             style: left < 0 ? StafettType.metaBold.copyWith(color: colors.warning) : StafettType.meta.copyWith(color: colors.inkMuted),
           ),
         ],
@@ -560,12 +619,14 @@ class _FirstRunScreenState extends State<FirstRunScreen> {
           _Words(_problem!, key: const Key('problem'), style: StafettType.metaBold.copyWith(color: colors.warning)),
         ],
       ],
-      main: _Action(Strings.saveName, _busy || problem != null ? null : _saveName),
-      other: _Action(factoryName.isEmpty ? Strings.keepNoName : Strings.keepName(factoryName), _busy ? null : _keepName),
+      main: _Action(Strings.next, _busy || problem != null ? null : _saveName),
+      other: _Action(Strings.skipForNow, _busy ? null : _keepName),
     );
   }
 
-  _Page _presetPage(StafettColors colors, TextStyle body) {
+  /// A radio set for another part of the world: what that means for the person, one button that
+  /// fixes it and a quiet one that does not. The numbers are behind "Details".
+  _Page _areaPage(StafettColors colors, TextStyle body) {
     final mismatch = _mismatch!;
     final country = widget.firstRun.countryCode!;
     String written(RadioParameters p) => Strings.radioSettings(
@@ -575,24 +636,42 @@ class _FirstRunScreenState extends State<FirstRunScreen> {
       codingRate: p.codingRate,
     );
     final label = StafettType.meta.copyWith(color: colors.inkMuted);
-    final values = StafettType.meta.copyWith(color: colors.ink);
     return _Page(
-      headline: Strings.presetTitle,
+      headline: Strings.areaTitle,
       parts: [
-        _Words(Strings.presetWhy(country), style: body),
-        const SizedBox(height: Space.m),
-        _Words(Strings.presetNow, style: label),
-        _Words(written(mismatch.current), style: values),
-        const SizedBox(height: Space.s),
-        _Words(Strings.presetUsual(country), style: label),
-        _Words(written(mismatch.suggested), style: values),
+        _Words(Strings.areaWhy(country), style: body),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Semantics(
+            button: true,
+            expanded: _detailsOpen,
+            child: InkWell(
+              key: const Key('details'),
+              onTap: () => setState(() => _detailsOpen = !_detailsOpen),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: Shape.touch, minWidth: Shape.touch),
+                padding: const EdgeInsets.symmetric(horizontal: Space.m),
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  Strings.details,
+                  style: label.copyWith(decoration: TextDecoration.underline, decorationColor: colors.inkMuted),
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (_detailsOpen) ...[
+          _Words('${Strings.areaNow}: ${written(mismatch.current)}', key: const Key('area-now'), style: label),
+          const SizedBox(height: Space.xs),
+          _Words('${Strings.areaThen(country)}: ${written(mismatch.suggested)}', key: const Key('area-then'), style: label),
+        ],
         if (_problem != null) ...[
           const SizedBox(height: Space.m),
           _Words(_problem!, key: const Key('problem'), style: StafettType.metaBold.copyWith(color: colors.warning)),
         ],
       ],
-      main: _Action(Strings.switchSettings, _busy ? null : _switchSettings),
-      other: _Action(Strings.keepSettings, _busy ? null : _toSteps),
+      main: _Action(Strings.areaSwitch(country), _busy ? null : _switchSettings),
+      other: _Action(Strings.areaKeep, _busy ? null : _finish),
     );
   }
 }
@@ -605,12 +684,54 @@ class _Action {
   final FutureOr<void> Function()? run;
 }
 
-/// One part of the first run: a headline, what there is to read or choose, and at most two
-/// buttons at the foot, of which one is the yellow one.
+/// How far setup has come: a thin bar in the top bar, filled from the left. It has no numbers and
+/// no steps, because which parts come is not known at the start. It never moves by itself.
+class _Progress extends StatelessWidget {
+  const _Progress(this.done);
+
+  /// Between 0 and 1.
+  final double done;
+
+  static const double height = 4;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = StafettColors.of(context);
+    return Semantics(
+      label: Strings.setupProgress((done * 100).round()),
+      child: Padding(
+        // As far from the right edge as the back arrow takes at the left: the bar is in the middle.
+        padding: const EdgeInsets.only(right: Shape.touch),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(height / 2),
+          child: SizedBox(
+            key: const Key('progress'),
+            width: double.infinity,
+            height: height,
+            child: ColoredBox(
+              color: colors.divider,
+              child: FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: done,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(color: colors.ink, borderRadius: BorderRadius.circular(height / 2)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One part of the first run: a headline that is a plain sentence, what there is to read or
+/// choose, and at the foot the one main button, with at most one quiet action under it.
 class _Page extends StatelessWidget {
-  const _Page({required this.headline, required this.parts, this.main, this.other});
+  const _Page({required this.headline, required this.parts, this.headlineKey, this.main, this.other});
 
   final String headline;
+  final Key? headlineKey;
   final List<Widget> parts;
   final _Action? main;
   final _Action? other;
@@ -628,8 +749,11 @@ class _Page extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: Space.m),
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, Space.m),
-                child: Text(headline, style: StafettType.display.copyWith(color: colors.ink)),
+                padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.l, Space.m),
+                child: Semantics(
+                  header: true,
+                  child: Text(headline, key: headlineKey, style: StafettType.display.copyWith(color: colors.ink)),
+                ),
               ),
               ...parts,
             ],
@@ -637,13 +761,14 @@ class _Page extends StatelessWidget {
         ),
         if (main != null || other != null)
           Padding(
-            padding: const EdgeInsets.all(Space.m),
+            padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, Space.m),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (main != null) FilledButton(onPressed: main.run, child: Text(main.label)),
-                if (main != null && other != null) const SizedBox(height: Space.s),
-                if (other != null) OutlinedButton(onPressed: other.run, child: Text(other.label)),
+                if (main != null && other != null) const SizedBox(height: Space.xs),
+                if (other != null && main != null) TextButton(onPressed: other.run, child: Text(other.label)),
+                if (other != null && main == null) OutlinedButton(onPressed: other.run, child: Text(other.label)),
               ],
             ),
           ),
@@ -653,43 +778,76 @@ class _Page extends StatelessWidget {
 }
 
 /// Text at the screen's margin, short of the right edge so that a line is not too long to read.
+/// [strong], where the words have it, stands in bold: the number that must not be misread.
 class _Words extends StatelessWidget {
-  const _Words(this.words, {super.key, required this.style});
+  const _Words(this.words, {super.key, required this.style, this.strong, this.inset = Space.m});
 
   final String words;
   final TextStyle style;
+  final String? strong;
+
+  /// The left margin: a line under a round field starts where the field's text does.
+  final double inset;
 
   @override
   Widget build(BuildContext context) {
+    final strong = this.strong;
+    final at = strong == null ? -1 : words.indexOf(strong);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(Space.m, 0, Space.l, 0),
-      child: Text(words, style: style),
+      padding: EdgeInsets.fromLTRB(inset, 0, Space.l, 0),
+      child: at < 0
+          ? Text(words, style: style)
+          : Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(text: words.substring(0, at)),
+                  TextSpan(text: strong, style: const TextStyle(fontWeight: StafettType.bold)),
+                  TextSpan(text: words.substring(at + strong!.length)),
+                ],
+              ),
+              style: style,
+            ),
     );
   }
 }
 
-/// The one thing that moves: a thin bar while the search or the connection runs. With Android's
-/// "remove animations" on, the word instead.
-class _SearchBar extends StatelessWidget {
-  const _SearchBar({required this.running});
+/// The one thing that moves: a small turning ring while the search or the connection runs, with
+/// the word for it beside it. It is not a bar, so that it is not taken for the bar at the top. With
+/// Android's "remove animations" on, the word alone.
+class _Busy extends StatelessWidget {
+  const _Busy({this.words});
 
-  final bool running;
+  /// What is going on, when the page's title does not say it already.
+  final String? words;
+
+  static const double ring = 16;
 
   @override
   Widget build(BuildContext context) {
     final colors = StafettColors.of(context);
-    final Widget bar;
-    if (!running) {
-      bar = const SizedBox(height: 2);
-    } else if (MediaQuery.disableAnimationsOf(context)) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, Space.s),
-        child: Text(Strings.searching, style: StafettType.meta.copyWith(color: colors.inkMuted)),
-      );
-    } else {
-      bar = Semantics(label: Strings.searching, child: const LinearProgressIndicator(minHeight: 2));
-    }
-    return Padding(padding: const EdgeInsets.only(top: Space.m), child: bar);
+    final words = this.words;
+    final still = MediaQuery.disableAnimationsOf(context);
+    if (still && words == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, Space.s),
+      child: Row(
+        children: [
+          if (!still) ...[
+            SizedBox(
+              width: ring,
+              height: ring,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: colors.inkMuted,
+                semanticsLabel: words ?? Strings.searching,
+              ),
+            ),
+            const SizedBox(width: Space.s),
+          ],
+          if (words != null) Text(words, style: StafettType.meta.copyWith(color: colors.inkMuted)),
+        ],
+      ),
+    );
   }
 }
 
@@ -720,39 +878,6 @@ class _RadioRow extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// One of the three steps: what happens, and the mark a message of yours shows when it has.
-class _Step extends StatelessWidget {
-  const _Step(this.lead, this.words, this.mark);
-
-  final String lead;
-  final String words;
-  final Widget mark;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = StafettColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(Space.m, 0, Space.l, Space.l),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(text: '$lead ', style: StafettType.bodyBold),
-                TextSpan(text: words),
-              ],
-            ),
-            style: StafettType.body.copyWith(color: colors.ink),
-          ),
-          const SizedBox(height: Space.s),
-          mark,
-        ],
       ),
     );
   }

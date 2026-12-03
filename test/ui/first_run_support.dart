@@ -27,6 +27,7 @@ Future<void> showShell(
   Rig rig, {
   ThemeMode mode = ThemeMode.light,
   bool still = false,
+  double textScale = 1,
   Background? background,
 }) async {
   phone(tester);
@@ -36,6 +37,7 @@ Future<void> showShell(
         size: const Size(390, 844),
         alwaysUse24HourFormat: true,
         disableAnimations: still,
+        textScaler: TextScaler.linear(textScale),
         platformBrightness: mode == ThemeMode.dark ? Brightness.dark : Brightness.light,
       ),
       child: StafettShell(
@@ -51,10 +53,16 @@ Future<void> showShell(
   await settle(tester);
 }
 
-/// The app started, and "Pair a radio" pressed.
-Future<void> startPairing(WidgetTester tester, Rig rig, {ThemeMode mode = ThemeMode.light, bool still = false}) async {
-  await showShell(tester, rig, mode: mode, still: still);
-  await tester.tap(find.widgetWithText(FilledButton, 'Pair a radio'));
+/// The app started, and the welcome's "Connect your radio" pressed.
+Future<void> startPairing(
+  WidgetTester tester,
+  Rig rig, {
+  ThemeMode mode = ThemeMode.light,
+  bool still = false,
+  double textScale = 1,
+}) async {
+  await showShell(tester, rig, mode: mode, still: still, textScale: textScale);
+  await tester.tap(find.widgetWithText(FilledButton, 'Connect your radio'));
   await settle(tester);
   // The screen change.
   await tester.pump(const Duration(seconds: 1));

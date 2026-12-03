@@ -4,15 +4,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/app_state.dart';
+import '../../radio/channel_list.dart';
 import '../../radio/outbox.dart';
 import '../../store/chat_store.dart';
 import '../status_line.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
 import '../widgets/delivery_mark.dart';
+import '../widgets/rebuild_on.dart';
 import '../widgets/sender_picture.dart';
 import 'chat_screen.dart';
 import 'new_chat_screen.dart';
+import 'ticks_screen.dart';
 
 /// One row of the list: a conversation and its latest message.
 class ConversationRow {
@@ -92,6 +95,22 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     );
   }
 
+  /// A group the radio has already, from the empty list: kept, so that it is in the list from now on.
+  Future<void> _openGroup(ChannelSlot slot) async {
+    final id = ConversationId.channel(slot);
+    await widget.app.store.keepConversation(id, title: slot.name);
+    if (!mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChatScreen(app: widget.app, id: id, title: slot.name, now: widget.now),
+      ),
+    );
+  }
+
+  void _openTicks() {
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TicksScreen()));
+  }
+
   void _newChat() {
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NewChatScreen(app: widget.app)));
   }
@@ -104,49 +123,63 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       // There is no app bar to say it: the phone's own icons are dark on the light paper.
       value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            StreamBuilder<AppStatus>(
-              stream: widget.app.statuses,
-              initialData: widget.app.status,
-              builder: (context, status) => _Header(
-                statusWords(
-                  widget.app.status,
-                  hasRadio: widget.hasRadio,
-                  canPair: widget.onPairRadio != null,
-                  canOpenRadio: widget.onOpenRadio != null,
-                ),
-                onPairRadio: widget.onPairRadio,
-                onOpenRadio: widget.onOpenRadio,
-                hasMenu: widget.hasRadio && widget.onOpenRadio != null,
-              ),
-            ),
-            Expanded(
-              child: MediaQuery.removePadding(
-                context: context,
-                removeTop: true,
-                child: rows == null
-                    ? const SizedBox.expand()
-                    : rows.isEmpty
-                    ? _Empty(
-                        widget.hasRadio ? Strings.emptyNoChats : Strings.emptyNoRadio,
-                        onPairRadio: widget.hasRadio ? null : widget.onPairRadio,
-                      )
-                    : ListView.builder(
-                        // The last row can be scrolled clear of the floating button.
-                        padding: EdgeInsets.only(bottom: widget.hasRadio ? Shape.floating + Space.xl : 0),
-                        itemCount: rows.length,
-                        itemBuilder: (context, i) => _Row(
-                          rows[i],
-                          now: widget.now(),
-                          onTap: () => _open(rows[i].conversation),
-                        ),
+        // Nothing yet, not even a radio: the welcome, which is all of the screen.
+        body: !widget.hasRadio && rows != null && rows.isEmpty
+            ? _Welcome(onPairRadio: widget.onPairRadio)
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  StreamBuilder<AppStatus>(
+                    stream: widget.app.statuses,
+                    initialData: widget.app.status,
+                    builder: (context, status) => _Header(
+                      statusWords(
+                        widget.app.status,
+                        hasRadio: widget.hasRadio,
+                        canPair: widget.onPairRadio != null,
+                        canOpenRadio: widget.onOpenRadio != null,
                       ),
+                      onPairRadio: widget.onPairRadio,
+                      onOpenRadio: widget.onOpenRadio,
+                      onOpenTicks: _openTicks,
+                      hasMenu: widget.hasRadio && widget.onOpenRadio != null,
+                    ),
+                  ),
+                  Expanded(
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeTop: true,
+                      child: rows == null
+                          ? const SizedBox.expand()
+                          : rows.isEmpty
+                          // A radio and no chat: the first thing to do, with the radio's own first
+                          // group to write in when it has one. Nothing is joined for the person.
+                          ? RebuildOn(
+                              streams: [widget.app.channels.changed],
+                              builder: (context) {
+                                final groups = widget.app.channels.inUse;
+                                final first = groups.isEmpty ? null : groups.first;
+                                return _Empty(
+                                  first == null ? Strings.emptyNoChats : Strings.emptyWithGroup(first.name),
+                                  action: first == null ? null : Strings.openGroup(first.name),
+                                  onAction: first == null ? null : () => _openGroup(first),
+                                );
+                              },
+                            )
+                          : ListView.builder(
+                              // The last row can be scrolled clear of the floating button.
+                              padding: EdgeInsets.only(bottom: widget.hasRadio ? Shape.floating + Space.xl : 0),
+                              itemCount: rows.length,
+                              itemBuilder: (context, i) => _Row(
+                                rows[i],
+                                now: widget.now(),
+                                onTap: () => _open(rows[i].conversation),
+                              ),
+                            ),
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
-        ),
         // The button is there at once: nothing grows into place.
         floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
         floatingActionButton: widget.hasRadio ? _NewChatButton(onPressed: _newChat) : null,
@@ -161,13 +194,21 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 /// The status is quiet while all is well: one muted line. Only a fault is bold, in the warning
 /// colour, with the "not sent" disc before it.
 class _Header extends StatelessWidget {
-  const _Header(this.status, {required this.onPairRadio, required this.onOpenRadio, required this.hasMenu});
+  const _Header(
+    this.status, {
+    required this.onPairRadio,
+    required this.onOpenRadio,
+    required this.onOpenTicks,
+    required this.hasMenu,
+  });
 
   final StatusWords status;
   final VoidCallback? onPairRadio;
   final VoidCallback? onOpenRadio;
+  final VoidCallback onOpenTicks;
 
-  /// The three dots, with "My radio" behind them: where people look for settings.
+  /// The three dots, with "My radio" and "What the ticks mean" behind them: where people look for
+  /// settings and for help.
   final bool hasMenu;
 
   @override
@@ -242,9 +283,10 @@ class _Header extends StatelessWidget {
                   // Under the dots, so that they stay in view while the menu is open.
                   position: PopupMenuPosition.under,
                   menuPadding: EdgeInsets.zero,
-                  onSelected: (_) => onOpenRadio?.call(),
+                  onSelected: (radio) => radio ? onOpenRadio?.call() : onOpenTicks(),
                   itemBuilder: (_) => const [
                     PopupMenuItem<bool>(value: true, height: Shape.touch, child: Text(Strings.myRadio)),
+                    PopupMenuItem<bool>(value: false, height: Shape.touch, child: Text(Strings.ticksTitle)),
                   ],
                 ),
               ),
@@ -255,17 +297,119 @@ class _Header extends StatelessWidget {
   }
 }
 
-/// What the list says while it has no rows: one sentence in the middle of the screen, and under it
-/// the pairing button while there is no radio.
-class _Empty extends StatelessWidget {
-  const _Empty(this.words, {required this.onPairRadio});
+/// The first screen while there is no radio and no chat: the app's mark and name, one sentence on
+/// what it does, and the one button. As the welcome of a chat app: nothing to read through, and no
+/// list of features.
+class _Welcome extends StatelessWidget {
+  const _Welcome({required this.onPairRadio});
 
-  final String words;
   final VoidCallback? onPairRadio;
 
   @override
   Widget build(BuildContext context) {
-    final onPairRadio = this.onPairRadio;
+    final colors = StafettColors.of(context);
+    return SafeArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Align(
+              // A little above the middle, where the eye rests on a tall screen.
+              alignment: const Alignment(0, -0.25),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: Space.xl, vertical: Space.l),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const ExcludeSemantics(child: CustomPaint(size: Size(_MarkPainter.side, _MarkPainter.side), painter: _MarkPainter())),
+                    const SizedBox(height: Space.l),
+                    Semantics(
+                      header: true,
+                      child: Text(Strings.appName, style: StafettType.display.copyWith(color: colors.ink)),
+                    ),
+                    const SizedBox(height: Space.m),
+                    Text(
+                      Strings.welcome,
+                      key: const Key('welcome'),
+                      textAlign: TextAlign.center,
+                      style: StafettType.body.copyWith(color: colors.ink),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (onPairRadio != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, Space.m),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: Space.m),
+                    child: Text(
+                      Strings.welcomeReady,
+                      textAlign: TextAlign.center,
+                      style: StafettType.meta.copyWith(color: colors.inkMuted),
+                    ),
+                  ),
+                  FilledButton(onPressed: onPairRadio, child: const Text(Strings.pairRadio)),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The app's own mark, as on its icon: the baton in three legs, yellow on the ink, rising to the
+/// right. Drawn from the icon's own points, in both themes alike.
+class _MarkPainter extends CustomPainter {
+  const _MarkPainter();
+
+  static const double side = 88;
+
+  /// The three bars in the icon's 108 grid, of which the icon shows the middle 72.
+  static const List<List<Offset>> _bars = [
+    [Offset(28.37, 72.21), Offset(40.74, 59.83), Offset(48.17, 67.26), Offset(35.79, 79.63)],
+    [Offset(44.10, 56.47), Offset(56.47, 44.10), Offset(63.90, 51.53), Offset(51.53, 63.90)],
+    [Offset(59.83, 40.74), Offset(72.21, 28.37), Offset(79.63, 35.79), Offset(67.26, 48.17)],
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final box = Offset.zero & size;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(box, Radius.circular(size.width * 0.22)),
+      Paint()..color = StafettColors.light.ink,
+    );
+    final scale = size.width / 72;
+    final bar = Paint()..color = StafettColors.light.accent;
+    for (final points in _bars) {
+      canvas.drawPath(
+        Path()..addPolygon([for (final p in points) (p - const Offset(18, 18)) * scale], true),
+        bar,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MarkPainter old) => false;
+}
+
+/// What the list says while it has a radio and no rows: one sentence a little above the middle of
+/// the screen, and under it, when the radio has a group already, the button that opens it.
+class _Empty extends StatelessWidget {
+  const _Empty(this.words, {this.action, this.onAction});
+
+  final String words;
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final action = this.action;
     return Align(
       // A little above the middle, where the eye rests on a tall screen.
       alignment: const Alignment(0, -0.25),
@@ -279,9 +423,10 @@ class _Empty extends StatelessWidget {
               textAlign: TextAlign.center,
               style: StafettType.body.copyWith(color: StafettColors.of(context).ink),
             ),
-            if (onPairRadio != null) ...[
+            if (action != null) ...[
               const SizedBox(height: Space.l),
-              FilledButton(onPressed: onPairRadio, child: const Text(Strings.pairRadio)),
+              // An outline: the yellow on this screen is the plus.
+              OutlinedButton(key: const Key('open-group'), onPressed: onAction, child: Text(action)),
             ],
           ],
         ),

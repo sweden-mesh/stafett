@@ -26,6 +26,11 @@ class MainActivity : FlutterActivity() {
                         startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
                         result.success(null)
                     }
+                    // Where the phone's location switch is. Android 11 and older find no radio with it off.
+                    "openLocationSettings" -> {
+                        startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                        result.success(null)
+                    }
                     "androidVersion" -> result.success(Build.VERSION.SDK_INT)
                     else -> result.notImplemented()
                 }

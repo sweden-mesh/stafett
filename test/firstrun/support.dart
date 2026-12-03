@@ -30,6 +30,9 @@ class FakePermissions implements PhonePermissions {
   /// Android 11 or older: the search needs the location permission.
   bool oldAndroid = false;
 
+  /// The phone's location switch. Only looked at on an old Android.
+  bool locationOn = true;
+
   /// What Android answers the next time it is asked. A grant is remembered, as on a phone.
   Permit bluetoothAnswer = Permit.granted;
   Permit notificationAnswer = Permit.granted;
@@ -39,6 +42,9 @@ class FakePermissions implements PhonePermissions {
 
   @override
   Future<bool> scanNeedsLocation() async => oldAndroid;
+
+  @override
+  Future<bool> locationIsOn() async => !oldAndroid || locationOn;
 
   @override
   Future<bool> hasBluetooth() async => bluetooth;
@@ -65,6 +71,9 @@ class FakePermissions implements PhonePermissions {
 
   @override
   Future<void> openBluetoothSettings() async => calls.add('openBluetoothSettings');
+
+  @override
+  Future<void> openLocationSettings() async => calls.add('openLocationSettings');
 }
 
 /// A radio as the first run meets it: a name, radio settings, and answers to what setup sends.
