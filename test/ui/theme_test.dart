@@ -90,13 +90,13 @@ void main() {
     expect((own.hue - yellow.hue).abs(), lessThan(6), reason: 'still the yellow\'s hue');
   });
 
-  test('each theme carries its own colour set and the bundled typeface', () {
+  test('each theme carries its own colour set, and the phone\'s own typeface: no family is named', () {
     expect(StafettTheme.light.extension<StafettColors>(), same(StafettColors.light));
     expect(StafettTheme.dark.extension<StafettColors>(), same(StafettColors.dark));
     expect(StafettTheme.light.brightness, Brightness.light);
     expect(StafettTheme.dark.brightness, Brightness.dark);
     for (final theme in [StafettTheme.light, StafettTheme.dark]) {
-      expect(theme.textTheme.bodyMedium!.fontFamily, StafettType.family);
+      expect(theme.textTheme.bodyMedium!.fontFamily, 'Roboto', reason: 'what Material gives on Android when the app names none');
       expect(theme.textTheme.bodyMedium!.color, theme.extension<StafettColors>()!.ink);
       expect(theme.scaffoldBackgroundColor, theme.extension<StafettColors>()!.paper);
     }
@@ -114,7 +114,7 @@ void main() {
 
   test('one size stands under those four: the time in a bubble, at 13', () {
     expect(StafettType.small.fontSize, 13);
-    expect(StafettType.small.fontFamily, StafettType.family);
+    expect(StafettType.small.fontFamily, isNull);
   });
 
   test('the spacing scale rises, and a touch target is larger than the platform minimum of 48', () {

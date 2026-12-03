@@ -490,7 +490,7 @@ class _PlusPainter extends CustomPainter {
 
 /// One conversation, as a chat app shows it: a round picture, the name with the time at its right,
 /// and under them the latest message in one line with the unread count at its right. A row with
-/// unread messages has its name, its message and its time in bold.
+/// unread messages has its name, its message and its time in bold; a read row's name is medium.
 ///
 /// There is no line between rows: the pictures mark where each row starts.
 class _Row extends StatelessWidget {
@@ -529,7 +529,8 @@ class _Row extends StatelessWidget {
                         Expanded(
                           child: Text(
                             conversation.title,
-                            style: (isUnread ? StafettType.bodyBold : StafettType.body).copyWith(color: colors.ink),
+                            // A read row's name is medium, not regular: a name stands out from the line under it.
+                            style: (isUnread ? StafettType.bodyBold : StafettType.body.copyWith(fontWeight: StafettType.medium)).copyWith(color: colors.ink),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'stafett_colors.dart';
@@ -9,7 +10,7 @@ export 'stafett_space.dart';
 export 'stafett_type.dart';
 
 /// The app's two themes. `MaterialApp(theme: StafettTheme.light, darkTheme: StafettTheme.dark)`
-/// follows the phone's setting. The wallpaper's colours are not used: they cannot promise the
+/// follows the phone's setting. Neither names a typeface: the text is in the phone's own. The wallpaper's colours are not used: they cannot promise the
 /// contrast, and yellow has to keep meaning "yours".
 abstract final class StafettTheme {
   static final ThemeData light = _build(StafettColors.light, Brightness.light);
@@ -41,6 +42,11 @@ abstract final class StafettTheme {
       borderSide: BorderSide(color: color, width: width),
     );
     final ink = c.ink;
+    // The platform's own typeface, by the name Material gives it (Roboto on Android). A text on a
+    // screen takes it from the theme by itself. A style that a button, a top bar or a menu is given
+    // whole does not, so it is named for those here: one face everywhere.
+    final family = Typography.material2021(platform: defaultTargetPlatform).black.bodyMedium!.fontFamily;
+    TextStyle face(TextStyle style) => style.copyWith(fontFamily: family);
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
@@ -48,7 +54,6 @@ abstract final class StafettTheme {
       extensions: [c],
       scaffoldBackgroundColor: c.paper,
       canvasColor: c.paper,
-      fontFamily: StafettType.family,
       textTheme: TextTheme(
         displayLarge: StafettType.display,
         displayMedium: StafettType.display,
@@ -78,13 +83,13 @@ abstract final class StafettTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: StafettType.title.copyWith(color: ink),
+        titleTextStyle: face(StafettType.title).copyWith(color: ink),
       ),
       listTileTheme: ListTileThemeData(
         minTileHeight: Shape.row,
         contentPadding: const EdgeInsets.symmetric(horizontal: Space.m),
-        titleTextStyle: StafettType.bodyBold.copyWith(color: ink),
-        subtitleTextStyle: StafettType.meta.copyWith(color: c.inkMuted),
+        titleTextStyle: face(StafettType.bodyBold).copyWith(color: ink),
+        subtitleTextStyle: face(StafettType.meta).copyWith(color: c.inkMuted),
         iconColor: ink,
       ),
       // The one main action of a screen: yellow, with an ink edge where the paper is white.
@@ -106,7 +111,7 @@ abstract final class StafettTheme {
           minimumSize: const WidgetStatePropertyAll(Size(Shape.touch, Shape.touch)),
           padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: Space.l)),
           shape: const WidgetStatePropertyAll(corner),
-          textStyle: const WidgetStatePropertyAll(StafettType.bodyBold),
+          textStyle: WidgetStatePropertyAll(face(StafettType.bodyBold)),
           elevation: const WidgetStatePropertyAll(0),
         ),
       ),
@@ -127,7 +132,7 @@ abstract final class StafettTheme {
           minimumSize: const WidgetStatePropertyAll(Size(Shape.touch, Shape.touch)),
           padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: Space.l)),
           shape: const WidgetStatePropertyAll(corner),
-          textStyle: const WidgetStatePropertyAll(StafettType.bodyBold),
+          textStyle: WidgetStatePropertyAll(face(StafettType.bodyBold)),
         ),
       ),
       // An action inside a sentence, such as "Try again": underlined ink.
@@ -139,7 +144,7 @@ abstract final class StafettTheme {
           padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: Space.s)),
           shape: const WidgetStatePropertyAll(corner),
           textStyle: WidgetStatePropertyAll(
-            StafettType.bodyBold.copyWith(decoration: TextDecoration.underline),
+            face(StafettType.bodyBold).copyWith(decoration: TextDecoration.underline),
           ),
         ),
       ),
@@ -155,9 +160,9 @@ abstract final class StafettTheme {
         filled: true,
         fillColor: c.surface,
         contentPadding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.m),
-        hintStyle: StafettType.body.copyWith(color: c.inkMuted),
-        labelStyle: StafettType.body.copyWith(color: c.inkMuted),
-        errorStyle: StafettType.metaBold.copyWith(color: c.warning),
+        hintStyle: face(StafettType.body).copyWith(color: c.inkMuted),
+        labelStyle: face(StafettType.body).copyWith(color: c.inkMuted),
+        errorStyle: face(StafettType.metaBold).copyWith(color: c.warning),
         border: field(c.rule, Shape.line),
         enabledBorder: field(c.rule, Shape.line),
         focusedBorder: field(ink, 2),
@@ -174,8 +179,8 @@ abstract final class StafettTheme {
           borderRadius: BorderRadius.circular(Shape.corner),
           side: BorderSide(color: c.rule, width: Shape.line),
         ),
-        textStyle: StafettType.body.copyWith(color: ink),
-        labelTextStyle: WidgetStatePropertyAll(StafettType.body.copyWith(color: ink)),
+        textStyle: face(StafettType.body).copyWith(color: ink),
+        labelTextStyle: WidgetStatePropertyAll(face(StafettType.body).copyWith(color: ink)),
       ),
       // The mark where the next letter goes is ink: yellow cannot be seen on a light field.
       textSelectionTheme: TextSelectionThemeData(cursorColor: ink, selectionHandleColor: ink),

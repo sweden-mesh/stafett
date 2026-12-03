@@ -400,7 +400,7 @@ void main() {
       expect(styleOf('Kettle is on if you pass by').color, StafettColors.light.ink);
       expect(styleOf('11:42').fontWeight, StafettType.bold);
       expect(styleOf('11:42').color, StafettColors.light.ink);
-      expect(styleOf(lake).fontWeight, StafettType.regular);
+      expect(styleOf(lake).fontWeight, StafettType.medium, reason: 'a read name is medium: it stands out from its message without the weight of an unread one');
       expect(styleOf(lake).color, StafettColors.light.ink);
       expect(styleOf('Back at the cabin now').fontWeight, StafettType.regular);
       expect(styleOf('Back at the cabin now').color, StafettColors.light.inkMuted);

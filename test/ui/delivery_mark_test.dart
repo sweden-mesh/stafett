@@ -1,13 +1,13 @@
-import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/radio/outbox.dart';
 import 'package:stafett/src/ui/theme/stafett_theme.dart';
 import 'package:stafett/src/ui/widgets/delivery_mark.dart';
+
+import 'support.dart' show loadFonts;
 
 /// The words of each state, written out here so that a changed word fails.
 const words = {
@@ -19,14 +19,7 @@ const words = {
   DeliveryState.failed: 'Not sent',
 };
 
-Future<void> loadTypeface() async {
-  final loader = FontLoader(StafettType.family);
-  for (final weight in ['Regular', 'Bold']) {
-    final bytes = File('assets/fonts/AtkinsonHyperlegibleNext-$weight.ttf').readAsBytesSync();
-    loader.addFont(Future.value(ByteData.sublistView(bytes)));
-  }
-  await loader.load();
-}
+Future<void> loadTypeface() => loadFonts();
 
 Widget inApp(Widget child, {ThemeData? theme, double textScale = 1}) => MaterialApp(
   debugShowCheckedModeBanner: false,

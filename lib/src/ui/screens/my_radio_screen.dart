@@ -511,7 +511,8 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
       const _Heading(Strings.publicKey),
       _Words(Strings.publicKeyWhat, style: muted),
       const SizedBox(height: Space.s),
-      _Words(keyInGroups(publicKey), key: const Key('public-key'), style: body),
+      // Every character as wide as the next, so that none is taken for another.
+      _Words(keyInGroups(publicKey), key: const Key('public-key'), style: body.copyWith(fontFamily: StafettType.mono)),
       Padding(
         padding: const EdgeInsets.fromLTRB(Space.s, 0, Space.m, 0),
         child: Row(
@@ -673,7 +674,9 @@ class _Link extends StatelessWidget {
         child: TextButton(
           onPressed: onTap,
           style: quiet
-              ? TextButton.styleFrom(textStyle: StafettType.meta.copyWith(decoration: TextDecoration.underline))
+              ? TextButton.styleFrom(
+                  textStyle: Theme.of(context).textTheme.bodySmall!.copyWith(decoration: TextDecoration.underline),
+                )
               : null,
           child: Text(words),
         ),

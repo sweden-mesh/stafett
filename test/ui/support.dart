@@ -14,20 +14,26 @@ import '../app/app_state_test.dart' as app_state show bench;
 import '../app/app_state_test.dart' show Bench, Radio;
 import '../radio/support.dart';
 
-/// The app's typeface and the icon font, so that a golden shows letters and not boxes.
+/// The typeface an Android phone has (Roboto) and the icon font, so that a golden shows letters and
+/// not boxes. The app bundles no typeface: the files are read from the Flutter SDK's own cache, for
+/// the tests only. With no SDK cache to read, the goldens cannot be compared and the test says so.
 Future<void> loadFonts() async {
-  final typeface = FontLoader(StafettType.family);
-  for (final weight in ['Regular', 'Bold']) {
-    final bytes = File('assets/fonts/AtkinsonHyperlegibleNext-$weight.ttf').readAsBytesSync();
-    typeface.addFont(Future.value(ByteData.sublistView(bytes)));
-  }
-  await typeface.load();
   final root = Platform.environment['FLUTTER_ROOT'];
-  final icons = File('$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
-  if (root != null && icons.existsSync()) {
-    final loader = FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(icons.readAsBytesSync())));
+  final fonts = Directory('$root/bin/cache/artifacts/material_fonts');
+  if (root == null || !fonts.existsSync()) fail('no Roboto to draw with: FLUTTER_ROOT has no bin/cache/artifacts/material_fonts');
+  Future<void> load(String family, List<File> files) async {
+    final loader = FontLoader(family);
+    for (final file in files) {
+      loader.addFont(Future.value(ByteData.sublistView(file.readAsBytesSync())));
+    }
     await loader.load();
   }
+
+  await load('Roboto', [for (final weight in ['Regular', 'Medium', 'Bold']) File('${fonts.path}/Roboto-$weight.ttf')]);
+  await load('MaterialIcons', [File('${fonts.path}/MaterialIcons-Regular.otf')]);
+  // The public address is in the platform's "monospace". The SDK carries Roboto Mono with its tools.
+  final mono = File('$root/bin/cache/dart-sdk/bin/resources/devtools/assets/fonts/Roboto_Mono/RobotoMono-Regular.ttf');
+  if (mono.existsSync()) await load(StafettType.mono, [mono]);
 }
 
 /// A phone screen of 390 by 844.

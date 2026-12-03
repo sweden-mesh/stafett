@@ -28,6 +28,3 @@ Flutter 3.47.9, Java 17, the Android SDK.
 ## Licence
 
 MIT. See `LICENSE`: upstream's copyright notice stays, with Stafett's added.
-
-The bundled typeface, Atkinson Hyperlegible Next, is under the SIL Open Font License 1.1
-(`assets/fonts/OFL.txt`).

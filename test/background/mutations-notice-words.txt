@@ -46,22 +46,6 @@ lib/src/background/radio_gone.dart
 ----
 test/background/background_test.dart
 ====
-lib/src/ui/licences.dart
-----
-const [StafettType.family]
-----
-const ['font']
-----
-test/ui/licences_test.dart
-====
-lib/src/ui/licences.dart
-----
-const String fontLicenceAsset = 'assets/fonts/OFL.txt';
-----
-const String fontLicenceAsset = 'assets/fonts/AtkinsonHyperlegibleNext-Regular.ttf';
-----
-test/ui/licences_test.dart
-====
 lib/src/ui/strings.dart
 ----
       radios == 0 ? 'No other radios heard yet.' : 'Radios nearby that pass messages on: $radios';

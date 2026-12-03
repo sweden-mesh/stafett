@@ -239,7 +239,7 @@ void main() {
       }
     });
 
-    testWidgets('"Licences" opens the licences of the packages and the font', (tester) async {
+    testWidgets('"Licences" opens the licences of the packages', (tester) async {
       final rig = await openRig(tester, kept: kept);
       await openMyRadio(tester, rig);
       await press(tester, 'Licences');
