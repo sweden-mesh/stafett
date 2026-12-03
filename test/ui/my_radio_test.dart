@@ -94,7 +94,7 @@ void main() {
     });
 
     test('the radios nearby that pass messages on, in plain words', () {
-      expect(Strings.radiosNearby(0), 'No other radios heard yet.');
+      expect(Strings.radiosNearby(0), 'Waiting to hear other radios.');
       expect(Strings.radiosNearby(0), Strings.statusConnected(0).substring('Connected. '.length), reason: 'the status line\'s words');
       expect(Strings.radiosNearby(1), 'Radios nearby that pass messages on: 1');
       expect(Strings.radiosNearby(12), 'Radios nearby that pass messages on: 12');
@@ -149,15 +149,21 @@ void main() {
       expect(picture.channel, isFalse);
       expect(picture.size, Shape.pictureProfile);
       expect(find.descendant(of: find.byKey(const Key('profile')), matching: find.text('TM')), findsOneWidget);
-      expect(find.text('The name others see. Tap to change it.'), findsOneWidget);
+      expect(find.text('The name others see.\nTap to change it.'), findsOneWidget);
       expect(words(tester, 'link'), 'Connected.');
-      expect(words(tester, 'radios-nearby'), 'No other radios heard yet.');
+      expect(words(tester, 'radios-nearby'), 'Waiting to hear other radios.');
+      expect(find.byKey(const Key('edit-name')), findsOneWidget, reason: 'a pencil says the row can be changed');
       expect(find.text('Search for radios'), findsNothing, reason: 'the radio is here');
       expect(find.text('Use another radio'), findsOneWidget);
       expect(find.text('Advanced'), findsOneWidget);
       expect(find.text('Nothing here is needed to chat.'), findsOneWidget);
       expect(find.text('Region'), findsNothing);
       expect(find.byKey(const Key('public-key')), findsNothing);
+      expect(find.text('About this radio'), findsNothing, reason: 'inside "Advanced", which is closed');
+      for (final hidden in ['Model', 'Firmware', 'Connection', 'Radio settings', 'Licences']) {
+        expect(find.text(hidden), findsNothing, reason: hidden);
+      }
+      expect(find.textContaining('MHz'), findsNothing);
       expect(find.byKey(const Key('area')), findsNothing, reason: 'a radio set as the country\'s are: nothing is said');
       expect(find.byType(FilledButton), findsNothing, reason: 'no yellow button without something to mend');
       // From the top down: what a person needs first stands first, and the rare things last.
@@ -166,8 +172,6 @@ void main() {
         find.byKey(const Key('link')),
         find.byKey(const Key('radios-nearby')),
         find.text('Use another radio'),
-        find.text('About this radio'),
-        find.text('Licences'),
         find.byKey(const Key('advanced')),
       ];
       for (var i = 1; i < order.length; i++) {
@@ -175,9 +179,16 @@ void main() {
       }
     });
 
-    testWidgets('"About this radio" holds the model, the firmware, how it is connected and the radio settings', (tester) async {
+    testWidgets('"About this radio" is the last part of "Advanced": the model, the firmware, how it is connected and the radio settings', (tester) async {
       final rig = await openRig(tester, kept: kept);
       await openMyRadio(tester, rig);
+      await openAdvanced(tester);
+      expect(
+        tester.getTopLeft(find.text('About this radio')).dy,
+        greaterThan(tester.getBottomLeft(find.byKey(const Key('contacts'))).dy),
+        reason: 'after everything else in "Advanced"',
+      );
+      expect(tester.widget<Text>(find.text('About this radio')).style!.fontSize, StafettType.title.fontSize, reason: 'a part of "Advanced", as "Region" is');
       expect(words(tester, 'about-model'), 'Heltec V3');
       expect(words(tester, 'about-firmware'), 'v1.17.1');
       expect(words(tester, 'about-link'), 'Bluetooth');
@@ -192,6 +203,7 @@ void main() {
       final rig = await openRig(tester, kept: const KeptRadio(RadioKind.usb, '/dev/bus/usb/001/004', name: 'Heltec V3'));
       await openMyRadio(tester, rig);
       expect(words(tester, 'link'), 'Connected.');
+      await openAdvanced(tester);
       expect(words(tester, 'about-link'), 'USB cable');
     });
 
@@ -204,20 +216,31 @@ void main() {
       expect(words(tester, 'radios-nearby'), 'Radios nearby that pass messages on: 2');
     });
 
-    testWidgets('no word of the plain part is a radio person\'s: they are in "About" and "Advanced" only', (tester) async {
+    testWidgets('no word of the plain part is a radio person\'s: they are in "Advanced" only, also with it open', (tester) async {
       final rig = await openRig(tester, kept: kept);
+      rig.radio
+        ..frequencyKhz = 910525
+        ..spreadingFactor = 7;
       await openMyRadio(tester, rig);
       await hearRegion(tester, rig, 'se-xxx', repeater: 1);
-      final about = tester.getTopLeft(find.text('About this radio')).dy;
+      await tapProfile(tester);
+      await openAdvanced(tester);
+      final advanced = tester.getTopLeft(find.byKey(const Key('advanced'))).dy;
+      var read = 0;
       for (final element in find.byType(Text).evaluate()) {
         final text = element.widget as Text;
         final said = (text.data ?? text.textSpan?.toPlainText() ?? '').toLowerCase();
-        if (tester.getTopLeft(find.byWidget(text)).dy >= about) continue;
-        for (final never in ['repeater', 'region', 'firmware', 'preset', 'node', 'pair', 'mesh', 'contact', 'mhz', 'device']) {
+        if (tester.getTopLeft(find.byWidget(text)).dy >= advanced) continue;
+        read++;
+        for (final never in [
+          'repeater', 'region', 'firmware', 'preset', 'node', 'pair', 'mesh', 'contact', 'mhz', 'khz', 'device',
+          'model', 'licence', 'public key', 'address', 'heltec', 'v1.17',
+        ]) {
           expect(said.contains(never), isFalse, reason: '"$never" in "$said"');
         }
       }
-      expect(find.textContaining('epeater'), findsNothing, reason: 'nor in "About"');
+      expect(read, greaterThan(8), reason: 'the plain part was read: the name, the state, the area, the switch');
+      expect(find.textContaining('epeater'), findsNothing, reason: 'nor in "Advanced"');
     });
 
     testWidgets('with the phone\'s text set large, every part still fits the width', (tester) async {
@@ -239,13 +262,17 @@ void main() {
       }
     });
 
-    testWidgets('"Licences" opens the licences of the packages', (tester) async {
+    testWidgets('"Licences" is not on this screen, open or closed: it is under the three dots of the chat list', (tester) async {
       final rig = await openRig(tester, kept: kept);
       await openMyRadio(tester, rig);
-      await press(tester, 'Licences');
-      await tester.pump(const Duration(seconds: 1));
-      expect(find.byType(LicensePage), findsOneWidget);
-      expect(find.descendant(of: find.byType(LicensePage), matching: find.text('Stafett')), findsWidgets);
+      expect(find.text('Licences'), findsNothing);
+      await openAdvanced(tester);
+      expect(find.text('Licences'), findsNothing);
+      await tester.pageBack();
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('menu')));
+      await tester.pump();
+      expect(find.text('Licences'), findsOneWidget);
     });
 
     testWidgets('nothing is asked of the radio that this screen has no business with', (tester) async {
@@ -267,7 +294,7 @@ void main() {
       await tapProfile(tester);
       expect(tester.widget<TextField>(find.byKey(const Key('name'))).controller!.text, 'Tall-7 Mobile');
       expect(find.text('Others see this name next to your messages.'), findsOneWidget);
-      expect(find.text('The name others see. Tap to change it.'), findsNothing, reason: 'it is open');
+      expect(find.text('The name others see.\nTap to change it.'), findsNothing, reason: 'it is open');
       expect(enabled(tester, 'Save the name'), isFalse, reason: 'it is the name the radio has');
       await tester.enterText(find.byKey(const Key('name')), ' Tall-8 Cabin ');
       await tester.pump();
@@ -275,7 +302,7 @@ void main() {
       expect(rig.sent.where((f) => f[0] == cmdSetName).single, [cmdSetName, ...utf8.encode('Tall-8 Cabin')]);
       expect(words(tester, 'radio-name'), 'Tall-8 Cabin');
       expect(find.byKey(const Key('name')), findsNothing);
-      expect(find.text('The name others see. Tap to change it.'), findsOneWidget);
+      expect(find.text('The name others see.\nTap to change it.'), findsOneWidget);
       expect(find.descendant(of: find.byKey(const Key('profile')), matching: find.text('TC')), findsOneWidget, reason: 'the picture follows the name');
     });
 
@@ -290,7 +317,7 @@ void main() {
       expect(enabled(tester, 'Save the name'), isTrue);
       await tester.enterText(field, 'a' * 23);
       await tester.pump();
-      expect(words(tester, 'name-room'), 'Room for 8 more.');
+      expect(words(tester, 'name-room'), 'Room for about 8 more letters.');
       await tester.enterText(field, 'a' * 31);
       await tester.pump();
       expect(words(tester, 'name-room'), 'No room for more.');
@@ -300,7 +327,7 @@ void main() {
       expect(enabled(tester, 'Save the name'), isTrue, reason: 'é is two bytes, the space does not count');
       await tester.enterText(field, '${'a' * 30}é');
       await tester.pump();
-      expect(words(tester, 'name-room'), 'Too long by 1.');
+      expect(words(tester, 'name-room'), 'Too long by 1 letter.');
       expect(enabled(tester, 'Save the name'), isFalse);
       await tester.enterText(field, '  ');
       await tester.pump();
@@ -361,11 +388,19 @@ void main() {
       );
       expect(tester.getTopLeft(find.byKey(const Key('area'))).dy, greaterThan(tester.getTopLeft(find.byKey(const Key('radios-nearby'))).dy));
       expect(tester.getTopLeft(find.byKey(const Key('area'))).dy, lessThan(tester.getTopLeft(find.text('Use another radio')).dy));
-      expect(words(tester, 'about-settings'), '910.525 MHz, 62.5 kHz, SF7, CR5', reason: 'the numbers are in "About" only');
+      // What the button changes and leaves alone, right over it. Nothing promises a way back.
+      expect(words(tester, 'area-safe'), 'Only how the radio listens and sends is changed. Your name and your chats stay as they are.');
+      expect(tester.getTopLeft(find.byKey(const Key('area-safe'))).dy, greaterThan(tester.getBottomLeft(find.byKey(const Key('area-why'))).dy));
+      expect(tester.getBottomLeft(find.byKey(const Key('area-safe'))).dy, lessThan(tester.getTopLeft(find.text('Set it for Sweden')).dy));
+      expect(find.textContaining('MHz'), findsNothing, reason: 'the numbers are in "Advanced" only');
       expect(find.byType(FilledButton), findsOneWidget);
+      await openAdvanced(tester);
+      expect(words(tester, 'about-settings'), '910.525 MHz, 62.5 kHz, SF7, CR5');
       await press(tester, 'Set it for Sweden');
       expect(rig.sent.where((f) => f[0] == cmdSetRadio).single, [cmdSetRadio, ...u32(869618), ...u32(62500), 8, 8]);
       expect(words(tester, 'about-settings'), '869.618 MHz, 62.5 kHz, SF8, CR8');
+      expect(words(tester, 'radio-name'), 'Tall-7 Mobile', reason: 'the name stays');
+      expect(find.byKey(const Key('area-safe')), findsNothing);
       expect(find.text('Set it for Sweden'), findsNothing);
       expect(find.byKey(const Key('area')), findsNothing);
       expect(find.byKey(const Key('area-why')), findsNothing);
@@ -388,9 +423,10 @@ void main() {
       for (final country in ['NO', null]) {
         final rig = await otherSettings(tester, country: country);
         await openMyRadio(tester, rig);
-        expect(words(tester, 'about-settings'), '910.525 MHz, 62.5 kHz, SF7, CR5', reason: '$country');
         expect(find.byKey(const Key('area')), findsNothing);
         expect(find.byType(FilledButton), findsNothing);
+        await openAdvanced(tester);
+        expect(words(tester, 'about-settings'), '910.525 MHz, 62.5 kHz, SF7, CR5', reason: '$country');
         expect(rig.count(cmdSetRadio), 0);
         await tester.pumpWidget(const SizedBox());
       }
@@ -404,7 +440,11 @@ void main() {
       expect(find.byKey(const Key('forget-why')), findsNothing);
       await press(tester, 'Use another radio');
       expect(words(tester, 'forget-why'), 'Stafett then forgets this radio and looks for another. Your chats stay on the phone.');
-      expect(find.text('Use another radio'), findsNothing);
+      expect(find.widgetWithText(TextButton, 'Use another radio'), findsNothing);
+      // Its own name over the sentence, under a line: the sentence is about this, not about what stands over it.
+      expect(words(tester, 'forget-head'), 'Use another radio');
+      expect(tester.getTopLeft(find.byKey(const Key('forget-head'))).dy, lessThan(tester.getTopLeft(find.byKey(const Key('forget-why'))).dy));
+      expect(tester.getTopLeft(find.byKey(const Key('forget-head'))).dy, greaterThan(tester.getTopLeft(find.byType(Divider).first).dy));
       expect(rig.link.hasRadio, isTrue, reason: 'nothing happens before the answer');
       await press(tester, 'Keep this radio');
       expect(find.byKey(const Key('forget-why')), findsNothing);
@@ -425,6 +465,7 @@ void main() {
       expect(rig.link.state, LinkState.off);
       expect(rig.box.calls, contains('disconnect'));
       expect(await rig.store.loadKeptRadio(), isNull);
+      expect(await rig.store.loadOwnName(), isNull, reason: 'its name is forgotten with it');
       expect(find.byType(MyRadioScreen), findsNothing);
       expect(find.byType(FirstRunScreen), findsOneWidget);
       expect(find.text('Looking for your radio'), findsOneWidget);
@@ -435,7 +476,7 @@ void main() {
       await closed(tester);
       expect(find.byType(FirstRunScreen), findsNothing);
       expect(find.byType(MyRadioScreen), findsNothing);
-      expect(statusLine(tester), 'Connected. No other radios heard yet.');
+      expect(statusLine(tester), 'Connected. Waiting to hear other radios.');
       expect(await rig.store.loadKeptRadio(), kept);
     });
 
@@ -456,6 +497,32 @@ void main() {
   });
 
   group('a radio that is not connected', () {
+    testWidgets('a radio that answered before and is away now keeps the person\'s name, not the radio\'s Bluetooth name', (tester) async {
+      final rig = await openRig(tester, kept: kept);
+      await showShell(tester, rig);
+      expect(await rig.store.loadOwnName(), 'Tall-7 Mobile', reason: 'remembered when the radio said it');
+      rig.box.connectError = const BleFailure(BleFailureKind.timeout);
+      rig.box.drop(19);
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('status-line')));
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(words(tester, 'link'), 'Radio out of reach. Trying again.');
+      expect(words(tester, 'radio-name'), 'Tall-7 Mobile');
+      expect(find.text(boxName), findsNothing);
+      expect(find.descendant(of: find.byKey(const Key('profile')), matching: find.text('TM')), findsOneWidget, reason: 'the same picture as when connected');
+    });
+
+    testWidgets('a new name is remembered too', (tester) async {
+      final rig = await openRig(tester, kept: kept);
+      await openMyRadio(tester, rig);
+      await tapProfile(tester);
+      await tester.enterText(find.byKey(const Key('name')), 'Karin');
+      await tester.pump();
+      await press(tester, 'Save the name');
+      expect(await rig.store.loadOwnName(), 'Karin');
+    });
+
     testWidgets('out of reach: its remembered name, the state, what to do, and no "Advanced"', (tester) async {
       final rig = await openRig(tester, kept: kept);
       rig.box.connectError = const BleFailure(BleFailureKind.timeout);
@@ -464,16 +531,14 @@ void main() {
       expect(words(tester, 'radio-name'), boxName);
       expect(words(tester, 'link'), 'Radio out of reach. Trying again.');
       expect(words(tester, 'link-todo'), 'Switch it on and hold it close to the phone.');
-      expect(words(tester, 'about-link'), 'Bluetooth');
-      expect(find.text('More shows here when the radio is connected.'), findsOneWidget);
-      for (final gone in ['about-model', 'about-firmware', 'radios-nearby', 'about-settings', 'advanced']) {
+      expect(find.text('About this radio'), findsNothing, reason: 'it is in "Advanced", and a radio that is away has none');
+      for (final gone in ['about-model', 'about-firmware', 'about-link', 'radios-nearby', 'about-settings', 'advanced', 'edit-name']) {
         expect(find.byKey(Key(gone)), findsNothing, reason: gone);
       }
-      expect(find.text('The name others see. Tap to change it.'), findsNothing);
+      expect(find.text('The name others see.\nTap to change it.'), findsNothing);
       await tapProfile(tester);
       expect(find.byKey(const Key('name')), findsNothing, reason: 'the name is the radio\'s to keep');
       expect(find.text('Use another radio'), findsOneWidget);
-      expect(find.text('Licences'), findsOneWidget);
     });
 
     testWidgets('"Search for radios" opens the pairing and keeps the remembered radio', (tester) async {
@@ -515,7 +580,6 @@ void main() {
       expect(words(tester, 'radio-name'), 'Tall-7 Mobile');
       expect(words(tester, 'link'), 'Connected.');
       expect(find.text('Search for radios'), findsNothing);
-      expect(find.text(Strings.restWhenConnected), findsNothing);
       expect(find.byKey(const Key('advanced')), findsOneWidget);
     });
   });
@@ -779,28 +843,47 @@ void main() {
         await golden(tester, 'connected');
       });
 
+      ScrollPosition listOf(WidgetTester tester) =>
+          tester.state<ScrollableState>(find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first).position;
+
+      /// Scrolls until the top of [part] stands right under the top bar: no line is cut in half there.
+      Future<void> toTop(WidgetTester tester, Finder part) async {
+        final position = listOf(tester);
+        for (var i = 0; i < 4; i++) {
+          final offset = tester.getTopLeft(part).dy - tester.getBottomLeft(find.byType(AppBar)).dy;
+          position.jumpTo((position.pixels + offset).clamp(0, position.maxScrollExtent));
+          await tester.pump();
+        }
+      }
+
       testWidgets('"Advanced" open with a learned region, ${mode.name}', (tester) async {
         await heard(tester);
         await openAdvanced(tester);
-        await tester.drag(find.byType(ListView), const Offset(0, -428));
-        await tester.pump();
+        await toTop(tester, find.byKey(const Key('advanced')));
         await golden(tester, 'advanced_learned');
       });
 
       testWidgets('a region name that is not one, ${mode.name}', (tester) async {
         await heard(tester);
         await openAdvanced(tester);
-        await tester.drag(find.byType(ListView), const Offset(0, -700));
-        await tester.pump();
+        await toTop(tester, find.byKey(const Key('region-radio')));
         await tester.enterText(find.byKey(const Key('region-name')), 'Se xxx!');
         await tester.pump();
+        await toTop(tester, find.byKey(const Key('region-radio')));
+        await golden(tester, 'region_invalid');
+      });
+
+      testWidgets('the end of "Advanced": the public address, the radio\'s list, and "About this radio", ${mode.name}', (tester) async {
+        await heard(tester);
+        await openAdvanced(tester);
         // To the end of the list, in jumps: a drag past the end would stretch the picture.
-        final position = tester.state<ScrollableState>(find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first).position;
+        final position = listOf(tester);
         for (var i = 0; i < 4; i++) {
           position.jumpTo(position.maxScrollExtent);
           await tester.pump();
         }
-        await golden(tester, 'region_invalid');
+        expect(find.text('About this radio'), findsOneWidget);
+        await golden(tester, 'advanced_about');
       });
 
       testWidgets('the name open for a change, with little room left, ${mode.name}', (tester) async {
@@ -824,6 +907,8 @@ void main() {
 
       testWidgets('the radio out of reach, ${mode.name}', (tester) async {
         final rig = await openRig(tester, kept: kept);
+        // As after any earlier connection: the name the radio gave for itself is remembered.
+        await tester.runAsync(() => rig.store.saveOwnName('Tall-7 Mobile'));
         rig.box.connectError = const BleFailure(BleFailureKind.timeout);
         await openMyRadio(tester, rig, mode: mode, tall: false);
         await golden(tester, 'no_radio');

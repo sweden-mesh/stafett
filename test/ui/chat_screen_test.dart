@@ -453,8 +453,26 @@ void main() {
       final scene = await really(tester, () => Scene.open());
       await everyState(scene);
       await openChat(tester, scene, hill);
-      expect(find.text('The radio did not take the message. Check that it is connected.'), findsOneWidget);
+      final why = tester.widget<Text>(find.byKey(const Key('problem-words')));
+      expect(why.data, 'Your radio did not send the message. Check that it is connected.');
+      expect(why.style!.color, StafettColors.light.warning, reason: 'in the tone of "Not sent", so that it is not taken for a message');
       expect(find.textContaining('no answer came back'), findsNothing, reason: 'the older one has the words and the action only');
+    });
+
+    testWidgets('"May not have arrived" is quiet, not red: the mark, the words and the reason are in the muted ink, and "Send again" stays', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.wrote(hillId, hill, 'Is the gate open?', DeliveryState.notConfirmed, outboxId: 1);
+      await openChat(tester, scene, hill);
+      final words = tester.widget<Text>(find.text('May not have arrived'));
+      expect(words.style!.color, StafettColors.light.inkMuted);
+      expect(words.style!.fontWeight, StafettType.regular);
+      final why = tester.widget<Text>(find.byKey(const Key('problem-words')));
+      expect(why.data, 'No answer came back to the message. The other radio may be off or out of reach.');
+      expect(why.style!.color, StafettColors.light.inkMuted);
+      expect(find.widgetWithText(TextButton, 'Send again'), findsOneWidget);
+      for (final text in tester.widgetList<Text>(find.byType(Text))) {
+        expect(text.style?.color, isNot(StafettColors.light.warning), reason: '${text.data}: red is for "Not sent" only');
+      }
     });
 
     testWidgets('not confirmed says how often the message went out: a direct one, and one on a channel', (tester) async {
@@ -566,9 +584,9 @@ void main() {
       await write(tester, 'a' * (limit - 21));
       expect(find.byKey(const Key('room-left')), findsNothing);
       await write(tester, 'a' * (limit - 20));
-      expect(find.text('Room for 20 more.'), findsOneWidget);
+      expect(find.text('Room for about 20 more letters.'), findsOneWidget, reason: '"more" of what is said');
       await write(tester, '${'a' * (limit - 20)}åä');
-      expect(find.text('Room for 16 more.'), findsOneWidget, reason: 'å and ä are two bytes each');
+      expect(find.text('Room for about 16 more letters.'), findsOneWidget, reason: 'å and ä are two bytes each, hence "about"');
       await write(tester, 'a' * limit);
       expect(find.text('No room for more.'), findsOneWidget);
       expect(sendButton(tester).onPressed, isNotNull, reason: 'exactly full may be sent');
@@ -580,7 +598,7 @@ void main() {
       await openChat(tester, scene, hill);
       await write(tester, '${'a' * (Outbox.mostDirectBytes - 1)}ö');
       final words = tester.widget<Text>(find.byKey(const Key('room-left')));
-      expect(words.data, 'Too long by 1.');
+      expect(words.data, 'Too long by 1 letter.');
       expect(words.style!.fontWeight, StafettType.bold);
       expect(words.style!.color, StafettColors.light.warning);
       expect(sendButton(tester).onPressed, isNull);
@@ -596,7 +614,7 @@ void main() {
       final limit = scene.bench.app.outbox.mostChannelBytes;
       expect(limit, lessThan(Outbox.mostDirectBytes));
       await write(tester, 'a' * (limit + 2));
-      expect(find.text('Too long by 2.'), findsOneWidget);
+      expect(find.text('Too long by 2 letters.'), findsOneWidget);
     });
 
     testWidgets('the button is as high as the field and at least a thumb wide', (tester) async {
@@ -710,7 +728,8 @@ void main() {
       await openChat(tester, scene, '#vandring');
       await tester.longPress(find.text(tall));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Message $tall'));
+      expect(tester.widget<Text>(find.byKey(const Key('sheet-name'))).data, tall, reason: 'the sheet says who it is about');
+      await tester.tap(find.widgetWithText(FilledButton, 'Message this person'));
       await tester.pumpAndSettle();
       expect(find.descendant(of: find.byType(AppBar), matching: find.text(tall)), findsOneWidget);
       expect((await scene.store.conversation(ConversationId.contact(tallContact)))!.title, tall);
@@ -730,7 +749,30 @@ void main() {
       expect(pictures, hasLength(4), reason: 'one for each run of somebody else');
       await tester.tap(picturesInList.at(pictures.indexWhere((p) => p.name == tall)));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(OutlinedButton, 'Message $tall'), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('sheet-name'))).data, tall);
+      expect(find.widgetWithText(FilledButton, 'Message this person'), findsOneWidget);
+    });
+
+    testWidgets('the sheet is a panel: a round top, the chat dimmed behind it, and "Cancel" closes it', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await threeSenders(scene);
+      await openChat(tester, scene, '#vandring');
+      await tester.longPress(find.text(tall));
+      await tester.pumpAndSettle();
+      final sheet = tester.widget<BottomSheet>(find.byType(BottomSheet));
+      expect(
+        sheet.shape,
+        const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(Shape.bubble))),
+      );
+      final barrier = tester.widget<ModalBarrier>(find.byType(ModalBarrier).last);
+      expect(barrier.color, StafettColors.light.scrim);
+      expect(barrier.color!.a, inExclusiveRange(0.2, 0.6), reason: 'the chat is dimmed, not hidden');
+      final picture = find.descendant(of: find.byType(BottomSheet), matching: find.byType(SenderPicture));
+      expect(tester.widget<SenderPicture>(picture).name, tall);
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(await scene.store.conversation(ConversationId.contact(tallContact)), isNull, reason: 'nothing was opened');
     });
 
     testWidgets('the place to tap around the picture is 48 by 48', (tester) async {
@@ -747,12 +789,13 @@ void main() {
       await openChat(tester, scene, '#vandring');
       await tester.longPress(find.text('Anyone at the shelter today?'));
       await tester.pumpAndSettle();
-      expect(find.text('Message $lake'), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('sheet-name'))).data, lake);
       await tester.tapAt(const Offset(195, 100));
       await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing, reason: 'a tap outside closes it');
       await tester.longPress(find.text('10:26'));
       await tester.pumpAndSettle();
-      expect(find.text('Message $lake'), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('sheet-name'))).data, lake);
     });
 
     testWidgets('a sender the radio does not know: it says so and offers nothing', (tester) async {
@@ -765,7 +808,8 @@ void main() {
         find.text('Nobody named $bog is in the radio\'s list of people. A direct chat can start when the radio has heard theirs.'),
         findsOneWidget,
       );
-      expect(find.byType(OutlinedButton), findsNothing);
+      expect(find.text('Message this person'), findsNothing);
+      expect(find.widgetWithText(TextButton, 'Cancel'), findsOneWidget, reason: 'a way out is shown');
     });
 
     testWidgets('a repeater by that name is not a person to write to', (tester) async {
@@ -784,7 +828,8 @@ void main() {
       await tester.longPress(find.text(hill));
       await tester.pumpAndSettle();
       expect(find.text('The radio has heard 2 people named $hill. Stafett cannot tell which of them wrote this.'), findsOneWidget);
-      expect(find.byType(OutlinedButton), findsNothing);
+      expect(find.text('Message this person'), findsNothing);
+      expect(find.widgetWithText(TextButton, 'Cancel'), findsOneWidget, reason: 'a way out is shown');
       expect(await scene.store.conversations(), hasLength(1));
     });
 
@@ -804,7 +849,7 @@ void main() {
         const CustomSemanticsAction(label: 'Message this person'),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Message $tall'), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('sheet-name'))).data, tall);
       handle.dispose();
     });
 
@@ -881,7 +926,7 @@ void main() {
       await openChat(tester, scene, hill);
       final picture = find.descendant(of: find.byType(AppBar), matching: find.byType(SenderPicture));
       expect(tester.widget<SenderPicture>(picture).channel, isFalse);
-      expect(find.descendant(of: picture, matching: find.text('H')), findsOneWidget);
+      expect(find.descendant(of: picture, matching: find.text('K')), findsOneWidget);
       expect(find.descendant(of: find.byType(AppBar), matching: find.byType(Text)), findsNWidgets(2), reason: 'the initial and the name');
       expect(find.text('Group'), findsNothing);
     });
@@ -955,7 +1000,7 @@ void main() {
         await openChat(tester, scene, '#vandring', mode: mode);
         await tester.longPress(find.text(lake));
         await tester.pump();
-        expect(find.text('Message $lake'), findsOneWidget, reason: 'it is there at once, with no slide');
+        expect(find.text('Message this person'), findsOneWidget, reason: 'it is there at once, with no slide');
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_message_person_${mode.name}.png'));
       });
 

@@ -135,33 +135,59 @@ class _ChatScreenState extends State<ChatScreen> {
     final colors = StafettColors.of(context);
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: colors.paper,
-      // Flat like the rest: nothing dims the chat behind it, and it is there at once.
-      barrierColor: Colors.transparent,
+      // By night the paper is as dark as the dimmed chat, so the sheet takes the tone of a field.
+      backgroundColor: Theme.of(context).brightness == Brightness.dark ? colors.surface : colors.paper,
+      // The chat behind it is dimmed, as under the sheet of any chat app: it says that the sheet is
+      // on top and that a tap outside closes it. It is there at once; nothing slides.
+      barrierColor: colors.scrim,
       sheetAnimationStyle: AnimationStyle.noAnimation,
       elevation: 0,
       showDragHandle: false,
-      shape: const Border(),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(Shape.bubble)),
+      ),
+      clipBehavior: Clip.antiAlias,
       constraints: const BoxConstraints(minWidth: double.infinity),
-      builder: (sheet) => Container(
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: colors.ink, width: Shape.line)),
-        ),
-        child: SafeArea(
-          top: false,
-          minimum: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, Space.l),
-          child: found.length == 1
-              ? OutlinedButton(
-                  onPressed: () {
-                    Navigator.of(sheet).pop();
-                    _openDirect(found.single);
-                  },
-                  child: Text(Strings.messagePerson(name), maxLines: 1, overflow: TextOverflow.ellipsis),
-                )
-              : Text(
-                  found.isEmpty ? Strings.nobodyNamed(name) : Strings.severalNamed(found.length, name),
-                  style: StafettType.body.copyWith(color: colors.ink),
+      builder: (sheet) => SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, Space.m),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Who the sheet is about: the picture and the name, as in the chat behind it.
+            Row(
+              children: [
+                SenderPicture(name: name, size: Shape.pictureLarge),
+                const SizedBox(width: Space.m),
+                Expanded(
+                  child: Text(
+                    name,
+                    key: const Key('sheet-name'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: StafettType.bodyBold.copyWith(color: colors.ink),
+                  ),
                 ),
+              ],
+            ),
+            const SizedBox(height: Space.m),
+            if (found.length == 1)
+              FilledButton(
+                onPressed: () {
+                  Navigator.of(sheet).pop();
+                  _openDirect(found.single);
+                },
+                child: const Text(Strings.messageThisPerson),
+              )
+            else
+              Text(
+                found.isEmpty ? Strings.nobodyNamed(name) : Strings.severalNamed(found.length, name),
+                style: StafettType.body.copyWith(color: colors.ink),
+              ),
+            const SizedBox(height: Space.xs),
+            TextButton(onPressed: () => Navigator.of(sheet).pop(), child: const Text(Strings.cancel)),
+          ],
         ),
       ),
     );
@@ -590,10 +616,13 @@ class _Own extends StatelessWidget {
           if (isProblem && newest)
             Container(
               constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.8),
+              // In the tone of the words it explains, so that it is not taken for a message: the
+              // warning under "Not sent", the quiet tone under "May not have arrived".
               child: Text(
                 Strings.problemWords(state, channel: channel, attempts: message.attempts),
+                key: const Key('problem-words'),
                 textAlign: TextAlign.right,
-                style: StafettType.meta.copyWith(color: colors.ink),
+                style: StafettType.meta.copyWith(color: state == DeliveryState.failed ? colors.warning : colors.inkMuted),
               ),
             ),
         ],
@@ -714,9 +743,14 @@ class _Input extends StatelessWidget {
                 height: height,
                 child: FilledButton(
                   onPressed: onSend,
-                  style: const ButtonStyle(
-                    padding: WidgetStatePropertyAll(EdgeInsets.zero),
-                    shape: WidgetStatePropertyAll(CircleBorder()),
+                  style: ButtonStyle(
+                    padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+                    shape: const WidgetStatePropertyAll(CircleBorder()),
+                    // With nothing to send it keeps a ring, as the field beside it has one: a pale
+                    // disc alone is lost on white paper in sunlight.
+                    side: onSend == null
+                        ? WidgetStatePropertyAll(BorderSide(color: colors.rule, width: Shape.line))
+                        : null,
                   ),
                   // The button's own colours do not reach an icon, so it is given the ink that stands on yellow.
                   child: Icon(

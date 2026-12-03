@@ -104,7 +104,9 @@ abstract final class StafettTheme {
           overlayColor: WidgetStatePropertyAll(c.onAccent.withValues(alpha: 0.18)),
           side: WidgetStateProperty.resolveWith(
             (states) => BorderSide(
-              color: states.contains(WidgetState.disabled) ? c.rule : c.accentEdge,
+              // Switched off, it has no outline: a field to type in has one, and the two must not
+              // be taken for each other.
+              color: states.contains(WidgetState.disabled) ? c.surface : c.accentEdge,
               width: Shape.line,
             ),
           ),
@@ -115,8 +117,8 @@ abstract final class StafettTheme {
           elevation: const WidgetStatePropertyAll(0),
         ),
       ),
-      // Every other action: an outline in ink. Switched off, it is muted on the surface colour, as
-      // the main button is.
+      // Every other action: an outline in ink. Switched off, it is muted on the surface colour with
+      // no outline, as the main button is.
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: ButtonStyle(
           foregroundColor: WidgetStateProperty.resolveWith(
@@ -127,7 +129,7 @@ abstract final class StafettTheme {
           ),
           overlayColor: WidgetStatePropertyAll(pressed),
           side: WidgetStateProperty.resolveWith(
-            (states) => BorderSide(color: states.contains(WidgetState.disabled) ? c.rule : ink, width: Shape.line),
+            (states) => BorderSide(color: states.contains(WidgetState.disabled) ? c.surface : ink, width: Shape.line),
           ),
           minimumSize: const WidgetStatePropertyAll(Size(Shape.touch, Shape.touch)),
           padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: Space.l)),
@@ -169,14 +171,15 @@ abstract final class StafettTheme {
         errorBorder: field(c.warning, Shape.line),
         focusedErrorBorder: field(c.warning, 2),
       ),
-      // The menu behind the three dots: flat paper with a control's outline. No shadow.
+      // The menu behind the three dots: flat paper with a control's outline and a bubble's corner.
+      // No shadow.
       popupMenuTheme: PopupMenuThemeData(
         color: c.paper,
         surfaceTintColor: Colors.transparent,
         shadowColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Shape.corner),
+          borderRadius: BorderRadius.circular(Shape.bubble),
           side: BorderSide(color: c.rule, width: Shape.line),
         ),
         textStyle: face(StafettType.body).copyWith(color: ink),

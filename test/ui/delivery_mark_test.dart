@@ -189,7 +189,8 @@ void main() {
         DeliveryState.sent: c.inkMuted,
         DeliveryState.repeated: c.ink,
         DeliveryState.delivered: c.ink,
-        DeliveryState.notConfirmed: c.warning,
+        // Not a fault: it went out and may have arrived. The quiet tone, not the warning's red.
+        DeliveryState.notConfirmed: c.inkMuted,
         DeliveryState.failed: c.warning,
       };
       for (final state in DeliveryState.values) {
@@ -200,10 +201,10 @@ void main() {
     }
   });
 
-  testWidgets('a problem is said in bold, the rest in the regular weight', (tester) async {
+  testWidgets('"Not sent" is said in bold, the rest in the regular weight, "May not have arrived" too', (tester) async {
     for (final state in DeliveryState.values) {
       await tester.pumpWidget(inApp(DeliveryMark(state: state, repeats: 3)));
-      final problem = state == DeliveryState.notConfirmed || state == DeliveryState.failed;
+      final problem = state == DeliveryState.failed;
       expect(
         tester.widget<Text>(find.text(words[state]!)).style!.fontWeight,
         problem ? StafettType.bold : StafettType.regular,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
+import '../firstrun/nearby_hello.dart';
 import 'screens/conversations_screen.dart';
 import 'strings.dart';
 import 'theme/stafett_theme.dart';
@@ -16,6 +17,7 @@ class StafettApp extends StatelessWidget {
     required this.hasRadio,
     this.onPairRadio,
     this.onOpenRadio,
+    this.hello,
     this.navigatorKey,
     this.now = DateTime.now,
     this.useInheritedMediaQuery = false,
@@ -25,6 +27,9 @@ class StafettApp extends StatelessWidget {
   final bool hasRadio;
   final VoidCallback? onPairRadio;
   final VoidCallback? onOpenRadio;
+
+  /// "Tell people nearby I am here", for "New chat". Null where there is none.
+  final NearbyHello? hello;
   final DateTime Function() now;
 
   /// For whoever opens a screen from outside the app's own screens.
@@ -48,6 +53,7 @@ class StafettApp extends StatelessWidget {
         hasRadio: hasRadio,
         onPairRadio: onPairRadio,
         onOpenRadio: onOpenRadio,
+        hello: hello,
         now: now,
       ),
     );

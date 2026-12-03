@@ -43,14 +43,16 @@ void phone(WidgetTester tester) {
   addTearDown(tester.view.reset);
 }
 
-// Invented names, in the style the mesh uses.
-const hill = 'SE-XXX-Hill-1A2B';
-const lake = 'SE-XXX-Lake-9C0D';
+// Invented names. People mostly carry a name a person would give; the names that look like codes
+// belong to the fixed radios on masts, which are not shown as people. One such name is kept, as a
+// sender in a group, because a name is whatever its owner set.
+const hill = 'Karin';
+const lake = 'Nils';
 const tall = 'Tall-7 Mobile';
 const mast = 'SE-XXX-Mast-77AF';
 
 /// A name too long for one line of a row.
-const longName = 'SE-XXX-Hilltop-Cabin-Mill-3C4D';
+const longName = 'Ann-Charlotte Bergman Sundqvist';
 
 final publicSecret = List<int>.generate(16, (i) => 0x30 + i);
 final trailSecret = List<int>.generate(16, (i) => 0xC0 + i);
@@ -75,6 +77,23 @@ Radio meshRadio() => Radio()
     contactFrame(seed: 120, name: mast, type: 2),
     contactFrame(seed: 40, name: lake),
   ];
+
+/// The radio of [meshRadio], which also answers the command that makes it say its name.
+class HelloRadio extends Radio {
+  HelloRadio() {
+    final mesh = meshRadio();
+    slots = mesh.slots;
+    contacts = mesh.contacts;
+  }
+
+  /// Command 7: the radio says its name.
+  static const int sayName = 7;
+
+  bool refuseAdvert = false;
+
+  @override
+  Iterable<List<int>> answer(Uint8List f) => f[0] == sayName && !silent ? [refuseAdvert ? [1, 2] : ok] : super.answer(f);
+}
 
 /// A store whose clock a test sets, and the bench around it.
 class Scene {
@@ -141,7 +160,7 @@ class Scene {
   /// three unread messages; the rest are people and groups from today back to last year.
   Future<void> twelveConversations() async {
     final people = [
-      for (final (i, name) in ['Karin', 'Olle Berg', 'SE-XXX-Bog-A0A1', 'Maja', 'North-3 Cabin', 'Anders', 'SE-XXX-Ridge-5E6F'].indexed)
+      for (final (i, name) in ['Elsa', 'Olle Berg', 'Ove', 'Maja', 'North-3 Cabin', 'Anders', 'Sven Mobile'].indexed)
         person(130 + 10 * i, name),
     ];
     final said = [

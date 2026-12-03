@@ -54,7 +54,8 @@ class StafettColors extends ThemeExtension<StafettColors> {
   /// light set draws one in ink. The dark set needs none and gives the accent itself.
   final Color accentEdge;
 
-  /// Something went wrong or was not confirmed. Always together with a shape or a word.
+  /// Something went wrong: a message that was not sent, a radio that is away. Always together with
+  /// a shape or a word.
   final Color warning;
 
   /// Text on a [warning] fill.
@@ -75,13 +76,21 @@ class StafettColors extends ThemeExtension<StafettColors> {
   /// None is near the [warning]'s red or the [accent]'s yellow, which do mean something.
   final List<Color> senders;
 
+  /// What dims the chat behind the one sheet the app has. The only colour that is seen through,
+  /// and nothing is ever read on it.
+  Color get scrim => const Color(0x660F1D26);
+
   /// The mark of a message that is sending or sent, with nothing heard back yet.
   Color get markWaiting => inkMuted;
 
   /// The mark of a message a repeater passed on, or the receiver confirmed.
   Color get markDone => ink;
 
-  /// The mark of a message that was not confirmed or not sent.
+  /// The mark of a message that went out and got no answer: it may have arrived. Not a fault, so
+  /// not the warning's red.
+  Color get markUnsure => inkMuted;
+
+  /// The mark of a message that was not sent.
   Color get markProblem => warning;
 
   static const light = StafettColors(

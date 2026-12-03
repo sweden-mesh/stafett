@@ -16,14 +16,14 @@ AppStatus status(LinkState link, {LinkFault? fault, String? name, int repeaters 
 void main() {
   group('the status line', () {
     test('no radio chosen', () {
-      expect(statusWords(status(LinkState.off), hasRadio: false), const StatusWords('No radio yet.'));
+      expect(statusWords(status(LinkState.off), hasRadio: false), const StatusWords('No radio connected.'));
       expect(
         statusWords(status(LinkState.off), hasRadio: false, canPair: true),
-        const StatusWords('No radio yet. Tap to connect one.', tap: StatusTap.pairing),
+        const StatusWords('No radio connected. Tap to connect one.', tap: StatusTap.pairing),
       );
       expect(
         statusWords(status(LinkState.off), hasRadio: false, canOpenRadio: true),
-        const StatusWords('No radio yet.'),
+        const StatusWords('No radio connected.'),
         reason: '"My radio" is nothing to open without a radio',
       );
     });
@@ -40,7 +40,7 @@ void main() {
 
     test('connected: the radios heard passing messages on, none, one and several', () {
       StatusWords at(int n) => statusWords(status(LinkState.connected, name: 'Kanot-7', repeaters: n), hasRadio: true);
-      expect(at(0), const StatusWords('Connected. No other radios heard yet.'));
+      expect(at(0), const StatusWords('Connected. Waiting to hear other radios.'));
       expect(at(1), const StatusWords('Connected. 1 radio nearby passes messages on.'));
       expect(at(2), const StatusWords('Connected. 2 radios nearby pass messages on.'));
       expect(at(12), const StatusWords('Connected. 12 radios nearby pass messages on.'));
@@ -110,7 +110,7 @@ void main() {
       }
     });
 
-    test('no line has an exclamation mark or is longer than fits one line at the normal text size', () {
+    test('no line has an exclamation mark or is longer than 46 letters: two lines of the header at most', () {
       final lines = [
         for (final link in LinkState.values)
           for (final fault in [null, ...LinkFault.values])

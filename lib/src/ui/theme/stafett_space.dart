@@ -10,14 +10,15 @@ abstract final class Space {
 
 /// Sizes and shapes that are decisions, not leftovers of the toolkit.
 abstract final class Shape {
-  /// The small corner: the menu behind the three dots, and the one small corner of a bubble.
+  /// The small corner: the one small corner of a bubble.
   /// A button has none of its own: it is round at both ends, like the send button stretched.
   static const double corner = 4;
 
   /// The corner of every field to type in: a name, a search, a message.
   static const double field = 24;
 
-  /// The corner of a message bubble, and of the field a message is written in.
+  /// The corner of a message bubble, of the menu behind the three dots, and of the top of the sheet
+  /// that offers "Message this person".
   static const double bubble = 16;
 
   /// The one corner of a bubble that says whose it is: the lower one on the writer's side, on the

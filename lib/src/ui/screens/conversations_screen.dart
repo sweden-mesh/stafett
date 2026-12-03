@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/app_state.dart';
+import '../../firstrun/nearby_hello.dart';
 import '../../radio/channel_list.dart';
 import '../../radio/outbox.dart';
 import '../../store/chat_store.dart';
@@ -42,6 +43,13 @@ Future<List<ConversationRow>> loadRows(ChatStore store) async {
 ///
 /// [hasRadio] is false until a radio was chosen. [onPairRadio] opens the pairing of the first run
 /// and [onOpenRadio] opens "My radio"; while either is null, nothing offers it.
+///
+/// A person who has chats always sees them. With no radio chosen, or with the chosen one away, the
+/// status line says so and one button under it mends it: "Connect your radio" or "Search for
+/// radios". Only an app with no radio and no chat shows the welcome instead of the list.
+///
+/// The three dots are on the list and on the welcome: "My radio" once a radio is chosen, "What the
+/// ticks mean", and "Licences".
 class ConversationsScreen extends StatefulWidget {
   const ConversationsScreen({
     super.key,
@@ -49,6 +57,7 @@ class ConversationsScreen extends StatefulWidget {
     required this.hasRadio,
     this.onPairRadio,
     this.onOpenRadio,
+    this.hello,
     this.now = DateTime.now,
   });
 
@@ -56,6 +65,9 @@ class ConversationsScreen extends StatefulWidget {
   final bool hasRadio;
   final VoidCallback? onPairRadio;
   final VoidCallback? onOpenRadio;
+
+  /// "Tell people nearby I am here", for "New chat". Null where there is none.
+  final NearbyHello? hello;
   final DateTime Function() now;
 
   @override
@@ -112,8 +124,19 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   }
 
   void _newChat() {
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NewChatScreen(app: widget.app)));
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => NewChatScreen(app: widget.app, hello: widget.hello)),
+    );
   }
+
+  void _openLicences() => showLicensePage(context: context, applicationName: Strings.appName);
+
+  /// The three dots. "My radio" is in it once a radio is chosen; the rest is there from the start.
+  Widget _menu() => _Menu(
+    onOpenRadio: widget.hasRadio ? widget.onOpenRadio : null,
+    onOpenTicks: _openTicks,
+    onOpenLicences: _openLicences,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -125,25 +148,45 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       child: Scaffold(
         // Nothing yet, not even a radio: the welcome, which is all of the screen.
         body: !widget.hasRadio && rows != null && rows.isEmpty
-            ? _Welcome(onPairRadio: widget.onPairRadio)
+            ? _Welcome(onPairRadio: widget.onPairRadio, menu: _menu())
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   StreamBuilder<AppStatus>(
                     stream: widget.app.statuses,
                     initialData: widget.app.status,
-                    builder: (context, status) => _Header(
-                      statusWords(
+                    builder: (context, status) {
+                      final words = statusWords(
                         widget.app.status,
                         hasRadio: widget.hasRadio,
                         canPair: widget.onPairRadio != null,
                         canOpenRadio: widget.onOpenRadio != null,
-                      ),
-                      onPairRadio: widget.onPairRadio,
-                      onOpenRadio: widget.onOpenRadio,
-                      onOpenTicks: _openTicks,
-                      hasMenu: widget.hasRadio && widget.onOpenRadio != null,
-                    ),
+                      );
+                      return _Header(
+                        words,
+                        onPairRadio: widget.onPairRadio,
+                        onOpenRadio: widget.onOpenRadio,
+                        menu: _menu(),
+                        // Chats and no radio to send them with: the one way to mend it, as a button.
+                        // No radio chosen is the main thing to do, so it is the yellow one. A radio
+                        // that is away is looked for by the app itself, so the button is an outline.
+                        fix: widget.onPairRadio == null
+                            ? null
+                            : !widget.hasRadio
+                            ? FilledButton(
+                                key: const Key('fix-connect'),
+                                onPressed: widget.onPairRadio,
+                                child: const Text(Strings.pairRadio),
+                              )
+                            : words.isFault
+                            ? OutlinedButton(
+                                key: const Key('fix-search'),
+                                onPressed: widget.onPairRadio,
+                                child: const Text(Strings.searchForRadios),
+                              )
+                            : null,
+                      );
+                    },
                   ),
                   Expanded(
                     child: MediaQuery.removePadding(
@@ -161,6 +204,8 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                                 final first = groups.isEmpty ? null : groups.first;
                                 return _Empty(
                                   first == null ? Strings.emptyNoChats : Strings.emptyWithGroup(first.name),
+                                  // Why nobody is here yet, where a newcomer looks for their friend.
+                                  more: widget.app.contacts.people.isEmpty ? Strings.peopleHow : null,
                                   action: first == null ? null : Strings.openGroup(first.name),
                                   onAction: first == null ? null : () => _openGroup(first),
                                 );
@@ -188,28 +233,63 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   }
 }
 
+/// The three dots, where people look for settings and for help: "My radio" once a radio is chosen,
+/// "What the ticks mean", and "Licences".
+class _Menu extends StatelessWidget {
+  const _Menu({required this.onOpenRadio, required this.onOpenTicks, required this.onOpenLicences});
+
+  /// Null while there is no radio to show.
+  final VoidCallback? onOpenRadio;
+  final VoidCallback onOpenTicks;
+  final VoidCallback onOpenLicences;
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<VoidCallback>(
+      key: const Key('menu'),
+      tooltip: Strings.more,
+      icon: const Icon(Icons.more_vert),
+      popUpAnimationStyle: AnimationStyle.noAnimation,
+      // Under the dots, so that they stay in view while the menu is open.
+      position: PopupMenuPosition.under,
+      menuPadding: EdgeInsets.zero,
+      // A pressed entry stays inside the menu's round corners.
+      clipBehavior: Clip.antiAlias,
+      onSelected: (open) => open(),
+      itemBuilder: (_) => [
+        if (onOpenRadio != null)
+          PopupMenuItem<VoidCallback>(value: onOpenRadio, height: Shape.touch, child: const Text(Strings.myRadio)),
+        PopupMenuItem<VoidCallback>(value: onOpenTicks, height: Shape.touch, child: const Text(Strings.ticksTitle)),
+        PopupMenuItem<VoidCallback>(value: onOpenLicences, height: Shape.touch, child: const Text(Strings.licences)),
+      ],
+    );
+  }
+}
+
+final RegExp _lastSpace = RegExp(r' (?=\S+$)');
+
 /// The app's name with the status line under it, and the three dots at the right. All of it but the
 /// dots is the status line's tap target.
 ///
-/// The status is quiet while all is well: one muted line. Only a fault is bold, in the warning
-/// colour, with the "not sent" disc before it.
+/// The status is a plain line at the size and in the ink of everything else: it is the one thing
+/// that says whether a message can travel. A fault is bold, in the warning colour, with the "not
+/// sent" disc before it.
 class _Header extends StatelessWidget {
   const _Header(
     this.status, {
     required this.onPairRadio,
     required this.onOpenRadio,
-    required this.onOpenTicks,
-    required this.hasMenu,
+    required this.menu,
+    this.fix,
   });
 
   final StatusWords status;
   final VoidCallback? onPairRadio;
   final VoidCallback? onOpenRadio;
-  final VoidCallback onOpenTicks;
+  final Widget menu;
 
-  /// The three dots, with "My radio" and "What the ticks mean" behind them: where people look for
-  /// settings and for help.
-  final bool hasMenu;
+  /// The one button that mends what the status line says, when a button can.
+  final Widget? fix;
 
   @override
   Widget build(BuildContext context) {
@@ -219,9 +299,10 @@ class _Header extends StatelessWidget {
       StatusTap.pairing => onPairRadio,
       StatusTap.radio => onOpenRadio,
     };
+    final fix = this.fix;
     final line = status.isFault
-        ? StafettType.metaBold.copyWith(color: colors.warning)
-        : StafettType.meta.copyWith(color: colors.inkMuted);
+        ? StafettType.bodyBold.copyWith(color: colors.warning)
+        : StafettType.body.copyWith(color: colors.ink);
     return DecoratedBox(
       // The rows scroll under the header: the hairline says where it ends.
       decoration: BoxDecoration(
@@ -231,6 +312,10 @@ class _Header extends StatelessWidget {
         bottom: false,
         child: Stack(
           children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
             InkWell(
               onTap: onTap,
               child: Padding(
@@ -250,7 +335,7 @@ class _Header extends StatelessWidget {
                         if (status.isFault) ...[
                           const Padding(
                             // Half of what the line is higher than the disc, so the two share a middle.
-                            padding: EdgeInsets.only(top: 2),
+                            padding: EdgeInsets.only(top: 5),
                             child: ExcludeSemantics(child: DeliveryMark(state: DeliveryState.failed, showWords: false)),
                           ),
                           const SizedBox(width: Space.s),
@@ -258,7 +343,9 @@ class _Header extends StatelessWidget {
                         Expanded(
                           // Two lines at most: a long line at a large text size is still read whole.
                           child: Text(
-                            status.words,
+                            // The last two words stay together, so that a line that is too long for
+                            // the screen does not end in one word alone.
+                            status.words.replaceFirst(_lastSpace, '\u00A0'),
                             key: const Key('status-line'),
                             style: line,
                             maxLines: 2,
@@ -271,25 +358,10 @@ class _Header extends StatelessWidget {
                 ),
               ),
             ),
-            if (hasMenu)
-              Positioned(
-                top: Space.xs,
-                right: Space.xs,
-                child: PopupMenuButton<bool>(
-                  key: const Key('menu'),
-                  tooltip: Strings.more,
-                  icon: const Icon(Icons.more_vert),
-                  popUpAnimationStyle: AnimationStyle.noAnimation,
-                  // Under the dots, so that they stay in view while the menu is open.
-                  position: PopupMenuPosition.under,
-                  menuPadding: EdgeInsets.zero,
-                  onSelected: (radio) => radio ? onOpenRadio?.call() : onOpenTicks(),
-                  itemBuilder: (_) => const [
-                    PopupMenuItem<bool>(value: true, height: Shape.touch, child: Text(Strings.myRadio)),
-                    PopupMenuItem<bool>(value: false, height: Shape.touch, child: Text(Strings.ticksTitle)),
-                  ],
-                ),
-              ),
+                if (fix != null) Padding(padding: const EdgeInsets.fromLTRB(Space.m, Space.xs, Space.m, Space.m), child: fix),
+              ],
+            ),
+            Positioned(top: Space.xs, right: Space.xs, child: menu),
           ],
         ),
       ),
@@ -301,9 +373,12 @@ class _Header extends StatelessWidget {
 /// what it does, and the one button. As the welcome of a chat app: nothing to read through, and no
 /// list of features.
 class _Welcome extends StatelessWidget {
-  const _Welcome({required this.onPairRadio});
+  const _Welcome({required this.onPairRadio, required this.menu});
 
   final VoidCallback? onPairRadio;
+
+  /// The three dots, at the top right: the licences are reachable before a radio is chosen.
+  final Widget menu;
 
   @override
   Widget build(BuildContext context) {
@@ -312,6 +387,10 @@ class _Welcome extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Padding(
+            padding: const EdgeInsets.only(top: Space.xs, right: Space.xs),
+            child: Align(alignment: Alignment.centerRight, child: menu),
+          ),
           Expanded(
             child: Align(
               // A little above the middle, where the eye rests on a tall screen.
@@ -350,7 +429,8 @@ class _Welcome extends StatelessWidget {
                     child: Text(
                       Strings.welcomeReady,
                       textAlign: TextAlign.center,
-                      style: StafettType.meta.copyWith(color: colors.inkMuted),
+                      // The one instruction on the screen: in ink, not muted.
+                      style: StafettType.meta.copyWith(color: colors.ink),
                     ),
                   ),
                   FilledButton(onPressed: onPairRadio, child: const Text(Strings.pairRadio)),
@@ -401,15 +481,19 @@ class _MarkPainter extends CustomPainter {
 /// What the list says while it has a radio and no rows: one sentence a little above the middle of
 /// the screen, and under it, when the radio has a group already, the button that opens it.
 class _Empty extends StatelessWidget {
-  const _Empty(this.words, {this.action, this.onAction});
+  const _Empty(this.words, {this.more, this.action, this.onAction});
 
   final String words;
+
+  /// A second, quieter sentence under the button.
+  final String? more;
   final String? action;
   final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
     final action = this.action;
+    final more = this.more;
     return Align(
       // A little above the middle, where the eye rests on a tall screen.
       alignment: const Alignment(0, -0.25),
@@ -427,6 +511,15 @@ class _Empty extends StatelessWidget {
               const SizedBox(height: Space.l),
               // An outline: the yellow on this screen is the plus.
               OutlinedButton(key: const Key('open-group'), onPressed: onAction, child: Text(action)),
+            ],
+            if (more != null) ...[
+              const SizedBox(height: Space.l),
+              Text(
+                more,
+                key: const Key('people-how'),
+                textAlign: TextAlign.center,
+                style: StafettType.meta.copyWith(color: StafettColors.of(context).inkMuted),
+              ),
             ],
           ],
         ),
@@ -605,10 +698,14 @@ class _Preview extends StatelessWidget {
           child: Text.rich(
             TextSpan(
               children: [
+                // "Not sent" is a fault: bold, in the warning colour. "May not have arrived" is not
+                // one: it stands in the row's own quiet tone, told from the message by its weight.
                 if (isProblem)
                   TextSpan(
                     text: '${deliveryWords(state)}. ',
-                    style: StafettType.metaBold.copyWith(color: colors.warning),
+                    style: StafettType.metaBold.copyWith(
+                      color: state == DeliveryState.failed ? colors.warning : colors.inkMuted,
+                    ),
                   ),
                 TextSpan(text: message.text),
               ],

@@ -37,6 +37,7 @@ void main() {
         'the mark of a waiting message': (c.markWaiting, c.paper),
         'the mark of a message that got somewhere': (c.markDone, c.paper),
         'the mark of a problem': (c.markProblem, c.paper),
+        'the mark of a message that may not have arrived': (c.markUnsure, c.paper),
       };
       outdoor.forEach((what, pair) {
         test('$what is at least 7:1', () => expect(contrast(pair.$1, pair.$2), greaterThanOrEqualTo(7)));
@@ -78,6 +79,20 @@ void main() {
       });
     });
   }
+
+  test('"may not have arrived" is not in the warning\'s red: red is for "not sent" and for a radio that is away', () {
+    for (final c in [StafettColors.light, StafettColors.dark]) {
+      expect(c.markUnsure, c.inkMuted);
+      expect(c.markUnsure, isNot(c.warning));
+      expect(c.markProblem, c.warning);
+    }
+  });
+
+  test('one colour is seen through, and only to dim the chat behind the sheet', () {
+    for (final c in [StafettColors.light, StafettColors.dark]) {
+      expect(c.scrim.a, inExclusiveRange(0.2, 0.6));
+    }
+  });
 
   test('the accent is the same yellow in both sets, so "yours" looks the same day and night', () {
     expect(StafettColors.light.accent, StafettColors.dark.accent);

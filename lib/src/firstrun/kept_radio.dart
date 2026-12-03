@@ -48,6 +48,13 @@ extension FirstRunSettings on ChatStore {
 
   Future<void> saveKeptRadio(KeptRadio? radio) => putSetting(KeptRadio.settingKey, radio?.written);
 
+  /// The name the chosen radio gave for itself when it last answered: the person's name. [KeptRadio]
+  /// holds what the list of radios showed, which is the radio's Bluetooth name and not this one.
+  Future<String?> loadOwnName() => setting('radio.own-name');
+
+  /// Null forgets it.
+  Future<void> saveOwnName(String? name) => putSetting('radio.own-name', name);
+
   /// The setup advert of the radio with this public key went out.
   Future<bool> advertSent(List<int> publicKey) async => await setting('advert.sent.${_hex(publicKey)}') != null;
 

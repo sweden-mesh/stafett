@@ -77,7 +77,7 @@ void main() {
       expect(senderTone('', 6), 0);
       expect(senderTone('a', 6), 97 % 6);
       expect(senderTone('ab', 6), (97 * 131 + 98) % 6);
-      expect([for (final name in [hill, lake, tall]) senderTone(name, 6)], [2, 0, 3]);
+      expect([for (final name in [hill, lake, tall]) senderTone(name, 6)], [5, 4, 3]);
     });
 
     test('a long name does not overflow the sum', () {

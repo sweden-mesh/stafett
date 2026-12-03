@@ -459,7 +459,9 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
       _Stage.connecting => _Page(
         headline: Strings.connectingTo(_target),
         parts: [
-          if (!_targetUsb) _Words(Strings.pinWhere, strong: Strings.pinWithoutScreen, style: body),
+          // Right under the title, at the top of the screen: the phone's own PIN question opens over
+          // the middle, and this has to be read while it is up.
+          if (!_targetUsb) _Words(Strings.pinWhere, key: const Key('pin-where'), strong: Strings.pinWithoutScreen, style: body),
           const _Busy(),
         ],
       ),
@@ -528,8 +530,9 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
       headline: none ? Strings.lookingForRadio : Strings.whichRadio,
       parts: [
         if (none && _waitedLong) _Words(Strings.holdClose, key: const Key('hold-close'), style: body),
-        // Before the tap: Android's question covers the screen once a radio is tapped.
-        if (_found.isNotEmpty) _Words(Strings.pinWhere, strong: Strings.pinWithoutScreen, style: body),
+        // Which one to pick, for somebody who knows none of these names. The PIN is not said here:
+        // nothing asks for it before a radio is tapped. It is on the connecting page.
+        if (_found.isNotEmpty) _Words(Strings.pickClosest, key: const Key('pick-closest'), style: body),
         if (!none) const SizedBox(height: Space.s),
         ..._between([
           ..._usbRows(hint: false),
@@ -576,9 +579,9 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
     return [const SizedBox(height: Space.m), ..._between(rows)];
   }
 
-  /// [rows] with a hairline between each two, as in the list of chats.
+  /// [rows] with a hairline between each two, from margin to margin.
   static List<Widget> _between(List<Widget> rows) => [
-    for (final (i, row) in rows.indexed) ...[if (i > 0) const Divider(indent: Space.m), row],
+    for (final (i, row) in rows.indexed) ...[if (i > 0) const Divider(indent: Space.m, endIndent: Space.m), row],
   ];
 
   _Page _namePage(StafettColors colors, TextStyle body) {
@@ -640,6 +643,8 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
       headline: Strings.areaTitle,
       parts: [
         _Words(Strings.areaWhy(country), style: body),
+        const SizedBox(height: Space.m),
+        _Words(Strings.areaSafe, key: const Key('area-safe'), style: body),
         Align(
           alignment: Alignment.centerLeft,
           child: Semantics(
@@ -851,7 +856,8 @@ class _Busy extends StatelessWidget {
   }
 }
 
-/// A radio to choose: its name, and one line about it. A list row, edge to edge.
+/// A radio to choose: its name, one line about it, and an arrow that says the row leads on. A list
+/// row, edge to edge.
 class _RadioRow extends StatelessWidget {
   const _RadioRow({super.key, required this.name, required this.detail, required this.onTap});
 
@@ -868,13 +874,21 @@ class _RadioRow extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: Shape.row),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.s),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              Text(name, style: StafettType.bodyBold.copyWith(color: colors.ink), maxLines: 1, overflow: TextOverflow.ellipsis),
-              const SizedBox(height: Space.xs),
-              Text(detail, style: StafettType.meta.copyWith(color: colors.inkMuted), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name, style: StafettType.bodyBold.copyWith(color: colors.ink), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    const SizedBox(height: Space.xs),
+                    Text(detail, style: StafettType.meta.copyWith(color: colors.inkMuted), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ],
+                ),
+              ),
+              // The one sign that the row is to be tapped: it leads on.
+              ExcludeSemantics(child: Icon(Icons.chevron_right, color: colors.inkMuted)),
             ],
           ),
         ),

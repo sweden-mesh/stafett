@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app/app_state.dart';
+import '../../firstrun/nearby_hello.dart';
 import '../../radio/channel_list.dart';
 import '../../radio/contact.dart';
 import '../../radio/radio_exception.dart';
@@ -16,15 +17,23 @@ import 'chat_screen.dart';
 ///
 /// People come first when there are any, as in the chat apps people know; then the groups; then
 /// joining a group by name, with what that means said in plain words. With nobody heard yet the
-/// groups lead, and the sentence about people stands last.
+/// groups lead, and "People" stands last.
+///
+/// Under the people, always: one sentence on how a person gets into the list, because the friend a
+/// newcomer looks for is not in it yet. With [hello] switched on and the radio connected, the
+/// words "Tell people nearby I am here" under it make the radio say its name once. That is a
+/// transmission: it follows a tap only, and [NearbyHello] refuses a second within ten minutes.
 class NewChatScreen extends StatefulWidget {
-  const NewChatScreen({super.key, required this.app});
+  const NewChatScreen({super.key, required this.app, this.hello});
 
   /// The search field is shown when there are more people and groups than this: about what one
   /// screen holds.
   static const int searchAbove = 10;
 
   final AppState app;
+
+  /// Null, or switched off: nothing offers it.
+  final NearbyHello? hello;
 
   @override
   State<NewChatScreen> createState() => _NewChatScreenState();
@@ -35,6 +44,10 @@ class _NewChatScreenState extends State<NewChatScreen> {
   final TextEditingController _search = TextEditingController();
   String? _joinFault;
   bool _joining = false;
+
+  /// What became of the last "Tell people nearby I am here". Null before any.
+  HelloOutcome? _told;
+  bool _telling = false;
 
   AppState get _app => widget.app;
 
@@ -75,6 +88,60 @@ class _NewChatScreenState extends State<NewChatScreen> {
     } finally {
       if (mounted) setState(() => _joining = false);
     }
+  }
+
+  Future<void> _tell() async {
+    if (_telling) return;
+    setState(() => _telling = true);
+    final outcome = await widget.hello!.send(_app);
+    if (mounted) {
+      setState(() {
+        _telling = false;
+        _told = outcome;
+      });
+    }
+  }
+
+  /// How people get into the list and, where the build allows the transmission, the tap that makes
+  /// this radio say its name, with what became of it.
+  List<Widget> _peopleHow(StafettColors colors, {required bool started}) {
+    final muted = StafettType.meta.copyWith(color: colors.inkMuted);
+    final told = _told;
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.l, 0),
+        child: Text(Strings.peopleHow, key: const Key('people-how'), style: muted),
+      ),
+      if (started && (widget.hello?.enabled ?? false))
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            // The button's own padding brings the words to the margin.
+            padding: const EdgeInsets.only(left: Space.s),
+            child: TextButton(
+              key: const Key('tell-nearby'),
+              onPressed: _telling ? null : _tell,
+              child: const Text(Strings.tellNearby),
+            ),
+          ),
+        ),
+      if (told != null && told != HelloOutcome.switchedOff)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Space.m, 0, Space.l, 0),
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              switch (told) {
+                HelloOutcome.sent => Strings.tellNearbyDone,
+                HelloOutcome.tooSoon => Strings.tellNearbyTooSoon,
+                HelloOutcome.failed || HelloOutcome.switchedOff => Strings.radioNoAnswer,
+              },
+              key: const Key('told'),
+              style: told == HelloOutcome.failed ? StafettType.metaBold.copyWith(color: colors.warning) : muted,
+            ),
+          ),
+        ),
+    ];
   }
 
   @override
@@ -127,6 +194,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
           const _Heading(Strings.people),
           for (final person in shownPeople)
             _Pick(person.name, onTap: () => _open(ConversationId.contact(person), person.name)),
+          if (!narrowed) ..._peopleHow(colors, started: started),
         ],
         if (shownChannels.isNotEmpty) ...[
           const _Heading(Strings.channels),
@@ -170,10 +238,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
           ),
         if (people.isEmpty) ...[
           const _Heading(Strings.people),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.m),
-            child: Text(Strings.nobodyHeard, style: StafettType.meta.copyWith(color: colors.inkMuted)),
-          ),
+          ..._peopleHow(colors, started: started),
         ],
       ],
     );

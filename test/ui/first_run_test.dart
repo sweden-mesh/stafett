@@ -15,6 +15,7 @@ import 'package:stafett/src/ui/screens/first_run_screen.dart';
 import 'package:stafett/src/ui/screens/my_radio_screen.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
 import 'package:stafett/src/ui/strings.dart';
+import 'package:stafett/src/ui/theme/stafett_theme.dart';
 
 import '../radio/support.dart';
 import '../scope/scope_controller_test.dart' show setScope;
@@ -94,7 +95,7 @@ void main() {
       await tester.runAsync(() => alone.store.keepConversation(ConversationId.channel(publicSlot), title: 'Public'));
       await showShell(tester, alone);
       expect(find.byKey(const Key('welcome')), findsNothing);
-      expect(statusLine(tester), 'No radio yet. Tap to connect one.');
+      expect(statusLine(tester), 'No radio connected. Tap to connect one.');
     });
   });
 
@@ -170,7 +171,7 @@ void main() {
       await press(tester, 'Radio on the USB cable');
       await closed(tester);
       expect(rig.ble.calls, isNot(contains('startScan')));
-      expect(statusLine(tester), 'Connected. No other radios heard yet.');
+      expect(statusLine(tester), 'Connected. Waiting to hear other radios.');
     });
 
     testWidgets('given before: no sentence, the search starts at once', (tester) async {
@@ -261,7 +262,7 @@ void main() {
       await press(tester, 'Radio on the USB cable');
       await closed(tester);
       expect(rig.ble.calls, isNot(contains('startScan')));
-      expect(statusLine(tester), 'Connected. No other radios heard yet.');
+      expect(statusLine(tester), 'Connected. Waiting to hear other radios.');
       expect(await rig.store.loadKeptRadio(), const KeptRadio(RadioKind.usb, '/dev/bus/usb/001/004', name: 'Heltec V3'));
     });
 
@@ -307,7 +308,7 @@ void main() {
       expect(find.text('Switch on Location on the phone'), findsOneWidget);
       expect(
         find.text(
-          'This phone finds a radio only while its Location is switched on. '
+          'This phone finds a radio only while its Location is switched on, so switch it on and come back here. '
           'Stafett does not read or keep your position.',
         ),
         findsOneWidget,
@@ -362,7 +363,7 @@ void main() {
       await startPairing(tester, rig);
       await press(tester, 'Radio on the USB cable');
       await closed(tester);
-      expect(statusLine(tester), 'Connected. No other radios heard yet.');
+      expect(statusLine(tester), 'Connected. Waiting to hear other radios.');
     });
 
     testWidgets('Android 12 and newer: the switch is nothing to the search', (tester) async {
@@ -401,21 +402,28 @@ void main() {
       expect(tester.getTopLeft(find.text(otherName)).dy, lessThan(tester.getTopLeft(find.text('Radio without a name')).dy));
     });
 
-    testWidgets('where the PIN is stands over the list before a radio is tapped, the number for a radio with no screen in bold', (tester) async {
+    testWidgets('over the list: which radio to pick, and nothing about a PIN, which nothing asks for yet', (tester) async {
+      final rig = await openRig(tester);
+      await startPairing(tester, rig);
+      expect(find.byKey(const Key('pick-closest')), findsNothing, reason: 'nothing to pick yet');
+      seeTwo(rig);
+      await settle(tester);
+      expect(words(tester, 'pick-closest'), 'The radio that says “Very close” is most likely yours.');
+      expect(find.text('Very close'), findsOneWidget, reason: 'the words the sentence points at are on a row');
+      expect(tester.getTopLeft(find.byKey(const Key('pick-closest'))).dy, lessThan(tester.getTopLeft(find.text(boxName)).dy));
+      expect(sentence('PIN'), findsNothing);
+      expect(sentence('123456'), findsNothing);
+    });
+
+    testWidgets('a row has an arrow, and the line between two rows stops at both margins', (tester) async {
       final rig = await openRig(tester);
       await startPairing(tester, rig);
       seeTwo(rig);
       await settle(tester);
-      final pin = tester.widget<Text>(
-        find.byWidgetPredicate((w) => w is Text && (w.textSpan?.toPlainText().startsWith('When the phone asks for a PIN') ?? false)),
-      );
-      expect(
-        pin.textSpan!.toPlainText(),
-        'When the phone asks for a PIN, type the number on the radio\'s screen. If your radio has no screen, type 123456.',
-      );
-      final spans = (pin.textSpan! as TextSpan).children!.cast<TextSpan>();
-      expect([for (final span in spans) if (span.style?.fontWeight == FontWeight.w700) span.text], ['123456']);
-      expect(tester.getTopLeft(sentence('When the phone asks for a PIN')).dy, lessThan(tester.getTopLeft(find.text(boxName)).dy));
+      expect(find.descendant(of: find.byKey(const Key('radio-$boxId')), matching: find.byIcon(Icons.chevron_right)), findsOneWidget);
+      final line = tester.widget<Divider>(find.byType(Divider).first);
+      expect(line.indent, Space.m);
+      expect(line.endIndent, Space.m);
     });
 
     testWidgets('a radio on the cable stands first, in plain words, and needs no PIN sentence', (tester) async {
@@ -506,7 +514,7 @@ void main() {
       expect(await rig.store.loadKeptRadio(), kept);
       expect(rig.link.hasRadio, isTrue);
       expect(find.byType(FirstRunScreen), findsNothing);
-      expect(statusLine(tester), 'Connected. No other radios heard yet.');
+      expect(statusLine(tester), 'Connected. Waiting to hear other radios.');
       expect(find.byKey(const Key('new-chat')), findsOneWidget);
       expect(find.text('Connect your radio'), findsNothing);
     });
@@ -516,7 +524,20 @@ void main() {
       rig.box.connectGate = Completer<void>();
       await pairBox(tester, rig);
       expect(find.text('Connecting to $boxName…'), findsOneWidget);
-      expect(sentence('If your radio has no screen, type 123456.'), findsOneWidget);
+      final pin = tester.widget<Text>(find.descendant(of: find.byKey(const Key('pin-where')), matching: find.byType(Text)));
+      expect(
+        pin.textSpan!.toPlainText(),
+        'When the phone asks for a PIN, type the number on the radio\'s screen. If your radio has no screen, type 123456.',
+      );
+      final spans = (pin.textSpan! as TextSpan).children!.cast<TextSpan>();
+      expect([for (final span in spans) if (span.style?.fontWeight == FontWeight.w700) span.text], ['123456']);
+      // The phone's own PIN question opens over the middle of the screen: the sentence is above it.
+      expect(tester.getBottomLeft(find.byKey(const Key('pin-where'))).dy, lessThan(844 / 3));
+      expect(
+        tester.getTopLeft(find.byKey(const Key('pin-where'))).dy,
+        closeTo(tester.getBottomLeft(find.text('Connecting to $boxName…')).dy + Space.m, 1),
+        reason: 'right under the title',
+      );
       rig.box.connectGate!.complete();
       await closed(tester);
       expect(find.text('Connecting to $boxName…'), findsNothing);
@@ -677,7 +698,8 @@ void main() {
         Strings.faultRestart, Strings.faultUsbTitle, Strings.faultUsb,
         Strings.notificationsTitle, Strings.notificationsWhy, Strings.notificationsOffTitle, Strings.notificationsOff,
         Strings.nameTitle, Strings.nameWhy('A0A1A2A3'), Strings.nameWhy(''), Strings.yourName, Strings.skipForNow,
-        Strings.areaTitle, Strings.areaWhy('SE'), Strings.areaSwitch('SE'), Strings.areaKeep,
+        Strings.areaTitle, Strings.areaWhy('SE'), Strings.areaSafe, Strings.areaSwitch('SE'), Strings.areaKeep,
+        Strings.pickClosest, Strings.peopleHow,
         Strings.emptyNoChats, Strings.emptyWithGroup('Public'), Strings.openGroup('Public'),
       ];
       for (final words in said) {
@@ -704,7 +726,7 @@ void main() {
       expect(
         find.text(
           'Your phone will now ask if Stafett may show notifications. '
-          'There is one when a message comes, and one while Stafett stays connected to your radio.',
+          'There is one when a message comes, and a quiet one that shows Stafett is connected to your radio.',
         ),
         findsOneWidget,
       );
@@ -733,7 +755,7 @@ void main() {
       await press(tester, 'Continue');
       await closed(tester);
       expect(find.byType(FirstRunScreen), findsNothing);
-      expect(statusLine(tester), 'Connected. No other radios heard yet.');
+      expect(statusLine(tester), 'Connected. Waiting to hear other radios.');
     });
 
     testWidgets('refused for good: the settings are offered', (tester) async {
@@ -769,7 +791,7 @@ void main() {
       await closed(tester);
       expect(find.text(Strings.notificationsWhy), findsNothing);
       expect(find.byType(FirstRunScreen), findsNothing);
-      expect(statusLine(tester), 'Connected. No other radios heard yet.');
+      expect(statusLine(tester), 'Connected. Waiting to hear other radios.');
     });
   });
 
@@ -815,7 +837,7 @@ void main() {
       expect(find.byKey(const Key('name-room')), findsNothing);
       await tester.enterText(field, 'a' * 23);
       await tester.pump();
-      expect(words(tester, 'name-room'), 'Room for 8 more.');
+      expect(words(tester, 'name-room'), 'Room for about 8 more letters.');
       expect(tester.getTopLeft(find.byKey(const Key('name-room'))).dy, greaterThan(tester.getBottomLeft(field).dy - 1));
       await tester.enterText(field, 'a' * 31);
       await tester.pump();
@@ -823,11 +845,11 @@ void main() {
       expect(enabled(tester, 'Continue'), isTrue);
       await tester.enterText(field, 'a' * 32);
       await tester.pump();
-      expect(words(tester, 'name-room'), 'Too long by 1.');
+      expect(words(tester, 'name-room'), 'Too long by 1 letter.');
       expect(enabled(tester, 'Continue'), isFalse);
       await tester.enterText(field, 'å' * 16);
       await tester.pump();
-      expect(words(tester, 'name-room'), 'Too long by 1.', reason: '16 letters are 32 bytes');
+      expect(words(tester, 'name-room'), 'Too long by 1 letter.', reason: '16 letters are 32 bytes');
       expect(enabled(tester, 'Continue'), isFalse);
       await tester.enterText(field, '${'å' * 15}a');
       await tester.pump();
@@ -891,6 +913,9 @@ void main() {
         find.text('People in Sweden will not hear you, and you will not hear them. Stafett can set the radio for Sweden now.'),
         findsOneWidget,
       );
+      // What the button does and leaves alone. No promise of a way back: the app has none.
+      expect(words(tester, 'area-safe'), 'Only how the radio listens and sends is changed. Your name and your chats stay as they are.');
+      expect(words(tester, 'area-safe').toLowerCase(), isNot(matches(RegExp('undo|undone|back|restore|revert'))));
       expect(find.textContaining('MHz'), findsNothing);
       expect(find.textContaining('SF'), findsNothing);
       expect(find.byType(FilledButton), findsOneWidget);
@@ -991,7 +1016,7 @@ void main() {
       await tester.pageBack();
       await closed(tester);
       expect(find.byType(FirstRunScreen), findsNothing);
-      expect(statusLine(tester), 'Connected. No other radios heard yet.');
+      expect(statusLine(tester), 'Connected. Waiting to hear other radios.');
       expect(find.byKey(const Key('new-chat')), findsOneWidget);
     });
   });
@@ -1098,7 +1123,7 @@ void main() {
       final rig = await openRig(tester);
       await tester.runAsync(() => rig.store.keepConversation(ConversationId.channel(publicSlot), title: 'Public'));
       await showShell(tester, rig);
-      expect(statusLine(tester), 'No radio yet. Tap to connect one.');
+      expect(statusLine(tester), 'No radio connected. Tap to connect one.');
       await tester.tap(find.byKey(const Key('status-line')));
       await settle(tester);
       await tester.pump(const Duration(seconds: 1));
@@ -1110,7 +1135,7 @@ void main() {
       expect(rig.link.state, LinkState.off);
       await showShell(tester, rig);
       expect(find.byType(FirstRunScreen), findsNothing);
-      expect(statusLine(tester), 'Connected. No other radios heard yet.');
+      expect(statusLine(tester), 'Connected. Waiting to hear other radios.');
       expect(rig.ble.calls, isNot(contains('startScan')));
       expect(find.byKey(const Key('new-chat')), findsOneWidget);
     });
@@ -1123,7 +1148,7 @@ void main() {
       rig.box.connectError = null;
       await tester.runAsync(() async => rig.timers.elapse(const Duration(seconds: 1)));
       await settle(tester);
-      expect(statusLine(tester), 'Connected. No other radios heard yet.');
+      expect(statusLine(tester), 'Connected. Waiting to hear other radios.');
     });
 
     testWidgets('a fault the person must act on: the status line says so, and the first run is two taps away', (tester) async {
@@ -1138,7 +1163,33 @@ void main() {
       rig.ble.adapterNow = BleAdapter.on;
       await tester.pageBack();
       await closed(tester);
-      expect(statusLine(tester), 'Connected. No other radios heard yet.');
+      expect(statusLine(tester), 'Connected. Waiting to hear other radios.');
+    });
+
+    testWidgets('"Tell people nearby I am here" is behind the setup announcement\'s switch: off, nothing offers it; on, a tap sends one with no hop', (tester) async {
+      for (final on in [false, true]) {
+        final rig = await openRig(tester, kept: kept, advert: on);
+        await showShell(tester, rig);
+        await tester.tap(find.byKey(const Key('new-chat')));
+        await settle(tester);
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byKey(const Key('people-how')), findsOneWidget);
+        expect(find.byKey(const Key('tell-nearby')), on ? findsOneWidget : findsNothing, reason: 'switch $on');
+        expect(rig.count(cmdSelfAdvert), 0, reason: 'nothing is sent before a tap');
+        if (on) {
+          await tester.tap(find.byKey(const Key('tell-nearby')));
+          await settle(tester);
+          expect(rig.sent.where((f) => f[0] == cmdSelfAdvert), [
+            [cmdSelfAdvert, 0],
+          ]);
+          expect(find.byKey(const Key('told')), findsOneWidget);
+          await tester.tap(find.byKey(const Key('tell-nearby')));
+          await settle(tester);
+          expect(rig.count(cmdSelfAdvert), 1, reason: 'a second within ten minutes is refused');
+          expect(words(tester, 'told'), 'Your radio did that less than 10 minutes ago. Try again a little later.');
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
     });
 
     testWidgets('while connected, a tap on the status line opens "My radio", not the first run', (tester) async {
@@ -1220,9 +1271,20 @@ void main() {
         await startPairing(tester, rig, mode: mode);
         seeTwo(rig);
         await settle(tester);
+        // A moment at which the turning ring is caught as most of a ring, not as a speck.
         await tester.pump(const Duration(seconds: 1));
-        await tester.pump(const Duration(milliseconds: 450));
+        await tester.pump(const Duration(milliseconds: 800));
         await golden(tester, 'scan');
+      });
+
+      testWidgets('connecting: where the PIN is, at the top, while the phone asks for it, ${mode.name}', (tester) async {
+        final rig = await openRig(tester);
+        rig.box.connectGate = Completer<void>();
+        await pairBox(tester, rig, mode: mode);
+        await tester.pump(const Duration(milliseconds: 450));
+        await golden(tester, 'connecting');
+        rig.box.connectGate!.complete();
+        await closed(tester);
       });
 
       testWidgets('a radio that has forgotten the phone, ${mode.name}', (tester) async {
@@ -1252,7 +1314,7 @@ void main() {
         final rig = await openRig(tester);
         rig.radio.name = rig.radio.factoryName;
         await pairBox(tester, rig, mode: mode);
-        await tester.enterText(find.byKey(const Key('name')), 'Tall-7 Mobile');
+        await tester.enterText(find.byKey(const Key('name')), 'Karin');
         await tester.pump();
         // The button's change from switched off to on.
         await tester.pump(const Duration(milliseconds: 300));

@@ -85,6 +85,53 @@ void main() {
     }
   });
 
+  // Round 5: what a first-time reader met on a normal screen and did not know. "About this radio" is
+  // inside "Advanced" now (a widget test holds it there), so its words are off the normal screens.
+  test('"model", "radio settings" and the public key are said in About this radio and Advanced only', () {
+    for (final part in parts) {
+      if (part.head.contains('About this radio') || part.head.contains('Advanced')) continue;
+      for (final sentence in part.sentences) {
+        final said = sentence.toLowerCase();
+        for (final word in ['model', 'radio settings', 'public key', 'public address']) {
+          expect(said.contains(word), isFalse, reason: '"$word" in "$sentence" (${part.head})');
+        }
+      }
+    }
+  });
+
+  test('the units of the radio settings are written in one place, behind "Details" and in About this radio', () {
+    final withUnits = [
+      for (final part in parts)
+        for (final sentence in part.sentences)
+          if (sentence.contains('MHz') || sentence.contains('kHz') || RegExp(r'\bSF|\bCR').hasMatch(sentence)) sentence,
+    ];
+    expect(withUnits, hasLength(1), reason: 'the one function that writes the four numbers');
+  });
+
+  test('no sentence uses the words the first-time reader stumbled on', () {
+    // "did not take" (take what?), "heard yet" (read as a failure), "more." with nothing counted
+    // ("Room for 17 more." of what?), "PIN" outside the first run.
+    for (final part in parts) {
+      for (final sentence in part.sentences) {
+        final said = sentence.toLowerCase();
+        for (final words in ['did not take', 'heard yet', ' more.']) {
+          if (words == ' more.' && said == 'no room for more.') continue;
+          expect(said.contains(words), isFalse, reason: '"$words" in "$sentence" (${part.head})');
+        }
+        if (!part.head.contains('first run')) {
+          expect(sentence.contains('PIN'), isFalse, reason: '"PIN" in "$sentence" (${part.head})');
+        }
+      }
+    }
+  });
+
+  test('"Licences" is in the list\'s menu, with "More", and not in a part of "My radio"', () {
+    final withIt = parts.where((part) => part.sentences.contains('Licences')).toList();
+    expect(withIt, hasLength(1));
+    expect(withIt.single.sentences, contains('More'));
+    expect(withIt.single.head.contains('My radio'), isFalse);
+  });
+
   test('the check itself sees a word when one is there', () {
     final seen = partsOf("  // A part.\n  static const a = 'The repeater\\'s region';\n  /// 'not this'\n  static String b(String node) => 'To \$node and \${node}s';");
     expect(seen.last.head, '// A part.');

@@ -39,8 +39,8 @@ class DeliveryMark extends StatelessWidget {
   final bool showWords;
 
   /// The colour of the drawing and the words where the mark does not stand on the paper, such as in
-  /// a message bubble. Null gives the state's own: muted while waiting, ink when it got somewhere,
-  /// the warning for a problem.
+  /// a message bubble. Null gives the state's own: muted while waiting and for "may not have
+  /// arrived", ink when it got somewhere, the warning for "not sent" only.
   final Color? color;
 
   /// The height of the drawing at the normal text size. It grows with the phone's text size.
@@ -53,7 +53,9 @@ class DeliveryMark extends StatelessWidget {
     final (own, style) = switch (state) {
       DeliveryState.sending || DeliveryState.sent => (colors.markWaiting, StafettType.meta),
       DeliveryState.repeated || DeliveryState.delivered => (colors.markDone, StafettType.meta),
-      DeliveryState.notConfirmed || DeliveryState.failed => (colors.markProblem, StafettType.metaBold),
+      // Not a fault: the message went out, and may have arrived. Quiet, and told by its drawing.
+      DeliveryState.notConfirmed => (colors.markUnsure, StafettType.meta),
+      DeliveryState.failed => (colors.markProblem, StafettType.metaBold),
     };
     final color = this.color ?? own;
     final unit = MediaQuery.textScalerOf(context).scale(height) / height;

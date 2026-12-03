@@ -1,0 +1,105 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/firstrun/nearby_hello.dart';
+
+import '../radio/support.dart';
+import 'setup_advert_test.dart' show Setup;
+import 'support.dart';
+
+void main() {
+  group('"Tell people nearby I am here"', () {
+    NearbyHello hello(Setup s, {bool enabled = true}) =>
+        NearbyHello(enabled: enabled, now: () => phoneTime.add(s.timers.time));
+
+    test('is not sent while the switch is off, and nothing is remembered', () async {
+      final s = await Setup.open();
+      expect(await hello(s, enabled: false).send(s.app), HelloOutcome.switchedOff);
+      await s.settle();
+      expect(s.adverts, 0);
+      expect(await s.app.store.setting(NearbyHello.settingKey), isNull);
+    });
+
+    test('is one advert with no hop and no scope: command 7 with 0, and nothing around it', () async {
+      final s = await Setup.open();
+      final before = s.onAir.length;
+      expect(await hello(s).send(s.app), HelloOutcome.sent);
+      await s.settle();
+      expect(s.onAir.sublist(before), [
+        [cmdSelfAdvert, 0],
+      ], reason: '0 reaches direct neighbours only; 1 would be a flood');
+      expect(await s.app.store.setting(NearbyHello.settingKey), '${phoneTime.millisecondsSinceEpoch}');
+    });
+
+    test('at most one in ten minutes: a second is refused until the ten minutes are over', () async {
+      final s = await Setup.open();
+      final h = hello(s);
+      expect(NearbyHello.atMostEvery, const Duration(minutes: 10));
+      expect(await h.send(s.app), HelloOutcome.sent);
+      s.timers.time += const Duration(minutes: 9, seconds: 59);
+      expect(await h.send(s.app), HelloOutcome.tooSoon);
+      expect(s.adverts, 1, reason: 'a refused one asks nothing of the radio');
+      s.timers.time += const Duration(seconds: 1);
+      expect(await h.send(s.app), HelloOutcome.sent);
+      expect(s.adverts, 2);
+    });
+
+    test('the limit is kept among the settings: another object, as after a restart, is held to it', () async {
+      final s = await Setup.open();
+      expect(await hello(s).send(s.app), HelloOutcome.sent);
+      s.timers.time += const Duration(minutes: 5);
+      expect(await hello(s).send(s.app), HelloOutcome.tooSoon);
+      expect(s.adverts, 1);
+    });
+
+    test('a refused one does not move the limit', () async {
+      final s = await Setup.open();
+      final h = hello(s);
+      expect(await h.send(s.app), HelloOutcome.sent);
+      final kept = await s.app.store.setting(NearbyHello.settingKey);
+      s.timers.time += const Duration(minutes: 6);
+      expect(await h.send(s.app), HelloOutcome.tooSoon);
+      expect(await s.app.store.setting(NearbyHello.settingKey), kept);
+      s.timers.time += const Duration(minutes: 4);
+      expect(await h.send(s.app), HelloOutcome.sent, reason: 'ten minutes after the one that went out');
+    });
+
+    test('a clock that was set back does not lock it: a remembered time in the future counts as none', () async {
+      final s = await Setup.open();
+      await s.app.store.putSetting(NearbyHello.settingKey, '${phoneTime.millisecondsSinceEpoch + 1}');
+      expect(await hello(s).send(s.app), HelloOutcome.sent);
+      expect(s.adverts, 1);
+    });
+
+    test('a setting that is no number counts as none', () async {
+      final s = await Setup.open();
+      await s.app.store.putSetting(NearbyHello.settingKey, 'soon');
+      expect(await hello(s).send(s.app), HelloOutcome.sent);
+    });
+
+    test('a radio that refuses: failed, nothing remembered, and the next tap may try at once', () async {
+      final s = await Setup.open(radio: SetupRadio()..refuseAdvert = true);
+      final h = hello(s);
+      expect(await h.send(s.app), HelloOutcome.failed);
+      expect(await s.app.store.setting(NearbyHello.settingKey), isNull);
+      s.radio.refuseAdvert = false;
+      expect(await h.send(s.app), HelloOutcome.sent);
+    });
+
+    test('a radio that is not started: failed, and nothing is sent', () async {
+      final s = await Setup.open(connect: false);
+      expect(await hello(s).send(s.app), HelloOutcome.failed);
+      expect(s.adverts, 0);
+    });
+
+    test('a second tap while the first is going out is too soon, and one advert goes out', () async {
+      final s = await Setup.open();
+      final h = hello(s);
+      final first = h.send(s.app);
+      final second = h.send(s.app);
+      expect(await second, HelloOutcome.tooSoon);
+      expect(await first, HelloOutcome.sent);
+      expect(s.adverts, 1);
+      s.timers.time += NearbyHello.atMostEvery;
+      expect(await h.send(s.app), HelloOutcome.sent, reason: 'the guard is let go when the first has ended');
+    });
+  });
+}

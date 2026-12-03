@@ -48,8 +48,8 @@ test/background/background_test.dart
 ====
 lib/src/ui/strings.dart
 ----
-      radios == 0 ? 'No other radios heard yet.' : 'Radios nearby that pass messages on: $radios';
+      radios == 0 ? 'Waiting to hear other radios.' : 'Radios nearby that pass messages on: $radios';
 ----
-      radios <= 1 ? 'No other radios heard yet.' : 'Radios nearby that pass messages on: $radios';
+      radios <= 1 ? 'Waiting to hear other radios.' : 'Radios nearby that pass messages on: $radios';
 ----
 test/ui/my_radio_test.dart

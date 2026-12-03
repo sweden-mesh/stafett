@@ -6,7 +6,9 @@ import '../theme/stafett_theme.dart';
 import '../widgets/delivery_mark.dart';
 
 /// "What the ticks mean", opened from the three dots: each mark a message of yours can show, drawn
-/// as the chat draws it, with its words and one sentence. Nothing here has to be read before the
+/// as the chat draws it, with its words and what it means. Two ticks are one thing to learn, "it got
+/// out": the page says what that is with one person and what it is in a group, and that no mark
+/// means "read". Nothing here has to be read before the
 /// first message; it is where the answer is when somebody wonders.
 class TicksScreen extends StatelessWidget {
   const TicksScreen({super.key});
@@ -37,7 +39,7 @@ class TicksScreen extends StatelessWidget {
                 children: [
                   // The widest drawing is two ticks: every sentence starts at the same place.
                   SizedBox(
-                    width: Space.xxl,
+                    width: Space.xl + Space.s,
                     child: Padding(
                       // In the middle of the first line of the words.
                       padding: const EdgeInsets.only(top: 5),
@@ -61,6 +63,9 @@ class TicksScreen extends StatelessWidget {
                 ],
               ),
             ),
+          // What no mark says, at the size of the rest: it is the thing people get wrong.
+          Text(Strings.ticksNotRead, key: const Key('ticks-not-read'), style: StafettType.body.copyWith(color: colors.ink)),
+          const SizedBox(height: Space.m),
           Text(Strings.ticksHow, style: StafettType.meta.copyWith(color: colors.inkMuted)),
         ],
       ),

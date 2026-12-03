@@ -1,0 +1,83 @@
+lib/src/firstrun/nearby_hello.dart
+----
+    if (!enabled) return HelloOutcome.switchedOff;
+----
+    if (enabled) return HelloOutcome.switchedOff;
+----
+test/firstrun/nearby_hello_test.dart
+====
+lib/src/firstrun/nearby_hello.dart
+----
+    if (_sending) return HelloOutcome.tooSoon;
+----
+    if (!_sending) return HelloOutcome.tooSoon;
+----
+test/firstrun/nearby_hello_test.dart
+====
+lib/src/firstrun/nearby_hello.dart
+----
+    _sending = true;
+----
+    _sending = false;
+----
+test/firstrun/nearby_hello_test.dart
+====
+lib/src/firstrun/nearby_hello.dart
+----
+    } finally {
+      _sending = false;
+----
+    } finally {
+      _sending = true;
+----
+test/firstrun/nearby_hello_test.dart
+====
+lib/src/firstrun/nearby_hello.dart
+----
+Duration(minutes: 10)
+----
+Duration(minutes: 9)
+----
+test/firstrun/nearby_hello_test.dart
+====
+lib/src/firstrun/nearby_hello.dart
+----
+at - last < atMostEvery.inMilliseconds
+----
+at - last <= atMostEvery.inMilliseconds
+----
+test/firstrun/nearby_hello_test.dart
+====
+lib/src/firstrun/nearby_hello.dart
+----
+last != null && last <= at &&
+----
+last != null &&
+----
+test/firstrun/nearby_hello_test.dart
+====
+lib/src/firstrun/nearby_hello.dart
+----
+buildSendSelfAdvertFrame(flood: false)
+----
+buildSendSelfAdvertFrame(flood: true)
+----
+test/firstrun/nearby_hello_test.dart
+====
+lib/src/firstrun/nearby_hello.dart
+----
+      } on RadioException {
+        return HelloOutcome.failed;
+----
+      } on RadioException {
+        return HelloOutcome.sent;
+----
+test/firstrun/nearby_hello_test.dart
+====
+lib/src/firstrun/nearby_hello.dart
+----
+      await app.store.putSetting(settingKey, '$at');
+----
+      await app.store.putSetting(settingKey, '0');
+----
+test/firstrun/nearby_hello_test.dart

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../app/app_state.dart';
 import '../background/background.dart';
 import '../firstrun/kept_radio.dart';
+import '../firstrun/nearby_hello.dart';
 import '../firstrun/start_connect.dart';
 import '../link/chosen_link.dart';
 import '../store/chat_store.dart';
@@ -16,7 +17,8 @@ import 'widgets/rebuild_on.dart';
 
 /// The app with its first run: [StafettApp] on a link that the owner chooses.
 ///
-/// - With no radio chosen, the welcome's "Connect your radio" (or, with chats kept, the status line) opens the first run.
+/// - With no radio chosen, the welcome's "Connect your radio" (or, with chats kept, the status line and
+///   the button under it) opens the first run.
 /// - With one chosen, its link is opened at the start, tried again while the radio is away, and
 ///   opened again after a drop when it does not reconnect by itself (see [StartConnect]).
 /// - A tap on a message's notification opens that conversation, over whatever screen is open.
@@ -50,7 +52,12 @@ class StafettShell extends StatefulWidget {
 class _StafettShellState extends State<StafettShell> {
   final GlobalKey<NavigatorState> _navigator = GlobalKey<NavigatorState>();
   late final StartConnect _starter = StartConnect(widget.app, timer: widget.firstRun.radios.timer);
+
+  /// A transmission, like the setup advert, and behind the same switch.
+  late final NearbyHello _hello = NearbyHello(enabled: widget.firstRun.advert.enabled, now: widget.now);
   StreamSubscription<ConversationId>? _taps;
+  StreamSubscription<AppStatus>? _names;
+  String? _keptName;
   bool _pairing = false;
 
   @override
@@ -58,13 +65,25 @@ class _StafettShellState extends State<StafettShell> {
     super.initState();
     if (widget.link.hasRadio) _starter.start();
     _taps = widget.background?.opened.listen(_openChat);
+    _names = widget.app.statuses.listen(_keepName);
+    _keepName(widget.app.status);
   }
 
   @override
   void dispose() {
     _starter.stop();
     _taps?.cancel();
+    _names?.cancel();
     super.dispose();
+  }
+
+  /// The radio's own name is remembered whenever the radio says it, so that "My radio" shows the
+  /// person's name, and not the radio's Bluetooth name, while the radio is away.
+  void _keepName(AppStatus status) {
+    final name = status.radioName;
+    if (name == null || name.trim().isEmpty || name == _keptName) return;
+    _keptName = name;
+    widget.app.store.saveOwnName(name);
   }
 
   /// The conversation of a tapped notification, unless it is the one on the screen or is gone.
@@ -119,6 +138,8 @@ class _StafettShellState extends State<StafettShell> {
     _starter.stop();
     await widget.link.choose(null);
     await widget.app.store.saveKeptRadio(null);
+    _keptName = null;
+    await widget.app.store.saveOwnName(null);
     _searchFromRadio();
   }
 
@@ -131,6 +152,7 @@ class _StafettShellState extends State<StafettShell> {
         hasRadio: widget.link.hasRadio,
         onPairRadio: _pair,
         onOpenRadio: _openRadio,
+        hello: _hello,
         navigatorKey: _navigator,
         now: widget.now,
         useInheritedMediaQuery: widget.useInheritedMediaQuery,

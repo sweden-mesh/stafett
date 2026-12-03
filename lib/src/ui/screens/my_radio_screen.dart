@@ -63,13 +63,13 @@ String keyHex(List<int> key) => key.map((b) => b.toRadixString(16).padLeft(2, '0
 /// The order: the name (a tap changes it); whether the radio is connected, in the status line's
 /// words; how many radios nearby pass messages on; a radio set for another area, only when it is;
 /// the switch for staying connected in the background; notifications, only when they are off;
-/// "Use another radio". Then "About this radio": the model, the firmware, how it is connected and
-/// the radio settings, for whoever helps and asks; and "Licences". While the radio is not connected,
-/// what only the radio knows is left out.
+/// "Use another radio".
 ///
 /// "Advanced" is last, one level, closed until it is opened, and says that nothing in it is needed
-/// to chat: the region in use with the owner's four choices, the radio's public key, and how full
-/// the radio's own list is.
+/// to chat: the region in use with the owner's four choices, the radio's public key, how full the
+/// radio's own list is, and at its end "About this radio": the model, the firmware, how it is
+/// connected and the radio settings, for whoever helps and asks. It is there while the radio is
+/// connected; a radio that is away has nothing to show in it.
 ///
 /// Nothing else belongs here: no position, no telemetry, no administration of other radios, and no
 /// key but the public one.
@@ -114,6 +114,9 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
   final TextEditingController _name = TextEditingController();
   final TextEditingController _region = TextEditingController();
   KeptRadio? _kept;
+
+  /// The name the radio gave for itself when it last answered. Shown while the radio is away.
+  String? _ownName;
   StreamSubscription<bool>? _front;
 
   /// Whether Android lets the app show notifications. Null until it has answered.
@@ -137,6 +140,9 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     if (owner.name != null) _region.text = owner.name!;
     _app.store.loadKeptRadio().then((kept) {
       if (mounted) setState(() => _kept = kept);
+    });
+    _app.store.loadOwnName().then((name) {
+      if (mounted) setState(() => _ownName = name);
     });
     _front = _app.attention.lifecycle.changes.listen((inFront) {
       if (inFront) _askNotifications();
@@ -221,8 +227,6 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     if (mounted) setState(() => _copied = true);
   }
 
-  void _openLicences() => showLicensePage(context: context, applicationName: Strings.appName);
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -243,7 +247,9 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     final info = _app.session.selfInfo;
     final device = _app.session.deviceInfo;
     final kept = _kept;
-    final known = (info?.name ?? kept?.name ?? '').trim();
+    // The radio's own name; while it is away, the one it last gave; failing that, what the list of
+    // radios called it.
+    final known = (info?.name ?? _ownName ?? kept?.name ?? '').trim();
     final link = linkWords(status);
     final todo = linkTodo(status);
 
@@ -271,13 +277,14 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
         if (widget.service != null || _mayNotify == false) ..._backgroundParts(colors, body),
         const SizedBox(height: Space.s),
         ..._forgetParts(body),
-        const SizedBox(height: Space.s),
-        const Divider(),
-        ..._aboutParts(colors, info == null ? null : RadioParameters.of(info), device?.model, device?.version, kept),
         if (info != null) ...[
+          const SizedBox(height: Space.s),
           const Divider(),
           _Fold(open: _advanced, onTap: () => setState(() => _advanced = !_advanced)),
-          if (_advanced) ..._advancedParts(colors, body, status, info.publicKey, device?.maxContacts ?? 0),
+          if (_advanced) ...[
+            ..._advancedParts(colors, body, status, info.publicKey, device?.maxContacts ?? 0),
+            ..._aboutParts(RadioParameters.of(info), device?.model, device?.version, kept),
+          ],
         ],
       ],
     );
@@ -351,6 +358,8 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
       _Words(Strings.areaTitle, key: const Key('area'), style: StafettType.bodyBold.copyWith(color: colors.ink)),
       const SizedBox(height: Space.xs),
       _Words(Strings.areaWhy(country), key: const Key('area-why'), style: body),
+      const SizedBox(height: Space.s),
+      _Words(Strings.areaSafe, key: const Key('area-safe'), style: body),
       if (_settingsProblem != null) ...[
         const SizedBox(height: Space.s),
         _Words(_settingsProblem!, key: const Key('settings-problem'), style: StafettType.metaBold.copyWith(color: colors.warning)),
@@ -392,8 +401,14 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     if (!_forgetting) {
       return [_Link(Strings.useAnotherRadio, onTap: () => setState(() => _forgetting = true))];
     }
+    // Under a line and its own name, so that the sentence is not read as what the button over it
+    // does: a radio set for another area has "Set it for ..." right there.
     return [
       const SizedBox(height: Space.s),
+      const Divider(),
+      const SizedBox(height: Space.m),
+      _Words(Strings.useAnotherRadio, key: const Key('forget-head'), style: StafettType.bodyBold.copyWith(color: body.color)),
+      const SizedBox(height: Space.xs),
       _Words(Strings.forgetWhy, key: const Key('forget-why'), style: body),
       Padding(
         padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, 0),
@@ -411,32 +426,28 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     ];
   }
 
-  /// "About this radio": what somebody who helps asks for, as the radio says it, and the licences.
-  List<Widget> _aboutParts(StafettColors colors, RadioParameters? settings, String? model, String? version, KeptRadio? kept) {
+  /// "About this radio", the end of "Advanced": what somebody who helps asks for, as the radio says it.
+  List<Widget> _aboutParts(RadioParameters settings, String? model, String? version, KeptRadio? kept) {
     return [
-      const _Heading(Strings.aboutRadio, small: true),
-      if (settings != null && model != null) _Fact(Strings.aboutModel, model, valueKey: const Key('about-model')),
-      if (settings != null && version != null) _Fact(Strings.aboutFirmware, version, valueKey: const Key('about-firmware')),
+      const _Heading(Strings.aboutRadio),
+      if (model != null) _Fact(Strings.aboutModel, model, valueKey: const Key('about-model')),
+      if (version != null) _Fact(Strings.aboutFirmware, version, valueKey: const Key('about-firmware')),
       if (kept != null)
         _Fact(
           Strings.aboutLink,
           kept.kind == RadioKind.usb ? Strings.onUsb : Strings.onBluetooth,
           valueKey: const Key('about-link'),
         ),
-      if (settings != null)
-        _Fact(
-          Strings.aboutSettings,
-          Strings.radioSettings(
-            frequencyKhz: settings.frequencyKhz,
-            bandwidthHz: settings.bandwidthHz,
-            spreadingFactor: settings.spreadingFactor,
-            codingRate: settings.codingRate,
-          ),
-          valueKey: const Key('about-settings'),
-        )
-      else
-        _Words(Strings.restWhenConnected, style: StafettType.meta.copyWith(color: colors.inkMuted)),
-      _Link(Strings.licences, quiet: true, onTap: _openLicences),
+      _Fact(
+        Strings.aboutSettings,
+        Strings.radioSettings(
+          frequencyKhz: settings.frequencyKhz,
+          bandwidthHz: settings.bandwidthHz,
+          spreadingFactor: settings.spreadingFactor,
+          codingRate: settings.codingRate,
+        ),
+        valueKey: const Key('about-settings'),
+      ),
     ];
   }
 
@@ -577,6 +588,11 @@ class _Profile extends StatelessWidget {
                   ],
                 ),
               ),
+              // A pencil, where a chat app's profile has one: the row can be changed.
+              if (onTap != null) ...[
+                const SizedBox(width: Space.s),
+                ExcludeSemantics(child: Icon(Icons.edit_outlined, key: const Key('edit-name'), color: colors.inkMuted)),
+              ],
             ],
           ),
         ),
@@ -601,25 +617,20 @@ class _Words extends StatelessWidget {
   }
 }
 
-/// The name of a part. In "Advanced" at the size of a screen's title; [small] for "About this
-/// radio", which is quiet: bold and muted at the size of a time, as the labels in "New chat".
+/// The name of a part of "Advanced", at the size of a screen's title.
 class _Heading extends StatelessWidget {
-  const _Heading(this.words, {this.small = false});
+  const _Heading(this.words);
 
   final String words;
-  final bool small;
 
   @override
   Widget build(BuildContext context) {
     final colors = StafettColors.of(context);
     return Padding(
-      padding: EdgeInsets.fromLTRB(Space.m, small ? Space.m : Space.l, Space.m, Space.s),
+      padding: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, Space.s),
       child: Semantics(
         header: true,
-        child: Text(
-          words,
-          style: small ? StafettType.metaBold.copyWith(color: colors.inkMuted) : StafettType.title.copyWith(color: colors.ink),
-        ),
+        child: Text(words, style: StafettType.title.copyWith(color: colors.ink)),
       ),
     );
   }
@@ -655,14 +666,11 @@ class _Fact extends StatelessWidget {
 }
 
 /// Something to tap that is not the main thing on the screen: underlined words at the margin.
-///
-/// [quiet] for what nearly nobody looks for: at the size and weight of the facts around it.
 class _Link extends StatelessWidget {
-  const _Link(this.words, {required this.onTap, this.quiet = false});
+  const _Link(this.words, {required this.onTap});
 
   final String words;
   final VoidCallback onTap;
-  final bool quiet;
 
   @override
   Widget build(BuildContext context) {
@@ -671,15 +679,7 @@ class _Link extends StatelessWidget {
       child: Padding(
         // The button's own padding brings the words to the margin.
         padding: const EdgeInsets.only(left: Space.s),
-        child: TextButton(
-          onPressed: onTap,
-          style: quiet
-              ? TextButton.styleFrom(
-                  textStyle: Theme.of(context).textTheme.bodySmall!.copyWith(decoration: TextDecoration.underline),
-                )
-              : null,
-          child: Text(words),
-        ),
+        child: TextButton(onPressed: onTap, child: Text(words)),
       ),
     );
   }

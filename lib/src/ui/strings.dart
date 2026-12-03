@@ -10,14 +10,14 @@ abstract final class Strings {
   static const appName = 'Stafett';
 
   // The status line.
-  static const statusNoRadio = 'No radio yet.';
+  static const statusNoRadio = 'No radio connected.';
   static const statusTapToPair = 'Tap to connect one.';
   static const statusConnecting = 'Connecting…';
   static String statusConnectingTo(String radio) => 'Connecting to $radio…';
 
   /// [radios] is the number of other radios heard passing messages on (repeaters, in radio words).
   static String statusConnected(int radios) => switch (radios) {
-    0 => 'Connected. No other radios heard yet.',
+    0 => 'Connected. Waiting to hear other radios.',
     1 => 'Connected. 1 radio nearby passes messages on.',
     _ => 'Connected. $radios radios nearby pass messages on.',
   };
@@ -37,6 +37,7 @@ abstract final class Strings {
   static String emptyWithGroup(String group) => 'No chats yet.\nSay hello in the group $group, or tap the plus to start a chat.';
   static String openGroup(String group) => 'Open $group';
   static const more = 'More';
+  static const licences = 'Licences';
   static const noMessagesYet = 'No messages yet';
   static String unread(int count) => count == 1 ? '1 unread message' : '$count unread messages';
   static String fromSender(String name, String text) => '$name: $text';
@@ -54,7 +55,16 @@ abstract final class Strings {
   static const channelNameHint = 'Group name';
   static const join = 'Join';
   static const searchPeople = 'Search by name';
-  static const nobodyHeard = 'Nobody heard yet. A person shows here when your radio has heard theirs.';
+
+  /// How a person gets into the list. No time is promised: it depends on when their radio next
+  /// says its name within reach of this one.
+  static const peopleHow = 'People show up here once your radio has heard theirs. That can take a while.';
+
+  // New chat: the radio says its name to the radios in direct reach, at a tap.
+  static const tellNearby = 'Tell people nearby I am here';
+  static const tellNearbyDone =
+      'Done. Your radio has said your name to the radios close by. Ask your friend to do the same, so that your radio hears theirs.';
+  static const tellNearbyTooSoon = 'Your radio did that less than 10 minutes ago. Try again a little later.';
   static const nobodyByThatName = 'No person or group by that name.';
   static const notConnectedNoLists = 'The radio is not connected. People and groups show here when it is.';
   static const channelNameBad = 'That is not a group name. Use letters a to z, digits and hyphens, at most 30.';
@@ -72,8 +82,12 @@ abstract final class Strings {
   static const group = 'Group';
 
   /// What is left of a message's length, said from 20 down.
-  static String roomLeft(int left) => left == 0 ? 'No room for more.' : 'Room for $left more.';
-  static String tooLongBy(int over) => 'Too long by $over.';
+  static String roomLeft(int left) => switch (left) {
+    0 => 'No room for more.',
+    1 => 'Room for about 1 more letter.',
+    _ => 'Room for about $left more letters.',
+  };
+  static String tooLongBy(int over) => over == 1 ? 'Too long by 1 letter.' : 'Too long by $over letters.';
 
   static const notSentNoRadio =
       'The radio is not connected, so the message was not sent. Switch the radio on and hold it close to the phone, then send again.';
@@ -86,7 +100,7 @@ abstract final class Strings {
   /// What stands under the newest of your messages when it did not get through: what happened, and
   /// what may be the reason. [attempts] is the times the radio sent it.
   static String problemWords(DeliveryState state, {required bool channel, required int attempts}) {
-    if (state == DeliveryState.failed) return 'The radio did not take the message. Check that it is connected.';
+    if (state == DeliveryState.failed) return 'Your radio did not send the message. Check that it is connected.';
     final twice = attempts >= 2;
     if (channel) {
       return '${twice ? 'The message went out twice and no other radio was heard passing it on.' : 'No other radio was heard passing the message on.'} '
@@ -98,7 +112,6 @@ abstract final class Strings {
 
   // "Message this person", from a name in a channel.
   static const messageThisPerson = 'Message this person';
-  static String messagePerson(String name) => 'Message $name';
   static String nobodyNamed(String name) =>
       'Nobody named $name is in the radio\'s list of people. A direct chat can start when the radio has heard theirs.';
   static String severalNamed(int count, String name) =>
@@ -134,7 +147,7 @@ abstract final class Strings {
   static const openBluetoothSettings = 'Open Bluetooth settings';
   static const locationOffTitle = 'Switch on Location on the phone';
   static const locationOff =
-      'This phone finds a radio only while its Location is switched on. '
+      'This phone finds a radio only while its Location is switched on, so switch it on and come back here. '
       'Stafett does not read or keep your position.';
   static const openLocationSettings = 'Open location settings';
 
@@ -153,6 +166,9 @@ abstract final class Strings {
   static const pinWhere =
       'When the phone asks for a PIN, type the number on the radio\'s screen. '
       'If your radio has no screen, type $pinWithoutScreen.';
+
+  /// Over the list of radios found: which one to pick, for somebody who knows none of the names.
+  static const pickClosest = 'The radio that says “$signalStrong” is most likely yours.';
   static const radioWithoutName = 'Radio without a name';
   static const usbRadio = 'Radio on the USB cable';
   static String usbDetail(String model) => model.isEmpty ? 'Plugged into the phone' : '$model, plugged into the phone';
@@ -192,7 +208,7 @@ abstract final class Strings {
   static const notificationsTitle = 'Know when a message comes';
   static const notificationsWhy =
       'Your phone will now ask if Stafett may show notifications. '
-      'There is one when a message comes, and one while Stafett stays connected to your radio.';
+      'There is one when a message comes, and a quiet one that shows Stafett is connected to your radio.';
   static const notNow = 'Not now';
   static const notificationsOffTitle = 'Notifications are off';
   static const notificationsOff =
@@ -212,6 +228,10 @@ abstract final class Strings {
     final country = countryName(countryCode);
     return 'People in $country will not hear you, and you will not hear them. Stafett can set the radio for $country now.';
   }
+
+  /// What the button changes and what it leaves alone. Nothing here says that it can be undone:
+  /// the app has no way back to the settings the radio had.
+  static const areaSafe = 'Only how the radio listens and sends is changed. Your name and your chats stay as they are.';
 
   static String areaSwitch(String countryCode) => 'Set it for ${countryName(countryCode)}';
   static const areaKeep = 'Keep as it is';
@@ -245,23 +265,27 @@ abstract final class Strings {
   static const ticksHow =
       'Your radio sends the message, and other radios nearby pass it on. No mobile coverage and no internet is used.';
   static const tickSending = 'Your radio has not sent it yet.';
-  static const tickSent = 'Your radio has sent it.';
-  static const tickDelivered = 'To one person: their radio has got it.';
-  static const tickPassedOn = 'In a group: another radio has passed it on.';
+  static const tickSent = 'Your radio has sent it. Nothing has come back yet.';
+  static const tickDelivered = 'In a chat with one person: their radio has got your message.';
+  static const tickPassedOn = 'In a group: it got out. Another radio passed it on. That does not say who has got it.';
   static const tickMaybe = 'No answer came back. It may still have arrived, and you can send it again.';
-  static const tickFailed = 'Your radio did not take it. Check that the radio is connected, then send it again.';
+  static const tickFailed = 'Your radio did not send it. Check that the radio is connected, then send it again.';
+
+  /// Under the marks: what no mark says.
+  static const ticksNotRead = 'No mark says that somebody has read a message. Stafett cannot know that.';
 
   // My radio: the top, as a chat app's profile, and the rows under it in the order they are needed.
   static const myRadio = 'My radio';
-  static const changeName = 'The name others see. Tap to change it.';
+  /// Two lines on purpose: beside the pencil, one line would break after "Tap to".
+  static const changeName = 'The name others see.\nTap to change it.';
   static const saveName = 'Save the name';
   static const cancel = 'Cancel';
   static const connected = 'Connected.';
 
   /// [radios] is the number of other radios heard passing messages on in the last 30 minutes. With
-  /// none, the status line's own words.
+  /// none, the status line's own words without "Connected.".
   static String radiosNearby(int radios) =>
-      radios == 0 ? 'No other radios heard yet.' : 'Radios nearby that pass messages on: $radios';
+      radios == 0 ? 'Waiting to hear other radios.' : 'Radios nearby that pass messages on: $radios';
   static const doPairAgain = 'Search for radios and connect it again.';
   static const doAllowAgain = 'Search for radios, and allow it when the phone asks.';
   static const useAnotherRadio = 'Use another radio';
@@ -276,7 +300,7 @@ abstract final class Strings {
   static const stayConnectedOff = 'Messages come in only while Stafett is open.';
   static const notificationsRefused = 'Notifications are off, so you see a new message only when you open Stafett.';
 
-  // My radio: About this radio, the quiet part near the end. The one place that says "firmware".
+  // My radio: About this radio, shown last and only when asked for. The one place that says "firmware" and "model".
   static const aboutRadio = 'About this radio';
   static const aboutModel = 'Model';
   static const aboutFirmware = 'Firmware';
@@ -284,8 +308,6 @@ abstract final class Strings {
   static const onBluetooth = 'Bluetooth';
   static const onUsb = 'USB cable';
   static const aboutSettings = 'Radio settings';
-  static const restWhenConnected = 'More shows here when the radio is connected.';
-  static const licences = 'Licences';
 
   // The notification while Stafett stays connected: one short line, and nothing that sounds like an alarm.
   static const serviceConnected = 'Connected to your radio.';
