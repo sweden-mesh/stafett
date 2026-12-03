@@ -91,6 +91,109 @@ abstract final class Strings {
   static String severalNamed(int count, String name) =>
       'The radio has heard $count people named $name. Stafett cannot tell which of them wrote this.';
 
+  // The first run: finding the radio.
+  static const findRadio = 'Find your radio';
+  static const bluetoothWhy =
+      'Stafett reaches your radio over Bluetooth, so Android asks next if it may find and connect to radios nearby.';
+  static const searchForRadios = 'Search for radios';
+  static const searchAgain = 'Search again';
+  static const searching = 'Searching';
+  static const bluetoothRefusedTitle = 'Bluetooth is not allowed';
+  static const bluetoothRefused =
+      'Stafett may not use Bluetooth, so it cannot look for the radio. Allow it when Android asks again, or plug the radio into the phone with a USB cable.';
+  static const bluetoothRefusedForGood =
+      'Stafett may not use Bluetooth, and Android no longer asks. Allow "Nearby devices" for Stafett in the phone\'s settings, or plug the radio into the phone with a USB cable.';
+  static const askAgain = 'Ask again';
+  static const openSettings = 'Open settings';
+  static const openBluetoothSettings = 'Open Bluetooth settings';
+  static const radiosNearby = 'Radios nearby';
+  static const pinWhere =
+      'The PIN that Android asks for is on the radio\'s screen. A radio without a screen uses 123456.';
+  static const noRadioFound = 'No radio was found. Switch the radio on and hold it close to the phone.';
+  static const radioWithoutName = 'Radio without a name';
+  static const usbRadio = 'Radio on the USB cable';
+  static const usbHint = 'A radio can also be plugged into the phone with a USB cable. It shows here when it is.';
+  static const signalStrong = 'Strong signal';
+  static const signalGood = 'Good signal';
+  static const signalWeak = 'Weak signal';
+  static String connectingTo(String radio) => 'Connecting to $radio…';
+
+  // The first run: what went wrong. The link says what happened; these say what to do.
+  static const notConnectedTitle = 'Not connected';
+  static const doOutOfRange = 'Switch it on and hold it close to the phone.';
+  static const doPinAgain = 'The radio shows the PIN on its screen. A radio without a screen uses 123456.';
+  static const doBluetoothOn = 'Switch it on to reach the radio.';
+  static const doUsbInstead = 'A radio on a USB cable needs no permission.';
+  static const doHoldClose = 'Hold the radio close to the phone and search again.';
+  static const doRestartRadio = 'Switch the radio off and on, then search again.';
+  static const usbFailed = 'The radio on the cable could not be opened.';
+  static const doReplug = 'Unplug the cable, plug it in again, and allow Stafett to use the radio when Android asks.';
+  static const radioSilent = 'The radio is connected but did not answer.';
+
+  // The first run: notifications.
+  static const notificationsTitle = 'Notifications';
+  static const notificationsWhy =
+      'Android asks next if Stafett may show notifications: one while it stays connected to the radio, and one when a message comes.';
+  static const allowNotifications = 'Allow notifications';
+  static const notNow = 'Not now';
+  static const notificationsOffTitle = 'Notifications are off';
+  static const notificationsOff =
+      'Stafett works without them, but a new message then shows only when you open the app. They can be allowed later in the phone\'s settings.';
+  static const withoutNotifications = 'Continue without notifications';
+
+  // The first run: the radio's name.
+  static const nameTitle = 'Name your radio';
+  static String nameWhy(String factoryName) => factoryName.isEmpty
+      ? 'This is the name other people see when you write. The radio has none yet.'
+      : 'This is the name other people see when you write. The radio came with the name $factoryName.';
+  static const nameHint = 'Name';
+  static const saveName = 'Save the name';
+  static String keepName(String name) => 'Keep $name';
+  static const keepNoName = 'Keep it without a name';
+
+  // The first run: the radio's settings.
+  static const presetTitle = 'Radio settings';
+  static String presetWhy(String countryCode) =>
+      'This radio is not set the way radios in ${countryName(countryCode)} are, and radios only hear each other on the same settings.';
+  static const presetNow = 'This radio';
+  static String presetUsual(String countryCode) => 'Usual in ${countryName(countryCode)}';
+  static const switchSettings = 'Switch to the usual settings';
+  static const keepSettings = 'Keep these settings';
+
+  /// Frequency, bandwidth, spreading factor and coding rate, as radio people write them.
+  static String radioSettings({
+    required int frequencyKhz,
+    required int bandwidthHz,
+    required int spreadingFactor,
+    required int codingRate,
+  }) => '${frequencyKhz / 1000} MHz, ${bandwidthHz / 1000} kHz, SF$spreadingFactor, CR$codingRate';
+
+  static const _countries = {
+    'SE': 'Sweden',
+    'FI': 'Finland',
+    'DK': 'Denmark',
+    'CH': 'Switzerland',
+    'FR': 'France',
+    'DE': 'Germany',
+    'GB': 'the United Kingdom',
+  };
+
+  /// A country by its two-letter code. A code without a name here stands as it is.
+  static String countryName(String countryCode) => _countries[countryCode.toUpperCase()] ?? countryCode.toUpperCase();
+
+  // The first run: how the mesh works, in three steps.
+  static const stepsTitle = 'How a message gets there';
+  static const stepRadioLead = 'Your radio sends it.';
+  static const stepRadio =
+      'The phone hands the message to the radio, and the radio sends it. No mobile coverage and no internet is used.';
+  static const stepRepeaterLead = 'Repeaters pass it on.';
+  static const stepRepeater =
+      'A repeater is a radio on a roof, a mast or a hill that sends on what it hears. That is how a message gets further than your own radio reaches.';
+  static const stepAnswerLead = 'The other radio answers.';
+  static const stepAnswer =
+      'Only a message to one person is confirmed. On a channel, the repeaters passing it on are the sign that it went out.';
+  static const openChats = 'Open the chats';
+
   static const _days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   static const _longMonths = [
     'January', 'February', 'March', 'April', 'May', 'June',

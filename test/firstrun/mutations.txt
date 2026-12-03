@@ -1,0 +1,506 @@
+lib/src/firstrun/factory_name.dart
+----
+if (given.isEmpty || factoryNames.contains(given)) return true;
+----
+if (factoryNames.contains(given)) return true;
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/factory_name.dart
+----
+{'NONAME', 'ME25LS01 Chat'}
+----
+{'ME25LS01 Chat'}
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/factory_name.dart
+----
+  if (_boardAddress.hasMatch(given)) return true;
+
+----
+
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/factory_name.dart
+----
+r'^[0-9A-F]{12}$'
+----
+r'^[0-9A-F]{12}'
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/factory_name.dart
+----
+r'^[0-9A-F]{12}$'
+----
+r'[0-9A-F]{12}$'
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/factory_name.dart
+----
+r'^[0-9A-F]{12}$'
+----
+r'^[0-9A-Fa-f]{12}$'
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/factory_name.dart
+----
+publicKey.take(4)
+----
+publicKey.take(3)
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/factory_name.dart
+----
+publicKey.take(4)
+----
+publicKey.take(5)
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/factory_name.dart
+----
+given.toLowerCase() == fromKey
+----
+given == fromKey
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/factory_name.dart
+----
+if (publicKey.length < 4) return false;
+----
+if (publicKey.length < 3) return false;
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/factory_name.dart
+----
+final given = name.trim();
+----
+final given = name;
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/factory_name.dart
+----
+utf8.encode(name.trim()).length
+----
+name.trim().length
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/factory_name.dart
+----
+utf8.encode(name.trim()).length
+----
+utf8.encode(name).length
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/factory_name.dart
+----
+if (bytes > limit) return NameProblem.tooLong;
+----
+if (bytes >= limit) return NameProblem.tooLong;
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/factory_name.dart
+----
+if (bytes == 0) return NameProblem.empty;
+----
+if (bytes < 0) return NameProblem.empty;
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/country.dart
+----
+return code.toUpperCase();
+----
+return code;
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/country.dart
+----
+r'^[A-Za-z]{2}$'
+----
+r'[A-Za-z]{2}$'
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/country.dart
+----
+r'^[A-Za-z]{2}$'
+----
+r'^[A-Za-z]{1,2}$'
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/country.dart
+----
+if (code == null || !_twoLetters.hasMatch(code)) return null;
+----
+if (code == null) return null;
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/kept_radio.dart
+----
+if (lines.length != 3 || lines[1].isEmpty) return null;
+----
+if (lines.length != 3) return null;
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/kept_radio.dart
+----
+if (lines.length != 3 || lines[1].isEmpty) return null;
+----
+if (lines.length < 3 || lines[1].isEmpty) return null;
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/kept_radio.dart
+----
+'usb' => RadioKind.usb,
+----
+'usb' => RadioKind.bluetooth,
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/kept_radio.dart
+----
+name.replaceAll('\n', ' ')
+----
+name
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/kept_radio.dart
+----
+String _hex(List<int> key) => key.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+----
+String _hex(List<int> key) => '';
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/kept_radio.dart
+----
+await setting('name.asked.${_hex(publicKey)}') != null
+----
+await setting('advert.sent.${_hex(publicKey)}') != null
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/kept_radio.dart
+----
+putSetting(KeptRadio.settingKey, radio?.written)
+----
+putSetting(KeptRadio.settingKey, radio?.written ?? '')
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/radios.dart
+----
+if (dbm >= -65) return Signal.strong;
+----
+if (dbm > -65) return Signal.strong;
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/radios.dart
+----
+if (dbm >= -80) return Signal.good;
+----
+if (dbm > -80) return Signal.good;
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/radios.dart
+----
+KeptRadio(RadioKind.usb, normalizeUsbPortName(label), name: friendlyUsbPortName(label))
+----
+KeptRadio(RadioKind.usb, label, name: friendlyUsbPortName(label))
+----
+test/firstrun/factory_name_test.dart
+====
+lib/src/firstrun/setup_advert.dart
+----
+    if (!enabled) return AdvertOutcome.switchedOff;
+
+----
+
+----
+test/firstrun/setup_advert_test.dart
+====
+lib/src/firstrun/setup_advert.dart
+----
+    if (await app.store.advertSent(key)) return AdvertOutcome.sentBefore;
+
+----
+
+----
+test/firstrun/setup_advert_test.dart
+====
+lib/src/firstrun/setup_advert.dart
+----
+buildSendSelfAdvertFrame(flood: true)
+----
+buildSendSelfAdvertFrame(flood: false)
+----
+test/firstrun/setup_advert_test.dart
+====
+lib/src/firstrun/setup_advert.dart
+----
+        scopeFor(countryCode),
+
+----
+        null,
+
+----
+test/firstrun/setup_advert_test.dart
+====
+lib/src/firstrun/setup_advert.dart
+----
+    await app.store.markAdvertSent(key);
+
+----
+
+----
+test/firstrun/setup_advert_test.dart
+====
+lib/src/firstrun/setup_advert.dart
+----
+=> scopeForCountry(countryCode);
+----
+=> countryCode?.toLowerCase();
+----
+test/firstrun/setup_advert_test.dart
+====
+lib/src/firstrun/setup_advert.dart
+----
+    } on RadioException {
+      return AdvertOutcome.failed;
+    }
+----
+    } on RadioException {
+      // goes on
+    }
+----
+test/firstrun/setup_advert_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+        await session.request(buildSetDefaultFloodScopeFrame(scope ?? ''), expect: const {respCodeOk});
+        _onRadio = scope;
+----
+        _onRadio = scope;
+----
+test/firstrun/setup_advert_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+        _onRadio = scope;
+        _known = true;
+        await work();
+----
+        _known = true;
+        await work();
+----
+test/firstrun/setup_advert_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+    _reconcile();
+    return done.future;
+----
+    return done.future;
+----
+test/firstrun/setup_advert_test.dart
+====
+lib/src/firstrun/start_connect.dart
+----
+if (fault == null || needsPerson(fault)) {
+----
+if (fault == null) {
+----
+test/firstrun/setup_advert_test.dart
+====
+lib/src/firstrun/start_connect.dart
+----
+      fault == LinkFault.pairingRefused ||
+      fault == LinkFault.staleBond ||
+----
+      fault == LinkFault.staleBond ||
+----
+test/firstrun/setup_advert_test.dart
+====
+lib/src/firstrun/start_connect.dart
+----
+      fault == LinkFault.bluetoothOff ||
+      fault == LinkFault.permissionMissing;
+----
+      fault == LinkFault.bluetoothOff;
+----
+test/firstrun/setup_advert_test.dart
+====
+lib/src/firstrun/start_connect.dart
+----
+delays[_tries < delays.length ? _tries : delays.length - 1]
+----
+delays[0]
+----
+test/firstrun/setup_advert_test.dart
+====
+lib/src/firstrun/start_connect.dart
+----
+    _tries++;
+    _timer = _newTimer
+----
+    _timer = _newTimer
+----
+test/firstrun/setup_advert_test.dart
+====
+lib/src/firstrun/start_connect.dart
+----
+    _run++;
+    _trying = false;
+    _timer?.cancel();
+    _timer = null;
+----
+    _trying = false;
+----
+test/firstrun/setup_advert_test.dart
+====
+lib/src/firstrun/start_connect.dart
+----
+    if (_trying) return;
+
+----
+
+----
+test/firstrun/setup_advert_test.dart
+====
+lib/src/link/chosen_link.dart
+----
+    if (!wasOff) _states.add(LinkState.off);
+
+----
+
+----
+test/firstrun/setup_advert_test.dart
+====
+lib/src/link/chosen_link.dart
+----
+    await old?.close();
+
+----
+
+----
+test/firstrun/setup_advert_test.dart
+====
+lib/src/link/chosen_link.dart
+----
+    if (link.state != LinkState.off) _states.add(link.state);
+
+----
+
+----
+test/firstrun/setup_advert_test.dart
+====
+lib/src/ui/screens/first_run_screen.dart
+----
+      await _app.store.saveKeptRadio(radio);
+      await _afterConnect();
+----
+      await _afterConnect();
+----
+test/ui/first_run_test.dart
+====
+lib/src/ui/screens/first_run_screen.dart
+----
+await widget.link.choose(before == null ? null : widget.firstRun.radios.linkFor(before));
+----
+await widget.link.choose(null);
+----
+test/ui/first_run_test.dart
+====
+lib/src/ui/screens/first_run_screen.dart
+----
+advert.send(_app, countryCode: widget.firstRun.countryCode)
+----
+advert.send(_app, countryCode: null)
+----
+test/ui/first_run_test.dart
+====
+lib/src/ui/screens/first_run_screen.dart
+----
+looksLikeFactoryName(info.name, info.publicKey) && !await _app.store.nameAsked(info.publicKey)
+----
+looksLikeFactoryName(info.name, info.publicKey)
+----
+test/ui/first_run_test.dart
+====
+lib/src/ui/screens/first_run_screen.dart
+----
+info != null && looksLikeFactoryName(info.name, info.publicKey) &&
+----
+info != null &&
+----
+test/ui/first_run_test.dart
+====
+lib/src/ui/screens/first_run_screen.dart
+----
+left <= _sayRoomFrom
+----
+left < _sayRoomFrom
+----
+test/ui/first_run_test.dart
+====
+lib/src/ui/screens/first_run_screen.dart
+----
+this.advert = const SetupAdvert(enabled: false),
+----
+this.advert = const SetupAdvert(enabled: true),
+----
+test/ui/first_run_test.dart
+====
+lib/src/ui/screens/first_run_screen.dart
+----
+nameProblem(_name.text, limit: RadioSession.maxNameBytes)
+----
+nameProblem(_name.text, limit: RadioSession.maxNameBytes + 1)
+----
+test/ui/first_run_test.dart
+====
+lib/src/ui/stafett_shell.dart
+----
+    if (widget.link.hasRadio) _starter.start();
+
+----
+
+----
+test/ui/first_run_test.dart
+====
+lib/src/ui/stafett_shell.dart
+----
+    if (widget.link.state == LinkState.off) _pair();
+----
+    _pair();
+----
+test/ui/first_run_test.dart
+====
+lib/main.dart
+----
+defaultValue: bool.fromEnvironment('dart.vm.product'),
+----
+defaultValue: true,
+----
+test/app_test.dart

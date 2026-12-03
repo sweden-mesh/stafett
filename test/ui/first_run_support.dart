@@ -1,0 +1,75 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/firstrun/kept_radio.dart';
+import 'package:stafett/src/link/ble_radio.dart';
+import 'package:stafett/src/ui/stafett_shell.dart';
+
+import '../firstrun/support.dart';
+import 'support.dart';
+
+export '../firstrun/support.dart';
+
+/// Lets the radio's answers come (they come on the real event loop) and the screen catch up.
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 4; i++) {
+    await tester.runAsync(pumpEventQueue);
+    await tester.pump();
+  }
+}
+
+Future<Rig> openRig(WidgetTester tester, {String? country = 'SE', bool advert = false, KeptRadio? kept}) async =>
+    (await tester.runAsync(() => Rig.open(country: country, advert: advert, kept: kept)))!;
+
+/// The app as it starts, on a phone of 390 by 844.
+Future<void> showShell(WidgetTester tester, Rig rig, {ThemeMode mode = ThemeMode.light, bool still = false}) async {
+  phone(tester);
+  await tester.pumpWidget(
+    MediaQuery(
+      data: MediaQueryData(
+        size: const Size(390, 844),
+        alwaysUse24HourFormat: true,
+        disableAnimations: still,
+        platformBrightness: mode == ThemeMode.dark ? Brightness.dark : Brightness.light,
+      ),
+      child: StafettShell(app: rig.app, link: rig.link, firstRun: rig.firstRun, now: () => noon, useInheritedMediaQuery: true),
+    ),
+  );
+  await settle(tester);
+}
+
+/// The app started, and "Pair a radio" pressed.
+Future<void> startPairing(WidgetTester tester, Rig rig, {ThemeMode mode = ThemeMode.light, bool still = false}) async {
+  await showShell(tester, rig, mode: mode, still: still);
+  await tester.tap(find.widgetWithText(FilledButton, 'Pair a radio'));
+  await settle(tester);
+  // The screen change.
+  await tester.pump(const Duration(seconds: 1));
+}
+
+Future<void> press(WidgetTester tester, String label) async {
+  await tester.tap(find.text(label));
+  await settle(tester);
+}
+
+/// The phone's search sees the radio that answers, and one more.
+void seeTwo(Rig rig) {
+  rig.ble.see(const FoundRadio(id: boxId, name: boxName, signal: -52));
+  rig.ble.see(const FoundRadio(id: otherId, name: otherName, signal: -88));
+}
+
+/// Pairing started, the radio found and tapped.
+Future<void> pairBox(WidgetTester tester, Rig rig, {ThemeMode mode = ThemeMode.light}) async {
+  await startPairing(tester, rig, mode: mode);
+  seeTwo(rig);
+  await settle(tester);
+  await tester.tap(find.text(boxName));
+  await settle(tester);
+}
+
+String statusLine(WidgetTester tester) => tester.widget<Text>(find.byKey(const Key('status-line'))).data!;
+
+/// The screen change after the first run closes.
+Future<void> closed(WidgetTester tester) async {
+  await settle(tester);
+  await tester.pump(const Duration(seconds: 1));
+}

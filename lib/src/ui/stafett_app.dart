@@ -16,6 +16,7 @@ class StafettApp extends StatelessWidget {
     required this.hasRadio,
     this.onPairRadio,
     this.onOpenRadio,
+    this.navigatorKey,
     this.now = DateTime.now,
     this.useInheritedMediaQuery = false,
   });
@@ -26,6 +27,9 @@ class StafettApp extends StatelessWidget {
   final VoidCallback? onOpenRadio;
   final DateTime Function() now;
 
+  /// For whoever opens a screen from outside the app's own screens.
+  final GlobalKey<NavigatorState>? navigatorKey;
+
   /// For tests: take the screen's size and settings from the widget above, not from the device.
   final bool useInheritedMediaQuery;
 
@@ -34,6 +38,7 @@ class StafettApp extends StatelessWidget {
     return MaterialApp(
       title: Strings.appName,
       debugShowCheckedModeBanner: false,
+      navigatorKey: navigatorKey,
       // ignore: deprecated_member_use
       useInheritedMediaQuery: useInheritedMediaQuery,
       theme: StafettTheme.light,

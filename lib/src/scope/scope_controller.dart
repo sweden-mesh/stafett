@@ -200,6 +200,31 @@ class ScopeController {
     });
   }
 
+  /// Sets [scope] as the radio's default (null for none), whatever the choice is, does [work], and
+  /// then lets the radio have the chosen scope back. It takes its turn with the other work
+  /// on the radio's scope, so nothing changes the scope while [work] runs. Fails as [work] does,
+  /// and as the session does when the radio does not take [scope]; then [work] is not done.
+  Future<void> during(String? scope, Future<void> Function() work) {
+    final done = Completer<void>();
+    _work = _work.then((_) async {
+      try {
+        if (!session.isStarted) throw const RadioNotStarted();
+        // Always sent, also when the radio is thought to hold it: what was sent to the radio once
+        // counts as held even if the radio refused it, and [work] must not run on a guess.
+        _known = false;
+        await session.request(buildSetDefaultFloodScopeFrame(scope ?? ''), expect: const {respCodeOk});
+        _onRadio = scope;
+        _known = true;
+        await work();
+        done.complete();
+      } catch (error, stack) {
+        done.completeError(error, stack);
+      }
+    });
+    _reconcile();
+    return done.future;
+  }
+
   /// One piece of work with the radio at a time, in the order asked. A radio that fails is not an
   /// error here.
   void _inTurn(Future<void> Function() work) {

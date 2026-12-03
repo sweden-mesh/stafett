@@ -1,0 +1,216 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:stafett/src/app/app_state.dart';
+import 'package:stafett/src/firstrun/kept_radio.dart';
+import 'package:stafett/src/firstrun/phone_permissions.dart';
+import 'package:stafett/src/firstrun/radios.dart';
+import 'package:stafett/src/firstrun/setup_advert.dart';
+import 'package:stafett/src/link/chosen_link.dart';
+import 'package:stafett/src/link/link.dart';
+import 'package:stafett/src/link/scripted_link.dart';
+import 'package:stafett/src/store/memory_chat_store.dart';
+import 'package:stafett/src/ui/screens/first_run_screen.dart';
+
+import '../app/app_state_test.dart' show Radio;
+import '../link/fake_ble_radio.dart' hide FakeTimer, FakeTimers;
+import '../radio/support.dart';
+
+const cmdSelfAdvert = 7;
+const cmdSetRadio = 11;
+const cmdSetScope = 63;
+const cmdGetScope = 64;
+
+/// The phone's permissions with nothing behind them: the test says what Android answers.
+class FakePermissions implements PhonePermissions {
+  bool bluetooth = true;
+  bool notifications = true;
+
+  /// What Android answers the next time it is asked. A grant is remembered, as on a phone.
+  Permit bluetoothAnswer = Permit.granted;
+  Permit notificationAnswer = Permit.granted;
+
+  /// Every call that shows something to the person, oldest first.
+  final List<String> calls = [];
+
+  @override
+  Future<bool> hasBluetooth() async => bluetooth;
+
+  @override
+  Future<Permit> askBluetooth() async {
+    calls.add('askBluetooth');
+    if (bluetoothAnswer == Permit.granted) bluetooth = true;
+    return bluetoothAnswer;
+  }
+
+  @override
+  Future<bool> hasNotifications() async => notifications;
+
+  @override
+  Future<Permit> askNotifications() async {
+    calls.add('askNotifications');
+    if (notificationAnswer == Permit.granted) notifications = true;
+    return notificationAnswer;
+  }
+
+  @override
+  Future<void> openAppSettings() async => calls.add('openAppSettings');
+
+  @override
+  Future<void> openBluetoothSettings() async => calls.add('openBluetoothSettings');
+}
+
+/// A radio as the first run meets it: a name, radio settings, and answers to what setup sends.
+/// Everything else is answered as [Radio] does.
+class SetupRadio {
+  String name = 'Tall-7 Mobile';
+  List<int> key = publicKey;
+  int frequencyKhz = 869618;
+  int bandwidthHz = 62500;
+  int spreadingFactor = 8;
+  int codingRate = 8;
+
+  /// The scope the radio holds; null for none.
+  String? scope;
+  bool refuseName = false;
+  bool refuseSettings = false;
+  bool refuseScope = false;
+  bool refuseAdvert = false;
+
+  final Radio rest = Radio()
+    ..contacts = []
+    ..slots = {};
+
+  /// The name the firmware gives a radio with [key].
+  String get factoryName => key.take(4).map((b) => b.toRadixString(16).padLeft(2, '0')).join().toUpperCase();
+
+  List<int> get selfInfo => [
+    5, 1, 0xFE, 22, ...key,
+    ...i32(0), ...i32(0),
+    3, 1, 0x25, 1,
+    ...u32(frequencyKhz), ...u32(bandwidthHz), spreadingFactor, codingRate,
+    ...utf8.encode(name),
+  ];
+
+  static const refused = [1, 6];
+
+  Iterable<List<int>> answer(Uint8List f) {
+    if (rest.silent) return const [];
+    switch (f[0]) {
+      case cmdAppStart:
+        return [selfInfo];
+      case cmdSetName:
+        if (refuseName) return [refused];
+        name = utf8.decode(f.sublist(1));
+        return [ok];
+      case cmdSetRadio:
+        if (refuseSettings) return [refused];
+        final data = ByteData.sublistView(f);
+        frequencyKhz = data.getUint32(1, Endian.little);
+        bandwidthHz = data.getUint32(5, Endian.little);
+        spreadingFactor = f[9];
+        codingRate = f[10];
+        return [ok];
+      case cmdGetScope:
+        final held = scope;
+        return [
+          held == null ? [28] : [28, ...padded(held, 31), ...List.filled(16, 7)],
+        ];
+      case cmdSetScope:
+        if (refuseScope) return [refused];
+        scope = f.length == 1 ? null : utf8.decode(f.sublist(1, f.indexOf(0, 1)));
+        return [ok];
+      case cmdSelfAdvert:
+        return [refuseAdvert ? refused : ok];
+      default:
+        return rest.answer(f);
+    }
+  }
+}
+
+/// A Bluetooth radio whose writes are answered by [radio].
+class AnsweringDevice extends FakeBleDevice {
+  AnsweringDevice(super.calls, this.radio);
+
+  final SetupRadio radio;
+
+  /// Every frame the app wrote, oldest first.
+  final List<Uint8List> frames = [];
+
+  @override
+  Future<void> write(Uint8List bytes) async {
+    await super.write(bytes);
+    frames.add(bytes);
+    for (final answer in radio.answer(bytes)) {
+      notify(answer);
+    }
+  }
+}
+
+const boxId = 'C4:5B:BE:00:1A:2B';
+const boxName = 'MeshCore-1A2B';
+const otherId = 'C4:5B:BE:00:77:AF';
+const otherName = 'MeshCore-Tall-7 Mobile';
+const usbPort = '/dev/bus/usb/001/004 - Heltec V3 - 303A:1001';
+
+/// The app on a link nobody chose yet, a phone with fake Bluetooth and permissions, and one radio
+/// that answers on Bluetooth ([boxId]) and on the cable.
+class Rig {
+  Rig._(this.store, this.timers);
+
+  final MemoryChatStore store;
+  final FakeTimers timers;
+  final ChosenLink link = ChosenLink();
+  final FakeBleRadio ble = FakeBleRadio();
+  final FakePermissions permissions = FakePermissions();
+  final SetupRadio radio = SetupRadio();
+  final List<ScriptedLink> usbLinks = [];
+  List<String> usbPorts = [];
+
+  /// When set, the cable's link cannot be opened.
+  bool usbBroken = false;
+  late final AnsweringDevice box = AnsweringDevice(ble.calls, radio);
+  late final Radios radios = Radios(
+    bluetooth: ble,
+    usbPorts: () async => usbPorts,
+    usbLink: (port) {
+      final link = ScriptedLink()..onSend = radio.answer;
+      if (usbBroken) link.refuseOpen = LinkFault.other;
+      usbLinks.add(link);
+      return link;
+    },
+    timer: timers.call,
+  );
+  late final AppState app;
+  late final FirstRun firstRun;
+
+  /// [advert] turns the setup advert on. Nothing here reaches a radio: every link is a fake.
+  static Future<Rig> open({String? country = 'SE', bool advert = false, KeptRadio? kept}) async {
+    final timers = FakeTimers();
+    final rig = Rig._(MemoryChatStore(now: () => phoneTime.add(timers.time)), timers);
+    rig.ble.devices[boxId] = rig.box;
+    if (kept != null) {
+      await rig.store.saveKeptRadio(kept);
+      await rig.link.choose(rig.radios.linkFor(kept));
+    }
+    rig.app = await AppState.open(
+      rig.link,
+      rig.store,
+      now: () => phoneTime.add(timers.time),
+      newTimer: timers.call,
+      countryCode: country,
+    );
+    rig.firstRun = FirstRun(
+      radios: rig.radios,
+      permissions: rig.permissions,
+      countryCode: country,
+      advert: SetupAdvert(enabled: advert),
+    );
+    return rig;
+  }
+
+  /// Every frame the app sent to the radio, over Bluetooth and over the cable, oldest first on each.
+  List<Uint8List> get sent => [...box.frames, for (final link in usbLinks) ...link.sent];
+
+  int count(int command) => sent.where((f) => f[0] == command).length;
+}
