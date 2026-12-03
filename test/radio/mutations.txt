@@ -1,0 +1,275 @@
+lib/src/radio/radio_session.dart
+----
+if (code >= firstPushCode) {
+----
+if (code > firstPushCode) {
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+static const int firstPushCode = 0x80;
+----
+static const int firstPushCode = 0x90;
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+      if (!_pushes.isClosed) _pushes.add(frame);
+      return;
+----
+      if (!_pushes.isClosed) _pushes.add(frame);
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+static const Duration defaultTimeout = Duration(seconds: 5);
+----
+static const Duration defaultTimeout = Duration(seconds: 50);
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+if (identical(_waiting, waiting)) _fail(RadioTimeout(waiting.command, timeout));
+----
+if (identical(_waiting, waiting)) {}
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+    _started = false;
+    _fail(const RadioLinkLost());
+  }
+
+  void _fail
+----
+    _started = false;
+  }
+
+  void _fail
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+    if (state == LinkState.connected) return;
+    _started = false;
+----
+    if (state == LinkState.connected) return;
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+bool get isStarted => _started && link.state == LinkState.connected;
+----
+bool get isStarted => link.state == LinkState.connected;
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+if (!isStarted) return Future<Uint8List>.error(const RadioNotStarted());
+----
+if (!isStarted) {}
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+} else if (code == respCodeErr) {
+----
+} else if (code == respCodeOk) {
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+if (waiting.expect.contains(code)) {
+----
+if (code != respCodeErr) {
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+final seconds = now().millisecondsSinceEpoch ~/ 1000;
+----
+final seconds = now().millisecondsSinceEpoch;
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+const {respCodeOk, respCodeErr});
+----
+const {respCodeOk});
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+_clockSet = clock[0] == respCodeOk;
+----
+_clockSet = true;
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+if (wanted.isEmpty) throw
+----
+if (name.isEmpty) throw
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+_selfInfo = _selfInfo?.withName(utf8.decode(command.sublist(1)));
+----
+_selfInfo = _selfInfo?.withName(wanted);
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+    await request(command, expect: const {respCodeOk});
+
+----
+    request(command, expect: const {respCodeOk}).ignore();
+
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+      await before;
+
+----
+
+
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+      } finally {
+        done.complete();
+----
+      } finally {
+        if (false) done.complete();
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+    final waiting = _waiting;
+    if (waiting == null) return;
+    if (waiting.expect
+----
+    final waiting = _waiting;
+    if (waiting == null) return;
+    if (frame.length < 2) return;
+    if (waiting.expect
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/device_info.dart
+----
+static const int minLength = 80;
+----
+static const int minLength = 79;
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/device_info.dart
+----
+maxContacts: frame[2] * 2,
+----
+maxContacts: frame[2],
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/device_info.dart
+----
+repeats: frame.length > 80 ?
+----
+repeats: frame.length > 81 ?
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/device_info.dart
+----
+pathHashMode: frame.length > 81 ?
+----
+pathHashMode: frame.length > 82 ?
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/device_info.dart
+----
+end < 0 ? field : field.sublist(0, end)
+----
+field.sublist(0, end)
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/device_info.dart
+----
+model: fixedText(frame, 20, 40),
+----
+model: fixedText(frame, 20, 41),
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/self_info.dart
+----
+static const int minLength = 58;
+----
+static const int minLength = 57;
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/self_info.dart
+----
+txPower: data.getInt8(2),
+----
+txPower: data.getUint8(2),
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/self_info.dart
+----
+frequencyKhz: data.getUint32(48, Endian.little),
+----
+frequencyKhz: data.getUint32(48, Endian.big),
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/self_info.dart
+----
+longitude: data.getInt32(40, Endian.little) / 1000000.0,
+----
+longitude: data.getUint32(40, Endian.little) / 1000000.0,
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/self_info.dart
+----
+name: utf8.decode(end < 0 ? tail : tail.sublist(0, end), allowMalformed: true),
+----
+name: utf8.decode(tail, allowMalformed: true),
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/self_info.dart
+----
+publicKey = Uint8List.fromList(publicKey).asUnmodifiableView();
+----
+publicKey = Uint8List.fromList(publicKey);
+----
+test/radio/radio_session_test.dart

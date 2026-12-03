@@ -1,0 +1,191 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import '../../connector/meshcore_protocol.dart';
+import '../link/link.dart';
+import 'device_info.dart';
+import 'radio_exception.dart';
+import 'self_info.dart';
+
+/// One request waiting for its answer.
+class _Waiting {
+  _Waiting(this.command, this.expect);
+
+  final int command;
+  final Set<int> expect;
+  final Completer<Uint8List> answer = Completer<Uint8List>();
+}
+
+/// The conversation with one radio over a [Link]: the start handshake, and one request at a time.
+///
+/// The rules:
+/// - the radio answers commands in order and its answers carry no number, so only one request is on
+///   the link at a time; a second one waits for the first to end;
+/// - the answer to a request is the next frame whose first byte is one of the codes the request
+///   expects. The error frame (response 1) fails the request, unless the request expects it;
+/// - a frame whose first byte is 0x80 or more is a push: the radio sent it unasked. It is never an
+///   answer and goes to [pushes];
+/// - any other frame nobody waits for is dropped;
+/// - a request with no answer within [timeout] fails with [RadioTimeout];
+/// - when the link leaves "connected", the waiting request fails at once with [RadioLinkLost] and the
+///   session is not started until [start] is called again.
+/// No clock of its own: the caller passes [now].
+class RadioSession {
+  RadioSession(this.link, {required this.now, this.timeout = defaultTimeout, this.appName = 'Stafett'}) {
+    _frames = link.frames.listen(_onFrame);
+    _states = link.states.listen(_onState);
+  }
+
+  static const Duration defaultTimeout = Duration(seconds: 5);
+
+  /// The first code of the frames the radio sends unasked.
+  static const int firstPushCode = 0x80;
+
+  /// The longest name the firmware keeps, in UTF-8 bytes: its `node_name[32]` less the zero at the
+  /// end (NodePrefs.h). The firmware cuts a longer name at that byte, even inside a letter; the
+  /// frame builder cuts at a whole letter instead.
+  static const int maxNameBytes = maxNameSize - 1;
+
+  final Link link;
+
+  /// The phone's time. Read once per [start], for the radio's clock.
+  final DateTime Function() now;
+
+  /// How long a request waits for its answer.
+  final Duration timeout;
+
+  /// The name the app gives the radio at app start. The firmware only logs it.
+  final String appName;
+
+  final StreamController<Uint8List> _pushes = StreamController<Uint8List>.broadcast();
+  late final StreamSubscription<Uint8List> _frames;
+  late final StreamSubscription<LinkState> _states;
+  Future<void> _turn = Future<void>.value();
+  _Waiting? _waiting;
+  bool _started = false;
+  DeviceInfo? _deviceInfo;
+  SelfInfo? _selfInfo;
+  bool _clockSet = false;
+
+  /// True from the end of a [start] that succeeded until the link goes off.
+  bool get isStarted => _started && link.state == LinkState.connected;
+
+  /// What the radio is. Null while not started.
+  DeviceInfo? get deviceInfo => isStarted ? _deviceInfo : null;
+
+  /// Who the radio is. Null while not started.
+  SelfInfo? get selfInfo => isStarted ? _selfInfo : null;
+
+  /// Whether the radio took the phone's time at the last [start]. The firmware refuses a time
+  /// earlier than its own (MyMesh.cpp, CMD_SET_DEVICE_TIME), and that does not fail the start.
+  bool get clockSet => isStarted && _clockSet;
+
+  /// Whole frames the radio sent unasked (first byte 0x80 or more), as they came.
+  Stream<Uint8List> get pushes => _pushes.stream;
+
+  /// The start a companion radio expects, on a link that is already connected: device query, app
+  /// start, then the radio's clock from [now]. Throws a [RadioException] and stays not started when
+  /// any step fails, except a refused clock.
+  Future<void> start() async {
+    _started = false;
+    final device = DeviceInfo.parse(await _exchange(buildDeviceQueryFrame(), const {respCodeDeviceInfo}));
+    final self = SelfInfo.parse(await _exchange(buildAppStartFrame(appName: appName), const {respCodeSelfInfo}));
+    final seconds = now().millisecondsSinceEpoch ~/ 1000;
+    final clock = await _exchange(buildSetDeviceTimeFrame(seconds), const {respCodeOk, respCodeErr});
+    _deviceInfo = device;
+    _selfInfo = self;
+    _clockSet = clock[0] == respCodeOk;
+    _started = true;
+  }
+
+  /// Sends one command and gives the radio's answer: the next frame that starts with one of
+  /// [expect]. Throws [RadioNotStarted] before [start], [RadioRefused] on the error frame,
+  /// [RadioTimeout] and [RadioLinkLost].
+  Future<Uint8List> request(Uint8List command, {required Set<int> expect}) {
+    if (!isStarted) return Future<Uint8List>.error(const RadioNotStarted());
+    return _exchange(command, expect);
+  }
+
+  /// Gives the radio a new name, and [selfInfo] has it once the radio says OK. Spaces around the name
+  /// are dropped, an empty name is refused with [ArgumentError], and a name over [maxNameBytes] is
+  /// cut at the last whole letter that fits.
+  Future<void> setName(String name) async {
+    final wanted = name.trim();
+    if (wanted.isEmpty) throw ArgumentError.value(name, 'name', 'a radio needs a name');
+    final command = buildSetAdvertNameFrame(wanted);
+    await request(command, expect: const {respCodeOk});
+    _selfInfo = _selfInfo?.withName(utf8.decode(command.sublist(1)));
+  }
+
+  /// Stops listening to the link. The link itself stays as it is.
+  Future<void> dispose() async {
+    _started = false;
+    _fail(const RadioLinkLost());
+    await _frames.cancel();
+    await _states.cancel();
+    await _pushes.close();
+  }
+
+  Future<Uint8List> _exchange(Uint8List command, Set<int> expect) {
+    final before = _turn;
+    final done = Completer<void>();
+    _turn = done.future;
+    return () async {
+      await before;
+      try {
+        return await _one(command, expect);
+      } finally {
+        done.complete();
+      }
+    }();
+  }
+
+  Future<Uint8List> _one(Uint8List command, Set<int> expect) async {
+    final waiting = _Waiting(command[0], expect);
+    final answer = waiting.answer.future..ignore();
+    _waiting = waiting;
+    final timer = Timer(timeout, () {
+      if (identical(_waiting, waiting)) _fail(RadioTimeout(waiting.command, timeout));
+    });
+    try {
+      await link.send(command);
+      return await answer;
+    } on LinkException {
+      throw const RadioLinkLost();
+    } finally {
+      timer.cancel();
+      if (identical(_waiting, waiting)) _waiting = null;
+    }
+  }
+
+  void _onFrame(Uint8List frame) {
+    if (frame.isEmpty) return;
+    final code = frame[0];
+    if (code >= firstPushCode) {
+      if (!_pushes.isClosed) _pushes.add(frame);
+      return;
+    }
+    final waiting = _waiting;
+    if (waiting == null) return;
+    if (waiting.expect.contains(code)) {
+      _waiting = null;
+      waiting.answer.complete(frame);
+    } else if (code == respCodeErr) {
+      _fail(RadioRefused(waiting.command, frame.length > 1 ? frame[1] : 0));
+    }
+  }
+
+  void _onState(LinkState state) {
+    if (state == LinkState.connected) return;
+    _started = false;
+    _fail(const RadioLinkLost());
+  }
+
+  void _fail(RadioException why) {
+    final waiting = _waiting;
+    if (waiting == null) return;
+    _waiting = null;
+    waiting.answer.completeError(why);
+  }
+}
