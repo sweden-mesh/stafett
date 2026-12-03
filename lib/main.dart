@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/widgets.dart';
@@ -13,6 +14,9 @@ import 'src/firstrun/kept_radio.dart';
 import 'src/firstrun/radios.dart';
 import 'src/firstrun/setup_advert.dart';
 import 'src/link/chosen_link.dart';
+import 'src/report/catch_errors.dart';
+import 'src/report/phone/phone_outside.dart';
+import 'src/report/reports.dart';
 import 'src/store/sqflite_chat_store.dart';
 import 'src/ui/screens/first_run_screen.dart';
 import 'src/ui/stafett_shell.dart';
@@ -25,23 +29,47 @@ const bool setupAdvertOn = bool.fromEnvironment(
   defaultValue: bool.fromEnvironment('dart.vm.product'),
 );
 
-Future<void> main() async {
+/// Where a problem report goes when the build names an address: `--dart-define=STAFETT_REPORT_EMAIL=...`.
+/// Empty by default: the person then picks where it goes, in the phone's share sheet.
+const String reportEmail = String.fromEnvironment('STAFETT_REPORT_EMAIL');
+
+/// Set once the store is open. An error before that is shown in the log and not kept.
+Reports? _reports;
+
+void _keep(Object error, StackTrace? stack, {String where = ''}) => _reports?.keep(error, stack, where: where);
+
+/// Everything runs in one zone, so that an error nobody caught is kept as a report for the next
+/// start. Nothing is sent: the app has no permission to use the network.
+void main() {
+  runZonedGuarded(_start, (error, stack) {
+    _keep(error, stack);
+    FlutterError.presentError(FlutterErrorDetails(exception: error, stack: stack));
+  });
+}
+
+Future<void> _start() async {
   WidgetsFlutterBinding.ensureInitialized();
+  catchErrors(_keep);
   // The notifications are written before any screen is: their words need the language now.
   useStrings(stringsFor(PlatformDispatcher.instance.locales));
   final store = await SqfliteChatStore.open(databaseFactory, '${await getDatabasesPath()}/stafett.db');
+  AppState? app;
+  final outside = PhoneOutside();
+  final reports = _reports = await Reports.start(store, outside, radio: () => app?.session.deviceInfo, email: reportEmail);
   final radios = Radios.phone();
   final link = ChosenLink();
   final kept = await store.loadKeptRadio();
   if (kept != null) await link.choose(radios.linkFor(kept));
   final country = countryOf(PlatformDispatcher.instance.locale);
-  final app = await AppState.open(link, store, countryCode: country, lifecycle: WidgetsLifecycle());
-  final background = await Background.start(app, link, PhoneNotifier());
+  final opened = app = await AppState.open(link, store, countryCode: country, lifecycle: WidgetsLifecycle());
+  final background = await Background.start(opened, link, PhoneNotifier());
   runApp(
     StafettShell(
-      app: app,
+      app: opened,
       link: link,
       background: background,
+      reports: reports,
+      outside: outside,
       firstRun: FirstRun(
         radios: radios,
         permissions: HandlerPermissions(),

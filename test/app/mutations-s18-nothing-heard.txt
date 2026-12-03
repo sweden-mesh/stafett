@@ -1,0 +1,81 @@
+lib/src/app/nothing_heard.dart
+----
+static const Duration after = Duration(minutes: 10);
+----
+static const Duration after = Duration(minutes: 9);
+----
+test/app/nothing_heard_test.dart
+====
+lib/src/app/nothing_heard.dart
+----
+status.link == LinkState.connected && status.isStarted && status.repeatersHeard == 0
+----
+status.isStarted && status.repeatersHeard == 0
+----
+test/app/nothing_heard_test.dart
+====
+lib/src/app/nothing_heard.dart
+----
+status.link == LinkState.connected && status.isStarted && status.repeatersHeard == 0
+----
+status.link == LinkState.connected && status.repeatersHeard == 0
+----
+test/app/nothing_heard_test.dart
+====
+lib/src/app/nothing_heard.dart
+----
+status.link == LinkState.connected && status.isStarted && status.repeatersHeard == 0
+----
+status.link == LinkState.connected && status.isStarted
+----
+test/app/nothing_heard_test.dart
+====
+lib/src/app/nothing_heard.dart
+----
+    if (!nothing) {
+      _since = null;
+----
+    if (!nothing) {
+      _since = _since;
+----
+test/app/nothing_heard_test.dart
+====
+lib/src/app/nothing_heard.dart
+----
+    if (since == null || now.isBefore(since)) _since = now;
+----
+    if (since == null) _since = now;
+----
+test/app/nothing_heard_test.dart
+====
+lib/src/app/nothing_heard.dart
+----
+    if (since == null || now.isBefore(since)) _since = now;
+----
+    _since = now;
+----
+test/app/nothing_heard_test.dart
+====
+lib/src/app/nothing_heard.dart
+----
+_now().difference(since) >= after;
+----
+_now().difference(since) > after;
+----
+test/app/nothing_heard_test.dart
+====
+lib/src/app/nothing_heard.dart
+----
+    return left > Duration.zero ? left : null;
+----
+    return left;
+----
+test/app/nothing_heard_test.dart
+====
+lib/src/app/nothing_heard.dart
+----
+    final left = after - _now().difference(since);
+----
+    final left = after + _now().difference(since);
+----
+test/app/nothing_heard_test.dart

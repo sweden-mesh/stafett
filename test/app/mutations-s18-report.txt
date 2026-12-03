@@ -1,0 +1,151 @@
+lib/src/app/problem_report.dart
+----
+String errorKind(Object error) => error is RadioException ? '$error' : '${error.runtimeType}';
+----
+String errorKind(Object error) => '$error';
+----
+test/app/problem_report_test.dart
+====
+lib/src/app/problem_report.dart
+----
+error is RadioException ? '$error' : '${error.runtimeType}'
+----
+error is RadioException ? '${error.runtimeType}' : '${error.runtimeType}'
+----
+test/app/problem_report_test.dart
+====
+lib/src/app/problem_report.dart
+----
+    if (_stackLine.hasMatch(line)) line.trimRight(),
+----
+    line.trimRight(),
+----
+test/app/problem_report_test.dart
+====
+lib/src/app/problem_report.dart
+----
+].take(reportStackLines).toList();
+----
+].toList();
+----
+test/app/problem_report_test.dart
+====
+lib/src/app/problem_report.dart
+----
+const int reportStackLines = 60;
+----
+const int reportStackLines = 61;
+----
+test/app/problem_report_test.dart
+====
+lib/src/app/problem_report.dart
+----
+|<asynchronous suspension>$|
+----
+|
+----
+test/app/problem_report_test.dart
+====
+lib/src/app/problem_report.dart
+----
+|isolate_dso_base: |
+----
+|
+----
+test/app/problem_report_test.dart
+====
+lib/src/app/problem_report.dart
+----
+  final utc = at.toUtc();
+----
+  final utc = at;
+----
+test/app/problem_report_test.dart
+====
+lib/src/app/problem_report.dart
+----
+  if (line.isEmpty) return _notKnown;
+----
+  if (line.isNotEmpty) return _notKnown;
+----
+test/app/problem_report_test.dart
+====
+lib/src/app/problem_report.dart
+----
+line.substring(0, 80)
+----
+line.substring(0, 81)
+----
+test/app/problem_report_test.dart
+====
+lib/src/app/problem_report.dart
+----
+line.length > 80 ?
+----
+line.length > 800 ?
+----
+test/app/problem_report_test.dart
+====
+lib/src/app/problem_report.dart
+----
+value.replaceAll(RegExp(r'\s+'), ' ').trim()
+----
+value.trim()
+----
+test/app/problem_report_test.dart
+====
+lib/src/app/problem_report.dart
+----
+..add('What I was doing: ${did.trim()}')
+----
+..add('What I was doing: $did')
+----
+test/app/problem_report_test.dart
+====
+lib/src/app/problem_report.dart
+----
+..add('What went wrong: ${happened.trim()}');
+----
+..add('What went wrong: ${did.trim()}');
+----
+test/app/problem_report_test.dart
+====
+lib/src/app/problem_report.dart
+----
+if (where.trim().isNotEmpty) lines.add(
+----
+if (where.trim().isEmpty) lines.add(
+----
+test/app/problem_report_test.dart
+====
+lib/src/app/problem_report.dart
+----
+    lines.addAll(stackLines(stack));
+----
+    lines.addAll('${stack ?? ''}'.split('\n'));
+----
+test/app/problem_report_test.dart
+====
+lib/src/app/problem_report.dart
+----
+    lines.add('Error: ${errorKind(error)}');
+----
+    lines.add('Error: $error');
+----
+test/app/problem_report_test.dart
+====
+lib/src/app/problem_report.dart
+----
+    'Radio: ${_oneLine(facts.radioModel)}',
+----
+    'Radio: ${facts.radioModel}',
+----
+test/app/problem_report_test.dart
+====
+lib/src/app/problem_report.dart
+----
+    'Phone: ${_oneLine(facts.phoneModel)}',
+----
+    'Phone: ${_oneLine(facts.radioModel)}',
+----
+test/app/problem_report_test.dart

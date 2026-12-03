@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
 import '../firstrun/nearby_hello.dart';
+import '../report/outside.dart';
+import '../report/reports.dart';
 import 'screens/conversations_screen.dart';
 import 'strings.dart';
 import 'theme/stafett_theme.dart';
@@ -18,6 +20,9 @@ class StafettApp extends StatelessWidget {
     this.onPairRadio,
     this.onOpenRadio,
     this.hello,
+    this.reports,
+    this.outside,
+    this.mapLink,
     this.navigatorKey,
     this.now = DateTime.now,
     this.useInheritedMediaQuery = false,
@@ -30,6 +35,11 @@ class StafettApp extends StatelessWidget {
 
   /// "Tell people nearby I am here", for "New chat". Null where there is none.
   final NearbyHello? hello;
+
+  /// The kept report, "Report a problem", and "See where radios are": see [ConversationsScreen].
+  final Reports? reports;
+  final Outside? outside;
+  final Uri? mapLink;
   final DateTime Function() now;
 
   /// For whoever opens a screen from outside the app's own screens.
@@ -75,6 +85,9 @@ class StafettApp extends StatelessWidget {
         onPairRadio: onPairRadio,
         onOpenRadio: onOpenRadio,
         hello: hello,
+        reports: reports,
+        outside: outside,
+        mapLink: mapLink,
         now: now,
       ),
     );

@@ -1,6 +1,8 @@
 package se.telamon.stafett
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import com.meshcore.meshcore_open.MeshcoreUsbFunctions
@@ -18,7 +20,9 @@ class MainActivity : FlutterActivity() {
         usbFunctions.configureFlutterEngine(flutterEngine)
         notices = Notices(this, flutterEngine.dartExecutor.binaryMessenger)
         // The phone's Bluetooth settings, where an old pairing is removed, and the Android version,
-        // which decides what the search for radios needs permission for.
+        // which decides what the search for radios needs permission for. And the two ways out of the
+        // app: a text handed to the share sheet, and a link handed to the browser. The app itself has
+        // no permission to use the network, and sends nothing.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "stafett/phone")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -32,9 +36,55 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "androidVersion" -> result.success(Build.VERSION.SDK_INT)
+                    // For a problem report: the app's version, the Android version, the phone's model.
+                    "about" -> result.success(
+                        mapOf(
+                            "app" to appVersion(),
+                            "android" to "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                            "model" to "${Build.MANUFACTURER} ${Build.MODEL}",
+                        )
+                    )
+                    // A text the person has read, to the app they pick. With an address, to a mail
+                    // app with it filled in; a phone without one gets the share sheet.
+                    "share" -> {
+                        val text = call.argument<String>("text").orEmpty()
+                        val subject = call.argument<String>("subject").orEmpty()
+                        val email = call.argument<String>("email").orEmpty()
+                        val mail = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))
+                            .putExtra(Intent.EXTRA_EMAIL, arrayOf(email))
+                            .putExtra(Intent.EXTRA_SUBJECT, subject)
+                            .putExtra(Intent.EXTRA_TEXT, text)
+                        val send = Intent(Intent.ACTION_SEND)
+                            .setType("text/plain")
+                            .putExtra(Intent.EXTRA_SUBJECT, subject)
+                            .putExtra(Intent.EXTRA_TEXT, text)
+                        result.success((email.isNotEmpty() && started(mail)) || started(Intent.createChooser(send, null)))
+                    }
+                    // A web page, in the phone's browser. Only https, and only what the Dart side gives.
+                    "openLink" -> {
+                        val link = Uri.parse(call.argument<String>("link").orEmpty())
+                        result.success(link.scheme == "https" && started(Intent(Intent.ACTION_VIEW, link)))
+                    }
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun appVersion(): String = try {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        @Suppress("DEPRECATION")
+        val build = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
+        "${info.versionName} ($build)"
+    } catch (e: Exception) {
+        ""
+    }
+
+    /** True when the phone had an app for it. */
+    private fun started(intent: Intent): Boolean = try {
+        startActivity(intent)
+        true
+    } catch (e: ActivityNotFoundException) {
+        false
     }
 
     override fun onNewIntent(intent: Intent) {

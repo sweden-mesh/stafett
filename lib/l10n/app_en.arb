@@ -69,6 +69,26 @@
     }
   },
   "unreadBadgeMost": "99+",
+  "@@x-part-no-radios": "The conversations list: connected, and no other radio heard for a while. One calm sentence under the status line, and a link to the country's own site where there is one.",
+  "noRadiosHint": "{minutes, plural, one{Your radio has heard no other radio for over {minutes} minute, so there may be none within reach.} other{Your radio has heard no other radio for over {minutes} minutes, so there may be none within reach.}}",
+  "@noRadiosHint": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "seeRadios": "See where radios are",
+  "@@x-part-report": "The report: offered on the conversations list after Stafett stopped working, and behind the three dots as \"Report a problem\". The text of a report itself is not here: it is written for whoever mends the app.",
+  "reportWaiting": "Stafett stopped working last time. Send a report?",
+  "reportSend": "Send report",
+  "reportNoThanks": "No thanks",
+  "reportProblem": "Report a problem",
+  "reportWhat": "This text is all that is sent. Stafett puts no messages, no names and no position in it, and you choose where it goes.",
+  "reportDid": "What were you doing?",
+  "reportHappened": "What went wrong?",
+  "reportSendThis": "Send this text",
+  "reportNoWay": "The phone found no app to send it with.",
   "@@x-part-new-chat": "New chat. What the radio calls a channel is a \"group\" in every sentence a person reads.",
   "channels": "Groups",
   "people": "People",

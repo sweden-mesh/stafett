@@ -1,0 +1,72 @@
+lib/src/app/radio_map.dart
+----
+  'SE': 'https://meshcoresverige.se/',
+----
+  'SE': 'https://meshcoresverige.se/?from=stafett',
+----
+test/app/radio_map_test.dart
+====
+lib/src/app/radio_map.dart
+----
+languageCode.toLowerCase() != own;
+----
+languageCode.toLowerCase() == own;
+----
+test/app/radio_map_test.dart
+====
+lib/src/app/radio_map.dart
+----
+languageCode.toLowerCase() != own;
+----
+languageCode != own;
+----
+test/app/radio_map_test.dart
+====
+lib/src/app/radio_map.dart
+----
+  final country = countryCode?.toUpperCase();
+----
+  final country = countryCode;
+----
+test/app/radio_map_test.dart
+====
+lib/src/app/radio_map.dart
+----
+english ? '${site}en/' : site
+----
+english ? site : '${site}en/'
+----
+test/app/radio_map_test.dart
+====
+lib/src/app/radio_map.dart
+----
+{'SE': 'sv', 'FI': 'fi'}
+----
+{'SE': 'sv'}
+----
+test/app/radio_map_test.dart
+====
+lib/src/app/radio_map.dart
+----
+  'CA': 'https://meshcore.ca/',
+----
+  'CA': 'https://meshcore.ca/',
+  'NO': 'https://example.org/',
+----
+test/app/radio_map_test.dart
+====
+lib/src/app/radio_map.dart
+----
+  'DK': 'https://meshguide.dk/',
+----
+  'DK': 'http://meshguide.dk/',
+----
+test/app/radio_map_test.dart
+====
+lib/src/app/radio_map.dart
+----
+final english = own != null && 
+----
+final english = 
+----
+test/app/radio_map_test.dart

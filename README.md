@@ -19,6 +19,15 @@ Flutter 3.47.9, Java 17, the Android SDK.
     flutter analyze && flutter test
     flutter build apk --debug --target-platform android-arm64
 
+## Reports
+
+The app sends nothing. After an error it keeps one readable text (version, phone model, radio model, the
+error's kind and stack; no message, name, key or position) and offers it at the next start; "Report a problem"
+behind the three dots makes the same text by hand. The person reads it and the phone's share sheet sends it.
+`--dart-define=STAFETT_REPORT_EMAIL=address` opens a mail app with that address instead. To add a link to
+GitHub issues once the repository is public: one more button on `lib/src/ui/screens/report_screen.dart` that
+opens `https://github.com/<owner>/<repo>/issues/new` through `Outside.open`, with nothing in the link.
+
 ## Languages
 
 Every sentence is in `lib/l10n/app_en.arb`. A second language is one more file beside it, for example

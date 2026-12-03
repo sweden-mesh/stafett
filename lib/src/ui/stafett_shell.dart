@@ -3,11 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
+import '../app/radio_map.dart';
 import '../background/background.dart';
 import '../firstrun/kept_radio.dart';
 import '../firstrun/nearby_hello.dart';
 import '../firstrun/start_connect.dart';
 import '../link/chosen_link.dart';
+import '../report/outside.dart';
+import '../report/reports.dart';
 import '../store/chat_store.dart';
 import 'screens/chat_screen.dart';
 import 'screens/first_run_screen.dart';
@@ -32,6 +35,8 @@ class StafettShell extends StatefulWidget {
     required this.link,
     required this.firstRun,
     this.background,
+    this.reports,
+    this.outside,
     this.now = DateTime.now,
     this.useInheritedMediaQuery = false,
   });
@@ -42,6 +47,12 @@ class StafettShell extends StatefulWidget {
 
   /// The service and the notifications. Null where there are none: "My radio" then has no switch.
   final Background? background;
+
+  /// The kept report and "Report a problem". Null where there are none.
+  final Reports? reports;
+
+  /// The phone's browser, for "See where radios are". Null where there is none.
+  final Outside? outside;
   final DateTime Function() now;
   final bool useInheritedMediaQuery;
 
@@ -153,6 +164,13 @@ class _StafettShellState extends State<StafettShell> {
         onPairRadio: _pair,
         onOpenRadio: _openRadio,
         hello: _hello,
+        reports: widget.reports,
+        outside: widget.outside,
+        // The country is the one the first run goes by, and the language is the phone's first.
+        mapLink: radioMapLink(
+          widget.firstRun.countryCode,
+          languageCode: WidgetsBinding.instance.platformDispatcher.locale.languageCode,
+        ),
         navigatorKey: _navigator,
         now: widget.now,
         useInheritedMediaQuery: widget.useInheritedMediaQuery,

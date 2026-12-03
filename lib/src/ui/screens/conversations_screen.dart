@@ -4,9 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/app_state.dart';
+import '../../app/nothing_heard.dart';
 import '../../firstrun/nearby_hello.dart';
 import '../../radio/channel_list.dart';
 import '../../radio/outbox.dart';
+import '../../report/outside.dart';
+import '../../report/reports.dart';
 import '../../store/chat_store.dart';
 import '../status_line.dart';
 import '../strings.dart';
@@ -16,6 +19,7 @@ import '../widgets/rebuild_on.dart';
 import '../widgets/sender_picture.dart';
 import 'chat_screen.dart';
 import 'new_chat_screen.dart';
+import 'report_screen.dart';
 import 'ticks_screen.dart';
 
 /// One row of the list: a conversation and its latest message.
@@ -49,7 +53,13 @@ Future<List<ConversationRow>> loadRows(ChatStore store) async {
 /// radios". Only an app with no radio and no chat shows the welcome instead of the list.
 ///
 /// The three dots are on the list and on the welcome: "My radio" once a radio is chosen, "What the
-/// ticks mean", and "Licences".
+/// ticks mean", "Report a problem" where there are [reports], and "Licences".
+///
+/// Two quiet things can stand under the status line. When an earlier run kept a report of
+/// something that went wrong: one line that offers to send it, with "Send report" and "No thanks",
+/// and either takes the line away for good. And when the radio is connected and has heard no other
+/// radio for [NothingHeard.after]: one sentence that says so, with "See where radios are" when the
+/// phone's country has a [mapLink] and there is an [outside] to open it. It goes when a radio is heard.
 class ConversationsScreen extends StatefulWidget {
   const ConversationsScreen({
     super.key,
@@ -58,6 +68,9 @@ class ConversationsScreen extends StatefulWidget {
     this.onPairRadio,
     this.onOpenRadio,
     this.hello,
+    this.reports,
+    this.outside,
+    this.mapLink,
     this.now = DateTime.now,
   });
 
@@ -68,6 +81,15 @@ class ConversationsScreen extends StatefulWidget {
 
   /// "Tell people nearby I am here", for "New chat". Null where there is none.
   final NearbyHello? hello;
+
+  /// The kept report and "Report a problem". Null where there are none.
+  final Reports? reports;
+
+  /// What opens [mapLink]. Null where nothing does.
+  final Outside? outside;
+
+  /// Where the country's own community shows its radios. Null for a country that has no such place.
+  final Uri? mapLink;
   final DateTime Function() now;
 
   @override
@@ -76,20 +98,73 @@ class ConversationsScreen extends StatefulWidget {
 
 class _ConversationsScreenState extends State<ConversationsScreen> {
   late final StreamSubscription<void> _changes;
+  late final StreamSubscription<AppStatus> _statuses;
+  late final NothingHeard _nothingHeard = NothingHeard(now: widget.now);
+  Timer? _untilHint;
   List<ConversationRow>? _rows;
   int _asked = 0;
+
+  /// The report an earlier run kept, until the person has answered the line about it.
+  late String? _report = widget.reports?.waiting;
 
   @override
   void initState() {
     super.initState();
     _changes = widget.app.store.changes.listen((_) => _load());
+    _statuses = widget.app.statuses.listen(_look);
+    _look(widget.app.status);
     _load();
   }
 
   @override
   void dispose() {
     _changes.cancel();
+    _statuses.cancel();
+    _untilHint?.cancel();
     super.dispose();
+  }
+
+  /// Follows the status for the "no other radio" sentence, and comes back when its time is up.
+  void _look(AppStatus status) {
+    _nothingHeard.look(status);
+    _untilHint?.cancel();
+    final wait = _nothingHeard.untilTime;
+    _untilHint = wait == null
+        ? null
+        : Timer(wait, () {
+            if (!mounted) return;
+            setState(() {});
+            _look(widget.app.status);
+          });
+  }
+
+  /// Either answer to the line takes the kept report away for good.
+  void _answerReport({required bool send}) {
+    final reports = widget.reports;
+    final kept = _report;
+    if (reports == null || kept == null) return;
+    setState(() => _report = null);
+    reports.clearWaiting();
+    if (send) _openReport(kept);
+  }
+
+  void _openReport(String? kept) {
+    final reports = widget.reports;
+    if (reports == null) return;
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReportScreen(reports: reports, kept: kept)));
+  }
+
+  /// The line about a kept report. Null when there is none.
+  Widget? _reportLine() => _report == null
+      ? null
+      : _ReportWaiting(onSend: () => _answerReport(send: true), onNoThanks: () => _answerReport(send: false));
+
+  /// The sentence about no other radio, once it is time. Null before, and when one is heard.
+  Widget? _noRadios() {
+    if (!widget.hasRadio || !_nothingHeard.isTime) return null;
+    final link = widget.mapLink;
+    final outside = widget.outside;
+    return _NoRadios(onSeeRadios: link == null || outside == null ? null : () => outside.open(link));
   }
 
   /// Reads the rows. An answer that a later reading has overtaken is dropped.
@@ -135,6 +210,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   Widget _menu() => _Menu(
     onOpenRadio: widget.hasRadio ? widget.onOpenRadio : null,
     onOpenTicks: _openTicks,
+    onReport: widget.reports == null ? null : () => _openReport(null),
     onOpenLicences: _openLicences,
   );
 
@@ -148,7 +224,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       child: Scaffold(
         // Nothing yet, not even a radio: the welcome, which is all of the screen.
         body: !widget.hasRadio && rows != null && rows.isEmpty
-            ? _Welcome(onPairRadio: widget.onPairRadio, menu: _menu())
+            ? _Welcome(onPairRadio: widget.onPairRadio, menu: _menu(), report: _reportLine())
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -156,6 +232,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                     stream: widget.app.statuses,
                     initialData: widget.app.status,
                     builder: (context, status) {
+                      _nothingHeard.look(widget.app.status);
                       final words = statusWords(
                         widget.app.status,
                         hasRadio: widget.hasRadio,
@@ -167,6 +244,8 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                         onPairRadio: widget.onPairRadio,
                         onOpenRadio: widget.onOpenRadio,
                         menu: _menu(),
+                        noRadios: _noRadios(),
+                        report: _reportLine(),
                         // Chats and no radio to send them with: the one way to mend it, as a button.
                         // No radio chosen is the main thing to do, so it is the yellow one. A radio
                         // that is away is looked for by the app itself, so the button is an outline.
@@ -236,11 +315,14 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 /// The three dots, where people look for settings and for help: "My radio" once a radio is chosen,
 /// "What the ticks mean", and "Licences".
 class _Menu extends StatelessWidget {
-  const _Menu({required this.onOpenRadio, required this.onOpenTicks, required this.onOpenLicences});
+  const _Menu({required this.onOpenRadio, required this.onOpenTicks, required this.onReport, required this.onOpenLicences});
 
   /// Null while there is no radio to show.
   final VoidCallback? onOpenRadio;
   final VoidCallback onOpenTicks;
+
+  /// Null where there is nothing to report with.
+  final VoidCallback? onReport;
   final VoidCallback onOpenLicences;
 
   @override
@@ -260,6 +342,8 @@ class _Menu extends StatelessWidget {
         if (onOpenRadio != null)
           PopupMenuItem<VoidCallback>(value: onOpenRadio, height: Shape.touch, child: Text(strings.myRadio)),
         PopupMenuItem<VoidCallback>(value: onOpenTicks, height: Shape.touch, child: Text(strings.ticksTitle)),
+        if (onReport != null)
+          PopupMenuItem<VoidCallback>(value: onReport, height: Shape.touch, child: Text(strings.reportProblem)),
         PopupMenuItem<VoidCallback>(value: onOpenLicences, height: Shape.touch, child: Text(strings.licences)),
       ],
     );
@@ -281,12 +365,20 @@ class _Header extends StatelessWidget {
     required this.onOpenRadio,
     required this.menu,
     this.fix,
+    this.noRadios,
+    this.report,
   });
 
   final StatusWords status;
   final VoidCallback? onPairRadio;
   final VoidCallback? onOpenRadio;
   final Widget menu;
+
+  /// The sentence about no other radio, right under the status line it adds to.
+  final Widget? noRadios;
+
+  /// The line about a kept report, last in the header.
+  final Widget? report;
 
   /// The one button that mends what the status line says, when a button can.
   final Widget? fix;
@@ -300,6 +392,8 @@ class _Header extends StatelessWidget {
       StatusTap.radio => onOpenRadio,
     };
     final fix = this.fix;
+    final noRadios = this.noRadios;
+    final report = this.report;
     final line = status.isFault
         ? StafettType.bodyBold.copyWith(color: colors.warning)
         : StafettType.body.copyWith(color: colors.ink);
@@ -358,7 +452,12 @@ class _Header extends StatelessWidget {
                 ),
               ),
             ),
+                ?noRadios,
                 if (fix != null) Padding(padding: const EdgeInsets.fromLTRB(Space.m, Space.xs, Space.m, Space.m), child: fix),
+                if (report != null) ...[
+                  Divider(height: Shape.hairline, thickness: Shape.hairline, color: colors.divider),
+                  report,
+                ],
               ],
             ),
             Positioned(top: Space.xs, right: Space.xs, child: menu),
@@ -373,9 +472,12 @@ class _Header extends StatelessWidget {
 /// what it does, and the one button. As the welcome of a chat app: nothing to read through, and no
 /// list of features.
 class _Welcome extends StatelessWidget {
-  const _Welcome({required this.onPairRadio, required this.menu});
+  const _Welcome({required this.onPairRadio, required this.menu, this.report});
 
   final VoidCallback? onPairRadio;
+
+  /// The line about a kept report, under the three dots.
+  final Widget? report;
 
   /// The three dots, at the top right: the licences are reachable before a radio is chosen.
   final Widget menu;
@@ -391,6 +493,7 @@ class _Welcome extends StatelessWidget {
             padding: const EdgeInsets.only(top: Space.xs, right: Space.xs),
             child: Align(alignment: Alignment.centerRight, child: menu),
           ),
+          ?report,
           Expanded(
             child: Align(
               // A little above the middle, where the eye rests on a tall screen.
@@ -439,6 +542,76 @@ class _Welcome extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// What stands under the status line when the radio is connected and has heard no other radio for
+/// a while: one calm sentence in the quiet tone, and under it the words that open the country's own
+/// site, when there is one.
+class _NoRadios extends StatelessWidget {
+  const _NoRadios({required this.onSeeRadios});
+
+  /// Null for a country with no site to show: the sentence then stands alone.
+  final VoidCallback? onSeeRadios;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = StafettColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(Space.m, 0, Space.l, onSeeRadios == null ? Space.m : 0),
+          child: Text(
+            strings.noRadiosHint(NothingHeard.after.inMinutes),
+            key: const Key('no-radios'),
+            style: StafettType.meta.copyWith(color: colors.inkMuted),
+          ),
+        ),
+        if (onSeeRadios != null)
+          Padding(
+            // The button's own padding brings the words to the margin.
+            padding: const EdgeInsets.only(left: Space.s),
+            child: TextButton(key: const Key('see-radios'), onPressed: onSeeRadios, child: Text(strings.seeRadios)),
+          ),
+      ],
+    );
+  }
+}
+
+/// The one line after Stafett stopped working: what happened as a question, and the two answers.
+/// Quiet: plain words at the size of the rest, no colour, no box.
+class _ReportWaiting extends StatelessWidget {
+  const _ReportWaiting({required this.onSend, required this.onNoThanks});
+
+  final VoidCallback onSend;
+  final VoidCallback onNoThanks;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = StafettColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.l, 0),
+          child: Text(strings.reportWaiting, key: const Key('report-waiting'), style: StafettType.body.copyWith(color: colors.ink)),
+        ),
+        Padding(
+          // The buttons' own padding brings the words to the margin.
+          padding: const EdgeInsets.only(left: Space.s),
+          child: Row(
+            children: [
+              TextButton(key: const Key('report-send'), onPressed: onSend, child: Text(strings.reportSend)),
+              const SizedBox(width: Space.m),
+              TextButton(key: const Key('report-no-thanks'), onPressed: onNoThanks, child: Text(strings.reportNoThanks)),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
