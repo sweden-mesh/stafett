@@ -1,11 +1,13 @@
 import 'ble_radio.dart';
 import 'link.dart';
 
-/// A fault and the sentence the app shows for it.
+/// A fault, a line about it for a log, and for one with no plain words what the screens say of it.
+/// The screens take their words from [fault] and [about], never from [words].
 class BleFault {
-  const BleFault(this.fault, this.words);
+  const BleFault(this.fault, this.words, [this.about]);
   final LinkFault fault;
   final String words;
+  final FaultDetail? about;
 
   /// Trying again by itself cannot help: the person has to do something first.
   bool get needsPerson =>
@@ -33,7 +35,7 @@ const notMeshCoreWords = 'This does not answer as a MeshCore radio.';
 /// The codes are Android's. A connection's status and an operation's status are different lists that
 /// share numbers (8 is a supervision timeout on a connection and "not authorised" on an operation).
 BleFault bleFault(Object error, {required bool bonded, required bool settingUp}) {
-  if (error is! BleFailure) return BleFault(LinkFault.other, 'Bluetooth failed: $error');
+  if (error is! BleFailure) return BleFault(LinkFault.other, 'Bluetooth failed: $error', FaultDetail.bluetooth(text: '$error'));
   final refused = bonded
       ? const BleFault(LinkFault.staleBond, staleBondWords)
       : const BleFault(LinkFault.pairingRefused, pairingRefusedWords);
@@ -50,7 +52,7 @@ BleFault bleFault(Object error, {required bool bonded, required bool settingUp})
     case BleFailureKind.pairing:
       return refused;
     case BleFailureKind.notMeshCore:
-      return const BleFault(LinkFault.other, notMeshCoreWords);
+      return const BleFault(LinkFault.other, notMeshCoreWords, FaultDetail.notMeshCore());
     case BleFailureKind.link:
       switch (code) {
         case null:
@@ -81,6 +83,10 @@ BleFault bleFault(Object error, {required bool bonded, required bool settingUp})
     case BleFailureKind.other:
       break;
   }
-  if (code != null) return BleFault(LinkFault.other, 'Bluetooth failed (code $code).');
-  return BleFault(LinkFault.other, error.text.isEmpty ? 'Bluetooth failed.' : 'Bluetooth failed: ${error.text}');
+  if (code != null) return BleFault(LinkFault.other, 'Bluetooth failed (code $code).', FaultDetail.bluetooth(code: code));
+  return BleFault(
+    LinkFault.other,
+    error.text.isEmpty ? 'Bluetooth failed.' : 'Bluetooth failed: ${error.text}',
+    FaultDetail.bluetooth(text: error.text),
+  );
 }

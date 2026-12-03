@@ -34,17 +34,17 @@ String? regionNameTyped(String typed) {
 
 /// The link's state in the status line's words, without the radios nearby and without "Tap to ...".
 StatusWords linkWords(AppStatus status) => status.link == LinkState.connected && status.isStarted
-    ? const StatusWords(Strings.connected)
+    ? StatusWords(strings.connected)
     : statusWords(status, hasRadio: true);
 
 /// What to do about a link that is off by a fault. Null when there is nothing to say: a link has
 /// no fault while it is not off, or was closed on purpose.
 String? linkTodo(AppStatus status) => switch (status.fault) {
   null => null,
-  LinkFault.bluetoothOff => Strings.doBluetoothOn,
-  LinkFault.staleBond || LinkFault.pairingRefused => Strings.doPairAgain,
-  LinkFault.permissionMissing => Strings.doAllowAgain,
-  LinkFault.outOfRange || LinkFault.radioGone || LinkFault.other => Strings.doOutOfRange,
+  LinkFault.bluetoothOff => strings.doBluetoothOn,
+  LinkFault.staleBond || LinkFault.pairingRefused => strings.doPairAgain,
+  LinkFault.permissionMissing => strings.doAllowAgain,
+  LinkFault.outOfRange || LinkFault.radioGone || LinkFault.other => strings.doOutOfRange,
 };
 
 /// A public key as it is shown: lower-case hex in groups of 8.
@@ -185,7 +185,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     try {
       await _app.setRadioName(_name.text);
     } on RadioException {
-      problem = Strings.radioNoAnswer;
+      problem = strings.radioNoAnswer;
     }
     if (!mounted) return;
     setState(() {
@@ -201,7 +201,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     try {
       await _app.session.setRadioParameters(usual);
     } on RadioException {
-      problem = Strings.radioNoAnswer;
+      problem = strings.radioNoAnswer;
     }
     if (!mounted) return;
     setState(() {
@@ -230,7 +230,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text(Strings.myRadio)),
+      appBar: AppBar(title: Text(strings.myRadio)),
       body: SafeArea(
         child: RebuildOn(
           streams: [_app.statuses, widget.link.states, _app.contacts.changed],
@@ -266,13 +266,13 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
         _LinkLine(state: link, todo: todo),
         if (info != null) ...[
           const SizedBox(height: Space.s),
-          _Words(Strings.radiosNearby(status.repeatersHeard), key: const Key('radios-nearby'), style: body),
+          _Words(strings.radiosNearby(status.repeatersHeard), key: const Key('radios-nearby'), style: body),
           ..._areaParts(colors, body, checkPreset(info, widget.countryCode)),
         ],
         if (status.link == LinkState.off && !_forgetting)
           Padding(
             padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, 0),
-            child: OutlinedButton(onPressed: widget.onSearch, child: const Text(Strings.searchForRadios)),
+            child: OutlinedButton(onPressed: widget.onSearch, child: Text(strings.searchForRadios)),
           ),
         if (widget.service != null || _mayNotify == false) ..._backgroundParts(colors, body),
         const SizedBox(height: Space.s),
@@ -296,29 +296,29 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     final problem = nameProblem(_name.text, limit: RadioSession.maxNameBytes);
     final left = RadioSession.maxNameBytes - nameBytes(_name.text);
     final String? room = left < 0
-        ? Strings.tooLongBy(-left)
+        ? strings.tooLongBy(-left)
         : left <= _sayRoomFrom
-        ? Strings.roomLeft(left)
+        ? strings.roomLeft(left)
         : null;
     final same = _name.text.trim() == current;
     return [
       Padding(
         padding: const EdgeInsets.fromLTRB(Space.m, 0, Space.m, 0),
         child: Semantics(
-          label: Strings.yourName,
+          label: strings.yourName,
           child: TextField(
             key: const Key('name'),
             controller: _name,
             style: body,
             autofocus: true,
             textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(hintText: Strings.yourName),
+            decoration: InputDecoration(hintText: strings.yourName),
           ),
         ),
       ),
       const SizedBox(height: Space.s),
       if (room == null)
-        _Words(Strings.nameWhy(''), style: StafettType.meta.copyWith(color: colors.inkMuted))
+        _Words(strings.nameWhy(''), style: StafettType.meta.copyWith(color: colors.inkMuted))
       else
         _Words(
           room,
@@ -336,11 +336,11 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
           children: [
             OutlinedButton(
               onPressed: _busy || problem != null || same ? null : _saveName,
-              child: const Text(Strings.saveName),
+              child: Text(strings.saveName),
             ),
             TextButton(
               onPressed: _busy ? null : () => setState(() => _naming = false),
-              child: const Text(Strings.cancel),
+              child: Text(strings.cancel),
             ),
           ],
         ),
@@ -355,11 +355,11 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     if (check is! PresetMismatch || country == null) return const [];
     return [
       const SizedBox(height: Space.m),
-      _Words(Strings.areaTitle, key: const Key('area'), style: StafettType.bodyBold.copyWith(color: colors.ink)),
+      _Words(strings.areaTitle, key: const Key('area'), style: StafettType.bodyBold.copyWith(color: colors.ink)),
       const SizedBox(height: Space.xs),
-      _Words(Strings.areaWhy(country), key: const Key('area-why'), style: body),
+      _Words(strings.areaWhy(country), key: const Key('area-why'), style: body),
       const SizedBox(height: Space.s),
-      _Words(Strings.areaSafe, key: const Key('area-safe'), style: body),
+      _Words(strings.areaSafe, key: const Key('area-safe'), style: body),
       if (_settingsProblem != null) ...[
         const SizedBox(height: Space.s),
         _Words(_settingsProblem!, key: const Key('settings-problem'), style: StafettType.metaBold.copyWith(color: colors.warning)),
@@ -368,7 +368,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
         padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, 0),
         child: FilledButton(
           onPressed: _busy ? null : () => _switchSettings(check.suggested),
-          child: Text(Strings.areaSwitch(country)),
+          child: Text(strings.areaSwitch(country)),
         ),
       ),
     ];
@@ -381,17 +381,17 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     return [
       const SizedBox(height: Space.s),
       if (service != null) ...[
-        _Switch(title: Strings.stayConnected, on: service.on, onTap: _switchService),
+        _Switch(title: strings.stayConnected, on: service.on, onTap: _switchService),
         _Words(
-          service.on ? Strings.stayConnectedOn : Strings.stayConnectedOff,
+          service.on ? strings.stayConnectedOn : strings.stayConnectedOff,
           key: const Key('service-what'),
           style: StafettType.meta.copyWith(color: colors.inkMuted),
         ),
       ],
       if (_mayNotify == false) ...[
         const SizedBox(height: Space.m),
-        _Words(Strings.notificationsRefused, key: const Key('notifications-refused'), style: body),
-        _Link(Strings.openSettings, onTap: widget.permissions!.openAppSettings),
+        _Words(strings.notificationsRefused, key: const Key('notifications-refused'), style: body),
+        _Link(strings.openSettings, onTap: widget.permissions!.openAppSettings),
       ],
     ];
   }
@@ -399,7 +399,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
   /// "Use another radio", and after its press the one sentence and the two answers.
   List<Widget> _forgetParts(TextStyle body) {
     if (!_forgetting) {
-      return [_Link(Strings.useAnotherRadio, onTap: () => setState(() => _forgetting = true))];
+      return [_Link(strings.useAnotherRadio, onTap: () => setState(() => _forgetting = true))];
     }
     // Under a line and its own name, so that the sentence is not read as what the button over it
     // does: a radio set for another area has "Set it for ..." right there.
@@ -407,18 +407,18 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
       const SizedBox(height: Space.s),
       const Divider(),
       const SizedBox(height: Space.m),
-      _Words(Strings.useAnotherRadio, key: const Key('forget-head'), style: StafettType.bodyBold.copyWith(color: body.color)),
+      _Words(strings.useAnotherRadio, key: const Key('forget-head'), style: StafettType.bodyBold.copyWith(color: body.color)),
       const SizedBox(height: Space.xs),
-      _Words(Strings.forgetWhy, key: const Key('forget-why'), style: body),
+      _Words(strings.forgetWhy, key: const Key('forget-why'), style: body),
       Padding(
         padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            OutlinedButton(onPressed: _busy ? null : _forget, child: const Text(Strings.forgetRadio)),
+            OutlinedButton(onPressed: _busy ? null : _forget, child: Text(strings.forgetRadio)),
             TextButton(
               onPressed: _busy ? null : () => setState(() => _forgetting = false),
-              child: const Text(Strings.keepRadio),
+              child: Text(strings.keepRadio),
             ),
           ],
         ),
@@ -429,18 +429,18 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
   /// "About this radio", the end of "Advanced": what somebody who helps asks for, as the radio says it.
   List<Widget> _aboutParts(RadioParameters settings, String? model, String? version, KeptRadio? kept) {
     return [
-      const _Heading(Strings.aboutRadio),
-      if (model != null) _Fact(Strings.aboutModel, model, valueKey: const Key('about-model')),
-      if (version != null) _Fact(Strings.aboutFirmware, version, valueKey: const Key('about-firmware')),
+      _Heading(strings.aboutRadio),
+      if (model != null) _Fact(strings.aboutModel, model, valueKey: const Key('about-model')),
+      if (version != null) _Fact(strings.aboutFirmware, version, valueKey: const Key('about-firmware')),
       if (kept != null)
         _Fact(
-          Strings.aboutLink,
-          kept.kind == RadioKind.usb ? Strings.onUsb : Strings.onBluetooth,
+          strings.aboutLink,
+          kept.kind == RadioKind.usb ? strings.onUsb : strings.onBluetooth,
           valueKey: const Key('about-link'),
         ),
       _Fact(
-        Strings.aboutSettings,
-        Strings.radioSettings(
+        strings.aboutSettings,
+        strings.radioSettings(
           frequencyKhz: settings.frequencyKhz,
           bandwidthHz: settings.bandwidthHz,
           spreadingFactor: settings.spreadingFactor,
@@ -458,42 +458,42 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     final named = regionNameTyped(typed);
     final bad = typed.isNotEmpty && named == null;
     return [
-      const _Heading(Strings.region),
-      _Words(Strings.regionWhat, style: muted),
+      _Heading(strings.region),
+      _Words(strings.regionWhat, style: muted),
       const SizedBox(height: Space.s),
-      _Words(Strings.regionInUse(status.scope), key: const Key('region-in-use'), style: body),
+      _Words(strings.regionInUse(status.scope), key: const Key('region-in-use'), style: body),
       const SizedBox(height: Space.s),
       _Choice(
         key: const Key('region-automatic'),
-        title: Strings.regionAutomatic,
-        what: Strings.regionAutomaticWhat,
+        title: strings.regionAutomatic,
+        what: strings.regionAutomaticWhat,
         chosen: owner.isAutomatic,
         onTap: _app.scope.chooseAutomatic,
       ),
       _Choice(
         key: const Key('region-none'),
-        title: Strings.regionNone,
-        what: Strings.regionNoneWhat,
+        title: strings.regionNone,
+        what: strings.regionNoneWhat,
         chosen: owner.noScope,
         onTap: _app.scope.chooseNoScope,
       ),
       _Choice(
         key: const Key('region-radio'),
-        title: Strings.regionRadio,
-        what: _app.scope.radioCanDecide ? Strings.regionRadioWhat : Strings.regionRadioCannot,
+        title: strings.regionRadio,
+        what: _app.scope.radioCanDecide ? strings.regionRadioWhat : strings.regionRadioCannot,
         chosen: owner.radioDecides,
         onTap: _app.scope.radioCanDecide ? _app.scope.letRadioDecide : null,
       ),
       _Choice(
         key: const Key('region-named'),
-        title: Strings.regionNamed,
-        what: Strings.regionNamedWhat,
+        title: strings.regionNamed,
+        what: strings.regionNamedWhat,
         chosen: owner.name != null,
       ),
       Padding(
         padding: const EdgeInsets.fromLTRB(Space.m, 0, Space.m, 0),
         child: Semantics(
-          label: Strings.regionNameHint,
+          label: strings.regionNameHint,
           child: TextField(
             key: const Key('region-name'),
             controller: _region,
@@ -502,13 +502,13 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
             enableSuggestions: false,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _useRegion(),
-            decoration: const InputDecoration(hintText: Strings.regionNameHint),
+            decoration: InputDecoration(hintText: strings.regionNameHint),
           ),
         ),
       ),
       const SizedBox(height: Space.s),
       _Words(
-        bad ? Strings.regionNameBad : Strings.regionNameForm,
+        bad ? strings.regionNameBad : strings.regionNameForm,
         key: const Key('region-form'),
         style: bad ? StafettType.metaBold.copyWith(color: colors.warning) : muted,
       ),
@@ -516,11 +516,11 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
         padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, 0),
         child: OutlinedButton(
           onPressed: named == null || named == owner.name ? null : _useRegion,
-          child: const Text(Strings.useRegion),
+          child: Text(strings.useRegion),
         ),
       ),
-      const _Heading(Strings.publicKey),
-      _Words(Strings.publicKeyWhat, style: muted),
+      _Heading(strings.publicKey),
+      _Words(strings.publicKeyWhat, style: muted),
       const SizedBox(height: Space.s),
       // Every character as wide as the next, so that none is taken for another.
       _Words(keyInGroups(publicKey), key: const Key('public-key'), style: body.copyWith(fontFamily: StafettType.mono)),
@@ -528,18 +528,18 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
         padding: const EdgeInsets.fromLTRB(Space.s, 0, Space.m, 0),
         child: Row(
           children: [
-            TextButton(onPressed: () => _copyKey(publicKey), child: const Text(Strings.copyKey)),
+            TextButton(onPressed: () => _copyKey(publicKey), child: Text(strings.copyKey)),
             if (_copied) ...[
               const SizedBox(width: Space.s),
-              Text(Strings.keyCopied, key: const Key('key-copied'), style: muted),
+              Text(strings.keyCopied, key: const Key('key-copied'), style: muted),
             ],
           ],
         ),
       ),
       const SizedBox(height: Space.m),
-      _Words(Strings.contactsOnRadio(_app.contacts.contacts.length, room), key: const Key('contacts'), style: body),
+      _Words(strings.contactsOnRadio(_app.contacts.contacts.length, room), key: const Key('contacts'), style: body),
       const SizedBox(height: Space.s),
-      _Words(Strings.contactsTidy(tidyFillPercent), style: muted),
+      _Words(strings.contactsTidy(tidyFillPercent), style: muted),
     ];
   }
 }
@@ -575,7 +575,7 @@ class _Profile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      name.isEmpty ? Strings.radioWithoutName : name,
+                      name.isEmpty ? strings.radioWithoutName : name,
                       key: const Key('radio-name'),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -583,7 +583,7 @@ class _Profile extends StatelessWidget {
                     ),
                     if (onTap != null) ...[
                       const SizedBox(height: Space.xs),
-                      Text(Strings.changeName, style: StafettType.meta.copyWith(color: colors.inkMuted)),
+                      Text(strings.changeName, style: StafettType.meta.copyWith(color: colors.inkMuted)),
                     ],
                   ],
                 ),
@@ -804,14 +804,14 @@ class _Fold extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(Strings.advanced, style: StafettType.body.copyWith(color: colors.ink)),
-                    Text(Strings.advancedWhat, style: StafettType.meta.copyWith(color: colors.inkMuted)),
+                    Text(strings.advanced, style: StafettType.body.copyWith(color: colors.ink)),
+                    Text(strings.advancedWhat, style: StafettType.meta.copyWith(color: colors.inkMuted)),
                   ],
                 ),
               ),
               const SizedBox(width: Space.m),
               Text(
-                open ? Strings.hide : Strings.show,
+                open ? strings.hide : strings.show,
                 style: StafettType.meta.copyWith(color: colors.ink, decoration: TextDecoration.underline),
               ),
             ],
@@ -852,7 +852,7 @@ class _Choice extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(child: Text(title, style: StafettType.bodyBold.copyWith(color: colors.ink))),
-                    if (chosen) Text(Strings.chosen, style: StafettType.metaBold.copyWith(color: colors.ink)),
+                    if (chosen) Text(strings.chosen, style: StafettType.metaBold.copyWith(color: colors.ink)),
                   ],
                 ),
                 const SizedBox(height: Space.xs),

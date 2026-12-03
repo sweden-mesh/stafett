@@ -251,19 +251,19 @@ test/ui/my_radio_test.dart
 ====
 lib/src/ui/screens/my_radio_screen.dart
 ----
-LinkFault.bluetoothOff => Strings.doBluetoothOn,
+LinkFault.bluetoothOff => strings.doBluetoothOn,
 ----
-LinkFault.bluetoothOff => Strings.doOutOfRange,
+LinkFault.bluetoothOff => strings.doOutOfRange,
 ----
 test/ui/my_radio_test.dart
 ====
 lib/src/ui/screens/my_radio_screen.dart
 ----
-LinkFault.staleBond || LinkFault.pairingRefused => Strings.doPairAgain,
-  LinkFault.permissionMissing => Strings.doAllowAgain,
+LinkFault.staleBond || LinkFault.pairingRefused => strings.doPairAgain,
+  LinkFault.permissionMissing => strings.doAllowAgain,
 ----
-LinkFault.staleBond || LinkFault.pairingRefused => Strings.doAllowAgain,
-  LinkFault.permissionMissing => Strings.doPairAgain,
+LinkFault.staleBond || LinkFault.pairingRefused => strings.doAllowAgain,
+  LinkFault.permissionMissing => strings.doPairAgain,
 ----
 test/ui/my_radio_test.dart
 ====

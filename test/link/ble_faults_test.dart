@@ -101,6 +101,18 @@ void main() {
     expect(bleFault(StateError('x'), bonded: false, settingUp: true).fault, LinkFault.other);
   });
 
+  test('a fault with no plain words says what it is in values, for the screens to put in words', () {
+    expect(of(BleFailureKind.notMeshCore).about, const FaultDetail.notMeshCore());
+    expect(of(BleFailureKind.link, code: 59).about, const FaultDetail.bluetooth(code: 59));
+    expect(of(BleFailureKind.other, text: 'startScan: busy').about, const FaultDetail.bluetooth(text: 'startScan: busy'));
+    expect(of(BleFailureKind.other).about, const FaultDetail.bluetooth());
+    expect(bleFault(StateError('x'), bonded: false, settingUp: true).about, const FaultDetail.bluetooth(text: 'Bad state: x'));
+    // A fault that has plain words needs none.
+    expect(of(BleFailureKind.timeout).about, isNull);
+    expect(of(BleFailureKind.pairing).about, isNull);
+    expect(of(BleFailureKind.adapterOff).about, isNull);
+  });
+
   test('only the faults a person has to act on stop the retries', () {
     final stops = {
       for (final fault in LinkFault.values) fault: BleFault(fault, '').needsPerson,

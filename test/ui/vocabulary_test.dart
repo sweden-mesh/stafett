@@ -1,10 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/radio/outbox.dart';
 import 'package:stafett/src/ui/widgets/delivery_mark.dart';
 
-/// One part of the strings class: the comment that starts it, and the sentences in it.
+/// One part of the English file: the line that starts it, and the sentences in it.
 class Part {
   Part(this.head);
 
@@ -12,23 +13,56 @@ class Part {
   final List<String> sentences = [];
 }
 
-/// The sentences of the strings class, by part. A part starts at a line comment at the class's own
-/// indent; what stands in quotes on the code lines after it are its sentences, with the names the
-/// code puts in (`$name`, `${...}`) taken out.
-List<Part> partsOf(String source) {
-  final parts = [Part('the start')];
-  for (final line in source.split('\n')) {
-    final trimmed = line.trimLeft();
-    if (trimmed.startsWith('///')) continue;
-    if (line.startsWith('  // ')) {
-      parts.add(Part(trimmed));
-      continue;
+/// The forms of one message of the file, with the names the code puts in (`{name}`) taken out. A
+/// message that counts (`{n, plural, one{...} other{...}}`) or chooses (`select`) has one form for
+/// each of its choices.
+List<String> formsOf(String message) {
+  var at = 0;
+  List<String> read() {
+    var forms = [''];
+    while (at < message.length && message[at] != '}') {
+      if (message[at] != '{') {
+        forms = [for (final form in forms) form + message[at]];
+        at++;
+        continue;
+      }
+      final end = message.indexOf(RegExp('[,}]'), at);
+      if (message[end] == '}') {
+        // A name alone: left out.
+        at = end + 1;
+        continue;
+      }
+      // "{name, plural, " and then the choices, each "word{message}".
+      at = message.indexOf(',', end + 1) + 1;
+      final choices = <String>[];
+      while (message[at] != '}') {
+        if (message[at] == '{') {
+          at++;
+          choices.addAll(read());
+          at++;
+        } else {
+          at++;
+        }
+      }
+      at++;
+      forms = [for (final form in forms) for (final choice in choices) form + choice];
     }
-    if (trimmed.startsWith('//') || trimmed.startsWith('import ')) continue;
-    final code = line.replaceAll(r"\'", '’').replaceAll(RegExp(r'\$\{[^}]*\}'), '').replaceAll(RegExp(r'\$\w+'), '');
-    final pieces = code.split("'");
-    for (var i = 1; i < pieces.length; i += 2) {
-      parts.last.sentences.add(pieces[i]);
+    return forms;
+  }
+
+  return read();
+}
+
+/// The sentences of the English file, by part. A part starts at a line named `@@x-part-...`, whose
+/// words say what the part is; the messages after it are its sentences. The notes on a message
+/// (`@name`) are no sentences.
+List<Part> partsOf(String arb) {
+  final parts = [Part('the start')];
+  for (final MapEntry(:key, :value) in (jsonDecode(arb) as Map<String, dynamic>).entries) {
+    if (key.startsWith('@@x-part-')) {
+      parts.add(Part(value as String));
+    } else if (!key.startsWith('@')) {
+      parts.last.sentences.addAll(formsOf(value as String));
     }
   }
   return parts;
@@ -42,9 +76,9 @@ String withoutThePhonesWords(String sentence) => sentence
     .replaceAll('Forget or Unpair', '');
 
 void main() {
-  final parts = partsOf(File('lib/src/ui/strings.dart').readAsStringSync());
+  final parts = partsOf(File('lib/l10n/app_en.arb').readAsStringSync());
 
-  test('the strings class is read: it has its parts and some hundred sentences', () {
+  test('the English file is read: it has its parts and some hundred sentences', () {
     expect(parts.length, greaterThan(20));
     expect(parts.expand((part) => part.sentences).length, greaterThan(150));
     expect(parts.where((part) => part.head.contains('Advanced')), hasLength(1));
@@ -133,9 +167,15 @@ void main() {
   });
 
   test('the check itself sees a word when one is there', () {
-    final seen = partsOf("  // A part.\n  static const a = 'The repeater\\'s region';\n  /// 'not this'\n  static String b(String node) => 'To \$node and \${node}s';");
-    expect(seen.last.head, '// A part.');
-    expect(seen.last.sentences, ['The repeater’s region', 'To  and s']);
+    final seen = partsOf(
+      '{"@@locale": "en", "a": "before", "@@x-part-one": "A part.", "b": "The repeater\'s region", '
+      '"@b": {"description": "not this"}, "c": "To {node} and {node}s", '
+      '"d": "{n, plural, =0{No node} one{{n} node of {all}} other{{n} nodes}} heard"}',
+    );
+    expect(seen.first.sentences, ['before']);
+    expect(seen.last.head, 'A part.');
+    expect(seen.last.sentences, ['The repeater\'s region', 'To  and s', 'No node heard', ' node of  heard', ' nodes heard']);
+    expect(formsOf('{code, select, SE{Sweden} other{{code}}}'), ['Sweden', '']);
     expect(withoutThePhonesWords('a MeshCore radio, Nearby devices, Forget or Unpair'), 'a  radio, , ');
   });
 

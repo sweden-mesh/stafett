@@ -32,8 +32,8 @@ class StatusWords {
 StatusWords statusWords(AppStatus status, {required bool hasRadio, bool canPair = false, bool canOpenRadio = false}) {
   if (!hasRadio) {
     return canPair
-        ? const StatusWords('${Strings.statusNoRadio} ${Strings.statusTapToPair}', tap: StatusTap.pairing)
-        : const StatusWords(Strings.statusNoRadio);
+        ? StatusWords('${strings.statusNoRadio} ${strings.statusTapToPair}', tap: StatusTap.pairing)
+        : StatusWords(strings.statusNoRadio);
   }
   final tap = canOpenRadio ? StatusTap.radio : StatusTap.nothing;
   switch (status.link) {
@@ -41,22 +41,22 @@ StatusWords statusWords(AppStatus status, {required bool hasRadio, bool canPair 
       return StatusWords(_connecting(status), tap: tap);
     case LinkState.connected:
       if (!status.isStarted) return StatusWords(_connecting(status), tap: tap);
-      return StatusWords(Strings.statusConnected(status.repeatersHeard), tap: tap);
+      return StatusWords(strings.statusConnected(status.repeatersHeard), tap: tap);
     case LinkState.off:
       final needed = switch (status.fault) {
         null => null,
-        LinkFault.bluetoothOff => Strings.statusBluetoothOff,
-        LinkFault.staleBond || LinkFault.pairingRefused => Strings.statusPairingLost,
-        LinkFault.permissionMissing => Strings.statusNotAllowed,
+        LinkFault.bluetoothOff => strings.statusBluetoothOff,
+        LinkFault.staleBond || LinkFault.pairingRefused => strings.statusPairingLost,
+        LinkFault.permissionMissing => strings.statusNotAllowed,
         LinkFault.outOfRange || LinkFault.radioGone || LinkFault.other => '',
       };
-      if (needed == null) return StatusWords(Strings.statusNotConnected, tap: tap);
-      if (needed.isEmpty) return StatusWords(Strings.statusOutOfReach, isFault: true, tap: tap);
-      return StatusWords(canOpenRadio ? '$needed ${Strings.statusTapToFix}' : needed, isFault: true, tap: tap);
+      if (needed == null) return StatusWords(strings.statusNotConnected, tap: tap);
+      if (needed.isEmpty) return StatusWords(strings.statusOutOfReach, isFault: true, tap: tap);
+      return StatusWords(canOpenRadio ? '$needed ${strings.statusTapToFix}' : needed, isFault: true, tap: tap);
   }
 }
 
 String _connecting(AppStatus status) {
   final name = status.radioName;
-  return name == null || name.isEmpty ? Strings.statusConnecting : Strings.statusConnectingTo(name);
+  return name == null || name.isEmpty ? strings.statusConnecting : strings.statusConnectingTo(name);
 }

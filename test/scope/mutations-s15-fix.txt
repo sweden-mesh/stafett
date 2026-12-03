@@ -128,9 +128,9 @@ test/store/kept_owner_scope_test.dart
 ====
 lib/src/ui/screens/my_radio_screen.dart
 ----
-what: _app.scope.radioCanDecide ? Strings.regionRadioWhat : Strings.regionRadioCannot,
+what: _app.scope.radioCanDecide ? strings.regionRadioWhat : strings.regionRadioCannot,
 ----
-what: _app.scope.radioCanDecide ? Strings.regionRadioCannot : Strings.regionRadioWhat,
+what: _app.scope.radioCanDecide ? strings.regionRadioCannot : strings.regionRadioWhat,
 ----
 test/ui/my_radio_test.dart
 ====

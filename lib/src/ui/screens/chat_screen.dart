@@ -178,15 +178,15 @@ class _ChatScreenState extends State<ChatScreen> {
                   Navigator.of(sheet).pop();
                   _openDirect(found.single);
                 },
-                child: const Text(Strings.messageThisPerson),
+                child: Text(strings.messageThisPerson),
               )
             else
               Text(
-                found.isEmpty ? Strings.nobodyNamed(name) : Strings.severalNamed(found.length, name),
+                found.isEmpty ? strings.nobodyNamed(name) : strings.severalNamed(found.length, name),
                 style: StafettType.body.copyWith(color: colors.ink),
               ),
             const SizedBox(height: Space.xs),
-            TextButton(onPressed: () => Navigator.of(sheet).pop(), child: const Text(Strings.cancel)),
+            TextButton(onPressed: () => Navigator.of(sheet).pop(), child: Text(strings.cancel)),
           ],
         ),
       ),
@@ -228,9 +228,9 @@ class _ChatScreenState extends State<ChatScreen> {
       final at = message.localTime.toLocal();
       if (day == null || at.year != day.year || at.month != day.month || at.day != day.day) {
         day = at;
-        rows.add(_Day(Strings.chatDay(at, now)));
+        rows.add(_Day(strings.chatDay(at, now)));
       }
-      final time = Strings.clock(at, use24Hour: use24Hour);
+      final time = strings.clock(at, use24Hour: use24Hour);
       final name = message.senderName;
       final first = i == 0 || !_sameRun(_messages[i - 1], message);
       final last = i == _messages.length - 1 || !_sameRun(message, _messages[i + 1]);
@@ -291,7 +291,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     // A direct chat has no second line: the radio knows nothing about the person that
                     // is true right now.
                     if (widget.id.isChannel)
-                      Text(Strings.group, maxLines: 1, style: StafettType.meta.copyWith(color: colors.inkMuted)),
+                      Text(strings.group, maxLines: 1, style: StafettType.meta.copyWith(color: colors.inkMuted)),
                   ],
                 ),
               ),
@@ -519,7 +519,7 @@ class _Theirs extends StatelessWidget {
     );
     if (onPerson != null) {
       words = Semantics(
-        customSemanticsActions: {const CustomSemanticsAction(label: Strings.messageThisPerson): onPerson},
+        customSemanticsActions: {CustomSemanticsAction(label: strings.messageThisPerson): onPerson},
         child: InkWell(
           onLongPress: onPerson,
           borderRadius: BorderRadius.circular(Shape.bubble),
@@ -610,7 +610,7 @@ class _Own extends StatelessWidget {
               spacing: Space.s,
               children: [
                 DeliveryMark(state: state),
-                TextButton(onPressed: onSendAgain, child: const Text(Strings.sendAgain)),
+                TextButton(onPressed: onSendAgain, child: Text(strings.sendAgain)),
               ],
             ),
           if (isProblem && newest)
@@ -619,7 +619,7 @@ class _Own extends StatelessWidget {
               // In the tone of the words it explains, so that it is not taken for a message: the
               // warning under "Not sent", the quiet tone under "May not have arrived".
               child: Text(
-                Strings.problemWords(state, channel: channel, attempts: message.attempts),
+                strings.problemWords(state, channel: channel, attempts: message.attempts),
                 key: const Key('problem-words'),
                 textAlign: TextAlign.right,
                 style: StafettType.meta.copyWith(color: state == DeliveryState.failed ? colors.warning : colors.inkMuted),
@@ -665,10 +665,10 @@ class _Input extends StatelessWidget {
       borderSide: BorderSide(color: color, width: width),
     );
     final why = switch (refusal) {
-      SendRefusal.noRadio => Strings.notSentNoRadio,
-      SendRefusal.personGone => Strings.notSentPersonGone,
-      SendRefusal.channelGone => Strings.notSentChannelGone,
-      SendRefusal.tooLong => Strings.notSentTooLong,
+      SendRefusal.noRadio => strings.notSentNoRadio,
+      SendRefusal.personGone => strings.notSentPersonGone,
+      SendRefusal.channelGone => strings.notSentChannelGone,
+      SendRefusal.tooLong => strings.notSentTooLong,
       SendRefusal.empty || null => null,
     };
     return SafeArea(
@@ -708,7 +708,7 @@ class _Input extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: Space.xs),
               child: Text(
-                left < 0 ? Strings.tooLongBy(-left) : Strings.roomLeft(left),
+                left < 0 ? strings.tooLongBy(-left) : strings.roomLeft(left),
                 key: const Key('room-left'),
                 textAlign: TextAlign.right,
                 style: left < 0
@@ -730,7 +730,7 @@ class _Input extends StatelessWidget {
                   textCapitalization: TextCapitalization.sentences,
                   onChanged: (_) => onChanged(),
                   decoration: InputDecoration(
-                    hintText: Strings.messageHint,
+                    hintText: strings.messageHint,
                     border: round(colors.rule, Shape.line),
                     enabledBorder: round(colors.rule, Shape.line),
                     focusedBorder: round(colors.ink, 2),
@@ -757,7 +757,7 @@ class _Input extends StatelessWidget {
                     Icons.send,
                     size: 24,
                     color: onSend == null ? colors.inkMuted : colors.onAccent,
-                    semanticLabel: Strings.send,
+                    semanticLabel: strings.send,
                   ),
                 ),
               ),

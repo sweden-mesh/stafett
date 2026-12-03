@@ -12,13 +12,13 @@ import 'notifier.dart';
 /// counts the radios nearby; else the link's state in the status line's words, and for a fault what
 /// to do about it.
 NoticeWords serviceWords(AppStatus status) {
-  if (status.link == LinkState.connected && status.isStarted) return const NoticeWords(Strings.serviceConnected);
+  if (status.link == LinkState.connected && status.isStarted) return NoticeWords(strings.serviceConnected);
   final line = statusWords(status, hasRadio: true).words;
   return switch (status.link == LinkState.off ? status.fault : null) {
     null => NoticeWords(line),
-    LinkFault.bluetoothOff => NoticeWords(line, Strings.doBluetoothOn),
-    LinkFault.staleBond || LinkFault.pairingRefused || LinkFault.permissionMissing => NoticeWords(line, Strings.serviceOpenToFix),
-    LinkFault.outOfRange || LinkFault.radioGone || LinkFault.other => NoticeWords(line, Strings.doOutOfRange),
+    LinkFault.bluetoothOff => NoticeWords(line, strings.doBluetoothOn),
+    LinkFault.staleBond || LinkFault.pairingRefused || LinkFault.permissionMissing => NoticeWords(line, strings.serviceOpenToFix),
+    LinkFault.outOfRange || LinkFault.radioGone || LinkFault.other => NoticeWords(line, strings.doOutOfRange),
   };
 }
 

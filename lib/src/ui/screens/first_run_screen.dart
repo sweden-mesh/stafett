@@ -210,7 +210,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
       await _scanner.start();
     } on LinkException catch (error) {
       await _endSearch();
-      _showFault(error.fault, error.detail);
+      _showFault(error.fault, error.detail, error.about);
       return;
     }
     if (!mounted) return;
@@ -269,39 +269,40 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
     // Not this radio: the one chosen before, if there was one, is the app's radio again.
     await widget.link.choose(before == null ? null : widget.firstRun.radios.linkFor(before));
     if (failed == null) {
-      _fault = const _Fault(Strings.faultSilentTitle, Strings.faultRestart);
+      _fault = _Fault(strings.faultSilentTitle, strings.faultRestart);
       _show(_Stage.fault);
     } else if (_targetUsb) {
-      _fault = const _Fault(Strings.faultUsbTitle, Strings.faultUsb);
+      _fault = _Fault(strings.faultUsbTitle, strings.faultUsb);
       _show(_Stage.fault);
     } else {
-      _showFault(failed.fault, failed.detail);
+      _showFault(failed.fault, failed.detail, failed.about);
     }
   }
 
   /// The fault page for a Bluetooth fault, in the words of somebody who knows no Bluetooth word.
-  /// [linkWords], the link's own, are shown only for a fault that has no plain ones, as details.
-  void _showFault(LinkFault fault, String linkWords) {
+  /// A fault that has no plain ones gets a line of details: made from [about], and where the link
+  /// gave none, [linkWords], its own line as it is.
+  void _showFault(LinkFault fault, String linkWords, FaultDetail? about) {
     _fault = switch (fault) {
-      LinkFault.outOfRange => const _Fault(Strings.faultAwayTitle, Strings.faultAway),
-      LinkFault.pairingRefused => const _Fault(Strings.faultPinTitle, Strings.faultPin),
-      LinkFault.staleBond => const _Fault(
-        Strings.faultForgottenTitle,
-        Strings.faultForgotten,
+      LinkFault.outOfRange => _Fault(strings.faultAwayTitle, strings.faultAway),
+      LinkFault.pairingRefused => _Fault(strings.faultPinTitle, strings.faultPin),
+      LinkFault.staleBond => _Fault(
+        strings.faultForgottenTitle,
+        strings.faultForgotten,
         settings: _Settings.bluetooth,
       ),
-      LinkFault.bluetoothOff => const _Fault(
-        Strings.faultBluetoothOffTitle,
-        Strings.faultBluetoothOff,
+      LinkFault.bluetoothOff => _Fault(
+        strings.faultBluetoothOffTitle,
+        strings.faultBluetoothOff,
         settings: _Settings.bluetooth,
       ),
       LinkFault.permissionMissing => _Fault(
-        Strings.bluetoothRefusedTitle,
-        Strings.refusedForGood(location: _needsLocation),
+        strings.bluetoothRefusedTitle,
+        strings.refusedForGood(location: _needsLocation),
         settings: _Settings.app,
       ),
-      LinkFault.radioGone => const _Fault(Strings.faultDroppedTitle, Strings.faultDropped),
-      LinkFault.other => _Fault(Strings.faultOtherTitle, Strings.faultRestart, details: linkWords),
+      LinkFault.radioGone => _Fault(strings.faultDroppedTitle, strings.faultDropped),
+      LinkFault.other => _Fault(strings.faultOtherTitle, strings.faultRestart, details: faultDetailWords(about) ?? linkWords),
     };
     _show(_Stage.fault);
   }
@@ -355,7 +356,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
       if (mounted) {
         setState(() {
           _busy = false;
-          _problem = Strings.radioNoAnswer;
+          _problem = strings.radioNoAnswer;
         });
       }
       return;
@@ -389,7 +390,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
       if (mounted) {
         setState(() {
           _busy = false;
-          _problem = Strings.radioNoAnswer;
+          _problem = strings.radioNoAnswer;
         });
       }
       return;
@@ -424,44 +425,44 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
     final _Page page = switch (_stage) {
       _Stage.starting => const _Page(headline: '', parts: []),
       _Stage.why => _Page(
-        headline: Strings.findRadio,
+        headline: strings.findRadio,
         parts: [
-          _Words(_needsLocation ? Strings.locationWhy : Strings.bluetoothWhy, style: body),
+          _Words(_needsLocation ? strings.locationWhy : strings.bluetoothWhy, style: body),
           ..._usbRows(hint: false),
         ],
-        main: _Action(Strings.next, _busy ? null : _askBluetooth),
+        main: _Action(strings.next, _busy ? null : _askBluetooth),
       ),
       _Stage.refused => _Page(
-        headline: Strings.bluetoothRefusedTitle,
+        headline: strings.bluetoothRefusedTitle,
         parts: [
           _Words(
-            _forGood ? Strings.refusedForGood(location: _needsLocation) : Strings.bluetoothRefused,
+            _forGood ? strings.refusedForGood(location: _needsLocation) : strings.bluetoothRefused,
             key: const Key('refused'),
             style: body,
           ),
           ..._usbRows(hint: true),
         ],
         main: _forGood
-            ? _Action(Strings.openSettings, _permissions.openAppSettings)
-            : _Action(Strings.askAgain, _busy ? null : _askBluetooth),
-        other: _forGood ? _Action(Strings.tryAgain, _busy ? null : _askBluetooth) : null,
+            ? _Action(strings.openSettings, _permissions.openAppSettings)
+            : _Action(strings.askAgain, _busy ? null : _askBluetooth),
+        other: _forGood ? _Action(strings.tryAgain, _busy ? null : _askBluetooth) : null,
       ),
       _Stage.locationOff => _Page(
-        headline: Strings.locationOffTitle,
+        headline: strings.locationOffTitle,
         parts: [
-          _Words(Strings.locationOff, style: body),
+          _Words(strings.locationOff, style: body),
           ..._usbRows(hint: true),
         ],
-        main: _Action(Strings.openLocationSettings, _permissions.openLocationSettings),
-        other: _Action(Strings.tryAgain, _begin),
+        main: _Action(strings.openLocationSettings, _permissions.openLocationSettings),
+        other: _Action(strings.tryAgain, _begin),
       ),
       _Stage.searching => _searchPage(body),
       _Stage.connecting => _Page(
-        headline: Strings.connectingTo(_target),
+        headline: strings.connectingTo(_target),
         parts: [
           // Right under the title, at the top of the screen: the phone's own PIN question opens over
           // the middle, and this has to be read while it is up.
-          if (!_targetUsb) _Words(Strings.pinWhere, key: const Key('pin-where'), strong: Strings.pinWithoutScreen, style: body),
+          if (!_targetUsb) _Words(strings.pinWhere, key: const Key('pin-where'), strong: pinWithoutScreen, style: body),
           const _Busy(),
         ],
       ),
@@ -469,38 +470,38 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
         headline: _fault!.happened,
         headlineKey: const Key('fault-happened'),
         parts: [
-          _Words(_fault!.todo, key: const Key('fault-todo'), strong: Strings.pinWithoutScreen, style: body),
+          _Words(_fault!.todo, key: const Key('fault-todo'), strong: pinWithoutScreen, style: body),
           ..._usbRows(hint: true),
           // Last and small: for whoever is asked to help, not for the person.
           if (_fault!.details != null) ...[
             const SizedBox(height: Space.m),
             _Words(
-              '${Strings.details}: ${_fault!.details}',
+              '${strings.details}: ${_fault!.details}',
               key: const Key('fault-details'),
               style: StafettType.meta.copyWith(color: colors.inkMuted),
             ),
           ],
         ],
         main: switch (_fault!.settings) {
-          _Settings.app => _Action(Strings.openSettings, _permissions.openAppSettings),
-          _Settings.bluetooth => _Action(Strings.openBluetoothSettings, _permissions.openBluetoothSettings),
-          null => _Action(Strings.tryAgain, _begin),
+          _Settings.app => _Action(strings.openSettings, _permissions.openAppSettings),
+          _Settings.bluetooth => _Action(strings.openBluetoothSettings, _permissions.openBluetoothSettings),
+          null => _Action(strings.tryAgain, _begin),
         },
-        other: _fault!.settings == null ? null : _Action(Strings.tryAgain, _begin),
+        other: _fault!.settings == null ? null : _Action(strings.tryAgain, _begin),
       ),
       _Stage.notifications => _Page(
-        headline: Strings.notificationsTitle,
-        parts: [_Words(Strings.notificationsWhy, style: body)],
-        main: _Action(Strings.next, _busy ? null : _askNotifications),
-        other: _Action(Strings.notNow, _busy ? null : _skipNotifications),
+        headline: strings.notificationsTitle,
+        parts: [_Words(strings.notificationsWhy, style: body)],
+        main: _Action(strings.next, _busy ? null : _askNotifications),
+        other: _Action(strings.notNow, _busy ? null : _skipNotifications),
       ),
       _Stage.notificationsOff => _Page(
-        headline: Strings.notificationsOffTitle,
-        parts: [_Words(Strings.notificationsOff, style: body)],
-        main: _Action(Strings.next, _toName),
+        headline: strings.notificationsOffTitle,
+        parts: [_Words(strings.notificationsOff, style: body)],
+        main: _Action(strings.next, _toName),
         other: _forGood
-            ? _Action(Strings.openSettings, _permissions.openAppSettings)
-            : _Action(Strings.askAgain, _busy ? null : _askNotifications),
+            ? _Action(strings.openSettings, _permissions.openAppSettings)
+            : _Action(strings.askAgain, _busy ? null : _askNotifications),
       ),
       _Stage.name => _namePage(colors, body),
       _Stage.area => _areaPage(colors, body),
@@ -518,40 +519,40 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
     final none = _found.isEmpty && _usb.isEmpty;
     if (none && !_scanning) {
       return _Page(
-        headline: Strings.noRadioTitle,
+        headline: strings.noRadioTitle,
         parts: [
-          _Words(Strings.noRadioFound, key: const Key('no-radio'), style: body),
+          _Words(strings.noRadioFound, key: const Key('no-radio'), style: body),
           ..._usbRows(hint: true),
         ],
-        main: _Action(Strings.searchAgain, _search),
+        main: _Action(strings.searchAgain, _search),
       );
     }
     return _Page(
-      headline: none ? Strings.lookingForRadio : Strings.whichRadio,
+      headline: none ? strings.lookingForRadio : strings.whichRadio,
       parts: [
-        if (none && _waitedLong) _Words(Strings.holdClose, key: const Key('hold-close'), style: body),
+        if (none && _waitedLong) _Words(strings.holdClose, key: const Key('hold-close'), style: body),
         // Which one to pick, for somebody who knows none of these names. The PIN is not said here:
         // nothing asks for it before a radio is tapped. It is on the connecting page.
-        if (_found.isNotEmpty) _Words(Strings.pickClosest, key: const Key('pick-closest'), style: body),
+        if (_found.isNotEmpty) _Words(strings.pickClosest, key: const Key('pick-closest'), style: body),
         if (!none) const SizedBox(height: Space.s),
         ..._between([
           ..._usbRows(hint: false),
           for (final radio in _found)
             _RadioRow(
               key: Key('radio-${radio.id}'),
-              name: radio.name.isEmpty ? Strings.radioWithoutName : radio.name,
+              name: radio.name.isEmpty ? strings.radioWithoutName : radio.name,
               detail: switch (signalOf(radio.signal)) {
-                Signal.strong => Strings.signalStrong,
-                Signal.good => Strings.signalGood,
-                Signal.weak => Strings.signalWeak,
+                Signal.strong => strings.signalStrong,
+                Signal.good => strings.signalGood,
+                Signal.weak => strings.signalWeak,
               },
               onTap: () => _pick(KeptRadio(RadioKind.bluetooth, radio.id, name: radio.name)),
             ),
         ]),
         // Under the rows: the search goes on, and more may come.
-        if (_scanning) const _Busy(words: Strings.searching),
+        if (_scanning) _Busy(words: strings.searching),
       ],
-      other: _scanning ? null : _Action(Strings.searchAgain, _search),
+      other: _scanning ? null : _Action(strings.searchAgain, _search),
     );
   }
 
@@ -563,15 +564,15 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
       final colors = StafettColors.of(context);
       return [
         const SizedBox(height: Space.l),
-        _Words(Strings.usbHint, style: StafettType.meta.copyWith(color: colors.inkMuted)),
+        _Words(strings.usbHint, style: StafettType.meta.copyWith(color: colors.inkMuted)),
       ];
     }
     final rows = [
       for (final port in _usb)
         _RadioRow(
           key: Key('usb-$port'),
-          name: Strings.usbRadio,
-          detail: Strings.usbDetail(Radios.onUsb(port).name),
+          name: strings.usbRadio,
+          detail: strings.usbDetail(Radios.onUsb(port).name),
           onTap: () => _pick(Radios.onUsb(port)),
         ),
     ];
@@ -589,14 +590,14 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
     final problem = nameProblem(_name.text, limit: RadioSession.maxNameBytes);
     final left = RadioSession.maxNameBytes - nameBytes(_name.text);
     final String? room = left < 0
-        ? Strings.tooLongBy(-left)
+        ? strings.tooLongBy(-left)
         : left <= _sayRoomFrom
-        ? Strings.roomLeft(left)
+        ? strings.roomLeft(left)
         : null;
     return _Page(
-      headline: Strings.nameTitle,
+      headline: strings.nameTitle,
       parts: [
-        _Words(Strings.nameWhy(factoryName), style: body),
+        _Words(strings.nameWhy(factoryName), style: body),
         const SizedBox(height: Space.m),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: Space.m),
@@ -605,7 +606,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
             controller: _name,
             style: body,
             textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(hintText: Strings.yourName),
+            decoration: InputDecoration(hintText: strings.yourName),
           ),
         ),
         if (room != null) ...[
@@ -622,8 +623,8 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
           _Words(_problem!, key: const Key('problem'), style: StafettType.metaBold.copyWith(color: colors.warning)),
         ],
       ],
-      main: _Action(Strings.next, _busy || problem != null ? null : _saveName),
-      other: _Action(Strings.skipForNow, _busy ? null : _keepName),
+      main: _Action(strings.next, _busy || problem != null ? null : _saveName),
+      other: _Action(strings.skipForNow, _busy ? null : _keepName),
     );
   }
 
@@ -632,7 +633,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
   _Page _areaPage(StafettColors colors, TextStyle body) {
     final mismatch = _mismatch!;
     final country = widget.firstRun.countryCode!;
-    String written(RadioParameters p) => Strings.radioSettings(
+    String written(RadioParameters p) => strings.radioSettings(
       frequencyKhz: p.frequencyKhz,
       bandwidthHz: p.bandwidthHz,
       spreadingFactor: p.spreadingFactor,
@@ -640,11 +641,11 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
     );
     final label = StafettType.meta.copyWith(color: colors.inkMuted);
     return _Page(
-      headline: Strings.areaTitle,
+      headline: strings.areaTitle,
       parts: [
-        _Words(Strings.areaWhy(country), style: body),
+        _Words(strings.areaWhy(country), style: body),
         const SizedBox(height: Space.m),
-        _Words(Strings.areaSafe, key: const Key('area-safe'), style: body),
+        _Words(strings.areaSafe, key: const Key('area-safe'), style: body),
         Align(
           alignment: Alignment.centerLeft,
           child: Semantics(
@@ -658,7 +659,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
                 padding: const EdgeInsets.symmetric(horizontal: Space.m),
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  Strings.details,
+                  strings.details,
                   style: label.copyWith(decoration: TextDecoration.underline, decorationColor: colors.inkMuted),
                 ),
               ),
@@ -666,17 +667,17 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
           ),
         ),
         if (_detailsOpen) ...[
-          _Words('${Strings.areaNow}: ${written(mismatch.current)}', key: const Key('area-now'), style: label),
+          _Words('${strings.areaNow}: ${written(mismatch.current)}', key: const Key('area-now'), style: label),
           const SizedBox(height: Space.xs),
-          _Words('${Strings.areaThen(country)}: ${written(mismatch.suggested)}', key: const Key('area-then'), style: label),
+          _Words('${strings.areaThen(country)}: ${written(mismatch.suggested)}', key: const Key('area-then'), style: label),
         ],
         if (_problem != null) ...[
           const SizedBox(height: Space.m),
           _Words(_problem!, key: const Key('problem'), style: StafettType.metaBold.copyWith(color: colors.warning)),
         ],
       ],
-      main: _Action(Strings.areaSwitch(country), _busy ? null : _switchSettings),
-      other: _Action(Strings.areaKeep, _busy ? null : _finish),
+      main: _Action(strings.areaSwitch(country), _busy ? null : _switchSettings),
+      other: _Action(strings.areaKeep, _busy ? null : _finish),
     );
   }
 }
@@ -703,7 +704,7 @@ class _Progress extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = StafettColors.of(context);
     return Semantics(
-      label: Strings.setupProgress((done * 100).round()),
+      label: strings.setupProgress((done * 100).round()),
       child: Padding(
         // As far from the right edge as the back arrow takes at the left: the bar is in the middle.
         padding: const EdgeInsets.only(right: Shape.touch),
@@ -844,7 +845,7 @@ class _Busy extends StatelessWidget {
               child: CircularProgressIndicator(
                 strokeWidth: 2,
                 color: colors.inkMuted,
-                semanticsLabel: words ?? Strings.searching,
+                semanticsLabel: words ?? strings.searching,
               ),
             ),
             const SizedBox(width: Space.s),

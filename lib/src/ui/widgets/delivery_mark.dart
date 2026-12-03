@@ -1,22 +1,19 @@
 import 'package:flutter/material.dart';
 
 import '../../radio/outbox.dart';
+import '../strings.dart';
 import '../theme/stafett_theme.dart';
 
 /// What the mark of [state] says, in words. The same words are shown beside the mark and read by a
 /// screen reader. [repeats] is the number of other radios heard passing a channel message on; 0
 /// when it is not counted.
 String deliveryWords(DeliveryState state, {int repeats = 0}) => switch (state) {
-  DeliveryState.sending => 'Sending',
-  DeliveryState.sent => 'Sent',
-  DeliveryState.repeated => switch (repeats) {
-    0 => 'Passed on',
-    1 => 'Passed on by 1 radio',
-    _ => 'Passed on by $repeats radios',
-  },
-  DeliveryState.delivered => 'Delivered',
-  DeliveryState.notConfirmed => 'May not have arrived',
-  DeliveryState.failed => 'Not sent',
+  DeliveryState.sending => strings.tickWordSending,
+  DeliveryState.sent => strings.tickWordSent,
+  DeliveryState.repeated => strings.tickWordPassedOn(repeats),
+  DeliveryState.delivered => strings.tickWordDelivered,
+  DeliveryState.notConfirmed => strings.tickWordMaybe,
+  DeliveryState.failed => strings.tickWordNotSent,
 };
 
 /// How far one of your messages got, drawn as the ticks every chat app has taught, and said in words.

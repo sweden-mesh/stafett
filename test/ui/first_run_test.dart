@@ -122,8 +122,8 @@ void main() {
       final rig = await openRig(tester);
       rig.permissions.bluetooth = false;
       await startPairing(tester, rig);
-      expect(find.text(Strings.bluetoothWhy), findsOneWidget);
-      expect(find.text(Strings.locationWhy), findsNothing);
+      expect(find.text(strings.bluetoothWhy), findsOneWidget);
+      expect(find.text(strings.locationWhy), findsNothing);
       expect(find.textContaining('ocation'), findsNothing);
     });
 
@@ -133,11 +133,11 @@ void main() {
         ..oldAndroid = true
         ..bluetooth = false;
       await startPairing(tester, rig);
-      expect(find.text(Strings.locationWhy), findsOneWidget);
-      expect(find.text(Strings.bluetoothWhy), findsNothing);
-      expect(Strings.locationWhy, startsWith('Your phone will now ask about your location'));
-      expect(Strings.locationWhy, endsWith('Stafett does not read or keep your position.'));
-      expect('. '.allMatches(Strings.locationWhy).length, 1, reason: 'two sentences');
+      expect(find.text(strings.locationWhy), findsOneWidget);
+      expect(find.text(strings.bluetoothWhy), findsNothing);
+      expect(strings.locationWhy, startsWith('Your phone will now ask about your location'));
+      expect(strings.locationWhy, endsWith('Stafett does not read or keep your position.'));
+      expect('. '.allMatches(strings.locationWhy).length, 1, reason: 'two sentences');
       expect(rig.permissions.calls, isEmpty);
       expect(rig.ble.calls, isNot(contains('startScan')));
       await press(tester, 'Continue');
@@ -149,7 +149,7 @@ void main() {
       final rig = await openRig(tester);
       rig.permissions.oldAndroid = true;
       await startPairing(tester, rig);
-      expect(find.text(Strings.locationWhy), findsNothing);
+      expect(find.text(strings.locationWhy), findsNothing);
       expect(rig.permissions.calls, isEmpty);
       expect(rig.ble.calls, contains('startScan'));
     });
@@ -164,8 +164,8 @@ void main() {
       await startPairing(tester, rig);
       await press(tester, 'Continue');
       expect(find.text('Stafett cannot look for your radio'), findsOneWidget);
-      expect(words(tester, 'refused'), Strings.bluetoothRefused);
-      expect(find.text(Strings.locationWhy), findsNothing);
+      expect(words(tester, 'refused'), strings.bluetoothRefused);
+      expect(find.text(strings.locationWhy), findsNothing);
       expect(find.text('Ask again'), findsOneWidget);
       expect(rig.ble.calls, isNot(contains('startScan')));
       await press(tester, 'Radio on the USB cable');
@@ -177,7 +177,7 @@ void main() {
     testWidgets('given before: no sentence, the search starts at once', (tester) async {
       final rig = await openRig(tester);
       await startPairing(tester, rig);
-      expect(find.text(Strings.bluetoothWhy), findsNothing);
+      expect(find.text(strings.bluetoothWhy), findsNothing);
       expect(rig.permissions.calls, isEmpty);
       expect(rig.ble.calls, contains('startScan'));
     });
@@ -191,7 +191,7 @@ void main() {
       await press(tester, 'Continue');
       expect(find.text('Stafett cannot look for your radio'), findsOneWidget);
       expect(words(tester, 'refused'), 'Without a yes to the phone\'s question, the app cannot find your radio. Ask again and allow it.');
-      expect(find.text(Strings.usbHint), findsOneWidget);
+      expect(find.text(strings.usbHint), findsOneWidget);
       expect(find.byType(FilledButton), findsOneWidget);
       expect(rig.ble.calls, isNot(contains('startScan')));
       rig.permissions.bluetoothAnswer = Permit.granted;
@@ -258,7 +258,7 @@ void main() {
       await startPairing(tester, rig);
       expect(find.text('Radio on the USB cable'), findsOneWidget, reason: 'offered before anything is asked');
       await press(tester, 'Continue');
-      expect(find.text(Strings.usbHint), findsNothing, reason: 'the radio on the cable is there to tap');
+      expect(find.text(strings.usbHint), findsNothing, reason: 'the radio on the cable is there to tap');
       await press(tester, 'Radio on the USB cable');
       await closed(tester);
       expect(rig.ble.calls, isNot(contains('startScan')));
@@ -273,13 +273,13 @@ void main() {
       expect(words(tester, 'fault-happened'), 'Stafett cannot look for your radio');
       expect(words(tester, 'fault-todo'), 'The phone no longer asks. Open the settings, tap Permissions, then allow Nearby devices.');
       expect(find.byKey(const Key('fault-details')), findsNothing);
-      expect(find.text(Strings.usbHint), findsOneWidget);
+      expect(find.text(strings.usbHint), findsOneWidget);
       await press(tester, 'Open settings');
       expect(rig.permissions.calls, ['openAppSettings']);
       rig.usbPorts = [usbPort];
       await tester.pump(const Duration(seconds: 2));
       await settle(tester);
-      expect(find.text(Strings.usbHint), findsNothing);
+      expect(find.text(strings.usbHint), findsNothing);
       expect(find.text('Radio on the USB cable'), findsOneWidget);
     });
 
@@ -313,7 +313,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text(Strings.usbHint), findsOneWidget);
+      expect(find.text(strings.usbHint), findsOneWidget);
       await press(tester, 'Open location settings');
       expect(rig.permissions.calls, ['openLocationSettings']);
       expect(find.widgetWithText(FilledButton, 'Open location settings'), findsOneWidget);
@@ -346,7 +346,7 @@ void main() {
       final rig = await switchedOff(tester);
       rig.permissions.bluetooth = false;
       await startPairing(tester, rig);
-      expect(find.text(Strings.locationWhy), findsOneWidget);
+      expect(find.text(strings.locationWhy), findsOneWidget);
       await press(tester, 'Continue');
       expect(find.text('Switch on Location on the phone'), findsOneWidget);
       rig.permissions.locationOn = true;
@@ -436,7 +436,7 @@ void main() {
       seeTwo(rig);
       await settle(tester);
       expect(tester.getTopLeft(find.text('Radio on the USB cable')).dy, lessThan(tester.getTopLeft(find.text(boxName)).dy));
-      expect(Strings.usbDetail(''), 'Plugged into the phone');
+      expect(strings.usbDetail(''), 'Plugged into the phone');
     });
 
     testWidgets('with none found, one line on what to do comes after 4 seconds, not at once, and goes when one shows up', (tester) async {
@@ -465,7 +465,7 @@ void main() {
       expect(find.text('Your radio did not show up'), findsOneWidget);
       expect(words(tester, 'no-radio'), 'Check that it is switched on and close to the phone, then search again.');
       expect(find.byKey(const Key('hold-close')), findsNothing);
-      expect(find.text(Strings.usbHint), findsOneWidget);
+      expect(find.text(strings.usbHint), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.widgetWithText(FilledButton, 'Search again'), findsOneWidget);
       final scans = rig.ble.calls.where((c) => c == 'startScan').length;
@@ -684,23 +684,23 @@ void main() {
   group('the words of the first run', () {
     test('no sentence has a radio word, a Bluetooth word or a code in it', () {
       final said = [
-        Strings.welcome, Strings.welcomeReady, Strings.pairRadio,
-        Strings.findRadio, Strings.bluetoothWhy, Strings.locationWhy,
-        Strings.bluetoothRefusedTitle, Strings.bluetoothRefused,
-        Strings.refusedForGood(location: true), Strings.refusedForGood(location: false),
-        Strings.locationOffTitle, Strings.locationOff,
-        Strings.lookingForRadio, Strings.whichRadio, Strings.holdClose, Strings.noRadioTitle, Strings.noRadioFound,
-        Strings.pinWhere, Strings.usbRadio, Strings.usbDetail('Heltec V3'), Strings.usbHint,
-        Strings.signalStrong, Strings.signalGood, Strings.signalWeak,
-        Strings.faultAwayTitle, Strings.faultAway, Strings.faultPinTitle, Strings.faultPin,
-        Strings.faultForgottenTitle, Strings.faultBluetoothOffTitle, Strings.faultBluetoothOff,
-        Strings.faultDroppedTitle, Strings.faultDropped, Strings.faultOtherTitle, Strings.faultSilentTitle,
-        Strings.faultRestart, Strings.faultUsbTitle, Strings.faultUsb,
-        Strings.notificationsTitle, Strings.notificationsWhy, Strings.notificationsOffTitle, Strings.notificationsOff,
-        Strings.nameTitle, Strings.nameWhy('A0A1A2A3'), Strings.nameWhy(''), Strings.yourName, Strings.skipForNow,
-        Strings.areaTitle, Strings.areaWhy('SE'), Strings.areaSafe, Strings.areaSwitch('SE'), Strings.areaKeep,
-        Strings.pickClosest, Strings.peopleHow,
-        Strings.emptyNoChats, Strings.emptyWithGroup('Public'), Strings.openGroup('Public'),
+        strings.welcome, strings.welcomeReady, strings.pairRadio,
+        strings.findRadio, strings.bluetoothWhy, strings.locationWhy,
+        strings.bluetoothRefusedTitle, strings.bluetoothRefused,
+        strings.refusedForGood(location: true), strings.refusedForGood(location: false),
+        strings.locationOffTitle, strings.locationOff,
+        strings.lookingForRadio, strings.whichRadio, strings.holdClose, strings.noRadioTitle, strings.noRadioFound,
+        strings.pinWhere, strings.usbRadio, strings.usbDetail('Heltec V3'), strings.usbHint,
+        strings.signalStrong, strings.signalGood, strings.signalWeak,
+        strings.faultAwayTitle, strings.faultAway, strings.faultPinTitle, strings.faultPin,
+        strings.faultForgottenTitle, strings.faultBluetoothOffTitle, strings.faultBluetoothOff,
+        strings.faultDroppedTitle, strings.faultDropped, strings.faultOtherTitle, strings.faultSilentTitle,
+        strings.faultRestart, strings.faultUsbTitle, strings.faultUsb,
+        strings.notificationsTitle, strings.notificationsWhy, strings.notificationsOffTitle, strings.notificationsOff,
+        strings.nameTitle, strings.nameWhy('A0A1A2A3'), strings.nameWhy(''), strings.yourName, strings.skipForNow,
+        strings.areaTitle, strings.areaWhy('SE'), strings.areaSafe, strings.areaSwitch('SE'), strings.areaKeep,
+        strings.pickClosest, strings.peopleHow,
+        strings.emptyNoChats, strings.emptyWithGroup('Public'), strings.openGroup('Public'),
       ];
       for (final words in said) {
         final lower = '${words.toLowerCase()} ';
@@ -712,8 +712,8 @@ void main() {
         expect(RegExp(r'[.?] ').allMatches(words).length, lessThanOrEqualTo(1), reason: 'at most two sentences: "$words"');
       }
       // "Unpair" is the word on the button the person has to find in the phone's own settings.
-      expect(Strings.faultForgotten, isNot(contains('bond')));
-      expect(Strings.faultForgotten.toLowerCase(), isNot(contains('pairing')));
+      expect(strings.faultForgotten, isNot(contains('bond')));
+      expect(strings.faultForgotten.toLowerCase(), isNot(contains('pairing')));
     });
   });
 
@@ -789,7 +789,7 @@ void main() {
       await settle(tester);
       await press(tester, boxName);
       await closed(tester);
-      expect(find.text(Strings.notificationsWhy), findsNothing);
+      expect(find.text(strings.notificationsWhy), findsNothing);
       expect(find.byType(FirstRunScreen), findsNothing);
       expect(statusLine(tester), 'Connected. Waiting to hear other radios.');
     });
@@ -866,7 +866,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('name')), 'Tall-7');
       await tester.pump();
       await press(tester, 'Continue');
-      expect(words(tester, 'problem'), Strings.radioNoAnswer);
+      expect(words(tester, 'problem'), strings.radioNoAnswer);
       expect(find.text('What should people call you?'), findsOneWidget);
       rig.radio.refuseName = false;
       await press(tester, 'Continue');
@@ -954,7 +954,7 @@ void main() {
       rig.radio.refuseSettings = true;
       await pairBox(tester, rig);
       await press(tester, 'Set it for Sweden');
-      expect(words(tester, 'problem'), Strings.radioNoAnswer);
+      expect(words(tester, 'problem'), strings.radioNoAnswer);
       expect(find.text('Your radio is set for another area'), findsOneWidget);
     });
 

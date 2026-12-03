@@ -1,6 +1,6 @@
 lib/src/background/message_notices.dart
 ----
-        title: sender == null ? arrival.title : Strings.senderInGroup(sender, arrival.title),
+        title: sender == null ? arrival.title : strings.senderInGroup(sender, arrival.title),
 ----
         title: arrival.title,
 ----
@@ -10,7 +10,7 @@ lib/src/background/message_notices.dart
 ----
         text: arrival.text,
 ----
-        text: sender == null ? arrival.text : Strings.fromSender(sender, arrival.text),
+        text: sender == null ? arrival.text : strings.fromSender(sender, arrival.text),
 ----
 test/background/background_test.dart
 ====
@@ -24,25 +24,25 @@ test/background/background_test.dart
 ====
 lib/src/background/link_service.dart
 ----
-return const NoticeWords(Strings.serviceConnected);
+return const NoticeWords(strings.serviceConnected);
 ----
-return const NoticeWords(Strings.connected);
-----
-test/background/background_test.dart
-====
-lib/src/background/radio_gone.dart
-----
-  LinkFault.bluetoothOff => const NoticeWords(Strings.goneBluetoothOff, Strings.goneBluetoothOffDo),
-----
-  LinkFault.bluetoothOff => const NoticeWords(Strings.goneOutOfReach, Strings.goneOutOfReachDo),
+return const NoticeWords(strings.connected);
 ----
 test/background/background_test.dart
 ====
 lib/src/background/radio_gone.dart
 ----
-  LinkFault.permissionMissing => const NoticeWords(Strings.goneNotAllowed, Strings.goneNotAllowedDo),
+  LinkFault.bluetoothOff => const NoticeWords(strings.goneBluetoothOff, strings.goneBluetoothOffDo),
 ----
-  LinkFault.permissionMissing => const NoticeWords(Strings.gonePairingLost, Strings.gonePairingLostDo),
+  LinkFault.bluetoothOff => const NoticeWords(strings.goneOutOfReach, strings.goneOutOfReachDo),
+----
+test/background/background_test.dart
+====
+lib/src/background/radio_gone.dart
+----
+  LinkFault.permissionMissing => const NoticeWords(strings.goneNotAllowed, strings.goneNotAllowedDo),
+----
+  LinkFault.permissionMissing => const NoticeWords(strings.gonePairingLost, strings.gonePairingLostDo),
 ----
 test/background/background_test.dart
 ====

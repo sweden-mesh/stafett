@@ -14,20 +14,20 @@ class TicksScreen extends StatelessWidget {
   const TicksScreen({super.key});
 
   /// The marks in the order a message goes through them, the two problems last.
-  static const List<(DeliveryState, String)> marks = [
-    (DeliveryState.sending, Strings.tickSending),
-    (DeliveryState.sent, Strings.tickSent),
-    (DeliveryState.delivered, Strings.tickDelivered),
-    (DeliveryState.repeated, Strings.tickPassedOn),
-    (DeliveryState.notConfirmed, Strings.tickMaybe),
-    (DeliveryState.failed, Strings.tickFailed),
+  static final List<(DeliveryState, String)> marks = [
+    (DeliveryState.sending, strings.tickSending),
+    (DeliveryState.sent, strings.tickSent),
+    (DeliveryState.delivered, strings.tickDelivered),
+    (DeliveryState.repeated, strings.tickPassedOn),
+    (DeliveryState.notConfirmed, strings.tickMaybe),
+    (DeliveryState.failed, strings.tickFailed),
   ];
 
   @override
   Widget build(BuildContext context) {
     final colors = StafettColors.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text(Strings.ticksTitle)),
+      appBar: AppBar(title: Text(strings.ticksTitle)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.l, Space.l),
         children: [
@@ -64,9 +64,9 @@ class TicksScreen extends StatelessWidget {
               ),
             ),
           // What no mark says, at the size of the rest: it is the thing people get wrong.
-          Text(Strings.ticksNotRead, key: const Key('ticks-not-read'), style: StafettType.body.copyWith(color: colors.ink)),
+          Text(strings.ticksNotRead, key: const Key('ticks-not-read'), style: StafettType.body.copyWith(color: colors.ink)),
           const SizedBox(height: Space.m),
-          Text(Strings.ticksHow, style: StafettType.meta.copyWith(color: colors.inkMuted)),
+          Text(strings.ticksHow, style: StafettType.meta.copyWith(color: colors.inkMuted)),
         ],
       ),
     );

@@ -75,13 +75,13 @@ void main() {
 
   group('the words', () {
     test('the region in use and why, for every source', () {
-      expect(Strings.regionInUse(const ScopeChoice('se-xxx', ScopeSource.learned)), 'In use: se-xxx, heard from the radios nearby.');
-      expect(Strings.regionInUse(const ScopeChoice('se', ScopeSource.country)), 'In use: se, the usual one in this country.');
-      expect(Strings.regionInUse(const ScopeChoice(null, ScopeSource.none)), 'In use: none. No radio nearby has said one.');
-      expect(Strings.regionInUse(const ScopeChoice('se-xxx', ScopeSource.chosen)), 'In use: se-xxx, chosen by you.');
-      expect(Strings.regionInUse(const ScopeChoice(null, ScopeSource.chosen)), 'In use: none, chosen by you.');
-      expect(Strings.regionInUse(const ScopeChoice('se-xxx', ScopeSource.radio)), 'The radio decides. It had se-xxx when Stafett last asked.');
-      expect(Strings.regionInUse(const ScopeChoice(null, ScopeSource.radio)), 'The radio decides. It had none when Stafett last asked.');
+      expect(strings.regionInUse(const ScopeChoice('se-xxx', ScopeSource.learned)), 'In use: se-xxx, heard from the radios nearby.');
+      expect(strings.regionInUse(const ScopeChoice('se', ScopeSource.country)), 'In use: se, the usual one in this country.');
+      expect(strings.regionInUse(const ScopeChoice(null, ScopeSource.none)), 'In use: none. No radio nearby has said one.');
+      expect(strings.regionInUse(const ScopeChoice('se-xxx', ScopeSource.chosen)), 'In use: se-xxx, chosen by you.');
+      expect(strings.regionInUse(const ScopeChoice(null, ScopeSource.chosen)), 'In use: none, chosen by you.');
+      expect(strings.regionInUse(const ScopeChoice('se-xxx', ScopeSource.radio)), 'The radio decides. It had se-xxx when Stafett last asked.');
+      expect(strings.regionInUse(const ScopeChoice(null, ScopeSource.radio)), 'The radio decides. It had none when Stafett last asked.');
     });
 
     test('a typed region is taken as the controller takes it, or not at all', () {
@@ -94,16 +94,16 @@ void main() {
     });
 
     test('the radios nearby that pass messages on, in plain words', () {
-      expect(Strings.radiosNearby(0), 'Waiting to hear other radios.');
-      expect(Strings.radiosNearby(0), Strings.statusConnected(0).substring('Connected. '.length), reason: 'the status line\'s words');
-      expect(Strings.radiosNearby(1), 'Radios nearby that pass messages on: 1');
-      expect(Strings.radiosNearby(12), 'Radios nearby that pass messages on: 12');
+      expect(strings.radiosNearby(0), 'Waiting to hear other radios.');
+      expect(strings.radiosNearby(0), strings.statusConnected(0).substring('Connected. '.length), reason: 'the status line\'s words');
+      expect(strings.radiosNearby(1), 'Radios nearby that pass messages on: 1');
+      expect(strings.radiosNearby(12), 'Radios nearby that pass messages on: 12');
     });
 
     test('the radio\'s list, with and without a known room', () {
-      expect(Strings.contactsOnRadio(41, 350), 'People and radios your radio remembers: 41 of 350');
-      expect(Strings.contactsOnRadio(41, 0), 'People and radios your radio remembers: 41');
-      expect(Strings.contactsTidy(80), startsWith('When the list is 80 % full, Stafett removes'));
+      expect(strings.contactsOnRadio(41, 350), 'People and radios your radio remembers: 41 of 350');
+      expect(strings.contactsOnRadio(41, 0), 'People and radios your radio remembers: 41');
+      expect(strings.contactsTidy(80), startsWith('When the list is 80 % full, Stafett removes'));
     });
 
     test('a key is shown in groups of 8 and copied unbroken', () {
@@ -343,7 +343,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('name')), 'Tall-8 Cabin');
       await tester.pump();
       await press(tester, 'Save the name');
-      expect(words(tester, 'name-problem'), Strings.radioNoAnswer);
+      expect(words(tester, 'name-problem'), strings.radioNoAnswer);
       expect(find.byKey(const Key('name')), findsOneWidget);
       expect(words(tester, 'radio-name'), 'Tall-7 Mobile');
       rig.radio.refuseName = false;
@@ -411,7 +411,7 @@ void main() {
       rig.radio.refuseSettings = true;
       await openMyRadio(tester, rig);
       await press(tester, 'Set it for Sweden');
-      expect(words(tester, 'settings-problem'), Strings.radioNoAnswer);
+      expect(words(tester, 'settings-problem'), strings.radioNoAnswer);
       expect(enabled(tester, 'Set it for Sweden'), isTrue);
       rig.radio.refuseSettings = false;
       await press(tester, 'Set it for Sweden');
@@ -622,7 +622,7 @@ void main() {
       await hearRegion(tester, rig, 'se-xxx', repeater: 1);
       expect(words(tester, 'region-in-use'), 'In use: se-xxx, heard from the radios nearby.');
       expect(chosenOf(tester), ['region-automatic']);
-      for (final what in [Strings.regionAutomaticWhat, Strings.regionNoneWhat, Strings.regionRadioCannot, Strings.regionNamedWhat]) {
+      for (final what in [strings.regionAutomaticWhat, strings.regionNoneWhat, strings.regionRadioCannot, strings.regionNamedWhat]) {
         expect(find.text(what), findsOneWidget);
       }
     });
@@ -668,11 +668,11 @@ void main() {
       final rig = await openRig(tester, kept: kept);
       await openMyRadio(tester, rig);
       await openAdvanced(tester);
-      expect(words(tester, 'region-form'), Strings.regionNameForm);
+      expect(words(tester, 'region-form'), strings.regionNameForm);
       expect(enabled(tester, 'Use this region'), isFalse, reason: 'nothing typed');
       await tester.enterText(find.byKey(const Key('region-name')), ' #SE-Xxx ');
       await tester.pump();
-      expect(words(tester, 'region-form'), Strings.regionNameForm);
+      expect(words(tester, 'region-form'), strings.regionNameForm);
       await press(tester, 'Use this region');
       expect(rig.sent.where((f) => f[0] == cmdSetScope).last, setScope('se-xxx'));
       expect(words(tester, 'region-in-use'), 'In use: se-xxx, chosen by you.');
@@ -690,7 +690,7 @@ void main() {
       for (final bad in ['Se xxx!', 'se_xxx', '-se', 'a' * 31]) {
         await tester.enterText(find.byKey(const Key('region-name')), bad);
         await tester.pump();
-        expect(words(tester, 'region-form'), Strings.regionNameBad, reason: bad);
+        expect(words(tester, 'region-form'), strings.regionNameBad, reason: bad);
         expect(enabled(tester, 'Use this region'), isFalse, reason: bad);
       }
       await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -699,7 +699,7 @@ void main() {
       expect(chosenOf(tester), ['region-automatic']);
       await tester.enterText(find.byKey(const Key('region-name')), 'a' * 30);
       await tester.pump();
-      expect(words(tester, 'region-form'), Strings.regionNameForm);
+      expect(words(tester, 'region-form'), strings.regionNameForm);
       expect(enabled(tester, 'Use this region'), isTrue);
     });
 
@@ -725,8 +725,8 @@ void main() {
       await openMyRadio(tester, rig);
       await openAdvanced(tester);
       expect(rig.radio.scope, 'se');
-      expect(find.text(Strings.regionRadioWhat), findsOneWidget);
-      expect(find.text(Strings.regionRadioCannot), findsNothing);
+      expect(find.text(strings.regionRadioWhat), findsOneWidget);
+      expect(find.text(strings.regionRadioCannot), findsNothing);
       await tapKey(tester, 'region-radio');
       expect(rig.sent.where((f) => f[0] == cmdSetScope).last, setScope('<auto>'));
       expect(rig.radio.learning, isTrue);
@@ -748,7 +748,7 @@ void main() {
       await openMyRadio(tester, rig);
       await openAdvanced(tester);
       expect(find.text('This radio cannot pick a region by itself.'), findsOneWidget);
-      expect(find.text(Strings.regionRadioWhat), findsNothing);
+      expect(find.text(strings.regionRadioWhat), findsNothing);
       final sent = rig.sent.length;
       await tapKey(tester, 'region-radio');
       expect(rig.sent.length, sent);

@@ -1,0 +1,9 @@
+# The words of the app. A language is one file, lib/l10n/app_<language>.arb; the code is generated
+# from the files at every build (`flutter pub get`, `flutter test`, `flutter build`) and is not kept in git.
+arb-dir: lib/l10n
+template-arb-file: app_en.arb
+output-dir: lib/src/ui/l10n
+output-localization-file: app_localizations.dart
+output-class: AppLocalizations
+nullable-getter: false
+preferred-supported-locales: [en]

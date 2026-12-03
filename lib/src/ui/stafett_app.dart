@@ -38,10 +38,31 @@ class StafettApp extends StatelessWidget {
   /// For tests: take the screen's size and settings from the widget above, not from the device.
   final bool useInheritedMediaQuery;
 
+  /// The words follow the language the app is shown in. A screen reads them from [strings] and does
+  /// not know when the phone's language changes, so every screen that is open is then built again.
+  static Widget _inTheLanguage(BuildContext context, Widget? child) {
+    final words = AppLocalizations.of(context);
+    if (words.localeName != strings.localeName) {
+      void again(Element element) {
+        element.markNeedsBuild();
+        element.visitChildren(again);
+      }
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) again(context as Element);
+      });
+    }
+    useStrings(words);
+    return child!;
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: Strings.appName,
+      title: appName,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      builder: _inTheLanguage,
       debugShowCheckedModeBanner: false,
       navigatorKey: navigatorKey,
       // ignore: deprecated_member_use

@@ -23,7 +23,7 @@ class BleScanner {
       await _radio.startScan(timeout);
     } catch (error) {
       final fault = bleFault(error, bonded: false, settingUp: true);
-      throw LinkException(fault.fault, fault.words);
+      throw LinkException(fault.fault, fault.words, fault.about);
     }
   }
 
@@ -83,6 +83,7 @@ class BleLink extends LinkBase {
   StreamSubscription<Uint8List>? _notifySubscription;
   Timer? _timer;
   String _words = '';
+  FaultDetail? _about;
   int _mtu = 23;
   int _run = 0;
   int _tries = 0;
@@ -112,8 +113,8 @@ class BleLink extends LinkBase {
     final fault = await _attempt();
     if (fault == null) return;
     // Stopped from outside while connecting: by close(), or by Bluetooth being switched off.
-    if (identical(fault, _closed) && this.fault != null) throw LinkException(this.fault!, _words);
-    throw LinkException(fault.fault, fault.words);
+    if (identical(fault, _closed) && this.fault != null) throw LinkException(this.fault!, _words, _about);
+    throw LinkException(fault.fault, fault.words, fault.about);
   }
 
   static const BleFault _closed = BleFault(LinkFault.other, 'closed');
@@ -202,6 +203,7 @@ class BleLink extends LinkBase {
 
   void _fail(BleFault fault) {
     _words = fault.words;
+    _about = fault.about;
     setState(LinkState.off, fault: fault.fault);
   }
 
@@ -247,7 +249,7 @@ class BleLink extends LinkBase {
       await _device!.write(frame);
     } on BleFailure catch (error) {
       final fault = bleFault(error, bonded: _bonded, settingUp: false);
-      throw LinkException(fault.fault, fault.words);
+      throw LinkException(fault.fault, fault.words, fault.about);
     }
   }
 

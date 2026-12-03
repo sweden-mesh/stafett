@@ -114,7 +114,7 @@ test/background/background_test.dart
 ====
 lib/src/background/message_notices.dart
 ----
-text: sender == null ? arrival.text : Strings.fromSender(sender, arrival.text),
+text: sender == null ? arrival.text : strings.fromSender(sender, arrival.text),
 ----
 text: arrival.text,
 ----
@@ -249,9 +249,9 @@ test/background/background_test.dart
 ====
 lib/src/background/radio_gone.dart
 ----
-radioName == null || radioName.isEmpty ? Strings.theRadio
+radioName == null || radioName.isEmpty ? strings.theRadio
 ----
-radioName == null ? Strings.theRadio
+radioName == null ? strings.theRadio
 ----
 test/background/background_test.dart
 ====

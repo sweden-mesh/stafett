@@ -71,7 +71,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
   Future<void> _join() async {
     if (_joining) return;
     if (ChannelList.hashtagName(_channelName.text) == null) {
-      setState(() => _joinFault = Strings.channelNameBad);
+      setState(() => _joinFault = strings.channelNameBad);
       return;
     }
     setState(() {
@@ -82,9 +82,9 @@ class _NewChatScreenState extends State<NewChatScreen> {
       final slot = await _app.channels.joinHashtag(_channelName.text);
       await _open(ConversationId.channel(slot), slot.name);
     } on RadioNoRoom {
-      _joinFault = Strings.channelsFull;
+      _joinFault = strings.channelsFull;
     } on RadioException {
-      _joinFault = Strings.radioNoAnswer;
+      _joinFault = strings.radioNoAnswer;
     } finally {
       if (mounted) setState(() => _joining = false);
     }
@@ -110,7 +110,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
     return [
       Padding(
         padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.l, 0),
-        child: Text(Strings.peopleHow, key: const Key('people-how'), style: muted),
+        child: Text(strings.peopleHow, key: const Key('people-how'), style: muted),
       ),
       if (started && (widget.hello?.enabled ?? false))
         Align(
@@ -121,7 +121,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
             child: TextButton(
               key: const Key('tell-nearby'),
               onPressed: _telling ? null : _tell,
-              child: const Text(Strings.tellNearby),
+              child: Text(strings.tellNearby),
             ),
           ),
         ),
@@ -132,9 +132,9 @@ class _NewChatScreenState extends State<NewChatScreen> {
             liveRegion: true,
             child: Text(
               switch (told) {
-                HelloOutcome.sent => Strings.tellNearbyDone,
-                HelloOutcome.tooSoon => Strings.tellNearbyTooSoon,
-                HelloOutcome.failed || HelloOutcome.switchedOff => Strings.radioNoAnswer,
+                HelloOutcome.sent => strings.tellNearbyDone,
+                HelloOutcome.tooSoon => strings.tellNearbyTooSoon,
+                HelloOutcome.failed || HelloOutcome.switchedOff => strings.radioNoAnswer,
               },
               key: const Key('told'),
               style: told == HelloOutcome.failed ? StafettType.metaBold.copyWith(color: colors.warning) : muted,
@@ -147,7 +147,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text(Strings.newChat)),
+      appBar: AppBar(title: Text(strings.newChat)),
       body: RebuildOn(
         streams: [_app.contacts.changed, _app.channels.changed, _app.statuses],
         builder: _lists,
@@ -160,7 +160,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
     final channels = _app.channels.inUse;
     final people = [..._app.contacts.people]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final started = _app.status.isStarted;
-    if (!started && channels.isEmpty && people.isEmpty) return const _Words(Strings.notConnectedNoLists);
+    if (!started && channels.isEmpty && people.isEmpty) return _Words(strings.notConnectedNoLists);
 
     final wanted = _search.text.trim().toLowerCase();
     final searching = people.length + channels.length > NewChatScreen.searchAbove;
@@ -186,26 +186,26 @@ class _NewChatScreenState extends State<NewChatScreen> {
               controller: _search,
               autocorrect: false,
               onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(hintText: Strings.searchPeople),
+              decoration: InputDecoration(hintText: strings.searchPeople),
             ),
           ),
-        if (narrowed && shownPeople.isEmpty && shownChannels.isEmpty) const _Words(Strings.nobodyByThatName),
+        if (narrowed && shownPeople.isEmpty && shownChannels.isEmpty) _Words(strings.nobodyByThatName),
         if (shownPeople.isNotEmpty) ...[
-          const _Heading(Strings.people),
+          _Heading(strings.people),
           for (final person in shownPeople)
             _Pick(person.name, onTap: () => _open(ConversationId.contact(person), person.name)),
           if (!narrowed) ..._peopleHow(colors, started: started),
         ],
         if (shownChannels.isNotEmpty) ...[
-          const _Heading(Strings.channels),
+          _Heading(strings.channels),
           for (final slot in shownChannels)
             _Pick(slot.name, channel: true, onTap: () => _open(ConversationId.channel(slot), slot.name)),
         ],
         if (started) ...[
-          const _Heading(Strings.joinGroup),
+          _Heading(strings.joinGroup),
           Padding(
             padding: const EdgeInsets.fromLTRB(Space.m, 0, Space.m, Space.s + Space.xs),
-            child: Text(Strings.joinGroupWhat, style: StafettType.meta.copyWith(color: colors.inkMuted)),
+            child: Text(strings.joinGroupWhat, style: StafettType.meta.copyWith(color: colors.inkMuted)),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.m),
@@ -214,19 +214,19 @@ class _NewChatScreenState extends State<NewChatScreen> {
               children: [
                 Expanded(
                   child: Semantics(
-                    label: Strings.channelNameLabel,
+                    label: strings.channelNameLabel,
                     child: TextField(
                       key: const Key('channel-name'),
                       controller: _channelName,
                       autocorrect: false,
                       textInputAction: TextInputAction.done,
                       onSubmitted: (_) => _join(),
-                      decoration: const InputDecoration(hintText: Strings.channelNameHint),
+                      decoration: InputDecoration(hintText: strings.channelNameHint),
                     ),
                   ),
                 ),
                 const SizedBox(width: Space.s),
-                OutlinedButton(onPressed: _joining ? null : _join, child: const Text(Strings.join)),
+                OutlinedButton(onPressed: _joining ? null : _join, child: Text(strings.join)),
               ],
             ),
           ),
@@ -237,7 +237,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
             child: Text(fault, style: StafettType.metaBold.copyWith(color: colors.warning)),
           ),
         if (people.isEmpty) ...[
-          const _Heading(Strings.people),
+          _Heading(strings.people),
           ..._peopleHow(colors, started: started),
         ],
       ],

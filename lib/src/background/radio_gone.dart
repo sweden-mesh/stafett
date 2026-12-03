@@ -27,12 +27,12 @@ LinkHealth linkHealth(AppStatus status) {
 /// What the "radio disconnected" notification says: what happened, then what to do. The radio is
 /// "your radio" and not its name: the name is what other people call the person.
 NoticeWords radioGoneWords(LinkFault? fault) => switch (fault) {
-  LinkFault.bluetoothOff => const NoticeWords(Strings.goneBluetoothOff, Strings.goneBluetoothOffDo),
-  LinkFault.staleBond || LinkFault.pairingRefused => const NoticeWords(Strings.gonePairingLost, Strings.gonePairingLostDo),
-  LinkFault.permissionMissing => const NoticeWords(Strings.goneNotAllowed, Strings.goneNotAllowedDo),
-  LinkFault.outOfRange || LinkFault.radioGone || LinkFault.other || null => const NoticeWords(
-    Strings.goneOutOfReach,
-    Strings.goneOutOfReachDo,
+  LinkFault.bluetoothOff => NoticeWords(strings.goneBluetoothOff, strings.goneBluetoothOffDo),
+  LinkFault.staleBond || LinkFault.pairingRefused => NoticeWords(strings.gonePairingLost, strings.gonePairingLostDo),
+  LinkFault.permissionMissing => NoticeWords(strings.goneNotAllowed, strings.goneNotAllowedDo),
+  LinkFault.outOfRange || LinkFault.radioGone || LinkFault.other || null => NoticeWords(
+    strings.goneOutOfReach,
+    strings.goneOutOfReachDo,
   ),
 };
 

@@ -294,22 +294,22 @@ void main() {
 
   test('the words of the switch and of the channels are plain sentences', () {
     for (final words in [
-      Strings.stayConnectedOn,
-      Strings.stayConnectedOff,
-      Strings.notificationsRefused,
-      Strings.serviceChannelAbout,
-      Strings.messagesChannelAbout,
+      strings.stayConnectedOn,
+      strings.stayConnectedOff,
+      strings.notificationsRefused,
+      strings.serviceChannelAbout,
+      strings.messagesChannelAbout,
     ]) {
       expect(words.endsWith('.'), isTrue, reason: words);
       expect(words.contains('!'), isFalse, reason: words);
     }
-    expect(Strings.newMessages(3), '3 new messages');
+    expect(strings.newMessages(3), '3 new messages');
   });
 
   test('the two kinds of notification have plain names in the phone\'s settings', () {
-    expect(Strings.messagesChannel, 'New messages');
-    expect(Strings.serviceChannel, 'Staying connected to your radio');
-    for (final words in [Strings.messagesChannel, Strings.serviceChannel, Strings.messagesChannelAbout, Strings.serviceChannelAbout]) {
+    expect(strings.messagesChannel, 'New messages');
+    expect(strings.serviceChannel, 'Staying connected to your radio');
+    for (final words in [strings.messagesChannel, strings.serviceChannel, strings.messagesChannelAbout, strings.serviceChannelAbout]) {
       for (final never in ['Connection', 'service', 'channel', 'silent', 'foreground']) {
         expect(words.contains(never), isFalse, reason: '$never in "$words"');
       }

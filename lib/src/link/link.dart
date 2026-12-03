@@ -34,10 +34,39 @@ abstract class Link {
   Future<void> close();
 }
 
+/// What is known of a fault that has no plain words ([LinkFault.other]), as values: the screens
+/// make the words of their "Details" line from it, in the language in use.
+class FaultDetail {
+  /// Something answered, and it is no MeshCore radio.
+  const FaultDetail.notMeshCore() : notMeshCore = true, code = null, text = '';
+
+  /// Bluetooth failed, with the number the phone gave, or else its own text, or neither.
+  const FaultDetail.bluetooth({this.code, this.text = ''}) : notMeshCore = false;
+
+  final bool notMeshCore;
+  final int? code;
+  final String text;
+
+  @override
+  bool operator ==(Object other) =>
+      other is FaultDetail && other.notMeshCore == notMeshCore && other.code == code && other.text == text;
+
+  @override
+  int get hashCode => Object.hash(notMeshCore, code, text);
+
+  @override
+  String toString() => notMeshCore ? 'FaultDetail(not MeshCore)' : 'FaultDetail(Bluetooth, code $code, "$text")';
+}
+
 class LinkException implements Exception {
-  const LinkException(this.fault, [this.detail = '']);
+  const LinkException(this.fault, [this.detail = '', this.about]);
   final LinkFault fault;
+
+  /// A line for a log and for a test, in English. No screen shows it when there is [about].
   final String detail;
+
+  /// For the "Details" line of a fault with no plain words.
+  final FaultDetail? about;
 
   @override
   String toString() => 'LinkException(${fault.name}${detail.isEmpty ? '' : ': $detail'})';

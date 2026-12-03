@@ -72,10 +72,10 @@ class MessageNotices {
     await notifier.showMessage(
       MessageNotice(
         conversation: id,
-        title: sender == null ? arrival.title : Strings.senderInGroup(sender, arrival.title),
+        title: sender == null ? arrival.title : strings.senderInGroup(sender, arrival.title),
         text: arrival.text,
         count: count,
-        countWords: count > 1 ? Strings.newMessages(count) : null,
+        countWords: count > 1 ? strings.newMessages(count) : null,
         quiet: quiet,
       ),
     );

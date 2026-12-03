@@ -19,6 +19,13 @@ Flutter 3.47.9, Java 17, the Android SDK.
     flutter analyze && flutter test
     flutter build apk --debug --target-platform android-arm64
 
+## Languages
+
+Every sentence is in `lib/l10n/app_en.arb`. A second language is one more file beside it, for example
+`lib/l10n/app_sv.arb` with the same names: the code under `lib/src/ui/l10n/` is generated from the files by
+`flutter pub get` and by every build and test run, and is not kept in git. A sentence a file leaves out is
+shown in English.
+
 ## Layout
 
     lib/connector, lib/services, lib/utils   upstream's files, unchanged (see UPSTREAM)

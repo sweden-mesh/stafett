@@ -137,7 +137,7 @@ void main() {
   group('the time in the list', () {
     // A Thursday.
     final now = DateTime(2026, 12, 3, 12);
-    String at(DateTime at, {bool use24Hour = true}) => Strings.listTime(at, now, use24Hour: use24Hour);
+    String at(DateTime at, {bool use24Hour = true}) => strings.listTime(at, now, use24Hour: use24Hour);
 
     test('today: the time, by the phone\'s 24 or 12 hour setting', () {
       expect(at(DateTime(2026, 12, 3, 8, 5)), '08:05');
@@ -152,7 +152,7 @@ void main() {
     test('the day before, from its first minute to its last: "Yesterday"', () {
       expect(at(DateTime(2026, 12, 2, 23, 59)), 'Yesterday');
       expect(at(DateTime(2026, 12, 2, 0, 0)), 'Yesterday');
-      expect(Strings.listTime(DateTime(2026, 11, 30, 23), DateTime(2026, 12, 1, 0, 5), use24Hour: true), 'Yesterday', reason: 'across a month');
+      expect(strings.listTime(DateTime(2026, 11, 30, 23), DateTime(2026, 12, 1, 0, 5), use24Hour: true), 'Yesterday', reason: 'across a month');
     });
 
     test('two to six days before: the weekday', () {
@@ -172,8 +172,8 @@ void main() {
 
     test('another year: the year too, also on the same day and month', () {
       expect(at(DateTime(2025, 12, 3, 12)), '3 Dec 2025');
-      expect(Strings.listTime(DateTime(2026, 12, 31, 22), DateTime(2027, 1, 1, 9), use24Hour: true), 'Yesterday', reason: 'the night before is yesterday in any year');
-      expect(Strings.listTime(DateTime(2026, 12, 20), DateTime(2027, 1, 1, 9), use24Hour: true), '20 Dec 2026');
+      expect(strings.listTime(DateTime(2026, 12, 31, 22), DateTime(2027, 1, 1, 9), use24Hour: true), 'Yesterday', reason: 'the night before is yesterday in any year');
+      expect(strings.listTime(DateTime(2026, 12, 20), DateTime(2027, 1, 1, 9), use24Hour: true), '20 Dec 2026');
     });
 
     test('a day after today, from a clock that was wrong, is a date and never a weekday', () {
@@ -184,19 +184,19 @@ void main() {
 
     test('a day is counted by the calendar, also in a week when the clocks change', () {
       // In zones with summer time the Sunday is 23 or 25 hours long; elsewhere this is a plain week.
-      expect(Strings.listTime(DateTime(2026, 3, 28, 23, 30), DateTime(2026, 3, 30, 0, 30), use24Hour: true), 'Saturday');
-      expect(Strings.listTime(DateTime(2026, 10, 24, 0, 30), DateTime(2026, 10, 25, 23, 30), use24Hour: true), 'Yesterday');
+      expect(strings.listTime(DateTime(2026, 3, 28, 23, 30), DateTime(2026, 3, 30, 0, 30), use24Hour: true), 'Saturday');
+      expect(strings.listTime(DateTime(2026, 10, 24, 0, 30), DateTime(2026, 10, 25, 23, 30), use24Hour: true), 'Yesterday');
     });
   });
 
   test('the unread badge says the count, and "99+" above 99', () {
-    expect(Strings.unreadBadge(1), '1');
-    expect(Strings.unreadBadge(99), '99');
-    expect(Strings.unreadBadge(100), '99+');
+    expect(strings.unreadBadge(1), '1');
+    expect(strings.unreadBadge(99), '99');
+    expect(strings.unreadBadge(100), '99+');
   });
 
   test('the count of unread messages is said in words for a screen reader', () {
-    expect(Strings.unread(1), '1 unread message');
-    expect(Strings.unread(2), '2 unread messages');
+    expect(strings.unread(1), '1 unread message');
+    expect(strings.unread(2), '2 unread messages');
   });
 }

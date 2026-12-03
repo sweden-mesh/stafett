@@ -23,13 +23,13 @@ class PhoneNotifier implements Notifier {
   /// The tag of the one "radio disconnected" notification; a conversation's is its id.
   static const String radioTag = 'radio';
 
-  static const Map<String, Object?> _serviceChannel = {
-    'channelName': Strings.serviceChannel,
-    'channelAbout': Strings.serviceChannelAbout,
+  static Map<String, Object?> get _serviceChannel => {
+    'channelName': strings.serviceChannel,
+    'channelAbout': strings.serviceChannelAbout,
   };
-  static const Map<String, Object?> _messagesChannel = {
-    'channelName': Strings.messagesChannel,
-    'channelAbout': Strings.messagesChannelAbout,
+  static Map<String, Object?> get _messagesChannel => {
+    'channelName': strings.messagesChannel,
+    'channelAbout': strings.messagesChannelAbout,
   };
 
   /// One listener, the app's shell: a tap that started the app waits here until it listens.

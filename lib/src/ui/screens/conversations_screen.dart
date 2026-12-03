@@ -129,7 +129,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     );
   }
 
-  void _openLicences() => showLicensePage(context: context, applicationName: Strings.appName);
+  void _openLicences() => showLicensePage(context: context, applicationName: appName);
 
   /// The three dots. "My radio" is in it once a radio is chosen; the rest is there from the start.
   Widget _menu() => _Menu(
@@ -176,13 +176,13 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                             ? FilledButton(
                                 key: const Key('fix-connect'),
                                 onPressed: widget.onPairRadio,
-                                child: const Text(Strings.pairRadio),
+                                child: Text(strings.pairRadio),
                               )
                             : words.isFault
                             ? OutlinedButton(
                                 key: const Key('fix-search'),
                                 onPressed: widget.onPairRadio,
-                                child: const Text(Strings.searchForRadios),
+                                child: Text(strings.searchForRadios),
                               )
                             : null,
                       );
@@ -203,10 +203,10 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                                 final groups = widget.app.channels.inUse;
                                 final first = groups.isEmpty ? null : groups.first;
                                 return _Empty(
-                                  first == null ? Strings.emptyNoChats : Strings.emptyWithGroup(first.name),
+                                  first == null ? strings.emptyNoChats : strings.emptyWithGroup(first.name),
                                   // Why nobody is here yet, where a newcomer looks for their friend.
-                                  more: widget.app.contacts.people.isEmpty ? Strings.peopleHow : null,
-                                  action: first == null ? null : Strings.openGroup(first.name),
+                                  more: widget.app.contacts.people.isEmpty ? strings.peopleHow : null,
+                                  action: first == null ? null : strings.openGroup(first.name),
                                   onAction: first == null ? null : () => _openGroup(first),
                                 );
                               },
@@ -247,7 +247,7 @@ class _Menu extends StatelessWidget {
   Widget build(BuildContext context) {
     return PopupMenuButton<VoidCallback>(
       key: const Key('menu'),
-      tooltip: Strings.more,
+      tooltip: strings.more,
       icon: const Icon(Icons.more_vert),
       popUpAnimationStyle: AnimationStyle.noAnimation,
       // Under the dots, so that they stay in view while the menu is open.
@@ -258,9 +258,9 @@ class _Menu extends StatelessWidget {
       onSelected: (open) => open(),
       itemBuilder: (_) => [
         if (onOpenRadio != null)
-          PopupMenuItem<VoidCallback>(value: onOpenRadio, height: Shape.touch, child: const Text(Strings.myRadio)),
-        PopupMenuItem<VoidCallback>(value: onOpenTicks, height: Shape.touch, child: const Text(Strings.ticksTitle)),
-        PopupMenuItem<VoidCallback>(value: onOpenLicences, height: Shape.touch, child: const Text(Strings.licences)),
+          PopupMenuItem<VoidCallback>(value: onOpenRadio, height: Shape.touch, child: Text(strings.myRadio)),
+        PopupMenuItem<VoidCallback>(value: onOpenTicks, height: Shape.touch, child: Text(strings.ticksTitle)),
+        PopupMenuItem<VoidCallback>(value: onOpenLicences, height: Shape.touch, child: Text(strings.licences)),
       ],
     );
   }
@@ -326,7 +326,7 @@ class _Header extends StatelessWidget {
                   children: [
                     Semantics(
                       header: true,
-                      child: Text(Strings.appName, maxLines: 1, style: StafettType.title.copyWith(color: colors.ink)),
+                      child: Text(appName, maxLines: 1, style: StafettType.title.copyWith(color: colors.ink)),
                     ),
                     const SizedBox(height: Space.xs),
                     Row(
@@ -404,11 +404,11 @@ class _Welcome extends StatelessWidget {
                     const SizedBox(height: Space.l),
                     Semantics(
                       header: true,
-                      child: Text(Strings.appName, style: StafettType.display.copyWith(color: colors.ink)),
+                      child: Text(appName, style: StafettType.display.copyWith(color: colors.ink)),
                     ),
                     const SizedBox(height: Space.m),
                     Text(
-                      Strings.welcome,
+                      strings.welcome,
                       key: const Key('welcome'),
                       textAlign: TextAlign.center,
                       style: StafettType.body.copyWith(color: colors.ink),
@@ -427,13 +427,13 @@ class _Welcome extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(bottom: Space.m),
                     child: Text(
-                      Strings.welcomeReady,
+                      strings.welcomeReady,
                       textAlign: TextAlign.center,
                       // The one instruction on the screen: in ink, not muted.
                       style: StafettType.meta.copyWith(color: colors.ink),
                     ),
                   ),
-                  FilledButton(onPressed: onPairRadio, child: const Text(Strings.pairRadio)),
+                  FilledButton(onPressed: onPairRadio, child: Text(strings.pairRadio)),
                 ],
               ),
             ),
@@ -537,7 +537,7 @@ class _NewChatButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: Strings.newChat,
+      label: strings.newChat,
       button: true,
       child: SizedBox(
         width: Shape.floating,
@@ -631,7 +631,7 @@ class _Row extends StatelessWidget {
                         if (at != null) ...[
                           const SizedBox(width: Space.s),
                           Text(
-                            Strings.listTime(at.toLocal(), now, use24Hour: MediaQuery.alwaysUse24HourFormatOf(context)),
+                            strings.listTime(at.toLocal(), now, use24Hour: MediaQuery.alwaysUse24HourFormatOf(context)),
                             maxLines: 1,
                             style: isUnread
                                 ? StafettType.metaBold.copyWith(color: colors.ink)
@@ -678,12 +678,12 @@ class _Preview extends StatelessWidget {
     final style = unread
         ? StafettType.metaBold.copyWith(color: colors.ink)
         : StafettType.meta.copyWith(color: colors.inkMuted);
-    if (message == null) return Text(Strings.noMessagesYet, style: style, maxLines: 1);
+    if (message == null) return Text(strings.noMessagesYet, style: style, maxLines: 1);
     final state = message.state;
     if (!message.outgoing || state == null) {
       final name = message.senderName;
       return Text(
-        name == null ? message.text : Strings.fromSender(name, message.text),
+        name == null ? message.text : strings.fromSender(name, message.text),
         style: style,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
@@ -730,7 +730,7 @@ class _Unread extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = StafettColors.of(context);
     return Semantics(
-      label: Strings.unread(count),
+      label: strings.unread(count),
       child: ExcludeSemantics(
         child: Container(
           key: const Key('unread'),
@@ -739,7 +739,7 @@ class _Unread extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 6),
           alignment: Alignment.center,
           decoration: ShapeDecoration(color: colors.accent, shape: const StadiumBorder()),
-          child: Text(Strings.unreadBadge(count), style: StafettType.metaBold.copyWith(color: colors.onAccent, height: 1)),
+          child: Text(strings.unreadBadge(count), style: StafettType.metaBold.copyWith(color: colors.onAccent, height: 1)),
         ),
       ),
     );

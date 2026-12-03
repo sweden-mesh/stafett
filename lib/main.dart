@@ -16,6 +16,7 @@ import 'src/link/chosen_link.dart';
 import 'src/store/sqflite_chat_store.dart';
 import 'src/ui/screens/first_run_screen.dart';
 import 'src/ui/stafett_shell.dart';
+import 'src/ui/strings.dart';
 
 /// The setup advert is a transmission that every repeater in reach passes on. A release build sends
 /// it; any other build does only when it is built with `--dart-define=STAFETT_SETUP_ADVERT=true`.
@@ -26,6 +27,8 @@ const bool setupAdvertOn = bool.fromEnvironment(
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // The notifications are written before any screen is: their words need the language now.
+  useStrings(stringsFor(PlatformDispatcher.instance.locales));
   final store = await SqfliteChatStore.open(databaseFactory, '${await getDatabasesPath()}/stafett.db');
   final radios = Radios.phone();
   final link = ChosenLink();

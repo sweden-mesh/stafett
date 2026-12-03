@@ -167,7 +167,11 @@ void main() {
       final b = Bench()..radio.connectError = const BleFailure(BleFailureKind.link, code: 59);
       await expectLater(
         b.link.open(),
-        throwsA(isA<LinkException>().having((e) => e.detail, 'detail', 'Bluetooth failed (code 59).')),
+        throwsA(
+          isA<LinkException>()
+              .having((e) => e.detail, 'detail', 'Bluetooth failed (code 59).')
+              .having((e) => e.about, 'about', const FaultDetail.bluetooth(code: 59)),
+        ),
       );
     });
 
