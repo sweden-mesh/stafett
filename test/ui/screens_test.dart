@@ -164,7 +164,7 @@ void main() {
       await show(tester, app, hasRadio: false, onPairRadio: () => pairings++);
       final band = find.byKey(const Key('band'));
       expect(band, findsOneWidget);
-      expect(tester.widget<Text>(find.byKey(const Key('band-connect'))).data, 'Connect your radio to send and get messages.');
+      expect(tester.widget<Text>(find.byKey(const Key('band-connect'))).data, 'Messages are sent and received through your radio.');
       final action = find.byKey(const Key('fix-connect'));
       expect(find.widgetWithText(TextButton, 'Connect your radio'), findsOneWidget);
       expect(find.byType(FilledButton), findsNothing, reason: 'no yellow bar over the chats');

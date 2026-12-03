@@ -255,12 +255,14 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
         if (info != null) ...[
           const SizedBox(height: Space.s),
           _Words(strings.radiosNearby(status.repeatersHeard), key: const Key('radios-nearby'), style: body),
-          // What the list's short line leaves out: why the number matters.
-          _Words(
-            strings.radiosNearbyWhy(status.repeatersHeard),
-            key: const Key('radios-why'),
-            style: StafettType.meta.copyWith(color: colors.inkMuted),
-          ),
+          // What the list's short line leaves out: why the number matters. Not over a radio set
+          // for another area: that part says why nobody is heard, and has enough to read.
+          if (_areaParts(colors, body, checkPreset(info, widget.countryCode)).isEmpty)
+            _Words(
+              strings.radiosNearbyWhy(status.repeatersHeard),
+              key: const Key('radios-why'),
+              style: StafettType.meta.copyWith(color: colors.inkMuted),
+            ),
           ..._areaParts(colors, body, checkPreset(info, widget.countryCode)),
         ],
         if (status.link == LinkState.off && !_forgetting)

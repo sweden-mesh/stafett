@@ -392,6 +392,7 @@ void main() {
         'People in Sweden will not hear you, and you will not hear them. Stafett can set the radio for Sweden now.',
       );
       expect(tester.getTopLeft(find.byKey(const Key('area'))).dy, greaterThan(tester.getTopLeft(find.byKey(const Key('radios-nearby'))).dy));
+      expect(find.byKey(const Key('radios-why')), findsNothing, reason: 'the part about the area says why nobody is heard');
       expect(tester.getTopLeft(find.byKey(const Key('area'))).dy, lessThan(tester.getTopLeft(find.text('Use another radio')).dy));
       // What the button changes and leaves alone, right over it. Nothing promises a way back.
       expect(words(tester, 'area-safe'), 'Only how the radio listens and sends is changed. Your name and your chats stay as they are.');

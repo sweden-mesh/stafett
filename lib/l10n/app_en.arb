@@ -28,7 +28,7 @@
       }
     }
   },
-  "bandConnect": "Connect your radio to send and get messages.",
+  "bandConnect": "Messages are sent and received through your radio.",
   "bandHide": "Hide",
   "@@x-part-status": "The state of the connection as a sentence: on \"My radio\" and in the notification while Stafett stays connected.",
   "statusConnecting": "Connecting…",
