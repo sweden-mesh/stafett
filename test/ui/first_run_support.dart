@@ -88,8 +88,7 @@ Future<void> pairBox(WidgetTester tester, Rig rig, {ThemeMode mode = ThemeMode.l
   await settle(tester);
 }
 
-String statusLine(WidgetTester tester) =>
-    tester.widget<Text>(find.byKey(const Key('status-line'))).data!.replaceAll('\u00A0', ' ');
+String statusLine(WidgetTester tester) => tester.widget<Text>(find.byKey(const Key('status-line'))).data!;
 
 /// The screen change after the first run closes.
 Future<void> closed(WidgetTester tester) async {

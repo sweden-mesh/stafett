@@ -13,7 +13,7 @@ import 'notifier.dart';
 /// to do about it.
 NoticeWords serviceWords(AppStatus status) {
   if (status.link == LinkState.connected && status.isStarted) return NoticeWords(strings.serviceConnected);
-  final line = statusWords(status, hasRadio: true).words;
+  final line = statusWords(status).words;
   return switch (status.link == LinkState.off ? status.fault : null) {
     null => NoticeWords(line),
     LinkFault.bluetoothOff => NoticeWords(line, strings.doBluetoothOn),

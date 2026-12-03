@@ -32,20 +32,9 @@ String? regionNameTyped(String typed) {
   return RegionAnnouncement.isRegionName(name) ? name : null;
 }
 
-/// The link's state in the status line's words, without the radios nearby and without "Tap to ...".
-StatusWords linkWords(AppStatus status) => status.link == LinkState.connected && status.isStarted
-    ? StatusWords(strings.connected)
-    : statusWords(status, hasRadio: true);
-
-/// What to do about a link that is off by a fault. Null when there is nothing to say: a link has
-/// no fault while it is not off, or was closed on purpose.
-String? linkTodo(AppStatus status) => switch (status.fault) {
-  null => null,
-  LinkFault.bluetoothOff => strings.doBluetoothOn,
-  LinkFault.staleBond || LinkFault.pairingRefused => strings.doPairAgain,
-  LinkFault.permissionMissing => strings.doAllowAgain,
-  LinkFault.outOfRange || LinkFault.radioGone || LinkFault.other => strings.doOutOfRange,
-};
+/// The link's state as a sentence, without the radios nearby: those have a line of their own here.
+StatusWords linkWords(AppStatus status) =>
+    status.link == LinkState.connected && status.isStarted ? StatusWords(strings.connected) : statusWords(status);
 
 /// A public key as it is shown: lower-case hex in groups of 8.
 String keyInGroups(List<int> key) {
@@ -267,6 +256,12 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
         if (info != null) ...[
           const SizedBox(height: Space.s),
           _Words(strings.radiosNearby(status.repeatersHeard), key: const Key('radios-nearby'), style: body),
+          // What the list's short line leaves out: why the number matters.
+          _Words(
+            strings.radiosNearbyWhy(status.repeatersHeard),
+            key: const Key('radios-why'),
+            style: StafettType.meta.copyWith(color: colors.inkMuted),
+          ),
           ..._areaParts(colors, body, checkPreset(info, widget.countryCode)),
         ],
         if (status.link == LinkState.off && !_forgetting)

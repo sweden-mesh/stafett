@@ -106,20 +106,22 @@ Future<void> pass(WidgetTester tester, Shown shown, Duration span) async {
 String reportOnScreen(WidgetTester tester) => tester.widget<Text>(find.byKey(const Key('report-text'))).data!;
 
 const waitingWords = 'Stafett stopped working last time. Send a report?';
-const noRadiosWords = 'Your radio has heard no other radio for over 10 minutes, so there may be none within reach.';
+const noRadiosWords = 'No other radio heard for over 10 minutes. There may be none within reach.';
 
 void main() {
   setUpAll(loadFonts);
 
   group('a report that waits', () {
-    testWidgets('one line under the status line, with two answers', (tester) async {
+    testWidgets('one quiet band under the header, with two answers and no cross: an answer is what takes it away', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await scene.fiveConversations();
       await show(tester, scene.bench.app, waiting: kept);
       expect(find.text(waitingWords), findsOneWidget);
       final line = tester.widget<Text>(find.byKey(const Key('report-waiting')));
-      expect(line.style!.fontSize, 18);
+      expect(line.style!.fontSize, StafettType.meta.fontSize);
       expect(line.style!.color, StafettColors.light.ink, reason: 'quiet: the ink of the rest, no colour');
+      expect(find.byKey(const Key('band')), findsOneWidget);
+      expect(find.byKey(const Key('band-hide')), findsNothing);
       final send = find.widgetWithText(TextButton, 'Send report');
       final no = find.widgetWithText(TextButton, 'No thanks');
       expect(tester.getSize(send).height, greaterThanOrEqualTo(Shape.touch));
@@ -270,7 +272,7 @@ void main() {
       return (scene, await show(tester, scene.bench.app, country: country, mode: mode));
     }
 
-    testWidgets('after 10 minutes connected: one calm sentence under the status line, and the link', (tester) async {
+    testWidgets('after 10 minutes connected: one calm sentence in the band under the header, and the link', (tester) async {
       final (_, shown) = await connected(tester);
       expect(find.byKey(const Key('no-radios')), findsNothing);
       await pass(tester, shown, const Duration(minutes: 9, seconds: 59));
@@ -278,7 +280,8 @@ void main() {
       await pass(tester, shown, const Duration(seconds: 1));
       expect(find.text(noRadiosWords), findsOneWidget);
       final sentence = tester.widget<Text>(find.byKey(const Key('no-radios')));
-      expect(sentence.style!.color, StafettColors.light.inkMuted, reason: 'calm: the quiet tone');
+      expect(sentence.style!.color, StafettColors.light.ink);
+      expect(sentence.style!.fontSize, StafettType.meta.fontSize, reason: 'calm: smaller than the line over it');
       expect(sentence.style!.fontWeight, StafettType.regular);
       expect(tester.getTopLeft(find.byKey(const Key('no-radios'))).dy, greaterThanOrEqualTo(tester.getBottomLeft(find.byKey(const Key('status-line'))).dy));
       final link = find.widgetWithText(TextButton, 'See where radios are');
@@ -304,8 +307,35 @@ void main() {
       await really(tester, () => scene.bench.hear(heardFrame(path: [0x4c], payload: [1, 2])));
       expect(find.byKey(const Key('no-radios')), findsNothing);
       expect(find.text('See where radios are'), findsNothing);
-      expect(find.text('Connected. 1 radio nearby passes messages on.'), findsNothing);
-      expect(tester.widget<Text>(find.byKey(const Key('status-line'))).data!.replaceAll(' ', ' '), 'Connected. 1 radio nearby passes messages on.');
+      expect(tester.widget<Text>(find.byKey(const Key('status-line'))).data, 'Connected · 1 radio nearby');
+    });
+
+    testWidgets('it can be closed, and is said again only after a radio was heard and none again for 10 minutes', (tester) async {
+      final (scene, shown) = await connected(tester);
+      await pass(tester, shown, const Duration(minutes: 10));
+      await tester.tap(find.byKey(const Key('band-hide')));
+      await tester.pump();
+      expect(find.byKey(const Key('band')), findsNothing);
+      await pass(tester, shown, const Duration(minutes: 20));
+      expect(find.byKey(const Key('no-radios')), findsNothing, reason: 'closed is closed while nothing changed');
+      await really(tester, () => scene.bench.hear(heardFrame(path: [0x4c], payload: [1, 2])));
+      await really(tester, () => scene.bench.pass(const Duration(minutes: 30)));
+      await pass(tester, shown, const Duration(minutes: 10));
+      expect(find.text(noRadiosWords), findsOneWidget);
+    });
+
+    testWidgets('a report that waits comes first: one band at a time, and the hint follows the answer', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.fiveConversations();
+      final shown = await show(tester, scene.bench.app, waiting: kept);
+      await pass(tester, shown, const Duration(minutes: 10));
+      expect(find.byKey(const Key('band')), findsOneWidget);
+      expect(find.byKey(const Key('report-waiting')), findsOneWidget);
+      expect(find.byKey(const Key('no-radios')), findsNothing);
+      await tester.tap(find.text('No thanks'));
+      await tester.pump();
+      expect(find.byKey(const Key('report-waiting')), findsNothing);
+      expect(find.text(noRadiosWords), findsOneWidget);
     });
 
     testWidgets('a radio heard before the 10 minutes are up: it never shows', (tester) async {

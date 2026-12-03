@@ -14,90 +14,118 @@ AppStatus status(LinkState link, {LinkFault? fault, String? name, int repeaters 
 );
 
 void main() {
-  group('the status line', () {
-    test('no radio chosen', () {
-      expect(statusWords(status(LinkState.off), hasRadio: false), const StatusWords('No radio connected.'));
-      expect(
-        statusWords(status(LinkState.off), hasRadio: false, canPair: true),
-        const StatusWords('No radio connected. Tap to connect one.', tap: StatusTap.pairing),
-      );
-      expect(
-        statusWords(status(LinkState.off), hasRadio: false, canOpenRadio: true),
-        const StatusWords('No radio connected.'),
-        reason: '"My radio" is nothing to open without a radio',
-      );
-    });
-
+  group('the state as a sentence, for "My radio" and the notification', () {
     test('connecting, before the radio has said its name and after', () {
-      expect(statusWords(status(LinkState.connecting), hasRadio: true), const StatusWords('Connecting…'));
-      expect(statusWords(status(LinkState.connected), hasRadio: true), const StatusWords('Connecting…'));
-      expect(statusWords(status(LinkState.connecting, name: ''), hasRadio: true), const StatusWords('Connecting…'));
-      expect(
-        statusWords(status(LinkState.connecting, name: 'Kanot-7'), hasRadio: true),
-        const StatusWords('Connecting to Kanot-7…'),
-      );
+      expect(statusWords(status(LinkState.connecting)), const StatusWords('Connecting…'));
+      expect(statusWords(status(LinkState.connected)), const StatusWords('Connecting…'));
+      expect(statusWords(status(LinkState.connecting, name: '')), const StatusWords('Connecting…'));
+      expect(statusWords(status(LinkState.connecting, name: 'Kanot-7')), const StatusWords('Connecting to Kanot-7…'));
     });
 
     test('connected: the radios heard passing messages on, none, one and several', () {
-      StatusWords at(int n) => statusWords(status(LinkState.connected, name: 'Kanot-7', repeaters: n), hasRadio: true);
+      StatusWords at(int n) => statusWords(status(LinkState.connected, name: 'Kanot-7', repeaters: n));
       expect(at(0), const StatusWords('Connected. Waiting to hear other radios.'));
       expect(at(1), const StatusWords('Connected. 1 radio nearby passes messages on.'));
       expect(at(2), const StatusWords('Connected. 2 radios nearby pass messages on.'));
       expect(at(12), const StatusWords('Connected. 12 radios nearby pass messages on.'));
     });
 
-    test('no line with a radio says "repeater": the word is for the Advanced part', () {
-      for (final link in LinkState.values) {
-        for (final fault in [null, ...LinkFault.values]) {
-          for (final n in [0, 1, 3]) {
-            final words = statusWords(status(link, fault: fault, name: 'Kanot-7', repeaters: n), hasRadio: true, canOpenRadio: true).words;
-            expect(words.toLowerCase().contains('repeater'), isFalse, reason: words);
-          }
-        }
-      }
-    });
-
-    test('the region is never said, whatever the scope', () {
-      for (final scope in const [ScopeChoice('se', ScopeSource.country), ScopeChoice('jkp', ScopeSource.learned), ScopeChoice('se', ScopeSource.chosen)]) {
-        final words = statusWords(status(LinkState.connected, name: 'Kanot-7', repeaters: 3, scope: scope), hasRadio: true).words;
-        expect(words, 'Connected. 3 radios nearby pass messages on.');
-      }
-    });
-
     test('closed on purpose is no fault', () {
-      expect(statusWords(status(LinkState.off), hasRadio: true), const StatusWords('Not connected.'));
+      expect(statusWords(status(LinkState.off)), const StatusWords('Not connected.'));
     });
 
-    test('out of reach, for every fault the app retries by itself', () {
-      for (final fault in [LinkFault.outOfRange, LinkFault.radioGone, LinkFault.other]) {
-        expect(
-          statusWords(status(LinkState.off, fault: fault), hasRadio: true),
-          const StatusWords('Radio out of reach. Trying again.', isFault: true),
-          reason: fault.name,
-        );
-      }
-    });
-
-    test('a fault the person has to mend, with "Tap to fix." only when there is something to open', () {
+    test('every fault has a sentence, and one on what to do', () {
       const words = {
+        LinkFault.outOfRange: 'Radio out of reach. Trying again.',
+        LinkFault.radioGone: 'Radio out of reach. Trying again.',
+        LinkFault.other: 'Radio out of reach. Trying again.',
         LinkFault.bluetoothOff: 'Bluetooth is off.',
         LinkFault.staleBond: 'The radio must be connected again.',
         LinkFault.pairingRefused: 'The radio must be connected again.',
         LinkFault.permissionMissing: 'Stafett cannot use Bluetooth.',
       };
+      expect(words.keys.toSet(), LinkFault.values.toSet());
       words.forEach((fault, said) {
-        expect(statusWords(status(LinkState.off, fault: fault), hasRadio: true), StatusWords(said, isFault: true), reason: fault.name);
+        expect(statusWords(status(LinkState.off, fault: fault)), StatusWords(said, isFault: true), reason: fault.name);
+        expect(linkTodo(status(LinkState.off, fault: fault)), isNotEmpty, reason: fault.name);
+      });
+      expect(linkTodo(status(LinkState.off)), isNull, reason: 'closed on purpose: nothing to do');
+      expect(linkTodo(status(LinkState.off, fault: LinkFault.outOfRange)), 'Switch it on and hold it close to the phone.');
+      expect(linkTodo(status(LinkState.off, fault: LinkFault.bluetoothOff)), 'Switch Bluetooth on to reach your radio.');
+    });
+
+    test('status words are equal by both parts', () {
+      const a = StatusWords('x', isFault: true);
+      expect(a, const StatusWords('x', isFault: true));
+      expect(a.hashCode, const StatusWords('x', isFault: true).hashCode);
+      expect(a, isNot(const StatusWords('y', isFault: true)));
+      expect(a, isNot(const StatusWords('x')));
+      expect(a.toString(), 'StatusWords(x, fault)');
+    });
+  });
+
+  group('the header\'s one short line', () {
+    HeaderWords head(AppStatus s, {bool hasRadio = true, bool canPair = false, bool canOpenRadio = false}) =>
+        headerWords(s, hasRadio: hasRadio, canPair: canPair, canOpenRadio: canOpenRadio);
+
+    test('no radio chosen: a tap opens the pairing when there is one', () {
+      expect(head(status(LinkState.off), hasRadio: false), const HeaderWords('No radio connected'));
+      expect(head(status(LinkState.off), hasRadio: false, canPair: true), const HeaderWords('No radio connected', tap: StatusTap.pairing));
+      expect(
+        head(status(LinkState.off), hasRadio: false, canOpenRadio: true),
+        const HeaderWords('No radio connected'),
+        reason: '"My radio" is nothing to open without a radio',
+      );
+    });
+
+    test('connecting never says the radio\'s name: a name may be 31 bytes long', () {
+      expect(head(status(LinkState.connecting)), const HeaderWords('Connecting…'));
+      expect(head(status(LinkState.connected)), const HeaderWords('Connecting…'), reason: 'connected, and not started yet');
+      expect(head(status(LinkState.connecting, name: 'Ann-Charlotte Bergman Sundqvist')), const HeaderWords('Connecting…'));
+    });
+
+    test('connected: alone while no other radio is heard, else with the count of radios nearby', () {
+      HeaderWords at(int n) => head(status(LinkState.connected, name: 'Kanot-7', repeaters: n));
+      expect(at(0), const HeaderWords('Connected'));
+      expect(at(1), const HeaderWords('Connected · 1 radio nearby'));
+      expect(at(2), const HeaderWords('Connected · 2 radios nearby'));
+      expect(at(120), const HeaderWords('Connected · 120 radios nearby'));
+    });
+
+    test('closed on purpose is no fault', () {
+      expect(head(status(LinkState.off)), const HeaderWords('Not connected'));
+    });
+
+    test('out of reach, for every fault the app retries by itself: a fault, and no "Tap to fix"', () {
+      for (final fault in [LinkFault.outOfRange, LinkFault.radioGone, LinkFault.other]) {
         expect(
-          statusWords(status(LinkState.off, fault: fault), hasRadio: true, canOpenRadio: true),
-          StatusWords('$said Tap to fix.', isFault: true, tap: StatusTap.radio),
+          head(status(LinkState.off, fault: fault), canOpenRadio: true),
+          const HeaderWords('Radio out of reach', isFault: true, tap: StatusTap.radio),
           reason: fault.name,
         );
+      }
+    });
+
+    test('a fault the person has to mend, with "Tap to fix" only when there is something to open', () {
+      const words = {
+        LinkFault.bluetoothOff: 'Bluetooth is off',
+        LinkFault.staleBond: 'Connect the radio again',
+        LinkFault.pairingRefused: 'Connect the radio again',
+        LinkFault.permissionMissing: 'Bluetooth is not allowed',
+      };
+      words.forEach((fault, said) {
+        final plain = head(status(LinkState.off, fault: fault));
+        expect(plain, HeaderWords(said, isFault: true), reason: fault.name);
+        expect(plain.withMore, said);
+        final open = head(status(LinkState.off, fault: fault), canOpenRadio: true);
+        expect(open, HeaderWords(said, more: 'Tap to fix', isFault: true, tap: StatusTap.radio), reason: fault.name);
+        expect(open.withMore, '$said · Tap to fix');
       });
     });
 
     test('every fault has a line', () {
       for (final fault in LinkFault.values) {
-        final said = statusWords(status(LinkState.off, fault: fault), hasRadio: true);
+        final said = head(status(LinkState.off, fault: fault));
         expect(said.isFault, isTrue, reason: fault.name);
         expect(said.words, isNotEmpty);
       }
@@ -105,32 +133,88 @@ void main() {
 
     test('with "My radio" to open, every line with a radio opens it', () {
       for (final s in [status(LinkState.connecting), status(LinkState.connected, name: 'R'), status(LinkState.off), status(LinkState.off, fault: LinkFault.radioGone)]) {
-        expect(statusWords(s, hasRadio: true, canOpenRadio: true).tap, StatusTap.radio);
-        expect(statusWords(s, hasRadio: true, canPair: true).tap, StatusTap.nothing);
+        expect(head(s, canOpenRadio: true).tap, StatusTap.radio);
+        expect(head(s, canPair: true).tap, StatusTap.nothing);
       }
     });
 
-    test('no line has an exclamation mark or is longer than 46 letters: two lines of the header at most', () {
+    test('no line says a radio person\'s word, the region or the radio\'s name, has a full stop or an exclamation mark, or is longer than 30 letters', () {
       final lines = [
         for (final link in LinkState.values)
           for (final fault in [null, ...LinkFault.values])
-            statusWords(status(link, fault: fault, name: 'SE-XXX-Hill-1A2B', repeaters: 120), hasRadio: true, canOpenRadio: true).words,
-        statusWords(status(LinkState.off), hasRadio: false, canPair: true).words,
+            for (final n in [0, 1, 3, 120])
+              for (final scope in const [ScopeChoice(null, ScopeSource.none), ScopeChoice('jkp', ScopeSource.learned)])
+                head(status(link, fault: fault, name: 'SE-XXX-Hill-1A2B', repeaters: n, scope: scope), canOpenRadio: true),
+        head(status(LinkState.off), hasRadio: false, canPair: true),
       ];
       for (final line in lines) {
-        expect(line.contains('!'), isFalse, reason: line);
-        expect(line.length, lessThanOrEqualTo(46), reason: line);
+        final said = line.withMore;
+        expect(said.contains(RegExp(r'[.!]')), isFalse, reason: said);
+        expect(said.toLowerCase().contains(RegExp('repeater|jkp|hill|region')), isFalse, reason: said);
+        expect(line.words.length, lessThanOrEqualTo(30), reason: said);
+        expect(said.length, lessThanOrEqualTo(37), reason: said);
       }
     });
 
-    test('status words are equal by all three parts', () {
-      const a = StatusWords('x', isFault: true, tap: StatusTap.radio);
-      expect(a, const StatusWords('x', isFault: true, tap: StatusTap.radio));
-      expect(a.hashCode, const StatusWords('x', isFault: true, tap: StatusTap.radio).hashCode);
-      expect(a, isNot(const StatusWords('y', isFault: true, tap: StatusTap.radio)));
-      expect(a, isNot(const StatusWords('x', tap: StatusTap.radio)));
-      expect(a, isNot(const StatusWords('x', isFault: true)));
-      expect(a.toString(), 'StatusWords(x, fault, radio)');
+    test('header words are equal by all four parts', () {
+      const a = HeaderWords('x', more: 'm', isFault: true, tap: StatusTap.radio);
+      expect(a, const HeaderWords('x', more: 'm', isFault: true, tap: StatusTap.radio));
+      expect(a.hashCode, const HeaderWords('x', more: 'm', isFault: true, tap: StatusTap.radio).hashCode);
+      expect(a, isNot(const HeaderWords('y', more: 'm', isFault: true, tap: StatusTap.radio)));
+      expect(a, isNot(const HeaderWords('x', isFault: true, tap: StatusTap.radio)));
+      expect(a, isNot(const HeaderWords('x', more: 'm', tap: StatusTap.radio)));
+      expect(a, isNot(const HeaderWords('x', more: 'm', isFault: true)));
+      expect(a.toString(), 'HeaderWords(x · m, fault, radio)');
+    });
+  });
+
+  group('the one band under the header', () {
+    HeaderBand? band({
+      bool hasRadio = true,
+      bool canPair = true,
+      bool isFault = false,
+      bool reportWaiting = false,
+      bool nothingHeard = false,
+      Set<HeaderBand> hidden = const {},
+    }) => headerBand(hasRadio: hasRadio, canPair: canPair, isFault: isFault, reportWaiting: reportWaiting, nothingHeard: nothingHeard, hidden: hidden);
+
+    test('all is well: none', () {
+      expect(band(), isNull);
+      expect(band(hasRadio: false, canPair: false), isNull, reason: 'nothing opens the pairing');
+    });
+
+    test('each thing alone gives its band', () {
+      expect(band(hasRadio: false), HeaderBand.connect);
+      expect(band(isFault: true), HeaderBand.search);
+      expect(band(reportWaiting: true), HeaderBand.report);
+      expect(band(nothingHeard: true), HeaderBand.noRadios);
+    });
+
+    test('one at a time, the most pressing first: connecting, then the report, then the hint', () {
+      expect(band(hasRadio: false, reportWaiting: true), HeaderBand.connect);
+      expect(band(isFault: true, reportWaiting: true, nothingHeard: true), HeaderBand.search);
+      expect(band(reportWaiting: true, nothingHeard: true), HeaderBand.report);
+    });
+
+    test('a closed band makes room for the next', () {
+      expect(band(isFault: true, reportWaiting: true, hidden: {HeaderBand.search}), HeaderBand.report);
+      expect(band(isFault: true, hidden: {HeaderBand.search}), isNull);
+      expect(band(nothingHeard: true, hidden: {HeaderBand.noRadios}), isNull);
+      expect(band(isFault: true, nothingHeard: true, hidden: {HeaderBand.search}), HeaderBand.noRadios);
+    });
+
+    test('the way to connect a radio cannot be closed, and the report goes only with an answer', () {
+      expect(band(hasRadio: false, hidden: HeaderBand.values.toSet()), HeaderBand.connect);
+      expect(band(reportWaiting: true, hidden: HeaderBand.values.toSet()), HeaderBand.report);
+    });
+
+    test('with nothing that opens the pairing, a fault has no band: there is no search to offer', () {
+      expect(band(canPair: false, isFault: true), isNull);
+      expect(band(hasRadio: false, canPair: false, reportWaiting: true), HeaderBand.report);
+    });
+
+    test('with no radio chosen there is no hint about other radios', () {
+      expect(band(hasRadio: false, canPair: false, nothingHeard: true), isNull);
     });
   });
 

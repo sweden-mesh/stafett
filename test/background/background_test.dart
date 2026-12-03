@@ -507,7 +507,7 @@ void main() {
         status(LinkState.off, fault: LinkFault.outOfRange),
         status(LinkState.off, fault: LinkFault.bluetoothOff),
       ]) {
-        expect(serviceWords(s).title, statusWords(s, hasRadio: true).words);
+        expect(serviceWords(s).title, statusWords(s).words);
       }
     });
 

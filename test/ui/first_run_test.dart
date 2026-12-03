@@ -95,7 +95,7 @@ void main() {
       await tester.runAsync(() => alone.store.keepConversation(ConversationId.channel(publicSlot), title: 'Public'));
       await showShell(tester, alone);
       expect(find.byKey(const Key('welcome')), findsNothing);
-      expect(statusLine(tester), 'No radio connected. Tap to connect one.');
+      expect(statusLine(tester), 'No radio connected');
     });
   });
 
@@ -171,7 +171,7 @@ void main() {
       await press(tester, 'Radio on the USB cable');
       await closed(tester);
       expect(rig.ble.calls, isNot(contains('startScan')));
-      expect(statusLine(tester), 'Connected. Waiting to hear other radios.');
+      expect(statusLine(tester), 'Connected');
     });
 
     testWidgets('given before: no sentence, the search starts at once', (tester) async {
@@ -262,7 +262,7 @@ void main() {
       await press(tester, 'Radio on the USB cable');
       await closed(tester);
       expect(rig.ble.calls, isNot(contains('startScan')));
-      expect(statusLine(tester), 'Connected. Waiting to hear other radios.');
+      expect(statusLine(tester), 'Connected');
       expect(await rig.store.loadKeptRadio(), const KeptRadio(RadioKind.usb, '/dev/bus/usb/001/004', name: 'Heltec V3'));
     });
 
@@ -363,7 +363,7 @@ void main() {
       await startPairing(tester, rig);
       await press(tester, 'Radio on the USB cable');
       await closed(tester);
-      expect(statusLine(tester), 'Connected. Waiting to hear other radios.');
+      expect(statusLine(tester), 'Connected');
     });
 
     testWidgets('Android 12 and newer: the switch is nothing to the search', (tester) async {
@@ -514,7 +514,7 @@ void main() {
       expect(await rig.store.loadKeptRadio(), kept);
       expect(rig.link.hasRadio, isTrue);
       expect(find.byType(FirstRunScreen), findsNothing);
-      expect(statusLine(tester), 'Connected. Waiting to hear other radios.');
+      expect(statusLine(tester), 'Connected');
       expect(find.byKey(const Key('new-chat')), findsOneWidget);
       expect(find.text('Connect your radio'), findsNothing);
     });
@@ -668,7 +668,7 @@ void main() {
       rig.usbBroken = true;
       rig.usbLinks.single.refuseOpen = LinkFault.other;
       await showShell(tester, rig);
-      expect(statusLine(tester), 'Radio out of reach. Trying again.');
+      expect(statusLine(tester), 'Radio out of reach');
       await searchFromStatus(tester);
       rig.box.connectError = const BleFailure(BleFailureKind.timeout);
       seeTwo(rig);
@@ -755,7 +755,7 @@ void main() {
       await press(tester, 'Continue');
       await closed(tester);
       expect(find.byType(FirstRunScreen), findsNothing);
-      expect(statusLine(tester), 'Connected. Waiting to hear other radios.');
+      expect(statusLine(tester), 'Connected');
     });
 
     testWidgets('refused for good: the settings are offered', (tester) async {
@@ -791,7 +791,7 @@ void main() {
       await closed(tester);
       expect(find.text(strings.notificationsWhy), findsNothing);
       expect(find.byType(FirstRunScreen), findsNothing);
-      expect(statusLine(tester), 'Connected. Waiting to hear other radios.');
+      expect(statusLine(tester), 'Connected');
     });
   });
 
@@ -1016,7 +1016,7 @@ void main() {
       await tester.pageBack();
       await closed(tester);
       expect(find.byType(FirstRunScreen), findsNothing);
-      expect(statusLine(tester), 'Connected. Waiting to hear other radios.');
+      expect(statusLine(tester), 'Connected');
       expect(find.byKey(const Key('new-chat')), findsOneWidget);
     });
   });
@@ -1123,7 +1123,7 @@ void main() {
       final rig = await openRig(tester);
       await tester.runAsync(() => rig.store.keepConversation(ConversationId.channel(publicSlot), title: 'Public'));
       await showShell(tester, rig);
-      expect(statusLine(tester), 'No radio connected. Tap to connect one.');
+      expect(statusLine(tester), 'No radio connected');
       await tester.tap(find.byKey(const Key('status-line')));
       await settle(tester);
       await tester.pump(const Duration(seconds: 1));
@@ -1135,7 +1135,7 @@ void main() {
       expect(rig.link.state, LinkState.off);
       await showShell(tester, rig);
       expect(find.byType(FirstRunScreen), findsNothing);
-      expect(statusLine(tester), 'Connected. Waiting to hear other radios.');
+      expect(statusLine(tester), 'Connected');
       expect(rig.ble.calls, isNot(contains('startScan')));
       expect(find.byKey(const Key('new-chat')), findsOneWidget);
     });
@@ -1144,18 +1144,18 @@ void main() {
       final rig = await openRig(tester, kept: kept);
       rig.box.connectError = const BleFailure(BleFailureKind.timeout);
       await showShell(tester, rig);
-      expect(statusLine(tester), 'Radio out of reach. Trying again.');
+      expect(statusLine(tester), 'Radio out of reach');
       rig.box.connectError = null;
       await tester.runAsync(() async => rig.timers.elapse(const Duration(seconds: 1)));
       await settle(tester);
-      expect(statusLine(tester), 'Connected. Waiting to hear other radios.');
+      expect(statusLine(tester), 'Connected');
     });
 
     testWidgets('a fault the person must act on: the status line says so, and the first run is two taps away', (tester) async {
       final rig = await openRig(tester, kept: kept);
       rig.ble.adapterNow = BleAdapter.off;
       await showShell(tester, rig);
-      expect(statusLine(tester), 'Bluetooth is off. Tap to fix.');
+      expect(statusLine(tester), 'Bluetooth is off · Tap to fix');
       await searchFromStatus(tester);
       expect(find.byType(FirstRunScreen), findsOneWidget);
       expect(words(tester, 'fault-happened'), 'Bluetooth is off');
@@ -1163,7 +1163,7 @@ void main() {
       rig.ble.adapterNow = BleAdapter.on;
       await tester.pageBack();
       await closed(tester);
-      expect(statusLine(tester), 'Connected. Waiting to hear other radios.');
+      expect(statusLine(tester), 'Connected');
     });
 
     testWidgets('"Tell people nearby I am here" is behind the setup announcement\'s switch: off, nothing offers it; on, a tap sends one with no hop', (tester) async {

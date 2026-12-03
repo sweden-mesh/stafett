@@ -48,18 +48,20 @@ Future<List<ConversationRow>> loadRows(ChatStore store) async {
 /// [hasRadio] is false until a radio was chosen. [onPairRadio] opens the pairing of the first run
 /// and [onOpenRadio] opens "My radio"; while either is null, nothing offers it.
 ///
-/// A person who has chats always sees them. With no radio chosen, or with the chosen one away, the
-/// status line says so and one button under it mends it: "Connect your radio" or "Search for
-/// radios". Only an app with no radio and no chat shows the welcome instead of the list.
+/// A person who has chats always sees them. The header is the app's name and under it one short
+/// line that never wraps: "Connected · 3 radios nearby", "Radio out of reach". The sentence that
+/// explains a state is on "My radio", which a tap on the header opens. Only an app with no radio
+/// and no chat shows the welcome instead of the list.
 ///
 /// The three dots are on the list and on the welcome: "My radio" once a radio is chosen, "What the
 /// ticks mean", "Report a problem" where there are [reports], and "Licences".
 ///
-/// Two quiet things can stand under the status line. When an earlier run kept a report of
-/// something that went wrong: one line that offers to send it, with "Send report" and "No thanks",
-/// and either takes the line away for good. And when the radio is connected and has heard no other
-/// radio for [NothingHeard.after]: one sentence that says so, with "See where radios are" when the
-/// phone's country has a [mapLink] and there is an [outside] to open it. It goes when a radio is heard.
+/// Under the header stands at most one quiet band, the most pressing first ([headerBand]): the way
+/// to connect a radio when none is chosen; what to do about a radio that is away, with "Search for
+/// radios"; the offer to send the report an earlier run kept, which either answer takes away for
+/// good; and, when the radio is connected and has heard no other radio for [NothingHeard.after],
+/// one sentence that says so, with "See where radios are" when the phone's country has a [mapLink]
+/// and there is an [outside] to open it. The second and the last can be closed.
 class ConversationsScreen extends StatefulWidget {
   const ConversationsScreen({
     super.key,
@@ -106,6 +108,10 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
   /// The report an earlier run kept, until the person has answered the line about it.
   late String? _report = widget.reports?.waiting;
+
+  /// The bands the person has closed. A closed band comes back when what it was about has ended
+  /// and happens again.
+  final Set<HeaderBand> _hidden = {};
 
   @override
   void initState() {
@@ -154,17 +160,65 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReportScreen(reports: reports, kept: kept)));
   }
 
-  /// The line about a kept report. Null when there is none.
+  /// The line about a kept report, for the welcome. Null when there is none.
   Widget? _reportLine() => _report == null
       ? null
       : _ReportWaiting(onSend: () => _answerReport(send: true), onNoThanks: () => _answerReport(send: false));
 
-  /// The sentence about no other radio, once it is time. Null before, and when one is heard.
-  Widget? _noRadios() {
-    if (!widget.hasRadio || !_nothingHeard.isTime) return null;
-    final link = widget.mapLink;
-    final outside = widget.outside;
-    return _NoRadios(onSeeRadios: link == null || outside == null ? null : () => outside.open(link));
+  /// The one band under the header, or null: see [headerBand].
+  Widget? _band(HeaderWords words) {
+    final status = widget.app.status;
+    final nothingHeard = _nothingHeard.isTime;
+    // What a closed band was about has ended: the next time is a new one, and is said again.
+    if (!words.isFault) _hidden.remove(HeaderBand.search);
+    if (!nothingHeard) _hidden.remove(HeaderBand.noRadios);
+    final band = headerBand(
+      hasRadio: widget.hasRadio,
+      canPair: widget.onPairRadio != null,
+      isFault: words.isFault,
+      reportWaiting: _report != null,
+      nothingHeard: nothingHeard,
+      hidden: _hidden,
+    );
+    void hide(HeaderBand band) => setState(() => _hidden.add(band));
+    switch (band) {
+      case null:
+        return null;
+      case HeaderBand.connect:
+        return _Band(
+          strings.bandConnect,
+          wordsKey: const Key('band-connect'),
+          actions: [_BandAction(strings.pairRadio, key: const Key('fix-connect'), onPressed: widget.onPairRadio!)],
+        );
+      case HeaderBand.search:
+        return _Band(
+          linkTodo(status) ?? strings.doOutOfRange,
+          wordsKey: const Key('band-search'),
+          actions: [_BandAction(strings.searchForRadios, key: const Key('fix-search'), onPressed: widget.onPairRadio!)],
+          onHide: () => hide(HeaderBand.search),
+        );
+      case HeaderBand.report:
+        return _Band(
+          strings.reportWaiting,
+          wordsKey: const Key('report-waiting'),
+          actions: [
+            _BandAction(strings.reportSend, key: const Key('report-send'), onPressed: () => _answerReport(send: true)),
+            _BandAction(strings.reportNoThanks, key: const Key('report-no-thanks'), onPressed: () => _answerReport(send: false)),
+          ],
+        );
+      case HeaderBand.noRadios:
+        final link = widget.mapLink;
+        final outside = widget.outside;
+        return _Band(
+          strings.noRadiosHint(NothingHeard.after.inMinutes),
+          wordsKey: const Key('no-radios'),
+          actions: [
+            if (link != null && outside != null)
+              _BandAction(strings.seeRadios, key: const Key('see-radios'), onPressed: () => outside.open(link)),
+          ],
+          onHide: () => hide(HeaderBand.noRadios),
+        );
+    }
   }
 
   /// Reads the rows. An answer that a later reading has overtaken is dropped.
@@ -233,7 +287,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                     initialData: widget.app.status,
                     builder: (context, status) {
                       _nothingHeard.look(widget.app.status);
-                      final words = statusWords(
+                      final words = headerWords(
                         widget.app.status,
                         hasRadio: widget.hasRadio,
                         canPair: widget.onPairRadio != null,
@@ -244,26 +298,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                         onPairRadio: widget.onPairRadio,
                         onOpenRadio: widget.onOpenRadio,
                         menu: _menu(),
-                        noRadios: _noRadios(),
-                        report: _reportLine(),
-                        // Chats and no radio to send them with: the one way to mend it, as a button.
-                        // No radio chosen is the main thing to do, so it is the yellow one. A radio
-                        // that is away is looked for by the app itself, so the button is an outline.
-                        fix: widget.onPairRadio == null
-                            ? null
-                            : !widget.hasRadio
-                            ? FilledButton(
-                                key: const Key('fix-connect'),
-                                onPressed: widget.onPairRadio,
-                                child: Text(strings.pairRadio),
-                              )
-                            : words.isFault
-                            ? OutlinedButton(
-                                key: const Key('fix-search'),
-                                onPressed: widget.onPairRadio,
-                                child: Text(strings.searchForRadios),
-                              )
-                            : null,
+                        band: _band(words),
                       );
                     },
                   ),
@@ -350,38 +385,23 @@ class _Menu extends StatelessWidget {
   }
 }
 
-final RegExp _lastSpace = RegExp(r' (?=\S+$)');
-
-/// The app's name with the status line under it, and the three dots at the right. All of it but the
-/// dots is the status line's tap target.
+/// The app's name with one short line under it, and the three dots at the right. All of it but the
+/// dots is one tap target.
 ///
-/// The status is a plain line at the size and in the ink of everything else: it is the one thing
-/// that says whether a message can travel. A fault is bold, in the warning colour, with the "not
-/// sent" disc before it.
+/// The line is a few words that say whether a message can travel, at the size and in the ink of
+/// everything else. It never wraps: where "Tap to fix" has no room after the words it is left out,
+/// and a line that is still too long ends in three dots. A fault is bold, in the warning colour,
+/// with the "not sent" disc before it. Under the line stands at most one quiet [band].
 class _Header extends StatelessWidget {
-  const _Header(
-    this.status, {
-    required this.onPairRadio,
-    required this.onOpenRadio,
-    required this.menu,
-    this.fix,
-    this.noRadios,
-    this.report,
-  });
+  const _Header(this.status, {required this.onPairRadio, required this.onOpenRadio, required this.menu, this.band});
 
-  final StatusWords status;
+  final HeaderWords status;
   final VoidCallback? onPairRadio;
   final VoidCallback? onOpenRadio;
   final Widget menu;
 
-  /// The sentence about no other radio, right under the status line it adds to.
-  final Widget? noRadios;
-
-  /// The line about a kept report, last in the header.
-  final Widget? report;
-
-  /// The one button that mends what the status line says, when a button can.
-  final Widget? fix;
+  /// The one band, right under the line it adds to.
+  final Widget? band;
 
   @override
   Widget build(BuildContext context) {
@@ -391,13 +411,11 @@ class _Header extends StatelessWidget {
       StatusTap.pairing => onPairRadio,
       StatusTap.radio => onOpenRadio,
     };
-    final fix = this.fix;
-    final noRadios = this.noRadios;
-    final report = this.report;
     final line = status.isFault
         ? StafettType.bodyBold.copyWith(color: colors.warning)
         : StafettType.body.copyWith(color: colors.ink);
     return DecoratedBox(
+      key: const Key('header'),
       // The rows scroll under the header: the hairline says where it ends.
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: colors.divider, width: Shape.hairline)),
@@ -410,60 +428,136 @@ class _Header extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
-            InkWell(
-              onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, Space.s + Space.xs),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Semantics(
-                      header: true,
-                      child: Text(appName, maxLines: 1, style: StafettType.title.copyWith(color: colors.ink)),
-                    ),
-                    const SizedBox(height: Space.xs),
-                    Row(
+                InkWell(
+                  onTap: onTap,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, Space.s + Space.xs),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (status.isFault) ...[
-                          const Padding(
-                            // Half of what the line is higher than the disc, so the two share a middle.
-                            padding: EdgeInsets.only(top: 5),
-                            child: ExcludeSemantics(child: DeliveryMark(state: DeliveryState.failed, showWords: false)),
-                          ),
-                          const SizedBox(width: Space.s),
-                        ],
-                        Expanded(
-                          // Two lines at most: a long line at a large text size is still read whole.
-                          child: Text(
-                            // The last two words stay together, so that a line that is too long for
-                            // the screen does not end in one word alone.
-                            status.words.replaceFirst(_lastSpace, '\u00A0'),
-                            key: const Key('status-line'),
-                            style: line,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                        Semantics(
+                          header: true,
+                          child: Text(appName, maxLines: 1, style: StafettType.title.copyWith(color: colors.ink)),
+                        ),
+                        const SizedBox(height: Space.xs),
+                        Row(
+                          children: [
+                            if (status.isFault) ...[
+                              const ExcludeSemantics(child: DeliveryMark(state: DeliveryState.failed, showWords: false)),
+                              const SizedBox(width: Space.s),
+                            ],
+                            Expanded(
+                              child: LayoutBuilder(
+                                builder: (context, box) => Text(
+                                  // Measured in the typeface the line is drawn in, which the style alone does not name.
+                                  headerLine(status, DefaultTextStyle.of(context).style.merge(line), MediaQuery.textScalerOf(context), box.maxWidth),
+                                  key: const Key('status-line'),
+                                  style: line,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-                ?noRadios,
-                if (fix != null) Padding(padding: const EdgeInsets.fromLTRB(Space.m, Space.xs, Space.m, Space.m), child: fix),
-                if (report != null) ...[
-                  Divider(height: Shape.hairline, thickness: Shape.hairline, color: colors.divider),
-                  report,
-                ],
+                ?band,
               ],
             ),
             Positioned(top: Space.xs, right: Space.xs, child: menu),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// What the header's line says in [width]: the words with "Tap to fix" after them where both fit on
+/// one line in [style] at the phone's text size, else the words alone.
+String headerLine(HeaderWords status, TextStyle style, TextScaler scaler, double width) {
+  if (status.more == null) return status.words;
+  final whole = TextPainter(
+    text: TextSpan(text: status.withMore, style: style),
+    textDirection: TextDirection.ltr,
+    textScaler: scaler,
+    maxLines: 1,
+  )..layout();
+  final fits = whole.width <= width;
+  whole.dispose();
+  return fits ? status.withMore : status.words;
+}
+
+/// The one quiet thing under the header: a sentence on the tone of a field, the words to tap under
+/// it, and a cross at the right where it can be closed. No colour and no box: it says something
+/// once and is in nobody's way.
+class _Band extends StatelessWidget {
+  const _Band(this.words, {required this.wordsKey, required this.actions, this.onHide});
+
+  final String words;
+  final Key wordsKey;
+  final List<Widget> actions;
+
+  /// Null for a band that stays until what it is about is done.
+  final VoidCallback? onHide;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = StafettColors.of(context);
+    final onHide = this.onHide;
+    return ColoredBox(
+      key: const Key('band'),
+      color: colors.surface,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: EdgeInsets.fromLTRB(Space.m, Space.m, onHide == null ? Space.m : 0, actions.isEmpty ? Space.m : 0),
+                  child: Text(words, key: wordsKey, style: StafettType.meta.copyWith(color: colors.ink)),
+                ),
+                if (actions.isNotEmpty)
+                  Padding(
+                    // The buttons' own padding brings the words to the margin.
+                    padding: const EdgeInsets.only(left: Space.s),
+                    child: Wrap(spacing: Space.s, children: actions),
+                  ),
+              ],
+            ),
+          ),
+          if (onHide != null)
+            IconButton(key: const Key('band-hide'), onPressed: onHide, tooltip: strings.bandHide, icon: const Icon(Icons.close)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Words to tap in a band: underlined, at the size of the sentence they stand under.
+class _BandAction extends StatelessWidget {
+  const _BandAction(this.words, {super.key, required this.onPressed});
+
+  final String words;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton(
+      onPressed: onPressed,
+      style: ButtonStyle(
+        textStyle: WidgetStatePropertyAll(
+          Theme.of(context).textTheme.bodySmall!.copyWith(fontWeight: StafettType.bold, decoration: TextDecoration.underline),
+        ),
+      ),
+      child: Text(words),
     );
   }
 }
@@ -542,41 +636,6 @@ class _Welcome extends StatelessWidget {
             ),
         ],
       ),
-    );
-  }
-}
-
-/// What stands under the status line when the radio is connected and has heard no other radio for
-/// a while: one calm sentence in the quiet tone, and under it the words that open the country's own
-/// site, when there is one.
-class _NoRadios extends StatelessWidget {
-  const _NoRadios({required this.onSeeRadios});
-
-  /// Null for a country with no site to show: the sentence then stands alone.
-  final VoidCallback? onSeeRadios;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = StafettColors.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(Space.m, 0, Space.l, onSeeRadios == null ? Space.m : 0),
-          child: Text(
-            strings.noRadiosHint(NothingHeard.after.inMinutes),
-            key: const Key('no-radios'),
-            style: StafettType.meta.copyWith(color: colors.inkMuted),
-          ),
-        ),
-        if (onSeeRadios != null)
-          Padding(
-            // The button's own padding brings the words to the margin.
-            padding: const EdgeInsets.only(left: Space.s),
-            child: TextButton(key: const Key('see-radios'), onPressed: onSeeRadios, child: Text(strings.seeRadios)),
-          ),
-      ],
     );
   }
 }

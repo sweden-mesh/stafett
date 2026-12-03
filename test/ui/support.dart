@@ -95,6 +95,20 @@ class HelloRadio extends Radio {
   Iterable<List<int>> answer(Uint8List f) => f[0] == sayName && !silent ? [refuseAdvert ? [1, 2] : ok] : super.answer(f);
 }
 
+/// A radio whose own name is as long as a name can be: 31 bytes.
+class LongNamedRadio extends Radio {
+  LongNamedRadio() {
+    final mesh = meshRadio();
+    slots = mesh.slots;
+    contacts = mesh.contacts;
+  }
+
+  static const String name = 'Ann-Charlotte Bergman Sundqvist';
+
+  @override
+  Iterable<List<int>> answer(Uint8List f) => f[0] == cmdAppStart && !silent ? [selfInfoFrame(name: name)] : super.answer(f);
+}
+
 /// A store whose clock a test sets, and the bench around it.
 class Scene {
   Scene(this.bench, this.store, this._clock);

@@ -95,7 +95,10 @@ void main() {
 
     test('the radios nearby that pass messages on, in plain words', () {
       expect(strings.radiosNearby(0), 'Waiting to hear other radios.');
-      expect(strings.radiosNearby(0), strings.statusConnected(0).substring('Connected. '.length), reason: 'the status line\'s words');
+      expect(strings.radiosNearby(0), strings.statusConnected(0).substring('Connected. '.length), reason: 'the notification\'s words');
+      expect(strings.radiosNearbyWhy(0), 'Until one is heard, your messages reach only the radios close to yours.');
+      expect(strings.radiosNearbyWhy(1), 'They carry your messages further than your own radio reaches.');
+      expect(strings.radiosNearbyWhy(3), strings.radiosNearbyWhy(1));
       expect(strings.radiosNearby(1), 'Radios nearby that pass messages on: 1');
       expect(strings.radiosNearby(12), 'Radios nearby that pass messages on: 12');
     });
@@ -152,6 +155,7 @@ void main() {
       expect(find.text('The name others see.\nTap to change it.'), findsOneWidget);
       expect(words(tester, 'link'), 'Connected.');
       expect(words(tester, 'radios-nearby'), 'Waiting to hear other radios.');
+      expect(words(tester, 'radios-why'), 'Until one is heard, your messages reach only the radios close to yours.');
       expect(find.byKey(const Key('edit-name')), findsOneWidget, reason: 'a pencil says the row can be changed');
       expect(find.text('Search for radios'), findsNothing, reason: 'the radio is here');
       expect(find.text('Use another radio'), findsOneWidget);
@@ -212,6 +216,7 @@ void main() {
       await openMyRadio(tester, rig);
       await hearRegion(tester, rig, 'se-xxx', repeater: 1);
       expect(words(tester, 'radios-nearby'), 'Radios nearby that pass messages on: 1');
+      expect(words(tester, 'radios-why'), 'They carry your messages further than your own radio reaches.', reason: 'what the list\'s short line leaves out');
       await hearRegion(tester, rig, 'se-xxx', repeater: 2);
       expect(words(tester, 'radios-nearby'), 'Radios nearby that pass messages on: 2');
     });
@@ -476,7 +481,7 @@ void main() {
       await closed(tester);
       expect(find.byType(FirstRunScreen), findsNothing);
       expect(find.byType(MyRadioScreen), findsNothing);
-      expect(statusLine(tester), 'Connected. Waiting to hear other radios.');
+      expect(statusLine(tester), 'Connected');
       expect(await rig.store.loadKeptRadio(), kept);
     });
 
