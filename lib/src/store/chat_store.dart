@@ -1,0 +1,260 @@
+import '../radio/channel_list.dart';
+import '../radio/contact.dart';
+import '../radio/incoming_message.dart';
+import '../radio/outbox.dart';
+import '../scope/region_announcement.dart';
+import '../scope/scope_controller.dart';
+import '../scope/scope_engine.dart';
+
+/// Which conversation: one per channel and one per contact.
+///
+/// A channel is known by [ChannelSlot.id] and a contact by its public key, not by a slot index or a
+/// name: those change, and the conversation has to stay the same one. Written `c:` and 16 hex digits
+/// for a channel, `d:` and 64 hex digits for a contact.
+class ConversationId {
+  const ConversationId._(this.value);
+
+  /// Throws [ArgumentError] for an empty slot.
+  factory ConversationId.channel(ChannelSlot slot) {
+    if (slot.isEmpty) throw ArgumentError.value(slot, 'slot', 'an empty slot is no channel');
+    return ConversationId.parse('c:${slot.id}');
+  }
+
+  factory ConversationId.contact(Contact contact) => ConversationId.contactKey(contact.publicKey);
+
+  /// Throws [ArgumentError] when [publicKey] is not 32 bytes.
+  factory ConversationId.contactKey(List<int> publicKey) {
+    if (publicKey.length != 32) throw ArgumentError.value(publicKey.length, 'publicKey', 'a public key is 32 bytes');
+    return ConversationId._('d:${publicKey.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}');
+  }
+
+  /// Reads the written form. Throws [ArgumentError] for anything else.
+  factory ConversationId.parse(String value) {
+    if (!_form.hasMatch(value)) throw ArgumentError.value(value, 'value', 'not a conversation id');
+    return ConversationId._(value);
+  }
+
+  static final RegExp _form = RegExp(r'^(c:[0-9a-f]{16}|d:[0-9a-f]{64})$');
+
+  final String value;
+
+  bool get isChannel => value.startsWith('c:');
+
+  @override
+  bool operator ==(Object other) => other is ConversationId && other.value == value;
+
+  @override
+  int get hashCode => value.hashCode;
+
+  @override
+  String toString() => value;
+}
+
+/// One line of the conversations list.
+class Conversation {
+  const Conversation({required this.id, required this.title, required this.lastMessageAt, required this.unread});
+
+  final ConversationId id;
+
+  /// The channel's or the contact's name, as it was when the store last heard of it.
+  final String title;
+
+  /// When the latest message was stored, by the phone's clock. Null while there is none.
+  final DateTime? lastMessageAt;
+
+  /// Incoming messages stored since the conversation was last opened.
+  final int unread;
+
+  @override
+  String toString() => 'Conversation($id, $unread unread)';
+}
+
+/// One message as it is kept.
+class StoredMessage {
+  const StoredMessage({
+    required this.id,
+    required this.conversation,
+    required this.outgoing,
+    required this.text,
+    required this.senderName,
+    required this.senderTime,
+    required this.localTime,
+    required this.state,
+    required this.attempts,
+  });
+
+  /// Counts up in the order the messages were stored.
+  final int id;
+  final ConversationId conversation;
+  final bool outgoing;
+  final String text;
+
+  /// Who wrote an incoming channel message. Null when the text carried no name, for a direct
+  /// message, and for an outgoing one.
+  final String? senderName;
+
+  /// Seconds since the epoch by the sender's clock: the other radio's for an incoming message, this
+  /// one's for an outgoing.
+  final int senderTime;
+
+  /// When the message was stored, by the phone's clock.
+  final DateTime localTime;
+
+  /// How far an outgoing message has come. Null for an incoming message.
+  final DeliveryState? state;
+
+  /// The times the radio sent an outgoing message.
+  final int attempts;
+
+  @override
+  String toString() => 'StoredMessage($id, ${outgoing ? 'out, ${state?.name}' : 'in'})';
+}
+
+/// The conversations, their messages and a few settings, kept across restarts.
+///
+/// The rules:
+/// - a conversation appears with its first message, or when [keepConversation] is called. Every call
+///   that names a conversation gives its title too, and the title kept is the latest given;
+/// - an incoming message is stored ONCE. The radio can hand the same message over again (its queue
+///   is read again after a lost answer or a restart), so a message with the same conversation,
+///   sender name, sender time and text as one already kept is dropped. The cost: when one sender
+///   writes the same words twice within the same second of its clock, the second is not kept;
+/// - a stored incoming message adds one to its conversation's unread count; a dropped one and an
+///   outgoing one do not. [markRead] sets the count to 0;
+/// - a stored message, in or out, sets the conversation's latest time. A change of state does not;
+/// - an outgoing message is known by the id its [Outbox] gave it, and each [OutgoingMessage] the
+///   outbox reports for that id replaces the state and the attempts kept. An outbox counts from 1,
+///   so its ids mean something only while it lives: [settleOutgoing] is called before a new one is
+///   listened to;
+/// - a channel conversation takes channel messages and a contact's takes direct messages; the other
+///   kind is refused with [ArgumentError];
+/// - no channel secret and no key but a contact's public key is taken or kept.
+abstract interface class ChatStore {
+  /// One event after every call that changed what is kept.
+  Stream<void> get changes;
+
+  /// Makes the conversation when it is not there, and gives it [title].
+  Future<void> keepConversation(ConversationId id, {required String title});
+
+  /// The latest message first; conversations with no message last.
+  Future<List<Conversation>> conversations();
+
+  /// Null when there is no such conversation.
+  Future<Conversation?> conversation(ConversationId id);
+
+  /// The latest [limit] messages of a conversation, oldest first. With [before], the latest ones
+  /// whose id is lower: the page above.
+  Future<List<StoredMessage>> messages(ConversationId id, {int limit = 100, int? before});
+
+  /// Stores a received message. False when it was kept already and so was dropped.
+  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title});
+
+  /// Stores a message given to the outbox, with the state it has, and gives the stored message's id.
+  /// A message of this outbox id that is kept already is left as it is.
+  Future<int> addOutgoing(ConversationId id, OutgoingMessage message, {required String title});
+
+  /// Takes a later report of the outbox for a message stored with [addOutgoing]. False when no
+  /// message of that outbox id is kept: nothing is stored then.
+  Future<bool> updateOutgoing(OutgoingMessage message);
+
+  /// For when the outbox that sent the kept messages is gone: those it left `sending` or `sent`
+  /// become `notConfirmed`, since nothing will confirm them now, and every outbox id is let go.
+  /// Gives the number of messages whose state changed.
+  Future<int> settleOutgoing();
+
+  /// The conversation was opened: its unread count becomes 0.
+  Future<void> markRead(ConversationId id);
+
+  /// Null when [key] was never set.
+  Future<String?> setting(String key);
+
+  /// Null for [value] takes the setting away.
+  Future<void> putSetting(String key, String? value);
+
+  Future<void> close();
+}
+
+/// Throws [ArgumentError] when a message of this kind does not belong in the conversation.
+void checkKind(ConversationId id, {required bool channelMessage}) {
+  if (id.isChannel != channelMessage) {
+    throw ArgumentError.value(id, 'id', channelMessage ? 'a channel message needs a channel' : 'a direct message needs a contact');
+  }
+}
+
+/// The name kept for an incoming message's sender: the channel message's, else none.
+String? senderNameOf(IncomingMessage message) {
+  final name = message is ChannelMessage ? message.senderName : null;
+  return name == null || name.isEmpty ? null : name;
+}
+
+/// The states [ChatStore.settleOutgoing] ends: nothing more will be said about them.
+const List<DeliveryState> unsettledStates = [DeliveryState.sending, DeliveryState.sent];
+
+/// What the owner chose under "Advanced" for the scope: a region's name, no scope, or automatic.
+class OwnerScope {
+  const OwnerScope.automatic() : name = null, noScope = false;
+  const OwnerScope.noScope() : name = null, noScope = true;
+
+  /// Throws [ArgumentError] when [name] is not a region's name as [RegionAnnouncement] writes it.
+  OwnerScope.named(String this.name) : noScope = false {
+    if (!RegionAnnouncement.isRegionName(name!)) throw ArgumentError.value(name, 'name', 'not a region name');
+  }
+
+  /// What the owner chose, read from the scope in use: a choice from any other source is the app's
+  /// own, so the owner's is "automatic".
+  factory OwnerScope.of(ScopeChoice choice) {
+    if (choice.source != ScopeSource.chosen) return const OwnerScope.automatic();
+    final scope = choice.scope;
+    return scope == null ? const OwnerScope.noScope() : OwnerScope.named(scope);
+  }
+
+  /// Reads what [written] gives. Anything else, and null, is automatic.
+  factory OwnerScope.read(String? written) {
+    if (written == 'none') return const OwnerScope.noScope();
+    if (written != null && written.startsWith('scope:')) {
+      final name = written.substring(6);
+      if (RegionAnnouncement.isRegionName(name)) return OwnerScope.named(name);
+    }
+    return const OwnerScope.automatic();
+  }
+
+  /// The setting it is kept under.
+  static const String settingKey = 'scope.owner';
+
+  final String? name;
+  final bool noScope;
+
+  bool get isAutomatic => name == null && !noScope;
+
+  /// `automatic`, `none`, or `scope:` and the name (a region may be called "none").
+  String get written => noScope ? 'none' : (name == null ? 'automatic' : 'scope:$name');
+
+  /// Makes [controller] hold this choice.
+  void applyTo(ScopeController controller) {
+    final name = this.name;
+    if (noScope) {
+      controller.chooseNoScope();
+    } else if (name == null) {
+      controller.chooseAutomatic();
+    } else {
+      controller.chooseScope(name);
+    }
+  }
+
+  @override
+  bool operator ==(Object other) => other is OwnerScope && other.name == name && other.noScope == noScope;
+
+  @override
+  int get hashCode => Object.hash(name, noScope);
+
+  @override
+  String toString() => 'OwnerScope($written)';
+}
+
+/// The owner's scope choice among the settings, so that it is the same after a restart.
+extension OwnerScopeSetting on ChatStore {
+  /// Automatic when nothing was saved.
+  Future<OwnerScope> loadOwnerScope() async => OwnerScope.read(await setting(OwnerScope.settingKey));
+
+  Future<void> saveOwnerScope(OwnerScope scope) => putSetting(OwnerScope.settingKey, scope.written);
+}

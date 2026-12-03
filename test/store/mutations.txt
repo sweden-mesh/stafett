@@ -1,0 +1,646 @@
+lib/src/store/sql.dart
+----
+ORDER BY last_message_at IS NULL, last_message_at DESC, id
+----
+ORDER BY last_message_at IS NULL, last_message_at, id
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+ORDER BY last_message_at IS NULL, last_message_at DESC
+----
+ORDER BY last_message_at IS NOT NULL, last_message_at DESC
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+SET unread = unread + 1 WHERE id = ?
+----
+SET unread = unread + 1 WHERE id IS NOT ?
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+SET unread = 0 WHERE id = ? AND unread <> 0
+----
+SET unread = 0 WHERE id <> ? AND unread <> 0
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+conversation = ? AND sender_name = ? AND sender_time
+----
+? IS NOT NULL AND sender_name = ? AND sender_time
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+AND sender_name = ? AND sender_time = ? AND text = ?'
+----
+AND ? IS NOT NULL AND sender_time = ? AND text = ?'
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+AND sender_name = ? AND sender_time = ? AND text = ?'
+----
+AND sender_name = ? AND ? IS NOT NULL AND text = ?'
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+AND sender_name = ? AND sender_time = ? AND text = ?'
+----
+AND sender_name = ? AND sender_time = ? AND ? IS NOT NULL'
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+WHERE outgoing = 0 AND conversation = ?
+----
+WHERE outgoing >= 0 AND conversation = ?
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+ON messages (conversation, sender_name, sender_time, text) WHERE outgoing = 0''',
+----
+ON messages (conversation, sender_name, sender_time, text)''',
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+SET state = ?, attempts = ? WHERE outbox_id = ?
+----
+SET state = ?, attempts = ? WHERE outbox_id <= ?
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+SET state = ?, attempts = ? WHERE
+----
+SET state = ?, attempts = attempts + 0 * ? WHERE
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+WHERE outbox_id IS NOT NULL AND state IN (?, ?)
+----
+WHERE outbox_id IS NOT NULL AND state NOT IN (?, ?)
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+SET outbox_id = NULL WHERE outbox_id IS NOT NULL
+----
+SET outbox_id = outbox_id WHERE outbox_id IS NOT NULL
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+AND id < ? ORDER BY id DESC LIMIT ?
+----
+AND id <= ? ORDER BY id DESC LIMIT ?
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+AND id < ? ORDER BY id DESC LIMIT ?
+----
+AND id < ? ORDER BY id LIMIT ?
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+DO UPDATE SET title = excluded.title
+----
+DO UPDATE SET title = title
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+DO UPDATE SET value = excluded.value
+----
+DO UPDATE SET value = value
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+SET last_message_at = ? WHERE id = ?
+----
+SET last_message_at = ? WHERE id <> ?
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+DELETE FROM settings WHERE key = ?
+----
+DELETE FROM settings WHERE key <> ?
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+'PRAGMA foreign_keys = ON'
+----
+'PRAGMA foreign_keys = OFF'
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+if (to < from) throw
+----
+if (to < 0) throw
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+for (var version = from;
+----
+for (var version = 0;
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sql.dart
+----
+const int schemaVersion = 1;
+----
+const int schemaVersion = 2;
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+if (kept.isNotEmpty) return false;
+----
+if (kept.length > 9) return false;
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+      await txn.rawUpdate(sqlAddUnread, [id.value]);
+
+----
+
+
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+await txn.rawUpdate(sqlTouchConversation, [at, id.value]);
+      await txn.rawUpdate(sqlAddUnread
+----
+await txn.rawUpdate(sqlAddUnread
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+await txn.rawUpdate(sqlTouchConversation, [at, id.value]);
+      _changed();
+----
+_changed();
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+    await store.settleOutgoing();
+    return store;
+----
+    return store;
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+onDowngrade: _migrate,
+----
+onDowngrade: null,
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+if (added) _changed();
+----
+_changed();
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+if (rows > 0) _changed();
+----
+_changed();
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+return rows > 0;
+----
+return true;
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+if (settled > 0) _changed();
+----
+_changed();
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+[id.value]) > 0) _changed();
+----
+[id.value]) >= 0) _changed();
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+for (final row in rows.reversed) _message(row)
+----
+for (final row in rows) _message(row)
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+?? DeliveryState.notConfirmed : null
+----
+?? DeliveryState.sent : null
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+senderName: name.isEmpty ? null : name,
+----
+senderName: name,
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+checkKind(id, channelMessage: message is ChannelMessage);
+----
+
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+checkKind(id, channelMessage: message.isChannel);
+----
+
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/sqflite_chat_store.dart
+----
+message.state.name,
+        message.attempts,
+        message.id,
+----
+DeliveryState.sending.name,
+        message.attempts,
+        message.id,
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+if (again) return false;
+----
+if (again && id.isChannel) return false;
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+!m.outgoing &&
+----
+true &&
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+m.conversation == id &&
+          m.senderName
+----
+true &&
+          m.senderName
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+m.senderName == name &&
+----
+true &&
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+m.senderTime == message.senderTime &&
+----
+true &&
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+m.text == message.text,
+----
+true,
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+    kept.unread++;
+
+----
+
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+kept.lastMessageAt = at.millisecondsSinceEpoch;
+    kept.unread++;
+----
+kept.unread++;
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+kept.lastMessageAt = at.millisecondsSinceEpoch;
+    _changed();
+----
+_changed();
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+if (!unsettledStates.contains(message.state)) continue;
+----
+
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+_byOutboxId.clear();
+----
+
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+if (known != null) return known;
+----
+if (known != null && id.isChannel) return known;
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+return bt.compareTo(at);
+----
+return at.compareTo(bt);
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+if (at != null) return -1;
+----
+if (at != null) return 1;
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+found.sublist(found.length > limit ? found.length - limit : 0)
+----
+found.sublist(0, found.length > limit ? limit : found.length)
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+message.id < before
+----
+message.id <= before
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+kept.unread = 0;
+    _changed();
+----
+_changed();
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+(_conversations[id] ??= _Kept(title))..title = title
+----
+(_conversations[id] ??= _Kept(title))
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+checkKind(id, channelMessage: message is ChannelMessage);
+----
+
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+checkKind(id, channelMessage: message.isChannel);
+----
+
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/memory_chat_store.dart
+----
+_restate(id, message.state, message.attempts);
+----
+_restate(id, message.state, 0);
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/chat_store.dart
+----
+if (slot.isEmpty) throw
+----
+if (slot.index < 0) throw
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/chat_store.dart
+----
+if (publicKey.length != 32) throw
+----
+if (publicKey.length < 32) throw
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/chat_store.dart
+----
+^(c:[0-9a-f]{16}|d:[0-9a-f]{64})$
+----
+^([cd]:[0-9a-f]{16}|d:[0-9a-f]{64})$
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/chat_store.dart
+----
+^(c:[0-9a-f]{16}|d:[0-9a-f]{64})$
+----
+(c:[0-9a-f]{16}|d:[0-9a-f]{64})$
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/chat_store.dart
+----
+if (id.isChannel != channelMessage) {
+----
+if (id.isChannel && !channelMessage) {
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/chat_store.dart
+----
+[DeliveryState.sending, DeliveryState.sent];
+----
+[DeliveryState.sending, DeliveryState.sending];
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/chat_store.dart
+----
+[DeliveryState.sending, DeliveryState.sent];
+----
+[DeliveryState.sending, DeliveryState.sent, DeliveryState.repeated];
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/chat_store.dart
+----
+if (choice.source != ScopeSource.chosen) return
+----
+if (choice.source == ScopeSource.none) return
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/chat_store.dart
+----
+if (written == 'none') return
+----
+if (written == 'None') return
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/chat_store.dart
+----
+written.substring(6);
+----
+written.substring(5);
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/chat_store.dart
+----
+if (RegionAnnouncement.isRegionName(name)) return OwnerScope.named(name);
+----
+return OwnerScope.named(name);
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/chat_store.dart
+----
+if (!RegionAnnouncement.isRegionName(name!)) throw
+----
+if (name!.isEmpty) throw
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/chat_store.dart
+----
+'scope:$name')
+----
+'$name')
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/chat_store.dart
+----
+      controller.chooseNoScope();
+----
+      controller.chooseAutomatic();
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/chat_store.dart
+----
+      controller.chooseScope(name);
+----
+      controller.chooseAutomatic();
+----
+test/store/chat_store_test.dart
+====
+lib/src/store/chat_store.dart
+----
+static const String settingKey = 'scope.owner';
+----
+static const String settingKey = 'x';
+----
+test/store/chat_store_test.dart
+====
+lib/src/radio/channel_list.dart
+----
+.toString().substring(0, 16),
+----
+.toString().substring(2, 18),
+----
+test/store/chat_store_test.dart

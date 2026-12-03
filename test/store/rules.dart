@@ -1,0 +1,366 @@
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/radio/channel_list.dart';
+import 'package:stafett/src/radio/contact.dart';
+import 'package:stafett/src/radio/incoming_message.dart';
+import 'package:stafett/src/radio/outbox.dart';
+import 'package:stafett/src/store/chat_store.dart';
+
+import '../radio/support.dart';
+
+final secret = List<int>.generate(16, (i) => 0xC0 + i);
+final otherSecret = List<int>.generate(16, (i) => 0x30 + i);
+final prat = ChannelSlot.parse(Uint8List.fromList(channelFrame(2, '#prat', secret: secret)));
+final hemlig = ChannelSlot.parse(Uint8List.fromList(channelFrame(3, 'Hemlig', secret: otherSecret)));
+final ada = Contact.parse(Uint8List.fromList(contactFrame(seed: 1, name: 'Ada')));
+final bo = Contact.parse(Uint8List.fromList(contactFrame(seed: 2, name: 'Bo')));
+
+final pratId = ConversationId.channel(prat);
+final hemligId = ConversationId.channel(hemlig);
+final adaId = ConversationId.contact(ada);
+final boId = ConversationId.contact(bo);
+
+ChannelMessage onChannel(String text, {String? from = 'Ada', int time = 1000, int slot = 2, int pathLength = 1, double? snr = 5}) =>
+    ChannelMessage(channelIndex: slot, senderName: from, pathLength: pathLength, textType: 0, senderTime: time, text: text, snr: snr);
+
+DirectMessage direct(String text, {Contact? from, int time = 1000}) => DirectMessage(
+  senderKeyPrefix: Uint8List.fromList((from ?? ada).publicKey.sublist(0, 6)),
+  pathLength: 0xFF,
+  textType: 0,
+  senderTime: time,
+  text: text,
+  snr: 5,
+);
+
+OutgoingMessage out(int id, String text, {int? channel, DeliveryState state = DeliveryState.sending, int attempts = 0, int time = 2000}) =>
+    OutgoingMessage(id: id, channelIndex: channel, text: text, senderTime: time, state: state, attempts: attempts);
+
+/// A clock that the test moves.
+class Clock {
+  DateTime at = DateTime.fromMillisecondsSinceEpoch(1800000000000);
+
+  DateTime call() => at;
+
+  void tick([int ms = 1000]) => at = at.add(Duration(milliseconds: ms));
+}
+
+/// The rules of [ChatStore], for any store that [open] gives.
+void storeRules(String name, Future<ChatStore> Function(DateTime Function() now) open) {
+  group(name, () {
+    late Clock clock;
+    late ChatStore store;
+
+    setUp(() async {
+      clock = Clock();
+      store = await open(clock.call);
+    });
+    tearDown(() => store.close());
+
+    test('starts with nothing', () async {
+      expect(await store.conversations(), isEmpty);
+      expect(await store.conversation(adaId), isNull);
+      expect(await store.messages(adaId), isEmpty);
+      expect(await store.setting('x'), isNull);
+    });
+
+    test('a kept conversation is there with its title, no message time and nothing unread', () async {
+      await store.keepConversation(adaId, title: 'Ada');
+      final kept = (await store.conversation(adaId))!;
+      expect(kept.id, adaId);
+      expect(kept.title, 'Ada');
+      expect(kept.lastMessageAt, isNull);
+      expect(kept.unread, 0);
+      expect((await store.conversations()).map((c) => c.id), [adaId]);
+    });
+
+    test('the title kept is the latest given, and the conversation stays one', () async {
+      await store.keepConversation(adaId, title: 'Ada');
+      await store.addIncoming(adaId, direct('hej'), title: 'Ada L');
+      expect((await store.conversation(adaId))!.title, 'Ada L');
+      await store.addOutgoing(adaId, out(1, 'hej själv'), title: 'Ada Lovelace');
+      expect((await store.conversation(adaId))!.title, 'Ada Lovelace');
+      await store.keepConversation(adaId, title: 'A');
+      final all = await store.conversations();
+      expect(all, hasLength(1));
+      expect(all.single.title, 'A');
+      expect(all.single.unread, 1);
+      expect(await store.messages(adaId), hasLength(2));
+    });
+
+    test('an incoming channel message is kept with its sender, both times and no state', () async {
+      expect(await store.addIncoming(pratId, onChannel('hallå', from: 'Bo', time: 1234), title: '#prat'), isTrue);
+      final message = (await store.messages(pratId)).single;
+      expect(message.conversation, pratId);
+      expect(message.outgoing, isFalse);
+      expect(message.text, 'hallå');
+      expect(message.senderName, 'Bo');
+      expect(message.senderTime, 1234);
+      expect(message.localTime, clock.at);
+      expect(message.state, isNull);
+      expect(message.attempts, 0);
+      expect((await store.conversation(pratId))!.title, '#prat');
+    });
+
+    test('an incoming direct message is kept without a sender name', () async {
+      await store.addIncoming(adaId, direct('hej', time: 77), title: 'Ada');
+      final message = (await store.messages(adaId)).single;
+      expect(message.senderName, isNull);
+      expect(message.senderTime, 77);
+      expect(message.text, 'hej');
+      expect(message.outgoing, isFalse);
+    });
+
+    test('a channel message without a name is kept without one', () async {
+      await store.addIncoming(pratId, onChannel('bara text', from: null), title: '#prat');
+      expect((await store.messages(pratId)).single.senderName, isNull);
+    });
+
+    test('an incoming message that comes again is stored once and counted once', () async {
+      expect(await store.addIncoming(pratId, onChannel('hallå'), title: '#prat'), isTrue);
+      clock.tick();
+      // The radio hands it over again: another slot index, path and signal do not make it new.
+      expect(await store.addIncoming(pratId, onChannel('hallå', slot: 5, pathLength: 3, snr: -2), title: '#prat'), isFalse);
+      expect(await store.messages(pratId), hasLength(1));
+      final kept = (await store.conversation(pratId))!;
+      expect(kept.unread, 1);
+      expect(kept.lastMessageAt, clock.at.subtract(const Duration(seconds: 1)));
+
+      expect(await store.addIncoming(adaId, direct('hej'), title: 'Ada'), isTrue);
+      expect(await store.addIncoming(adaId, direct('hej'), title: 'Ada'), isFalse);
+      expect(await store.messages(adaId), hasLength(1));
+      expect((await store.conversation(adaId))!.unread, 1);
+    });
+
+    test('another text, time, sender or conversation makes another message', () async {
+      await store.addIncoming(pratId, onChannel('hallå'), title: '#prat');
+      expect(await store.addIncoming(pratId, onChannel('hallå!'), title: '#prat'), isTrue);
+      expect(await store.addIncoming(pratId, onChannel('hallå', time: 1001), title: '#prat'), isTrue);
+      expect(await store.addIncoming(pratId, onChannel('hallå', from: 'Bo'), title: '#prat'), isTrue);
+      expect(await store.addIncoming(pratId, onChannel('hallå', from: null), title: '#prat'), isTrue);
+      expect(await store.addIncoming(hemligId, onChannel('hallå'), title: 'Hemlig'), isTrue);
+      expect(await store.messages(pratId), hasLength(5));
+      expect(await store.messages(hemligId), hasLength(1));
+
+      await store.addIncoming(adaId, direct('hej'), title: 'Ada');
+      expect(await store.addIncoming(boId, direct('hej'), title: 'Bo'), isTrue);
+    });
+
+    test('an outgoing message with the words of an incoming one is not a duplicate of it', () async {
+      await store.addIncoming(adaId, direct('hej', time: 2000), title: 'Ada');
+      await store.addOutgoing(adaId, out(1, 'hej', time: 2000), title: 'Ada');
+      await store.addOutgoing(adaId, out(2, 'ok', time: 2000), title: 'Ada');
+      expect(await store.addIncoming(adaId, direct('ok', time: 2000), title: 'Ada'), isTrue);
+      await store.addOutgoing(adaId, out(3, 'ok', time: 2000), title: 'Ada');
+      expect((await store.messages(adaId)).map((m) => m.outgoing), [false, true, true, false, true]);
+    });
+
+    test('unread counts incoming messages per conversation, and opening clears only that one', () async {
+      await store.addIncoming(pratId, onChannel('ett'), title: '#prat');
+      await store.addIncoming(pratId, onChannel('två'), title: '#prat');
+      await store.addIncoming(adaId, direct('hej'), title: 'Ada');
+      expect((await store.conversation(pratId))!.unread, 2);
+      expect((await store.conversation(adaId))!.unread, 1);
+      await store.markRead(pratId);
+      expect((await store.conversation(pratId))!.unread, 0);
+      expect((await store.conversation(adaId))!.unread, 1);
+      await store.addIncoming(pratId, onChannel('tre'), title: '#prat');
+      expect((await store.conversation(pratId))!.unread, 1);
+      expect(await store.messages(pratId), hasLength(3));
+    });
+
+    test('an outgoing message and its states do not count as unread', () async {
+      await store.addOutgoing(adaId, out(1, 'hej'), title: 'Ada');
+      await store.updateOutgoing(out(1, 'hej', state: DeliveryState.delivered, attempts: 1));
+      expect((await store.conversation(adaId))!.unread, 0);
+    });
+
+    test('opening a conversation that is not there makes none', () async {
+      await store.markRead(adaId);
+      expect(await store.conversations(), isEmpty);
+    });
+
+    test('an outgoing message is kept with its state, attempts and times', () async {
+      final id = await store.addOutgoing(pratId, out(1, 'hallå', channel: 2, time: 4321), title: '#prat');
+      final message = (await store.messages(pratId)).single;
+      expect(message.id, id);
+      expect(message.outgoing, isTrue);
+      expect(message.text, 'hallå');
+      expect(message.senderName, isNull);
+      expect(message.senderTime, 4321);
+      expect(message.localTime, clock.at);
+      expect(message.state, DeliveryState.sending);
+      expect(message.attempts, 0);
+    });
+
+    test('every state the outbox has is kept and read back', () async {
+      await store.addOutgoing(adaId, out(1, 'hej'), title: 'Ada');
+      for (final state in DeliveryState.values) {
+        expect(await store.updateOutgoing(out(1, 'hej', state: state, attempts: 2)), isTrue);
+        final message = (await store.messages(adaId)).single;
+        expect(message.state, state);
+        expect(message.attempts, 2);
+      }
+    });
+
+    test('a report changes only its own message', () async {
+      await store.addOutgoing(adaId, out(1, 'ett'), title: 'Ada');
+      await store.addOutgoing(adaId, out(2, 'två'), title: 'Ada');
+      await store.addIncoming(adaId, direct('svar'), title: 'Ada');
+      await store.updateOutgoing(out(2, 'två', state: DeliveryState.delivered, attempts: 1));
+      final messages = await store.messages(adaId);
+      expect(messages.map((m) => m.state), [DeliveryState.sending, DeliveryState.delivered, null]);
+      expect(messages.map((m) => m.attempts), [0, 1, 0]);
+      expect(messages.map((m) => m.text), ['ett', 'två', 'svar']);
+    });
+
+    test('a report for a message that is not kept stores nothing', () async {
+      expect(await store.updateOutgoing(out(9, 'vilse', state: DeliveryState.sent, attempts: 1)), isFalse);
+      expect(await store.conversations(), isEmpty);
+    });
+
+    test('adding the same outbox message again leaves the kept one as it is', () async {
+      final first = await store.addOutgoing(adaId, out(1, 'hej'), title: 'Ada');
+      await store.updateOutgoing(out(1, 'hej', state: DeliveryState.sent, attempts: 1));
+      expect(await store.addOutgoing(adaId, out(1, 'hej'), title: 'Ada'), first);
+      final message = (await store.messages(adaId)).single;
+      expect(message.state, DeliveryState.sent);
+      expect(message.attempts, 1);
+    });
+
+    test('settling ends what was sending or sent, and only that', () async {
+      var id = 0;
+      for (final state in DeliveryState.values) {
+        await store.addOutgoing(adaId, out(++id, state.name, state: state, attempts: 1), title: 'Ada');
+      }
+      await store.addIncoming(adaId, direct('svar'), title: 'Ada');
+      expect(await store.settleOutgoing(), 2);
+      final after = {for (final m in await store.messages(adaId)) m.text: m.state};
+      expect(after, {
+        'sending': DeliveryState.notConfirmed,
+        'sent': DeliveryState.notConfirmed,
+        'delivered': DeliveryState.delivered,
+        'repeated': DeliveryState.repeated,
+        'notConfirmed': DeliveryState.notConfirmed,
+        'failed': DeliveryState.failed,
+        'svar': null,
+      });
+      expect((await store.messages(adaId)).map((m) => m.attempts), [1, 1, 1, 1, 1, 1, 0]);
+      expect(await store.settleOutgoing(), 0);
+    });
+
+    test('after settling, the old outbox ids are let go: the next outbox counts from 1 again', () async {
+      await store.addOutgoing(adaId, out(1, 'gammal', state: DeliveryState.delivered, attempts: 1), title: 'Ada');
+      await store.settleOutgoing();
+      expect(await store.updateOutgoing(out(1, 'gammal', state: DeliveryState.failed)), isFalse);
+      final fresh = await store.addOutgoing(adaId, out(1, 'ny'), title: 'Ada');
+      await store.updateOutgoing(out(1, 'ny', state: DeliveryState.sent, attempts: 1));
+      final messages = await store.messages(adaId);
+      expect(messages.map((m) => m.text), ['gammal', 'ny']);
+      expect(messages.map((m) => m.state), [DeliveryState.delivered, DeliveryState.sent]);
+      expect(messages.last.id, fresh);
+    });
+
+    test('a message of the other kind is refused and nothing is kept', () async {
+      expect(() => store.addIncoming(adaId, onChannel('hallå'), title: 'Ada'), throwsArgumentError);
+      expect(() => store.addIncoming(pratId, direct('hej'), title: '#prat'), throwsArgumentError);
+      expect(() => store.addOutgoing(adaId, out(1, 'hallå', channel: 2), title: 'Ada'), throwsArgumentError);
+      expect(() => store.addOutgoing(pratId, out(2, 'hej'), title: '#prat'), throwsArgumentError);
+      expect(await store.conversations(), isEmpty);
+    });
+
+    test('conversations come latest message first, the empty ones last', () async {
+      await store.keepConversation(boId, title: 'Bo');
+      await store.addIncoming(pratId, onChannel('ett'), title: '#prat');
+      clock.tick();
+      await store.addIncoming(adaId, direct('hej'), title: 'Ada');
+      clock.tick();
+      await store.keepConversation(hemligId, title: 'Hemlig');
+      expect((await store.conversations()).map((c) => c.title), ['Ada', '#prat', 'Hemlig', 'Bo']);
+      expect((await store.conversation(adaId))!.lastMessageAt, clock.at.subtract(const Duration(seconds: 1)));
+
+      await store.addOutgoing(pratId, out(1, 'två', channel: 2), title: '#prat');
+      expect((await store.conversations()).map((c) => c.title), ['#prat', 'Ada', 'Hemlig', 'Bo']);
+      expect((await store.conversation(pratId))!.lastMessageAt, clock.at);
+    });
+
+    test('a change of state and an opening do not move a conversation', () async {
+      await store.addOutgoing(adaId, out(1, 'hej'), title: 'Ada');
+      final at = clock.at;
+      clock.tick();
+      await store.addIncoming(pratId, onChannel('ett'), title: '#prat');
+      clock.tick();
+      await store.updateOutgoing(out(1, 'hej', state: DeliveryState.delivered, attempts: 1));
+      await store.settleOutgoing();
+      await store.markRead(adaId);
+      expect((await store.conversation(adaId))!.lastMessageAt, at);
+      expect((await store.conversations()).map((c) => c.title), ['#prat', 'Ada']);
+    });
+
+    test('messages come oldest first, the latest ones when there are more than asked for', () async {
+      for (var i = 1; i <= 5; i++) {
+        await store.addIncoming(adaId, direct('nr $i', time: i), title: 'Ada');
+        await store.addIncoming(boId, direct('annan $i', time: i), title: 'Bo');
+      }
+      expect((await store.messages(adaId)).map((m) => m.text), ['nr 1', 'nr 2', 'nr 3', 'nr 4', 'nr 5']);
+      final latest = await store.messages(adaId, limit: 2);
+      expect(latest.map((m) => m.text), ['nr 4', 'nr 5']);
+      final above = await store.messages(adaId, limit: 2, before: latest.first.id);
+      expect(above.map((m) => m.text), ['nr 2', 'nr 3']);
+      final first = await store.messages(adaId, limit: 2, before: above.first.id);
+      expect(first.map((m) => m.text), ['nr 1']);
+      expect(await store.messages(adaId, before: first.single.id), isEmpty);
+      final ids = (await store.messages(adaId)).map((m) => m.id).toList();
+      expect(ids, [...ids]..sort());
+    });
+
+    test('a setting is kept, replaced and taken away', () async {
+      await store.putSetting('a', 'ett');
+      await store.putSetting('b', 'två');
+      expect(await store.setting('a'), 'ett');
+      await store.putSetting('a', 'nytt');
+      expect(await store.setting('a'), 'nytt');
+      expect(await store.setting('b'), 'två');
+      await store.putSetting('a', null);
+      expect(await store.setting('a'), isNull);
+      expect(await store.setting('b'), 'två');
+    });
+
+    test("the owner's scope is automatic until saved, and each kind comes back", () async {
+      expect(await store.loadOwnerScope(), const OwnerScope.automatic());
+      for (final scope in [OwnerScope.named('se-jkp'), const OwnerScope.noScope(), OwnerScope.named('none'), const OwnerScope.automatic()]) {
+        await store.saveOwnerScope(scope);
+        expect(await store.loadOwnerScope(), scope);
+      }
+      await store.saveOwnerScope(OwnerScope.named('se'));
+      // The name it is kept under is in every owner's file: it does not change.
+      expect(await store.setting('scope.owner'), 'scope:se');
+    });
+
+    test('changes says one event for each call that changed something, none for the others', () async {
+      var events = 0;
+      final listening = store.changes.listen((_) => events++);
+      Future<int> after(Future<Object?> Function() call) async {
+        events = 0;
+        await call();
+        await pumpEventQueue();
+        return events;
+      }
+
+      expect(await after(() => store.keepConversation(boId, title: 'Bo')), 1);
+      expect(await after(() => store.addIncoming(adaId, direct('hej'), title: 'Ada')), 1);
+      expect(await after(() => store.addIncoming(adaId, direct('hej'), title: 'Ada')), 0);
+      expect(await after(() => store.markRead(adaId)), 1);
+      expect(await after(() => store.markRead(adaId)), 0);
+      expect(await after(() => store.addOutgoing(adaId, out(1, 'svar'), title: 'Ada')), 1);
+      expect(await after(() => store.updateOutgoing(out(1, 'svar', state: DeliveryState.sent, attempts: 1))), 1);
+      expect(await after(() => store.updateOutgoing(out(5, 'vilse'))), 0);
+      expect(await after(() => store.settleOutgoing()), 1);
+      expect(await after(() => store.settleOutgoing()), 0);
+      expect(await after(() => store.putSetting('a', 'b')), 1);
+      expect(await after(() => store.conversations()), 0);
+      expect(await after(() => store.messages(adaId)), 0);
+      await listening.cancel();
+    });
+  });
+}

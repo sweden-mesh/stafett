@@ -1,0 +1,188 @@
+import 'dart:async';
+
+import 'package:sqflite/sqflite.dart';
+
+import '../radio/incoming_message.dart';
+import '../radio/outbox.dart';
+import 'chat_store.dart';
+import 'sql.dart';
+
+/// The store in an SQLite file. The statements are in `sql.dart`.
+class SqfliteChatStore implements ChatStore {
+  SqfliteChatStore._(this._db, this._now);
+
+  /// Opens the file at [path], making or migrating it as needed, and settles the messages the last
+  /// run left unfinished: a new run has a new outbox. [factory] is sqflite's `databaseFactory` on a
+  /// phone; [now] is the phone's clock.
+  static Future<SqfliteChatStore> open(DatabaseFactory factory, String path, {DateTime Function() now = DateTime.now}) async {
+    final db = await factory.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: schemaVersion,
+        singleInstance: false,
+        onConfigure: (db) => db.execute(sqlForeignKeysOn),
+        onCreate: (db, version) => _migrate(db, 0, version),
+        onUpgrade: _migrate,
+        onDowngrade: _migrate,
+      ),
+    );
+    final store = SqfliteChatStore._(db, now);
+    await store.settleOutgoing();
+    return store;
+  }
+
+  static Future<void> _migrate(Database db, int from, int to) async {
+    for (final statement in migration(from, to)) {
+      await db.execute(statement);
+    }
+  }
+
+  final Database _db;
+  final DateTime Function() _now;
+  final StreamController<void> _changes = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get changes => _changes.stream;
+
+  void _changed() {
+    if (!_changes.isClosed) _changes.add(null);
+  }
+
+  @override
+  Future<void> keepConversation(ConversationId id, {required String title}) async {
+    await _db.execute(sqlUpsertConversation, [id.value, title]);
+    _changed();
+  }
+
+  @override
+  Future<List<Conversation>> conversations() async => [for (final row in await _db.rawQuery(sqlConversations)) _conversation(row)];
+
+  @override
+  Future<Conversation?> conversation(ConversationId id) async {
+    final rows = await _db.rawQuery(sqlConversation, [id.value]);
+    return rows.isEmpty ? null : _conversation(rows.first);
+  }
+
+  @override
+  Future<List<StoredMessage>> messages(ConversationId id, {int limit = 100, int? before}) async {
+    // SQLite's largest integer when there is no upper end.
+    final rows = await _db.rawQuery(sqlMessages, [id.value, before ?? 0x7FFFFFFFFFFFFFFF, limit]);
+    return [for (final row in rows.reversed) _message(row)];
+  }
+
+  @override
+  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title}) async {
+    checkKind(id, channelMessage: message is ChannelMessage);
+    final name = senderNameOf(message) ?? '';
+    final added = await _db.transaction((txn) async {
+      await txn.execute(sqlUpsertConversation, [id.value, title]);
+      final kept = await txn.rawQuery(sqlFindIncoming, [id.value, name, message.senderTime, message.text]);
+      if (kept.isNotEmpty) return false;
+      final at = _now().millisecondsSinceEpoch;
+      await txn.rawInsert(sqlInsertIncoming, [id.value, message.text, name, message.senderTime, at]);
+      await txn.rawUpdate(sqlTouchConversation, [at, id.value]);
+      await txn.rawUpdate(sqlAddUnread, [id.value]);
+      return true;
+    });
+    if (added) _changed();
+    return added;
+  }
+
+  @override
+  Future<int> addOutgoing(ConversationId id, OutgoingMessage message, {required String title}) async {
+    checkKind(id, channelMessage: message.isChannel);
+    return _db.transaction((txn) async {
+      final kept = await txn.rawQuery(sqlFindOutgoing, [message.id]);
+      if (kept.isNotEmpty) return kept.first['id']! as int;
+      await txn.execute(sqlUpsertConversation, [id.value, title]);
+      final at = _now().millisecondsSinceEpoch;
+      final row = await txn.rawInsert(sqlInsertOutgoing, [
+        id.value,
+        message.text,
+        message.senderTime,
+        at,
+        message.state.name,
+        message.attempts,
+        message.id,
+      ]);
+      await txn.rawUpdate(sqlTouchConversation, [at, id.value]);
+      _changed();
+      return row;
+    });
+  }
+
+  @override
+  Future<bool> updateOutgoing(OutgoingMessage message) async {
+    final rows = await _db.rawUpdate(sqlUpdateOutgoing, [message.state.name, message.attempts, message.id]);
+    if (rows > 0) _changed();
+    return rows > 0;
+  }
+
+  @override
+  Future<int> settleOutgoing() async {
+    final settled = await _db.transaction((txn) async {
+      final rows = await txn.rawUpdate(sqlSettleOutgoing, [
+        DeliveryState.notConfirmed.name,
+        for (final state in unsettledStates) state.name,
+      ]);
+      await txn.rawUpdate(sqlForgetOutboxIds);
+      return rows;
+    });
+    if (settled > 0) _changed();
+    return settled;
+  }
+
+  @override
+  Future<void> markRead(ConversationId id) async {
+    if (await _db.rawUpdate(sqlClearUnread, [id.value]) > 0) _changed();
+  }
+
+  @override
+  Future<String?> setting(String key) async {
+    final rows = await _db.rawQuery(sqlSetting, [key]);
+    return rows.isEmpty ? null : rows.first['value']! as String;
+  }
+
+  @override
+  Future<void> putSetting(String key, String? value) async {
+    if (value == null) {
+      await _db.rawDelete(sqlDeleteSetting, [key]);
+    } else {
+      await _db.execute(sqlPutSetting, [key, value]);
+    }
+    _changed();
+  }
+
+  @override
+  Future<void> close() async {
+    await _changes.close();
+    await _db.close();
+  }
+
+  static Conversation _conversation(Map<String, Object?> row) {
+    final at = row['last_message_at'] as int?;
+    return Conversation(
+      id: ConversationId.parse(row['id']! as String),
+      title: row['title']! as String,
+      lastMessageAt: at == null ? null : DateTime.fromMillisecondsSinceEpoch(at),
+      unread: row['unread']! as int,
+    );
+  }
+
+  static StoredMessage _message(Map<String, Object?> row) {
+    final name = row['sender_name']! as String;
+    final outgoing = row['outgoing'] != 0;
+    return StoredMessage(
+      id: row['id']! as int,
+      conversation: ConversationId.parse(row['conversation']! as String),
+      outgoing: outgoing,
+      text: row['text']! as String,
+      senderName: name.isEmpty ? null : name,
+      senderTime: row['sender_time']! as int,
+      localTime: DateTime.fromMillisecondsSinceEpoch(row['local_time']! as int),
+      // A state this version does not know is shown as the one that promises nothing.
+      state: outgoing ? DeliveryState.values.asNameMap()[row['state']] ?? DeliveryState.notConfirmed : null,
+      attempts: row['attempts']! as int,
+    );
+  }
+}

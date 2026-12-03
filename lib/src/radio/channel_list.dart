@@ -22,7 +22,13 @@ import 'radio_session.dart';
 /// every slot it has. A slot with no name and a secret of only zeros is empty, as in upstream's
 /// client.
 class ChannelSlot {
-  const ChannelSlot({required this.index, required this.name, required this.isEmpty, required this.hash});
+  const ChannelSlot({
+    required this.index,
+    required this.name,
+    required this.isEmpty,
+    required this.hash,
+    required this.id,
+  });
 
   static const int frameLength = 50;
 
@@ -35,6 +41,11 @@ class ChannelSlot {
   /// repeat of a sent message is told from other channels' traffic.
   final int hash;
 
+  /// What the channel is, whatever slot it sits in and whatever it is called: the first 8 bytes of
+  /// the same SHA-256, as 16 hex digits. Two slots with the same secret are the same channel. The
+  /// secret cannot be worked out from it.
+  final String id;
+
   /// Throws [RadioBadFrame] when [frame] is too short.
   static ChannelSlot parse(Uint8List frame) {
     if (frame.length < frameLength) throw RadioBadFrame('channel info', frame.length, frameLength);
@@ -44,6 +55,7 @@ class ChannelSlot {
       name: name,
       isEmpty: name.isEmpty && frame.sublist(34, 50).every((b) => b == 0),
       hash: sha256.convert(frame.sublist(34, 50)).bytes[0],
+      id: sha256.convert(frame.sublist(34, 50)).toString().substring(0, 16),
     );
   }
 
