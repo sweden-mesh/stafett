@@ -3,9 +3,37 @@
 
 The file holds blocks separated by a line `====`: the source path, a line `----`, the text to find,
 a line `----`, the text to put instead, a line `----`, the test path to run. A mutation that leaves the
-tests passing is reported: its rule has no test."""
+tests passing is reported: its rule has no test.
+
+A mutation can make the code loop or allocate without end. Each test run is therefore watched: past
+LIMIT_SECONDS or LIMIT_MB of memory its whole process group is killed, and the mutation counts as caught."""
+import os
+import signal
 import subprocess
 import sys
+import time
+
+LIMIT_SECONDS = 180
+LIMIT_MB = 2500
+
+
+def group_mb(pgid):
+    out = subprocess.run(["ps", "-o", "rss=", "-g", str(pgid)], capture_output=True, text=True).stdout
+    return sum(int(x) for x in out.split()) // 1024
+
+
+def run_watched(test):
+    """True when the tests pass; False when they fail, run too long or grow too big."""
+    proc = subprocess.Popen(["flutter", "test", "--concurrency=2", test], stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, start_new_session=True)
+    start = time.monotonic()
+    while proc.poll() is None:
+        time.sleep(1)
+        if time.monotonic() - start > LIMIT_SECONDS or group_mb(proc.pid) > LIMIT_MB:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+            return False
+    return proc.returncode == 0
 
 survived = 0
 blocks = [b.strip("\n") for b in open(sys.argv[1]).read().split("\n====\n") if b.strip()]
@@ -16,7 +44,7 @@ for block in blocks:
         sys.exit(f"{path}: {old!r} occurs {source.count(old)} times, need 1")
     open(path, "w").write(source.replace(old, new))
     try:
-        passed = subprocess.run(["flutter", "test", "--concurrency=2", test], capture_output=True).returncode == 0
+        passed = run_watched(test)
     finally:
         open(path, "w").write(source)
     survived += passed
