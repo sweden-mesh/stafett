@@ -1,0 +1,254 @@
+lib/src/scope/scope_controller.dart
+----
+if (outcome.attempt >= 2) {
+----
+if (outcome.attempt >= 1) {
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+      if (!counted) _count(repeated: outcome.repeated);
+----
+      _count(repeated: outcome.repeated);
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+    } else if (outcome.repeated) {
+      _counted.add(id);
+
+----
+    } else if (outcome.repeated) {
+
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+      _count(repeated: true);
+    } else {
+      _open.add(id);
+----
+    } else {
+      _open.add(id);
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+    } else {
+      _open.add(id);
+    }
+----
+    } else {
+    }
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+if (message.state == DeliveryState.delivered) {
+----
+if (message.state == DeliveryState.failed) {
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+      _open.remove(message.id);
+      _count(repeated: false);
+----
+      _open.remove(message.id);
+      _count(repeated: true);
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+if (!_noScope) engine.floodOutcome(
+----
+engine.floodOutcome(
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+    if (next == _choice) return;
+
+----
+
+
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+if (!session.isStarted || (_known && _onRadio == wanted)) return;
+----
+if (!session.isStarted) return;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+      _known = true;
+      _onRadio = wanted;
+
+----
+      _known = true;
+
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+      _known = false;
+      final answer
+----
+      final answer
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+      _onRadio = parseDefaultFloodScopeFrame(answer)?.name;
+      _known = true;
+----
+      _onRadio = parseDefaultFloodScopeFrame(answer)?.name;
+      _known = false;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+session.starts.listen((_) => _onStart()),
+----
+session.starts.listen((_) {}),
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+        this.engine.heardRelay(_now());
+
+----
+
+
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+    engine.heardAnnouncement(announcement, _now());
+    _evaluate();
+----
+    engine.heardAnnouncement(announcement, _now());
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+    if (wanted.startsWith('#')) wanted = wanted.substring(1);
+
+----
+
+
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+var wanted = name.trim().toLowerCase();
+----
+var wanted = name.trim();
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+    _noScope = false;
+    engine.chosen = wanted;
+----
+    engine.chosen = wanted;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+  void chooseAutomatic() {
+    _noScope = false;
+    engine.chosen = null;
+----
+  void chooseAutomatic() {
+    _noScope = false;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+  void chooseAutomatic() {
+    _noScope = false;
+----
+  void chooseAutomatic() {
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+_noScope ? const ScopeChoice(null, ScopeSource.chosen) : engine.choice(_now());
+----
+_noScope ? const ScopeChoice(null, ScopeSource.none) : engine.choice(_now());
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+int _now() => session.now().millisecondsSinceEpoch;
+----
+int _now() => 0;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+      await subscription.cancel();
+
+----
+
+
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+outbox.floodOutcomes.listen(_onOutcome),
+----
+outbox.floodOutcomes.listen((_) {}),
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+outbox.updates.listen(_onUpdate),
+----
+outbox.updates.listen((_) {}),
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/region_announcement.dart
+----
+name.length <= maxNameLength && _name.hasMatch(name);
+----
+_name.hasMatch(name);
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/region_announcement.dart
+----
+name.length <= maxNameLength && _name.hasMatch(name);
+----
+name.length < maxNameLength && _name.hasMatch(name);
+----
+test/scope/scope_controller_test.dart

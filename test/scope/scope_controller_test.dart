@@ -1,0 +1,488 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/link/scripted_link.dart';
+import 'package:stafett/src/radio/channel_list.dart';
+import 'package:stafett/src/radio/contact.dart';
+import 'package:stafett/src/radio/outbox.dart';
+import 'package:stafett/src/radio/radio_session.dart';
+import 'package:stafett/src/scope/scope_controller.dart';
+import 'package:stafett/src/scope/scope_engine.dart';
+
+import '../radio/support.dart';
+
+const cmdSetScope = 63;
+const cmdGetScope = 64;
+const seconds = Duration(seconds: 1);
+
+final secret = List<int>.generate(16, (i) => 0xC0 + i);
+final slot = ChannelSlot.parse(Uint8List.fromList(channelFrame(2, '#prat', secret: secret)));
+final ada = Contact.parse(Uint8List.fromList(contactFrame(seed: 1, name: 'Ada')));
+
+List<int> scopeKey(String name) => sha256.convert(utf8.encode('#$name')).bytes.sublist(0, 16);
+
+/// Command 63 for a named scope: the name in 31 bytes, then its key.
+List<int> setScope(String name) => [cmdSetScope, ...padded(name, 31), ...scopeKey(name)];
+
+/// Response 28: the radio's default scope, or none.
+List<int> scopeOnRadio(String? name) => name == null ? [28] : [28, ...padded(name, 31), ...scopeKey(name), 1];
+
+/// Push 0x8E with a repeater's region announcement.
+List<int> announcement(String region, {int repeater = 1, int snr = 20}) => [
+  0x8E, snr, 0xA6, 0,
+  0xD0, 0, 0, 0, 0, repeater, 2, 3, 4, 0x9C, 0xD8, region.length, ...utf8.encode(region),
+];
+
+final relay = heardFrame(type: 4, path: [7], payload: [1, 2, 3]);
+
+class Bench {
+  Bench(this.link, this.timers, this.session, this.outbox, this.controller);
+
+  final ScriptedLink link;
+  final FakeTimers timers;
+  final RadioSession session;
+  final Outbox outbox;
+  final ScopeController controller;
+  final List<ScopeChoice> choices = [];
+
+  /// What the radio answers to "get scope" (a frame), and to "set scope".
+  List<List<int>> onGet = [scopeOnRadio(null)];
+  List<List<int>> onSet = [ok];
+
+  /// The answers to a message send, by attempt, for the next direct message.
+  List<List<int>> Function(Uint8List frame) onDirect = (_) => [sentFrame(flood: true, code: 7, wait: 20000)];
+
+  final Iterable<List<int>> Function(Uint8List) _start = radio();
+
+  Iterable<List<int>> answer(Uint8List f) => switch (f[0]) {
+    cmdGetScope => onGet,
+    cmdSetScope => onSet,
+    cmdSendChannel => [ok],
+    cmdSendDirect => onDirect(f),
+    cmdResetPath => [ok],
+    _ => _start(f),
+  };
+
+  /// The scope commands sent, set and get.
+  List<Uint8List> get scopeCommands => link.sent.where((f) => f[0] == cmdSetScope || f[0] == cmdGetScope).toList();
+  List<Uint8List> get sets => link.sent.where((f) => f[0] == cmdSetScope).toList();
+
+  Future<void> start() async {
+    await link.open();
+    await session.start();
+    await pumpEventQueue();
+  }
+
+  Future<void> pass(Duration span) async {
+    timers.elapse(span);
+    await pumpEventQueue();
+  }
+
+  Future<void> hear(List<int> frame) async {
+    link.fromRadio(frame);
+    await pumpEventQueue();
+  }
+
+  /// A channel message that nobody repeats, to its end: sent, sent once more, given up.
+  Future<void> unrepeatedMessage() async {
+    outbox.sendChannel(slot, 'hej');
+    await pumpEventQueue();
+    await pass(seconds * 15);
+    await pass(seconds * 15);
+  }
+}
+
+/// A bench that is not started. [country] gives the engine its country.
+Bench bench({String? country}) {
+  final timers = FakeTimers();
+  final link = ScriptedLink();
+  final session = RadioSession(link, now: () => phoneTime.add(timers.time), newTimer: timers.call);
+  final outbox = Outbox(session);
+  final b = Bench(link, timers, session, outbox, ScopeController(session, outbox, engine: ScopeEngine(countryCode: country)));
+  link.onSend = b.answer;
+  b.controller.choices.listen(b.choices.add);
+  return b;
+}
+
+void main() {
+  group('at a start', () {
+    test('the radio\'s scope is read, and nothing is set when it is the one wanted', () async {
+      final b = bench(country: 'SE')..onGet = [scopeOnRadio('se')];
+      await b.start();
+      expect(b.scopeCommands, [[cmdGetScope]]);
+      expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
+    });
+
+    test('nothing is set when the radio has no scope and none is wanted', () async {
+      final b = bench();
+      await b.start();
+      expect(b.scopeCommands, [[cmdGetScope]]);
+      expect(b.controller.choice, const ScopeChoice(null, ScopeSource.none));
+    });
+
+    test('a radio with another scope is given the one wanted, once: name in 31 bytes, then the key', () async {
+      final b = bench(country: 'SE')..onGet = [scopeOnRadio('jkp')];
+      await b.start();
+      expect(b.scopeCommands, [[cmdGetScope], setScope('se')]);
+      expect(b.sets.single.length, 48);
+      await b.hear(relay);
+      await b.pass(seconds * 600);
+      expect(b.sets.length, 1);
+    });
+
+    test('a radio with no scope is given the one wanted', () async {
+      final b = bench(country: 'SE');
+      await b.start();
+      expect(b.scopeCommands, [[cmdGetScope], setScope('se')]);
+    });
+
+    test('a radio with a scope when none is wanted has it cleared with the command alone', () async {
+      final b = bench()..onGet = [scopeOnRadio('se')];
+      await b.start();
+      expect(b.scopeCommands, [[cmdGetScope], [cmdSetScope]]);
+    });
+
+    test('a radio that will not say its scope is given the one wanted, once', () async {
+      final b = bench(country: 'SE')..onGet = [[1, 1]];
+      await b.start();
+      expect(b.scopeCommands, [[cmdGetScope], setScope('se')]);
+      final none = bench()..onGet = [[1, 1]];
+      await none.start();
+      expect(none.scopeCommands, [[cmdGetScope], [cmdSetScope]], reason: 'also when what is wanted is no scope');
+    });
+  });
+
+  group('a change of choice', () {
+    test('from the repeaters\' announcements sets the radio once, and not again while the choice is the same', () async {
+      final b = bench();
+      await b.start();
+      await b.hear(announcement('jkp'));
+      expect(b.controller.choice, const ScopeChoice('jkp', ScopeSource.learned));
+      expect(b.choices, [const ScopeChoice('jkp', ScopeSource.learned)]);
+      expect(b.sets, [setScope('jkp')]);
+      await b.hear(announcement('jkp'));
+      await b.hear(announcement('jkp', repeater: 2));
+      await b.hear(relay);
+      expect(b.sets.length, 1);
+      expect(b.choices.length, 1);
+    });
+
+    test('of where the scope comes from, with the same scope, is said and sets nothing', () async {
+      final b = bench(country: 'SE')..onGet = [scopeOnRadio('se')];
+      await b.start();
+      await b.hear(announcement('se'));
+      expect(b.choices, [const ScopeChoice('se', ScopeSource.learned)]);
+      expect(b.sets, isEmpty);
+    });
+
+    test('that the radio refuses is not tried again until the choice changes', () async {
+      final b = bench()..onSet = [[1, 6]];
+      await b.start();
+      await b.hear(announcement('jkp'));
+      await b.hear(announcement('jkp'));
+      await b.hear(relay);
+      await b.pass(seconds * 600);
+      expect(b.sets, [setScope('jkp')]);
+      expect(b.controller.choice.scope, 'jkp', reason: 'the choice stands, whatever the radio said');
+      b.controller.chooseScope('ost');
+      await pumpEventQueue();
+      expect(b.sets, [setScope('jkp'), setScope('ost')]);
+    });
+
+    test('that the radio does not answer is not tried again until the session starts again', () async {
+      final b = bench()..onSet = [];
+      await b.start();
+      await b.hear(announcement('jkp'));
+      await b.pass(seconds * 5);
+      await b.pass(seconds * 5);
+      await b.hear(announcement('jkp'));
+      await b.pass(seconds * 600);
+      expect(b.sets.length, 1);
+      b.link.drop();
+      await pumpEventQueue();
+      b.onSet = [ok];
+      await b.link.open();
+      final restarted = b.session.start();
+      await pumpEventQueue();
+      await b.pass(seconds * 5); // the session lets the radio settle after the timeout
+      await restarted;
+      await pumpEventQueue();
+      expect(b.scopeCommands.map((f) => f[0]), [cmdGetScope, cmdSetScope, cmdGetScope, cmdSetScope]);
+      expect(b.sets.last, setScope('jkp'));
+    });
+
+    test('made while the link is off reaches the radio at the next start', () async {
+      final b = bench();
+      b.controller.chooseScope('jkp');
+      await pumpEventQueue();
+      expect(b.link.sent, isEmpty);
+      await b.start();
+      expect(b.scopeCommands, [[cmdGetScope], setScope('jkp')]);
+    });
+
+    test('is not sent again at a reconnect when the radio still holds it', () async {
+      final b = bench();
+      await b.start();
+      await b.hear(announcement('jkp'));
+      b.link.drop();
+      await pumpEventQueue();
+      b.onGet = [scopeOnRadio('jkp')];
+      await b.start();
+      expect(b.scopeCommands.map((f) => f[0]), [cmdGetScope, cmdSetScope, cmdGetScope]);
+    });
+
+    test('is sent again at a reconnect when the radio will not say what it holds', () async {
+      final b = bench();
+      await b.start();
+      await b.hear(announcement('jkp'));
+      b.link.drop();
+      await pumpEventQueue();
+      b.onGet = [[1, 1]];
+      await b.start();
+      expect(b.scopeCommands.map((f) => f[0]), [cmdGetScope, cmdSetScope, cmdGetScope, cmdSetScope]);
+    });
+
+    test('that only time brings, a learned scope gone silent for three hours, is seen at the next event', () async {
+      final b = bench();
+      await b.start();
+      await b.hear(announcement('jkp'));
+      await b.pass(const Duration(hours: 3, seconds: 1));
+      expect(b.controller.choice.scope, 'jkp', reason: 'nothing happened yet to look at the clock');
+      await b.hear(relay);
+      expect(b.controller.choice, const ScopeChoice(null, ScopeSource.none));
+      expect(b.sets, [setScope('jkp'), [cmdSetScope]]);
+    });
+
+    test('that comes while the last one is on its way to the radio is sent after it', () async {
+      final b = bench()..onSet = [];
+      await b.start();
+      await b.hear(announcement('jkp'));
+      b.controller.chooseScope('ost');
+      await pumpEventQueue();
+      expect(b.sets, [setScope('jkp')]);
+      await b.hear(ok);
+      expect(b.sets, [setScope('jkp'), setScope('ost')]);
+    });
+  });
+
+  group('a flood message counts once', () {
+    Future<Bench> learned() async {
+      final b = bench();
+      await b.start();
+      await b.hear(announcement('jkp'));
+      await b.hear(relay);
+      return b;
+    }
+
+    test('a message and its retry that nobody repeats are one miss: the scope stays; a second such message drops it', () async {
+      final b = await learned();
+      await b.unrepeatedMessage();
+      expect(b.controller.choice.scope, 'jkp', reason: 'two floods, one message, one miss');
+      expect(b.sets.length, 1);
+      await b.unrepeatedMessage();
+      expect(b.controller.choice, const ScopeChoice(null, ScopeSource.none));
+      expect(b.choices.last, const ScopeChoice(null, ScopeSource.none));
+      expect(b.sets.last, [cmdSetScope], reason: 'the radio is told: no scope');
+      expect(b.sets.length, 2);
+    });
+
+    test('a message repeated on its retry counts as repeated: the miss before it is forgotten', () async {
+      final b = await learned();
+      await b.unrepeatedMessage();
+      b.outbox.sendChannel(slot, 'hej');
+      await pumpEventQueue();
+      await b.pass(seconds * 15);
+      await b.hear(heardFrame(payload: [slot.hash, ...List.filled(18, 0x77)]));
+      await b.pass(seconds * 15);
+      await b.unrepeatedMessage();
+      expect(b.controller.choice.scope, 'jkp', reason: 'miss, repeated, miss: never two misses in a row');
+      await b.unrepeatedMessage();
+      expect(b.controller.choice.scope, isNull);
+    });
+
+    test('a message repeated on its first send counts as repeated', () async {
+      final b = await learned();
+      await b.unrepeatedMessage();
+      b.outbox.sendChannel(slot, 'hej');
+      await pumpEventQueue();
+      await b.hear(heardFrame(payload: [slot.hash, ...List.filled(18, 0x77)]));
+      await b.pass(seconds * 15);
+      await b.unrepeatedMessage();
+      expect(b.controller.choice.scope, 'jkp');
+    });
+
+    test('a direct message repeated on its first flood and not on its second is still repeated, not a miss', () async {
+      final b = await learned();
+      await b.unrepeatedMessage();
+      b.outbox.sendDirect(ada, 'hej');
+      await pumpEventQueue();
+      await b.hear(heardFrame(type: 2, payload: [1, 0xA0, ...List.filled(18, 0x66)]));
+      await b.pass(seconds * 15);
+      await b.pass(seconds * 5);
+      await b.pass(seconds * 15);
+      await b.pass(seconds * 5);
+      expect(b.controller.choice.scope, 'jkp', reason: 'the retry\'s missing repeat is not a second miss');
+      await b.unrepeatedMessage();
+      expect(b.controller.choice.scope, 'jkp', reason: 'and the repeat had forgotten the miss before it');
+    });
+
+    test('a direct message flooded twice with no repeat and no confirmation is one miss', () async {
+      final b = await learned();
+      b.outbox.sendDirect(ada, 'hej');
+      await pumpEventQueue();
+      await b.pass(seconds * 15);
+      await b.pass(seconds * 5);
+      await b.pass(seconds * 15);
+      await b.pass(seconds * 5);
+      expect(b.controller.choice.scope, 'jkp');
+      await b.unrepeatedMessage();
+      expect(b.controller.choice.scope, isNull);
+    });
+
+    test('a direct message confirmed after its window closed, before a retry, counts as repeated', () async {
+      final b = await learned();
+      await b.unrepeatedMessage();
+      b.outbox.sendDirect(ada, 'hej');
+      await pumpEventQueue();
+      await b.pass(seconds * 15);
+      await b.hear(confirmedFrame(7));
+      await b.pass(seconds * 600);
+      await b.hear(relay);
+      await b.unrepeatedMessage();
+      expect(b.controller.choice.scope, 'jkp');
+    });
+
+    test('a message whose retry the radio refuses is one miss', () async {
+      final b = await learned();
+      await b.unrepeatedMessage();
+      var sends = 0;
+      b.onDirect = (_) => sends++ == 0 ? [sentFrame(flood: true, code: 7, wait: 20000)] : [[1, 3]];
+      b.outbox.sendDirect(ada, 'hej');
+      await pumpEventQueue();
+      await b.pass(seconds * 15);
+      expect(b.controller.choice.scope, 'jkp');
+      await b.pass(seconds * 5);
+      expect(b.controller.choice.scope, isNull, reason: 'the second miss in a row');
+    });
+
+    test('misses drop nothing while no repeater is heard relaying', () async {
+      final b = bench();
+      await b.start();
+      await b.hear(announcement('jkp'));
+      await b.unrepeatedMessage();
+      await b.unrepeatedMessage();
+      await b.unrepeatedMessage();
+      expect(b.controller.choice.scope, 'jkp', reason: 'no relay heard: there may be no repeater in range');
+      await b.hear(relay);
+      await b.unrepeatedMessage();
+      await b.unrepeatedMessage();
+      expect(b.controller.choice.scope, isNull, reason: 'the relay heard is passed to the engine');
+    });
+  });
+
+  group('the owner\'s choice', () {
+    test('of a region is set on the radio, is not replaced by announcements and is not dropped by misses', () async {
+      final b = bench(country: 'SE')..onGet = [scopeOnRadio('se')];
+      await b.start();
+      b.controller.chooseScope('  #Jkp ');
+      await pumpEventQueue();
+      expect(b.controller.choice, const ScopeChoice('jkp', ScopeSource.chosen));
+      expect(b.choices, [const ScopeChoice('jkp', ScopeSource.chosen)]);
+      expect(b.sets, [setScope('jkp')]);
+      await b.hear(announcement('ost'));
+      await b.hear(relay);
+      await b.unrepeatedMessage();
+      await b.unrepeatedMessage();
+      expect(b.controller.choice, const ScopeChoice('jkp', ScopeSource.chosen));
+      expect(b.sets.length, 1);
+    });
+
+    test('of no scope clears the radio\'s scope and holds against announcements', () async {
+      final b = bench(country: 'SE')..onGet = [scopeOnRadio('se')];
+      await b.start();
+      b.controller.chooseNoScope();
+      await pumpEventQueue();
+      expect(b.controller.choice, const ScopeChoice(null, ScopeSource.chosen));
+      expect(b.sets, [[cmdSetScope]]);
+      await b.hear(announcement('ost'));
+      expect(b.controller.choice, const ScopeChoice(null, ScopeSource.chosen));
+      expect(b.sets.length, 1);
+    });
+
+    test('of no scope after a chosen region takes the region away', () async {
+      final b = bench();
+      await b.start();
+      b.controller.chooseScope('jkp');
+      b.controller.chooseNoScope();
+      await pumpEventQueue();
+      expect(b.controller.choice, const ScopeChoice(null, ScopeSource.chosen));
+      b.controller.chooseScope('ost');
+      await pumpEventQueue();
+      expect(b.controller.choice, const ScopeChoice('ost', ScopeSource.chosen), reason: 'and a region after no scope takes "no scope" away');
+    });
+
+    test('handed back gives what the repeaters announced meanwhile, else the country\'s scope', () async {
+      final b = bench(country: 'SE')..onGet = [scopeOnRadio('se')];
+      await b.start();
+      b.controller.chooseNoScope();
+      await pumpEventQueue();
+      b.controller.chooseAutomatic();
+      await pumpEventQueue();
+      expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
+      expect(b.sets, [[cmdSetScope], setScope('se')], reason: 'the radio gets the scope back that was cleared');
+      b.controller.chooseScope('jkp');
+      await b.hear(announcement('ost'));
+      b.controller.chooseAutomatic();
+      await pumpEventQueue();
+      expect(b.controller.choice, const ScopeChoice('ost', ScopeSource.learned));
+      expect(b.sets.last, setScope('ost'));
+    });
+
+    test('of no scope keeps flood outcomes from the engine: its learned scope is not dropped meanwhile', () async {
+      final b = bench();
+      await b.start();
+      await b.hear(announcement('jkp'));
+      await b.hear(relay);
+      b.controller.chooseNoScope();
+      await b.unrepeatedMessage();
+      await b.unrepeatedMessage();
+      b.controller.chooseAutomatic();
+      await pumpEventQueue();
+      expect(b.controller.choice, const ScopeChoice('jkp', ScopeSource.learned));
+    });
+
+    test('that is not a region\'s name is refused and changes nothing', () async {
+      final b = bench();
+      await b.start();
+      for (final bad in ['', '#', 'två ord', 'jkp_1', '-jkp', 'a' * 31, '<auto>']) {
+        expect(() => b.controller.chooseScope(bad), throwsArgumentError, reason: bad);
+      }
+      await pumpEventQueue();
+      expect(b.choices, isEmpty);
+      expect(b.sets, isEmpty);
+      b.controller.chooseScope('a' * 30);
+      await pumpEventQueue();
+      expect(b.sets.single.length, 48);
+    });
+  });
+
+  test('pushes that are not a region announcement change nothing', () async {
+    final b = bench();
+    await b.start();
+    await b.hear([0x8E, 20, 0xA6, 0, 0xD1, 0, 0, 0, 0, 1, 2, 3, 4, 0x9C, 0xD8, 3, ...utf8.encode('jkp')]);
+    await b.hear([0x8E, 1]);
+    await b.hear([0x83]);
+    expect(b.choices, isEmpty);
+    expect(b.sets, isEmpty);
+  });
+
+  test('a controller that is put away sets nothing more', () async {
+    final b = bench();
+    await b.start();
+    await b.controller.dispose();
+    await b.hear(announcement('jkp'));
+    expect(b.sets, isEmpty);
+  });
+}

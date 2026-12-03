@@ -23,6 +23,10 @@ class RegionAnnouncement {
   static const int maxNameLength = 30;
   static final RegExp _name = RegExp(r'^[a-z0-9]+(-[a-z0-9]+)*$');
 
+  /// Whether [name] is a region's name as it is written here: lower case letters, digits and single
+  /// hyphens, no `#`, at most [maxNameLength] long.
+  static bool isRegionName(String name) => name.length <= maxNameLength && _name.hasMatch(name);
+
   /// Reads a frame from the radio. Null for every frame that is not a well-formed announcement.
   static RegionAnnouncement? fromPushFrame(Uint8List frame) {
     if (frame.length < 4 + 12 || frame[0] != pushCodeControlData) return null;
