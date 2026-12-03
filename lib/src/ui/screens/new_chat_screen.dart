@@ -15,14 +15,14 @@ import 'chat_screen.dart';
 /// Pick who to write to: a person the radio has heard, one of the radio's channels, or a hashtag
 /// channel by its name. A channel is a "group" in every word on the screen.
 ///
-/// People come first when there are any, as in the chat apps people know; then the groups; then
-/// joining a group by name, with what that means said in plain words. With nobody heard yet the
-/// groups lead, and "People" stands last.
+/// People come first, always, as in the chat apps people know; then the groups; then joining a
+/// group by name, with what that means said in plain words. With nobody heard yet "People" still
+/// leads: the sentence on how people appear stands where they will.
 ///
 /// Under the people, always: one sentence on how a person gets into the list, because the friend a
 /// newcomer looks for is not in it yet. With [hello] switched on and the radio connected, the
-/// words "Tell people nearby I am here" under it make the radio say its name once. That is a
-/// transmission: it follows a tap only, and [NearbyHello] refuses a second within ten minutes.
+/// outlined button "Tell people nearby I am here" under it makes the radio say its name once. That
+/// is a transmission: it follows a tap only, and [NearbyHello] refuses a second within ten minutes.
 class NewChatScreen extends StatefulWidget {
   const NewChatScreen({super.key, required this.app, this.hello});
 
@@ -113,21 +113,18 @@ class _NewChatScreenState extends State<NewChatScreen> {
         child: Text(strings.peopleHow, key: const Key('people-how'), style: muted),
       ),
       if (started && (widget.hello?.enabled ?? false))
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Padding(
-            // The button's own padding brings the words to the margin.
-            padding: const EdgeInsets.only(left: Space.s),
-            child: TextButton(
-              key: const Key('tell-nearby'),
-              onPressed: _telling ? null : _tell,
-              child: Text(strings.tellNearby),
-            ),
+        Padding(
+          // A button, not words in a sentence: it is the thing to do when the friend is missing.
+          padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, 0),
+          child: OutlinedButton(
+            key: const Key('tell-nearby'),
+            onPressed: _telling ? null : _tell,
+            child: Text(strings.tellNearby),
           ),
         ),
       if (told != null && told != HelloOutcome.switchedOff)
         Padding(
-          padding: const EdgeInsets.fromLTRB(Space.m, 0, Space.l, 0),
+          padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.l, 0),
           child: Semantics(
             liveRegion: true,
             child: Text(
@@ -190,7 +187,9 @@ class _NewChatScreenState extends State<NewChatScreen> {
             ),
           ),
         if (narrowed && shownPeople.isEmpty && shownChannels.isEmpty) _Words(strings.nobodyByThatName),
-        if (shownPeople.isNotEmpty) ...[
+        // People first in every state. With nobody heard, the sentence on how people appear stands
+        // in their place; a search that finds no person shows no empty part.
+        if (shownPeople.isNotEmpty || (people.isEmpty && !narrowed)) ...[
           _Heading(strings.people),
           for (final person in shownPeople)
             _Pick(person.name, onTap: () => _open(ConversationId.contact(person), person.name)),
@@ -236,10 +235,6 @@ class _NewChatScreenState extends State<NewChatScreen> {
             padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, 0),
             child: Text(fault, style: StafettType.metaBold.copyWith(color: colors.warning)),
           ),
-        if (people.isEmpty) ...[
-          _Heading(strings.people),
-          ..._peopleHow(colors, started: started),
-        ],
       ],
     );
   }

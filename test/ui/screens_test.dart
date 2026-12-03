@@ -1051,10 +1051,14 @@ void main() {
         expect(scene.bench.count(HelloRadio.sayName), 0);
       });
 
-      testWidgets('switched on: quiet underlined words under the sentence, and nothing is sent before a tap', (tester) async {
+      testWidgets('switched on: an outlined button under the sentence, as wide as the screen\'s margins allow, and nothing is sent before a tap', (tester) async {
         final scene = await withHello(tester, NearbyHello(enabled: true, now: () => noon));
-        final words = find.widgetWithText(TextButton, 'Tell people nearby I am here');
+        final words = find.widgetWithText(OutlinedButton, 'Tell people nearby I am here');
         expect(words, findsOneWidget);
+        expect(find.widgetWithText(TextButton, 'Tell people nearby I am here'), findsNothing, reason: 'not words in a sentence any more');
+        expect(tester.getSize(words).width, 390 - 2 * Space.m);
+        expect(tester.getSize(words).height, greaterThanOrEqualTo(Shape.touch));
+        expect(find.byType(FilledButton), findsNothing, reason: 'an outline: nothing on this screen is the one main thing');
         expect(tester.getTopLeft(words).dy, greaterThanOrEqualTo(tester.getBottomLeft(find.byKey(const Key('people-how'))).dy));
         expect(tester.getBottomLeft(words).dy, lessThanOrEqualTo(tester.getTopLeft(find.text('Groups')).dy));
         expect(find.byKey(const Key('told')), findsNothing);
@@ -1099,10 +1103,10 @@ void main() {
         expect(told(tester), startsWith('Done.'));
       });
 
-      testWidgets('with nobody heard it stands under "People" at the end', (tester) async {
+      testWidgets('with nobody heard it stands under "People" all the same, above the groups', (tester) async {
         final radio = HelloRadio()..contacts = [];
         await withHello(tester, NearbyHello(enabled: true, now: () => noon), radio: radio);
-        final order = ['Join a group by name', 'People', 'People show up here once your radio has heard theirs. That can take a while.', 'Tell people nearby I am here'];
+        final order = ['People', 'People show up here once your radio has heard theirs. That can take a while.', 'Tell people nearby I am here', 'Groups', 'Public', 'Join a group by name'];
         final tops = [for (final words in order) tester.getTopLeft(find.text(words)).dy];
         expect(tops, [...tops]..sort());
       });
@@ -1243,12 +1247,25 @@ void main() {
       expect(find.textContaining('The radio did not answer'), findsOneWidget);
     });
 
-    testWidgets('with nobody heard, the groups lead and a sentence about people stands last', (tester) async {
+    testWidgets('with nobody heard, "People" still leads: the sentence on how people appear stands where they will', (tester) async {
       final scene = await really(tester, () => Scene.open(radio: meshRadio()..contacts = [contactFrame(seed: 120, name: mast, type: 2)]));
       await opened(tester, scene: scene);
-      final order = ['Groups', 'Public', 'Join a group by name', 'People', 'People show up here once your radio has heard theirs. That can take a while.'];
+      final order = ['People', 'People show up here once your radio has heard theirs. That can take a while.', 'Groups', 'Public', '#vandring', 'Join a group by name'];
       final tops = [for (final words in order) tester.getTopLeft(find.text(words)).dy];
       expect(tops, [...tops]..sort());
+      expect(find.text('People'), findsOneWidget, reason: 'once, at the top');
+    });
+
+    testWidgets('the parts stand in one order whether there are people or not', (tester) async {
+      final tops = <bool, List<double>>{};
+      for (final withPeople in [true, false]) {
+        final scene = await really(tester, () => Scene.open(radio: withPeople ? meshRadio() : (meshRadio()..contacts = [])));
+        await opened(tester, scene: scene);
+        tops[withPeople] = [for (final words in ['People', 'Groups', 'Join a group by name']) tester.getTopLeft(find.text(words)).dy];
+        expect(tops[withPeople], [...tops[withPeople]!]..sort(), reason: 'people: $withPeople');
+        await tester.pumpWidget(const SizedBox());
+      }
+      expect(tops[true]!.first, tops[false]!.first, reason: '"People" does not move');
     });
 
     testWidgets('with no radio connected and nothing known, one sentence and no field', (tester) async {
