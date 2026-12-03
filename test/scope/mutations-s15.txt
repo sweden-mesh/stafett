@@ -1,0 +1,381 @@
+lib/src/scope/scope_controller.dart
+----
+if (!_noScope && !_radioDecides) engine.floodOutcome
+----
+if (!_noScope) engine.floodOutcome
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+answer.length > _learningAt && answer[_learningAt] == 1;
+----
+answer.length > _learningAt && answer[_learningAt] == 0;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+answer.length > _learningAt && answer[_learningAt] == 1;
+----
+answer.length > _learningAt;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+_radioScope = held == radioDecidesWord ? null : held;
+----
+_radioScope = held;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+if (_known && _handedOver) return;
+----
+if (_known) return;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+if (_known && _handedOver) return;
+----
+if (false) return;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+    _radioDecides = false;
+    _known = false;
+----
+    _radioDecides = false;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+      _onRadio = wanted;
+      _handedOver = false;
+----
+      _onRadio = wanted;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+        _known = true;
+        _handedOver = false;
+----
+        _known = true;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+      if (_radioDecides) {
+        await _handOver();
+----
+      if (_radioDecides && _noScope) {
+        await _handOver();
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+if (_radioDecides) return ScopeChoice(_radioScope, ScopeSource.radio);
+----
+if (_radioDecides) return ScopeChoice(_radioScope, ScopeSource.chosen);
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+    if (!_handedOver) {
+      _onRadio = null;
+----
+    if (_handedOver) {
+      _onRadio = null;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+      _onRadio = null;
+      _radioScope = null;
+----
+      _onRadio = null;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+      await session.request(buildSetDefaultFloodScopeFrame(''), expect: const {respCodeOk});
+    }
+    _evaluate();
+----
+      await session.request(buildSetDefaultFloodScopeFrame(''), expect: const {respCodeOk});
+    }
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+      await _read();
+      _evaluate();
+    });
+----
+      await _read();
+    });
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+static const String radioDecidesWord = '<auto>';
+----
+static const String radioDecidesWord = 'auto';
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+    _takeBack();
+    _noScope = true;
+----
+    _noScope = true;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+  void chooseAutomatic() {
+    _takeBack();
+----
+  void chooseAutomatic() {
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+'not a region name');
+    _takeBack();
+----
+'not a region name');
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/store/chat_store.dart
+----
+if (choice.source == ScopeSource.radio) return const OwnerScope.radioDecides();
+----
+if (choice.source == ScopeSource.none) return const OwnerScope.radioDecides();
+----
+test/store/kept_owner_scope_test.dart
+====
+lib/src/store/chat_store.dart
+----
+if (written == 'radio') return const OwnerScope.radioDecides();
+----
+if (written == 'radio!') return const OwnerScope.radioDecides();
+----
+test/store/kept_owner_scope_test.dart
+====
+lib/src/store/chat_store.dart
+----
+if (radioDecides) return 'radio';
+----
+if (radioDecides) return 'automatic';
+----
+test/store/kept_owner_scope_test.dart
+====
+lib/src/store/chat_store.dart
+----
+bool get isAutomatic => name == null && !noScope && !radioDecides;
+----
+bool get isAutomatic => name == null && !noScope;
+----
+test/store/kept_owner_scope_test.dart
+====
+lib/src/store/chat_store.dart
+----
+ && other.radioDecides == radioDecides;
+----
+;
+----
+test/store/kept_owner_scope_test.dart
+====
+lib/src/store/chat_store.dart
+----
+Object.hash(name, noScope, radioDecides);
+----
+Object.hash(name, noScope);
+----
+test/store/kept_owner_scope_test.dart
+====
+lib/src/store/chat_store.dart
+----
+    if (radioDecides) {
+      controller.letRadioDecide();
+----
+    if (radioDecides) {
+      controller.chooseAutomatic();
+----
+test/store/kept_owner_scope_test.dart
+====
+lib/src/ui/strings.dart
+----
+ScopeSource.chosen => region == null ? 'In use: no region, chosen by you.'
+----
+ScopeSource.chosen => region != null ? 'In use: no region, chosen by you.'
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/strings.dart
+----
+        region == null
+            ? 'The radio decides. It had no region
+----
+        region != null
+            ? 'The radio decides. It had no region
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/strings.dart
+----
+      ScopeSource.learned => 'In use: $region, learned from the repeaters nearby.',
+      ScopeSource.country =>
+----
+      ScopeSource.country => 'In use: $region, learned from the repeaters nearby.',
+      ScopeSource.learned =>
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/strings.dart
+----
+    1 => '1 repeater heard in the last 30 minutes.',
+
+----
+
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/strings.dart
+----
+    0 => 'No repeaters heard in the last 30 minutes.',
+
+----
+
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/strings.dart
+----
+room > 0 ? 'The radio holds $count of $room contacts.'
+----
+room >= 0 ? 'The radio holds $count of $room contacts.'
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+var name = typed.trim().toLowerCase();
+----
+var name = typed.trim();
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+var name = typed.trim().toLowerCase();
+----
+var name = typed.toLowerCase();
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+  if (name.startsWith('#')) name = name.substring(1);
+
+----
+
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+return RegionAnnouncement.isRegionName(name) ? name : null;
+----
+return name;
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+status.link == LinkState.connected && status.isStarted
+
+----
+status.link == LinkState.connected
+
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+: statusWords(status, hasRadio: true);
+----
+: statusWords(status, hasRadio: true, canOpenRadio: true);
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+LinkFault.bluetoothOff => Strings.doBluetoothOn,
+----
+LinkFault.bluetoothOff => Strings.doOutOfRange,
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+LinkFault.staleBond || LinkFault.pairingRefused => Strings.doPairAgain,
+  LinkFault.permissionMissing => Strings.doAllowAgain,
+----
+LinkFault.staleBond || LinkFault.pairingRefused => Strings.doAllowAgain,
+  LinkFault.permissionMissing => Strings.doPairAgain,
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+i + 8 > hex.length ? hex.length : i + 8)].join(' ');
+----
+i + 8 > hex.length ? hex.length : i + 8)].join('');
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+String keyHex(List<int> key) => key.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+----
+String keyHex(List<int> key) => key.map((b) => b.toRadixString(16)).join();
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+onPressed: _busy || problem != null || same ? null : _saveName,
+----
+onPressed: _busy || same ? null : _saveName,
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+onPressed: named == null || named == owner.name ? null : _useRegion,
+----
+onPressed: named == owner.name ? null : _useRegion,
+----
+test/ui/my_radio_test.dart

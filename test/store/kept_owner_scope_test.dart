@@ -116,6 +116,62 @@ void main() {
     expect(store.puts, ['scope:jkp']);
   });
 
+  test('"the radio decides" is saved, and a new controller starts with it: the country\'s scope never goes out', () async {
+    final store = CountingStore();
+    final b = bench(country: 'SE');
+    final kept = await KeptOwnerScope.attach(store, b.controller);
+    b.controller.letRadioDecide();
+    await pumpEventQueue();
+    await kept.saved;
+    expect(store.puts, ['radio']);
+    expect(kept.ownerScope, const OwnerScope.radioDecides());
+
+    final next = bench(country: 'SE');
+    final again = await KeptOwnerScope.attach(store, next.controller);
+    expect(next.controller.choice, const ScopeChoice(null, ScopeSource.radio));
+    await next.start();
+    expect(next.sets.first, setScope('<auto>'));
+    expect(next.sets, isNot(contains(setScope('se'))));
+    await again.saved;
+    expect(store.puts, ['radio'], reason: 'loading does not save');
+  });
+
+  test('what the radio holds is not the owner\'s choice: it changes and nothing is saved', () async {
+    final store = CountingStore();
+    await store.saveOwnerScope(const OwnerScope.radioDecides());
+    store.puts.clear();
+    final b = bench();
+    final kept = await KeptOwnerScope.attach(store, b.controller);
+    b.onGet = [[28, ...'ost'.codeUnits, ...List.filled(28 + 16, 0), 1]];
+    await b.start();
+    expect(b.controller.choice, const ScopeChoice('ost', ScopeSource.radio));
+    await kept.saved;
+    expect(store.puts, isEmpty);
+    b.controller.chooseAutomatic();
+    await pumpEventQueue();
+    await kept.saved;
+    expect(store.puts, ['automatic']);
+  });
+
+  test('the owner\'s choice as it is written and read', () {
+    const radio = OwnerScope.radioDecides();
+    expect(radio.written, 'radio');
+    expect(OwnerScope.read('radio'), radio);
+    expect(radio.isAutomatic, isFalse);
+    expect(radio.noScope, isFalse);
+    expect(radio.name, isNull);
+    expect(radio, isNot(const OwnerScope.automatic()));
+    expect(radio.hashCode, isNot(const OwnerScope.automatic().hashCode));
+    expect(OwnerScope.of(const ScopeChoice('ost', ScopeSource.radio)), radio);
+    expect(OwnerScope.of(const ScopeChoice(null, ScopeSource.radio)), radio);
+    expect(OwnerScope.named('radio').written, 'scope:radio', reason: 'a region may be called "radio"');
+    expect(OwnerScope.read('scope:radio'), OwnerScope.named('radio'));
+    for (final other in [const OwnerScope.automatic(), const OwnerScope.noScope(), OwnerScope.named('se')]) {
+      expect(other.radioDecides, isFalse);
+      expect(OwnerScope.read(other.written), other);
+    }
+  });
+
   test('put away, it saves nothing more', () async {
     final store = CountingStore();
     final b = bench();

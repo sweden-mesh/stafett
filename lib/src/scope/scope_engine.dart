@@ -14,6 +14,10 @@ enum ScopeSource {
 
   /// No scope: messages go to everyone who relays unscoped traffic.
   none,
+
+  /// The owner left the choice to the radio's own learning. The app sets nothing; the scope is what
+  /// the radio said it holds when it was last asked.
+  radio,
 }
 
 class ScopeChoice {

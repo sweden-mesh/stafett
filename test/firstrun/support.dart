@@ -72,6 +72,13 @@ class SetupRadio {
 
   /// The scope the radio holds; null for none.
   String? scope;
+
+  /// The firmware learns its scope by itself when it is told `<auto>` (auto-scope). Without it the
+  /// word is taken for a region's name, as stock firmware does.
+  bool learns = false;
+
+  /// The learning is on.
+  bool learning = false;
   bool refuseName = false;
   bool refuseSettings = false;
   bool refuseScope = false;
@@ -113,12 +120,23 @@ class SetupRadio {
         return [ok];
       case cmdGetScope:
         final held = scope;
+        if (learning) {
+          return [
+            [28, ...padded(held ?? '<auto>', 31), ...List.filled(16, held == null ? 0 : 7), 1],
+          ];
+        }
         return [
-          held == null ? [28] : [28, ...padded(held, 31), ...List.filled(16, 7)],
+          held == null ? [28] : [28, ...padded(held, 31), ...List.filled(16, 7), if (learns) 0],
         ];
       case cmdSetScope:
         if (refuseScope) return [refused];
-        scope = f.length == 1 ? null : utf8.decode(f.sublist(1, f.indexOf(0, 1)));
+        final name = f.length == 1 ? null : utf8.decode(f.sublist(1, f.indexOf(0, 1)));
+        if (learns && name == '<auto>') {
+          learning = true;
+        } else {
+          learning = false;
+          scope = name;
+        }
         return [ok];
       case cmdSelfAdvert:
         return [refuseAdvert ? refused : ok];

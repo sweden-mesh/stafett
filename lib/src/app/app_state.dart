@@ -188,7 +188,7 @@ class AppState {
   /// Every change of [status].
   Stream<AppStatus> get statuses => _statuses.stream;
 
-  /// What the owner chose for the scope: a name, no scope, or automatic.
+  /// What the owner chose for the scope: a name, no scope, automatic, or that the radio decides.
   OwnerScope get ownerScope => _ownerScope.ownerScope;
 
   /// Channel messages that were not kept because their slot held no known channel.

@@ -109,12 +109,20 @@ abstract final class StafettTheme {
           elevation: const WidgetStatePropertyAll(0),
         ),
       ),
-      // Every other action: an outline in ink.
+      // Every other action: an outline in ink. Switched off, it is muted on the surface colour, as
+      // the main button is.
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: ButtonStyle(
-          foregroundColor: WidgetStatePropertyAll(ink),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.disabled) ? c.inkMuted : ink,
+          ),
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.disabled) ? c.surface : Colors.transparent,
+          ),
           overlayColor: WidgetStatePropertyAll(pressed),
-          side: WidgetStatePropertyAll(BorderSide(color: ink, width: Shape.line)),
+          side: WidgetStateProperty.resolveWith(
+            (states) => BorderSide(color: states.contains(WidgetState.disabled) ? c.rule : ink, width: Shape.line),
+          ),
           minimumSize: const WidgetStatePropertyAll(Size(Shape.touch, Shape.touch)),
           padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: Space.l)),
           shape: WidgetStatePropertyAll(corner),

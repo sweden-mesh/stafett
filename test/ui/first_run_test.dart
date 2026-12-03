@@ -10,6 +10,7 @@ import 'package:stafett/src/link/ble_radio.dart';
 import 'package:stafett/src/link/link.dart';
 import 'package:stafett/src/ui/screens/conversations_screen.dart';
 import 'package:stafett/src/ui/screens/first_run_screen.dart';
+import 'package:stafett/src/ui/screens/my_radio_screen.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
 import 'package:stafett/src/ui/strings.dart';
 
@@ -311,9 +312,7 @@ void main() {
       rig.usbLinks.single.refuseOpen = LinkFault.other;
       await showShell(tester, rig);
       expect(statusLine(tester), 'Radio out of reach. Trying again.');
-      await tester.tap(find.byKey(const Key('status-line')));
-      await settle(tester);
-      await tester.pump(const Duration(seconds: 1));
+      await searchFromStatus(tester);
       rig.box.connectError = const BleFailure(BleFailureKind.timeout);
       seeTwo(rig);
       await settle(tester);
@@ -379,9 +378,7 @@ void main() {
       // The link is lost, and the same radio is paired again.
       rig.box.drop(19);
       await settle(tester);
-      await tester.tap(find.byKey(const Key('status-line')));
-      await settle(tester);
-      await tester.pump(const Duration(seconds: 1));
+      await searchFromStatus(tester);
       seeTwo(rig);
       await settle(tester);
       await press(tester, boxName);
@@ -476,9 +473,7 @@ void main() {
       await closed(tester);
       rig.box.drop(19);
       await settle(tester);
-      await tester.tap(find.byKey(const Key('status-line')));
-      await settle(tester);
-      await tester.pump(const Duration(seconds: 1));
+      await searchFromStatus(tester);
       seeTwo(rig);
       await settle(tester);
       await press(tester, boxName);
@@ -605,9 +600,7 @@ void main() {
       // The same radio, paired once more: no second advert.
       rig.box.drop(19);
       await settle(tester);
-      await tester.tap(find.byKey(const Key('status-line')));
-      await settle(tester);
-      await tester.pump(const Duration(seconds: 1));
+      await searchFromStatus(tester);
       seeTwo(rig);
       await settle(tester);
       await press(tester, boxName);
@@ -649,14 +642,12 @@ void main() {
       expect(statusLine(tester), 'Connected. No repeaters heard yet.');
     });
 
-    testWidgets('a fault the person must act on: the status line says so, and its tap opens the first run', (tester) async {
+    testWidgets('a fault the person must act on: the status line says so, and the first run is two taps away', (tester) async {
       final rig = await openRig(tester, kept: kept);
       rig.ble.adapterNow = BleAdapter.off;
       await showShell(tester, rig);
       expect(statusLine(tester), 'Bluetooth is off. Tap to fix.');
-      await tester.tap(find.byKey(const Key('status-line')));
-      await settle(tester);
-      await tester.pump(const Duration(seconds: 1));
+      await searchFromStatus(tester);
       expect(find.byType(FirstRunScreen), findsOneWidget);
       expect(words(tester, 'fault-happened'), bluetoothOffWords);
       // Left without a new radio: the remembered one is tried again.
@@ -666,13 +657,14 @@ void main() {
       expect(statusLine(tester), 'Connected. No repeaters heard yet.');
     });
 
-    testWidgets('while connected, a tap on the status line opens nothing', (tester) async {
+    testWidgets('while connected, a tap on the status line opens "My radio", not the first run', (tester) async {
       final rig = await openRig(tester, kept: kept);
       await showShell(tester, rig);
       await tester.tap(find.byKey(const Key('status-line')));
       await settle(tester);
       await tester.pump(const Duration(seconds: 1));
       expect(find.byType(FirstRunScreen), findsNothing);
+      expect(find.byType(MyRadioScreen), findsOneWidget);
     });
   });
 

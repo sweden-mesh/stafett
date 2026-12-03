@@ -12,7 +12,7 @@ import 'chat_store.dart';
 ///   a radio that is not started, so attach BEFORE the session's start: the first scope the radio
 ///   is given is then the owner's, never the one the app would pick by itself;
 /// - after that every change of the controller's choice is looked at, and the owner's part of it
-///   (a name, no scope, or automatic) is saved when it is not what was saved last. A change the app
+///   (a name, no scope, automatic, or that the radio decides) is saved when it is not what was saved last. A change the app
 ///   made by itself (a region learned or dropped) leaves the owner's part as it was and saves
 ///   nothing; nor does the loading;
 /// - saves go to the store one at a time, in the order the owner chose.

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
+import '../firstrun/kept_radio.dart';
 import '../firstrun/start_connect.dart';
 import '../link/chosen_link.dart';
 import '../link/link.dart';
 import 'screens/first_run_screen.dart';
+import 'screens/my_radio_screen.dart';
 import 'stafett_app.dart';
 import 'widgets/rebuild_on.dart';
 
@@ -12,8 +14,9 @@ import 'widgets/rebuild_on.dart';
 ///
 /// - With no radio chosen, "Pair a radio" and the status line open the first run.
 /// - With one chosen, its link is opened at the start and tried again while the radio is away.
-/// - While the link is off, a tap on the status line opens the first run, so that another radio
-///   can be chosen or the fault be dealt with. ("My radio" takes that tap over when it exists.)
+/// - With one chosen, a tap on the status line opens "My radio", connected or not. From there the
+///   first run is opened again: by "Search for radios" while the link is off, with the remembered
+///   radio kept, and by "Use another radio", which first disconnects and forgets it.
 class StafettShell extends StatefulWidget {
   const StafettShell({
     super.key,
@@ -66,8 +69,31 @@ class _StafettShellState extends State<StafettShell> {
     if (widget.link.hasRadio && widget.link.state == LinkState.off) _starter.start();
   }
 
-  void _pairWhileOff() {
-    if (widget.link.state == LinkState.off) _pair();
+  void _openRadio() {
+    _navigator.currentState?.push(
+      MaterialPageRoute<void>(
+        builder: (_) => MyRadioScreen(
+          app: widget.app,
+          link: widget.link,
+          countryCode: widget.firstRun.countryCode,
+          onSearch: _searchFromRadio,
+          onUseAnother: _useAnother,
+        ),
+      ),
+    );
+  }
+
+  /// "My radio" closes and the pairing opens in its place.
+  void _searchFromRadio() {
+    _navigator.currentState?.pop();
+    _pair();
+  }
+
+  Future<void> _useAnother() async {
+    _starter.stop();
+    await widget.link.choose(null);
+    await widget.app.store.saveKeptRadio(null);
+    _searchFromRadio();
   }
 
   @override
@@ -78,7 +104,7 @@ class _StafettShellState extends State<StafettShell> {
         app: widget.app,
         hasRadio: widget.link.hasRadio,
         onPairRadio: _pair,
-        onOpenRadio: _pairWhileOff,
+        onOpenRadio: _openRadio,
         navigatorKey: _navigator,
         now: widget.now,
         useInheritedMediaQuery: widget.useInheritedMediaQuery,

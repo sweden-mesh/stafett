@@ -225,19 +225,22 @@ String? senderNameOf(IncomingMessage message) {
 /// The states [ChatStore.settleOutgoing] ends: nothing more will be said about them.
 const List<DeliveryState> unsettledStates = [DeliveryState.sending, DeliveryState.sent];
 
-/// What the owner chose under "Advanced" for the scope: a region's name, no scope, or automatic.
+/// What the owner chose under "Advanced" for the scope: a region's name, no scope, automatic, or
+/// that the radio decides by itself.
 class OwnerScope {
-  const OwnerScope.automatic() : name = null, noScope = false;
-  const OwnerScope.noScope() : name = null, noScope = true;
+  const OwnerScope.automatic() : name = null, noScope = false, radioDecides = false;
+  const OwnerScope.noScope() : name = null, noScope = true, radioDecides = false;
+  const OwnerScope.radioDecides() : name = null, noScope = false, radioDecides = true;
 
   /// Throws [ArgumentError] when [name] is not a region's name as [RegionAnnouncement] writes it.
-  OwnerScope.named(String this.name) : noScope = false {
+  OwnerScope.named(String this.name) : noScope = false, radioDecides = false {
     if (!RegionAnnouncement.isRegionName(name!)) throw ArgumentError.value(name, 'name', 'not a region name');
   }
 
   /// What the owner chose, read from the scope in use: a choice from any other source is the app's
   /// own, so the owner's is "automatic".
   factory OwnerScope.of(ScopeChoice choice) {
+    if (choice.source == ScopeSource.radio) return const OwnerScope.radioDecides();
     if (choice.source != ScopeSource.chosen) return const OwnerScope.automatic();
     final scope = choice.scope;
     return scope == null ? const OwnerScope.noScope() : OwnerScope.named(scope);
@@ -246,6 +249,7 @@ class OwnerScope {
   /// Reads what [written] gives. Anything else, and null, is automatic.
   factory OwnerScope.read(String? written) {
     if (written == 'none') return const OwnerScope.noScope();
+    if (written == 'radio') return const OwnerScope.radioDecides();
     if (written != null && written.startsWith('scope:')) {
       final name = written.substring(6);
       if (RegionAnnouncement.isRegionName(name)) return OwnerScope.named(name);
@@ -259,15 +263,23 @@ class OwnerScope {
   final String? name;
   final bool noScope;
 
-  bool get isAutomatic => name == null && !noScope;
+  /// The radio learns the scope by itself, and the app sets none.
+  final bool radioDecides;
 
-  /// `automatic`, `none`, or `scope:` and the name (a region may be called "none").
-  String get written => noScope ? 'none' : (name == null ? 'automatic' : 'scope:$name');
+  bool get isAutomatic => name == null && !noScope && !radioDecides;
+
+  /// `automatic`, `none`, `radio`, or `scope:` and the name (a region may be called "none").
+  String get written {
+    if (radioDecides) return 'radio';
+    return noScope ? 'none' : (name == null ? 'automatic' : 'scope:$name');
+  }
 
   /// Makes [controller] hold this choice.
   void applyTo(ScopeController controller) {
     final name = this.name;
-    if (noScope) {
+    if (radioDecides) {
+      controller.letRadioDecide();
+    } else if (noScope) {
       controller.chooseNoScope();
     } else if (name == null) {
       controller.chooseAutomatic();
@@ -277,10 +289,10 @@ class OwnerScope {
   }
 
   @override
-  bool operator ==(Object other) => other is OwnerScope && other.name == name && other.noScope == noScope;
+  bool operator ==(Object other) => other is OwnerScope && other.name == name && other.noScope == noScope && other.radioDecides == radioDecides;
 
   @override
-  int get hashCode => Object.hash(name, noScope);
+  int get hashCode => Object.hash(name, noScope, radioDecides);
 
   @override
   String toString() => 'OwnerScope($written)';

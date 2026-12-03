@@ -1,4 +1,5 @@
 import '../radio/outbox.dart';
+import '../scope/scope_engine.dart';
 
 /// Every sentence the screens show, in one place. English for now; the translation mechanism
 /// replaces this class and keeps the names.
@@ -193,6 +194,77 @@ abstract final class Strings {
   static const stepAnswer =
       'Only a message to one person is confirmed. On a channel, the repeaters passing it on are the sign that it went out.';
   static const openChats = 'Open the chats';
+
+  // My radio.
+  static const myRadio = 'My radio';
+  static const changeName = 'Change the name';
+  static String modelAndFirmware(String model, String version) => '$model, firmware $version.';
+  static const onBluetooth = 'The radio is paired over Bluetooth.';
+  static const onUsb = 'The radio is on the USB cable.';
+  static const connected = 'Connected.';
+  static String repeatersHeard(int repeaters) => switch (repeaters) {
+    0 => 'No repeaters heard in the last 30 minutes.',
+    1 => '1 repeater heard in the last 30 minutes.',
+    _ => '$repeaters repeaters heard in the last 30 minutes.',
+  };
+  static String settingsNow(String settings) => 'Radio settings: $settings.';
+  static String settingsUsual(String countryCode) => 'They are the usual ones in ${countryName(countryCode)}.';
+  static const doPairAgain = 'Search for radios to pair it again.';
+  static const doAllowAgain = 'Search for radios, and allow it when Android asks.';
+  static const restWhenConnected = 'The rest shows here when the radio is connected.';
+  static const useAnotherRadio = 'Use another radio';
+  static String forgetWhy(String radio) =>
+      'Stafett then forgets $radio and looks for radios nearby. Your chats stay on the phone.';
+  static const forgetRadio = 'Forget this radio';
+  static const keepRadio = 'Keep this radio';
+
+  // My radio: the Advanced part.
+  static const advanced = 'Advanced';
+  static const show = 'Show';
+  static const hide = 'Hide';
+  static const region = 'Region';
+  static const regionWhat = 'A region keeps your messages among the repeaters of one area.';
+
+  /// The region in use and why, in one or two sentences.
+  static String regionInUse(ScopeChoice choice) {
+    final region = choice.scope;
+    return switch (choice.source) {
+      ScopeSource.learned => 'In use: $region, learned from the repeaters nearby.',
+      ScopeSource.country => 'In use: $region, the country\'s usual region.',
+      ScopeSource.none => 'In use: no region. No repeater nearby has said one.',
+      ScopeSource.chosen => region == null ? 'In use: no region, chosen by you.' : 'In use: $region, chosen by you.',
+      ScopeSource.radio =>
+        region == null
+            ? 'The radio decides. It had no region when Stafett last asked it.'
+            : 'The radio decides. It had $region when Stafett last asked it.',
+    };
+  }
+
+  static const chosen = 'Chosen';
+  static const regionAutomatic = 'Decide for me';
+  static const regionAutomaticWhat =
+      'Stafett uses the region the repeaters nearby say, or the country\'s usual one when they say none.';
+  static const regionNamed = 'A region you name';
+  static const regionNamedWhat = 'Every message goes out with the region you type here.';
+  static const regionNameHint = 'Region name';
+  static const useRegion = 'Use this region';
+  static const regionNameForm = 'A region name has letters a to z, digits and single hyphens, at most 30.';
+  static const regionNameBad =
+      'That is not a region name. Use letters a to z, digits and single hyphens, at most 30.';
+  static const regionNone = 'No region';
+  static const regionNoneWhat =
+      'Messages go out without a region, and repeaters that ask for one do not pass them on.';
+  static const regionRadio = 'Let the radio decide';
+  static const regionRadioWhat =
+      'The radio picks the region by itself, also while Stafett is closed, and Stafett sets none.';
+  static const publicKey = 'Public key';
+  static const copyKey = 'Copy the key';
+  static const keyCopied = 'Copied.';
+  static const contacts = 'Contacts';
+  static String contactsOnRadio(int count, int room) =>
+      room > 0 ? 'The radio holds $count of $room contacts.' : 'The radio holds $count contacts.';
+  static String contactsTidy(int percent) =>
+      'When the list is $percent % full, Stafett removes the oldest ones you never wrote with, repeaters first.';
 
   static const _days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   static const _longMonths = [
