@@ -84,7 +84,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   void _open(Conversation conversation) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ChatScreen(app: widget.app, id: conversation.id, title: conversation.title),
+        builder: (_) => ChatScreen(app: widget.app, id: conversation.id, title: conversation.title, now: widget.now),
       ),
     );
   }

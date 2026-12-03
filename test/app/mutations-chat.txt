@@ -1,0 +1,199 @@
+lib/src/app/chat.dart
+----
+static int bytesOf(String text) => utf8.encode(text).length;
+----
+static int bytesOf(String text) => text.length;
+----
+test/app/chat_test.dart
+====
+lib/src/app/chat.dart
+----
+id.isChannel ? app.outbox.mostChannelBytes : Outbox.mostDirectBytes;
+----
+id.isChannel ? Outbox.mostDirectBytes : app.outbox.mostChannelBytes;
+----
+test/app/chat_test.dart
+====
+lib/src/app/chat.dart
+----
+int remaining(String text) => limit - bytesOf(text);
+----
+int remaining(String text) => limit - text.length;
+----
+test/app/chat_test.dart
+====
+lib/src/app/chat.dart
+----
+return left <= nearLimit ? left : null;
+----
+return left < nearLimit ? left : null;
+----
+test/app/chat_test.dart
+====
+lib/src/app/chat.dart
+----
+static const int nearLimit = 20;
+----
+static const int nearLimit = 21;
+----
+test/app/chat_test.dart
+====
+lib/src/app/chat.dart
+----
+if (text.trim().isEmpty) return SendRefusal.empty;
+----
+if (text.isEmpty) return SendRefusal.empty;
+----
+test/app/chat_test.dart
+====
+lib/src/app/chat.dart
+----
+if (!app.session.isStarted) return SendRefusal.noRadio;
+----
+// the radio is not asked about
+----
+test/app/chat_test.dart
+====
+lib/src/app/chat.dart
+----
+if (remaining(text) < 0) return SendRefusal.tooLong;
+----
+if (remaining(text) <= 0) return SendRefusal.tooLong;
+----
+test/app/chat_test.dart
+====
+lib/src/app/chat.dart
+----
+if (remaining(text) < 0) return SendRefusal.tooLong;
+----
+if (remaining(text) < -1) return SendRefusal.tooLong;
+----
+test/app/chat_test.dart
+====
+lib/src/app/chat.dart
+----
+return id.isChannel ? SendRefusal.channelGone : SendRefusal.personGone;
+----
+return id.isChannel ? SendRefusal.personGone : SendRefusal.channelGone;
+----
+test/app/chat_test.dart
+====
+lib/src/app/chat.dart
+----
+if (ConversationId.channel(slot) == id) return slot;
+----
+return slot;
+----
+test/app/chat_test.dart
+====
+lib/src/app/chat.dart
+----
+if (ConversationId.contact(contact) == id) return contact;
+----
+return contact;
+----
+test/app/chat_test.dart
+====
+lib/src/app/chat.dart
+----
+SendRefusal? sendAgain(StoredMessage old) => send(old.text);
+----
+SendRefusal? sendAgain(StoredMessage old) => null;
+----
+test/app/chat_test.dart
+====
+lib/src/app/chat.dart
+----
+    if (why != null) return why;
+----
+    if (why != null && why != SendRefusal.noRadio) return why;
+----
+test/app/chat_test.dart
+====
+lib/src/app/chat.dart
+----
+if (person.name == name) person,
+----
+if (person.name.toLowerCase() == name.toLowerCase()) person,
+----
+test/app/chat_test.dart
+====
+lib/src/app/chat.dart
+----
+if (person.name == name) person,
+----
+if (person.name.startsWith(name)) person,
+----
+test/app/chat_test.dart
+====
+lib/src/app/chat.dart
+----
+for (final person in app.contacts.people)
+----
+for (final person in app.contacts.contacts)
+----
+test/app/chat_test.dart
+====
+lib/src/app/chat.dart
+----
+    return app.store.markRead(id);
+----
+    return Future<void>.value();
+----
+test/app/chat_test.dart
+====
+lib/src/app/chat.dart
+----
+_changes ??= app.store.changes.listen((_) => app.store.markRead(id));
+----
+_changes ??= app.store.changes.listen((_) {});
+----
+test/app/chat_test.dart
+====
+lib/src/app/chat.dart
+----
+_changes ??= app.store.changes.listen(
+----
+_changes = app.store.changes.listen(
+----
+test/app/chat_test.dart
+====
+lib/src/app/chat.dart
+----
+    await _changes?.cancel();
+----
+    // keeps listening
+----
+test/app/chat_test.dart
+====
+lib/src/radio/outbox.dart
+----
+int get mostChannelBytes => maxChannelMessageBytes(session.selfInfo?.name ?? '');
+----
+int get mostChannelBytes => maxChannelMessageBytes('');
+----
+test/app/chat_test.dart
+====
+lib/src/radio/outbox.dart
+----
+static int get mostDirectBytes => maxContactMessageBytes();
+----
+static int get mostDirectBytes => maxContactMessageBytes() + 1;
+----
+test/app/chat_test.dart
+====
+lib/src/ui/strings.dart
+----
+if (sameDay(DateTime(now.year, now.month, now.day - 1))) return yesterday;
+----
+if (sameDay(DateTime(now.year, now.month, now.day - 2))) return yesterday;
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/strings.dart
+----
+final twice = attempts >= 2;
+----
+final twice = attempts >= 1;
+----
+test/ui/chat_screen_test.dart

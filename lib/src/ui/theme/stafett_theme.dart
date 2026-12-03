@@ -155,6 +155,8 @@ abstract final class StafettTheme {
         errorBorder: field(c.warning, Shape.line),
         focusedErrorBorder: field(c.warning, 2),
       ),
+      // The mark where the next letter goes is ink: yellow cannot be seen on a light field.
+      textSelectionTheme: TextSelectionThemeData(cursorColor: ink, selectionHandleColor: ink),
       progressIndicatorTheme: ProgressIndicatorThemeData(color: ink, linearTrackColor: c.divider),
     );
   }

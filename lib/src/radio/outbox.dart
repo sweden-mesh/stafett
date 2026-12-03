@@ -158,11 +158,18 @@ class Outbox {
   /// Every flooded packet heard that a repeater had sent on, whoever it was from.
   Stream<HeardPacket> get relaysHeard => _relays.stream;
 
+  /// The most bytes of UTF-8 a channel message may be. The radio's name goes out before the text,
+  /// so a longer name leaves less.
+  int get mostChannelBytes => maxChannelMessageBytes(session.selfInfo?.name ?? '');
+
+  /// The most bytes of UTF-8 a direct message may be.
+  static int get mostDirectBytes => maxContactMessageBytes();
+
   /// Sends [text] on a channel and gives the message's id. Follow it on [updates]. Throws
   /// [ArgumentError] for an empty text or one longer than the firmware sends whole.
   int sendChannel(ChannelSlot channel, String text) {
     final name = session.selfInfo?.name ?? '';
-    final length = _checked(text, maxChannelMessageBytes(name));
+    final length = _checked(text, mostChannelBytes);
     // On the air: the channel's hash, 2 bytes of MAC, then time, type and "name: text" in blocks of 16.
     final message = _Sending(++_lastId, text, _seconds(), channel, null, 3 + _blocks(5 + utf8.encode(name).length + 2 + length));
     _tell(message);
@@ -173,7 +180,7 @@ class Outbox {
   /// Sends [text] to one contact and gives the message's id. Follow it on [updates]. Throws
   /// [ArgumentError] for an empty text or one longer than the firmware takes.
   int sendDirect(Contact to, String text) {
-    final length = _checked(text, maxContactMessageBytes());
+    final length = _checked(text, mostDirectBytes);
     // On the air: the two hash bytes, 2 bytes of MAC, then time, type and text in blocks of 16.
     final message = _Sending(++_lastId, text, _seconds(), null, to, 4 + _blocks(5 + length));
     _tell(message);
