@@ -146,6 +146,7 @@ class SqfliteChatStore implements ChatStore {
       await txn.rawUpdate(sqlSetCounts, [
         (old.first['unread']! as int) + (kept['unread']! as int),
         a == null || (b != null && b > a) ? b : a,
+        old.first['muted'] != 0 || kept['muted'] != 0 ? 1 : 0,
         into.value,
       ]);
       await txn.rawDelete(sqlDeleteConversation, [from.value]);
@@ -158,6 +159,22 @@ class SqfliteChatStore implements ChatStore {
   @override
   Future<void> markRead(ConversationId id) async {
     if (await _db.rawUpdate(sqlClearUnread, [id.value]) > 0) _changed();
+  }
+
+  @override
+  Future<void> setMuted(ConversationId id, {required bool muted}) async {
+    final to = muted ? 1 : 0;
+    if (await _db.rawUpdate(sqlSetMuted, [to, id.value, to]) > 0) _changed();
+  }
+
+  @override
+  Future<bool> deleteConversation(ConversationId id) async {
+    final deleted = await _db.transaction((txn) async {
+      await txn.rawDelete(sqlDeleteMessages, [id.value]);
+      return await txn.rawDelete(sqlDeleteConversation, [id.value]) > 0;
+    });
+    if (deleted) _changed();
+    return deleted;
   }
 
   @override
@@ -189,6 +206,7 @@ class SqfliteChatStore implements ChatStore {
       title: row['title']! as String,
       lastMessageAt: at == null ? null : DateTime.fromMillisecondsSinceEpoch(at),
       unread: row['unread']! as int,
+      muted: row['muted'] != 0,
     );
   }
 

@@ -20,6 +20,9 @@ final lakeId = ConversationId.contact(lakeContact);
 final trailId = ConversationId.channel(trailSlot);
 const bog = 'SE-XXX-Bog-A0A1';
 
+/// The row of the conversation named [title] in the list.
+Finder rowOf(String title) => find.ancestor(of: find.text(title), matching: find.byType(InkWell));
+
 /// Shows the list and opens the conversation called [title].
 Future<void> openChat(WidgetTester tester, Scene scene, String title, {ThemeMode mode = ThemeMode.light}) async {
   await show(tester, scene.bench.app, mode: mode);
@@ -1009,8 +1012,6 @@ void main() {
       final scene = await really(tester, () => Scene.open());
       await threeSenders(scene);
       await openChat(tester, scene, '#vandring');
-      final bar = tester.widget<AppBar>(find.byType(AppBar));
-      expect(bar.actions, isNull);
       expect(find.descendant(of: find.byType(AppBar), matching: find.text('#vandring')), findsOneWidget);
       expect(find.descendant(of: find.byType(AppBar), matching: find.text('Group')), findsOneWidget);
       final picture = find.descendant(of: find.byType(AppBar), matching: find.byType(SenderPicture));
@@ -1021,7 +1022,7 @@ void main() {
       expect(tester.getRect(picture).right, lessThan(tester.getRect(find.text('#vandring')).left));
       expect(tester.getRect(find.text('Group')).top, greaterThanOrEqualTo(tester.getRect(find.text('#vandring')).bottom));
       expect(find.descendant(of: find.byType(AppBar), matching: find.byType(BackButton)), findsOneWidget);
-      expect(find.descendant(of: find.byType(AppBar), matching: find.byType(IconButton)), findsOneWidget);
+      expect(find.descendant(of: find.byType(AppBar), matching: find.byType(IconButton)), findsNWidgets(2), reason: 'the way back, and the three dots');
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       expect(find.byType(ConversationsScreen), findsOneWidget);
@@ -1071,7 +1072,159 @@ void main() {
       await openChat(tester, scene, long);
       final title = tester.getRect(find.descendant(of: find.byType(AppBar), matching: find.text(long)));
       expect(title.height, 26);
-      expect(title.right, lessThanOrEqualTo(390 - Space.m));
+      expect(title.right, lessThanOrEqualTo(tester.getRect(find.byKey(const Key('chat-menu'))).left), reason: 'the name stops before the three dots');
+    });
+  });
+
+  group('the three dots in a chat', () {
+    Future<void> openMenu(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('chat-menu')));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> pick(WidgetTester tester, String words) async {
+      await openMenu(tester);
+      await tester.tap(find.text(words));
+      await tester.pumpAndSettle();
+      await really(tester, pumpEventQueue);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('at the right of the top bar, a thumb wide, with "Mute" and "Delete chat" and nothing else', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.heardFrom(hillContact, 'Are you there?');
+      await openChat(tester, scene, hill);
+      final dots = find.byKey(const Key('chat-menu'));
+      expect(find.descendant(of: find.byType(AppBar), matching: dots), findsOneWidget);
+      expect(tester.getSize(dots).shortestSide, greaterThanOrEqualTo(Shape.touch));
+      expect(tester.getRect(dots).right, 390 - Space.xs);
+      expect(find.byTooltip('More'), findsOneWidget);
+      expect(find.text('Mute'), findsNothing);
+      await openMenu(tester);
+      expect(find.byType(PopupMenuItem<VoidCallback>), findsNWidgets(2));
+      expect(tester.getTopLeft(find.text('Mute')).dy, lessThan(tester.getTopLeft(find.text('Delete chat')).dy));
+      for (final words in ['Mute', 'Delete chat']) {
+        expect(tester.getSize(find.widgetWithText(PopupMenuItem<VoidCallback>, words)).height, greaterThanOrEqualTo(Shape.touch));
+      }
+    });
+
+    testWidgets('"Mute" is kept for this chat: the bar and the chat\'s row in the list show a small mark, and the menu then says "Unmute"', (tester) async {
+      final handle = tester.ensureSemantics();
+      final scene = await really(tester, () => Scene.open());
+      await scene.heardFrom(hillContact, 'Are you there?');
+      await scene.heardFrom(lakeContact, 'Back at the cabin now');
+      await openChat(tester, scene, hill);
+      expect(find.byType(MutedMark), findsNothing);
+      final sent = scene.bench.link.sent.length;
+      await pick(tester, 'Mute');
+      expect((await scene.store.conversation(hillId))!.muted, isTrue);
+      expect((await scene.store.conversation(lakeId))!.muted, isFalse);
+      expect(find.descendant(of: find.byType(AppBar), matching: find.byType(MutedMark)), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Muted')), findsOneWidget);
+      expect(scene.bench.link.sent, hasLength(sent), reason: 'the radio is told nothing');
+      await openMenu(tester);
+      expect(find.text('Unmute'), findsOneWidget);
+      expect(find.text('Mute'), findsNothing);
+      await tester.tapAt(const Offset(20, 600));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: rowOf(hill), matching: find.byType(MutedMark)), findsOneWidget);
+      expect(find.descendant(of: rowOf(lake), matching: find.byType(MutedMark)), findsNothing);
+      final mark = tester.getRect(find.byType(MutedMark));
+      expect(mark.height, 16, reason: 'small');
+      expect(mark.right, lessThanOrEqualTo(390 - Space.m));
+      expect(mark.top, greaterThan(tester.getRect(find.text(hill)).bottom - 1), reason: 'on the line of the latest message');
+      await tester.tap(find.text(hill));
+      await tester.pumpAndSettle();
+      await pick(tester, 'Unmute');
+      expect((await scene.store.conversation(hillId))!.muted, isFalse);
+      expect(find.byType(MutedMark), findsNothing);
+      handle.dispose();
+    });
+
+    testWidgets('a muted row keeps its unread count: the mark stands before the badge', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.heardFrom(hillContact, 'Are you there?');
+      await scene.store.setMuted(hillId, muted: true);
+      await show(tester, scene.bench.app);
+      final mark = tester.getRect(find.byType(MutedMark));
+      final badge = tester.getRect(find.byKey(const Key('unread')));
+      expect(mark.right, lessThanOrEqualTo(badge.left - Space.s));
+      expect(badge.right, 390 - Space.m);
+      expect(tester.getSize(rowOf(hill)).height, Shape.chatRow);
+    });
+
+    testWidgets('"Delete chat" asks first, in a sentence that says "from this phone only"; "Cancel" changes nothing', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.heardFrom(hillContact, 'Are you there?');
+      await openChat(tester, scene, hill);
+      await pick(tester, 'Delete chat');
+      expect(find.text('Delete this chat?'), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('delete-what'))).data, 'The chat and its messages are removed from this phone only.');
+      expect(find.widgetWithText(OutlinedButton, 'Delete chat'), findsOneWidget);
+      expect(find.byType(FilledButton), findsOneWidget, reason: 'only the send button is filled: deleting is not the thing to do next');
+      expect(await scene.store.conversation(hillId), isNotNull, reason: 'nothing is deleted by opening the question');
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete this chat?'), findsNothing);
+      expect(find.byType(ChatScreen), findsOneWidget);
+      expect((await scene.store.messages(hillId)).single.text, 'Are you there?');
+    });
+
+    testWidgets('a tap outside the question closes it and deletes nothing', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.heardFrom(hillContact, 'Are you there?');
+      await openChat(tester, scene, hill);
+      await pick(tester, 'Delete chat');
+      await tester.tapAt(const Offset(195, 200));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete this chat?'), findsNothing);
+      expect(await scene.store.conversation(hillId), isNotNull);
+    });
+
+    testWidgets('deleting a chat with one person: it and its messages are gone from the phone, the list is shown, and nothing is sent', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.heardFrom(hillContact, 'Are you there?');
+      await scene.heardFrom(lakeContact, 'Back at the cabin now');
+      await openChat(tester, scene, hill);
+      final sent = scene.bench.link.sent.length;
+      await pick(tester, 'Delete chat');
+      await tester.tap(find.byKey(const Key('delete-yes')));
+      await really(tester, pumpEventQueue);
+      await tester.pumpAndSettle();
+      expect(find.byType(ChatScreen), findsNothing);
+      expect(find.byType(ConversationsScreen), findsOneWidget);
+      expect(find.text(hill), findsNothing);
+      expect(find.text(lake), findsOneWidget, reason: 'the other chat is as it was');
+      expect(await scene.store.conversation(hillId), isNull);
+      expect(await scene.store.messages(hillId), isEmpty);
+      expect(scene.bench.link.sent, hasLength(sent), reason: 'nothing is said to the radio');
+      expect(scene.bench.app.contacts.people.map((p) => p.name), contains(hill), reason: 'the person is still in the radio\'s list');
+    });
+
+    testWidgets('deleting a group says that the group stays on the radio and that a new message brings the chat back, and both are true', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await threeSenders(scene);
+      await openChat(tester, scene, '#vandring');
+      final sent = scene.bench.link.sent.length;
+      await pick(tester, 'Delete chat');
+      expect(
+        tester.widget<Text>(find.byKey(const Key('delete-what'))).data,
+        'The chat and its messages are removed from this phone only. The group stays on your radio, and a new message in it brings the chat back.',
+      );
+      await tester.tap(find.byKey(const Key('delete-yes')));
+      await really(tester, pumpEventQueue);
+      await tester.pumpAndSettle();
+      expect(find.byType(ConversationsScreen), findsOneWidget);
+      expect(find.text('#vandring'), findsNothing);
+      expect(scene.bench.link.sent, hasLength(sent));
+      expect(scene.bench.app.channels.inUse.map((slot) => slot.name), contains('#vandring'));
+      await really(tester, () => scene.bench.receive(channelMessageFrame(channel: 2, text: '$lake: Anyone still up there?', time: 1700009000)));
+      await tester.pumpAndSettle();
+      expect(find.text('#vandring'), findsOneWidget);
+      expect(find.text('$lake: Anyone still up there?'), findsOneWidget);
+      expect((await scene.store.messages(trailId)).map((m) => m.text), ['Anyone still up there?'], reason: 'the old messages stay gone');
     });
   });
 
@@ -1110,6 +1263,19 @@ void main() {
         await tester.pump();
         expect(find.text('Message this person'), findsOneWidget, reason: 'it is there at once, with no slide');
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_message_person_${mode.name}.png'));
+      });
+
+      testWidgets('the three dots in a chat, and the question before a group is deleted, ${mode.name}', (tester) async {
+        final scene = await really(tester, () => Scene.open());
+        await threeSenders(scene);
+        await scene.store.setMuted(trailId, muted: true);
+        await openChat(tester, scene, '#vandring', mode: mode);
+        await tester.tap(find.byKey(const Key('chat-menu')));
+        await tester.pumpAndSettle();
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_menu_${mode.name}.png'));
+        await tester.tap(find.text('Delete chat'));
+        await tester.pumpAndSettle();
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_delete_${mode.name}.png'));
       });
 
       testWidgets('sending with no radio connected, ${mode.name}', (tester) async {

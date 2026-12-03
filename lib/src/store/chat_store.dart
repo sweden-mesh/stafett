@@ -73,7 +73,13 @@ class ConversationId {
 
 /// One line of the conversations list.
 class Conversation {
-  const Conversation({required this.id, required this.title, required this.lastMessageAt, required this.unread});
+  const Conversation({
+    required this.id,
+    required this.title,
+    required this.lastMessageAt,
+    required this.unread,
+    this.muted = false,
+  });
 
   final ConversationId id;
 
@@ -86,8 +92,12 @@ class Conversation {
   /// Incoming messages stored since the conversation was last opened.
   final int unread;
 
+  /// The owner asked for no notifications from this conversation. Its messages are kept and
+  /// counted as any other's.
+  final bool muted;
+
   @override
-  String toString() => 'Conversation($id, $unread unread)';
+  String toString() => 'Conversation($id, $unread unread${muted ? ', muted' : ''})';
 }
 
 /// One message as it is kept.
@@ -151,7 +161,15 @@ class StoredMessage {
 ///   kind is refused with [ArgumentError];
 /// - [mergeConversation] moves one direct conversation into another: its messages keep their ids, so
 ///   the two read in the order they were stored; an incoming message the other already holds is
-///   dropped; the unread counts are added and the later of the two latest times is kept;
+///   dropped; the unread counts are added and the later of the two latest times is kept; the result
+///   is muted when either was;
+/// - a conversation is not muted until [setMuted] says so, and stays as it was set through every
+///   message, title and opening;
+/// - [deleteConversation] takes a conversation and all its messages away, from this phone only:
+///   nothing is said to the radio. What the radio hands over afterwards is new: a message makes the
+///   conversation again, unmuted and with nothing unread but that message, and a message that was
+///   kept before the delete is stored again if the radio hands it over again. A report of the
+///   outbox for a deleted message stores nothing;
 /// - no channel secret and no key but a contact's public key is taken or kept.
 abstract interface class ChatStore {
   /// One event after every call that changed what is kept.
@@ -193,6 +211,14 @@ abstract interface class ChatStore {
 
   /// The conversation was opened: its unread count becomes 0.
   Future<void> markRead(ConversationId id);
+
+  /// Mutes the conversation or lets it notify again. Nothing happens when there is no such
+  /// conversation, or it is that way already.
+  Future<void> setMuted(ConversationId id, {required bool muted});
+
+  /// Takes the conversation and its messages away. False when there is no such conversation:
+  /// nothing changes then.
+  Future<bool> deleteConversation(ConversationId id);
 
   /// Null when [key] was never set.
   Future<String?> setting(String key);

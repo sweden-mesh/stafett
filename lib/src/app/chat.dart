@@ -43,7 +43,9 @@ enum SendRefusal {
 ///   other screen covers it ([cover]) and the app is in front: [AppState.attention] holds that
 ///   rule. In the background, or under another screen, what comes in counts as unread;
 /// - the first time it is on the screen, the conversation is marked as opened, which is what lets
-///   a channel notify (see `notifiesFor`).
+///   a channel notify (see `notifiesFor`);
+/// - [setMuted] and [delete] change only what this phone keeps. Neither says anything to the radio:
+///   a muted chat's messages still come in, and a deleted group is still on the radio.
 class Chat {
   Chat(this.app, this.id);
 
@@ -125,6 +127,16 @@ class Chat {
     for (final person in app.contacts.people)
       if (person.name == name) person,
   ];
+
+  /// No notifications for this conversation, or notifications again.
+  Future<void> setMuted(bool muted) => app.store.setMuted(id, muted: muted);
+
+  /// "Delete chat": the conversation and its messages go from this phone, and it is no longer the
+  /// one on the screen. Nothing is sent. False when it was gone already.
+  Future<bool> delete() async {
+    await close();
+    return app.store.deleteChat(id);
+  }
 
   /// The conversation's screen was opened. It is read at once when it is on the screen.
   Future<void> open() {

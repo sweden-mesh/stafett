@@ -6,7 +6,7 @@
 library;
 
 /// The schema this code reads and writes.
-const int schemaVersion = 1;
+const int schemaVersion = 2;
 
 /// Asked at every open: without it SQLite does not hold a message to its conversation.
 const String sqlForeignKeysOn = 'PRAGMA foreign_keys = ON';
@@ -51,6 +51,10 @@ CREATE UNIQUE INDEX messages_incoming_once
     'CREATE UNIQUE INDEX messages_by_outbox_id ON messages (outbox_id) WHERE outbox_id IS NOT NULL',
     'CREATE TABLE settings (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)',
   ],
+  1: [
+    // muted: 1 when the owner asked for no notifications from the conversation.
+    'ALTER TABLE conversations ADD COLUMN muted INTEGER NOT NULL DEFAULT 0',
+  ],
 };
 
 /// The statements, in order, that take a database from version [from] to [to]. Throws [StateError]
@@ -76,11 +80,11 @@ const String sqlUpsertConversation =
 
 /// Latest message first; conversations with no message last; the id settles a tie.
 const String sqlConversations =
-    'SELECT id, title, last_message_at, unread FROM conversations '
+    'SELECT id, title, last_message_at, unread, muted FROM conversations '
     'ORDER BY last_message_at IS NULL, last_message_at DESC, id';
 
 /// Args: id.
-const String sqlConversation = 'SELECT id, title, last_message_at, unread FROM conversations WHERE id = ?';
+const String sqlConversation = 'SELECT id, title, last_message_at, unread, muted FROM conversations WHERE id = ?';
 
 /// Args: local time, id.
 const String sqlTouchConversation = 'UPDATE conversations SET last_message_at = ? WHERE id = ?';
@@ -91,8 +95,11 @@ const String sqlAddUnread = 'UPDATE conversations SET unread = unread + 1 WHERE 
 /// Args: id.
 const String sqlClearUnread = 'UPDATE conversations SET unread = 0 WHERE id = ? AND unread <> 0';
 
-/// Args: unread, last message time, id.
-const String sqlSetCounts = 'UPDATE conversations SET unread = ?, last_message_at = ? WHERE id = ?';
+/// Args: unread, last message time, muted, id.
+const String sqlSetCounts = 'UPDATE conversations SET unread = ?, last_message_at = ?, muted = ? WHERE id = ?';
+
+/// Args: muted, id, muted. Changes a row only when it is not that way already.
+const String sqlSetMuted = 'UPDATE conversations SET muted = ? WHERE id = ? AND muted <> ?';
 
 /// Args: id. Its messages have to be gone first.
 const String sqlDeleteConversation = 'DELETE FROM conversations WHERE id = ?';

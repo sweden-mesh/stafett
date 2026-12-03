@@ -814,7 +814,8 @@ class _PlusPainter extends CustomPainter {
 }
 
 /// One conversation, as a chat app shows it: a round picture, the name with the time at its right,
-/// and under them the latest message in one line with the unread count at its right. A row with
+/// and under them the latest message in one line with the unread count at its right, and before
+/// that the small mark of a chat that is muted. A row with
 /// unread messages has its name, its message and its time in bold; a read row's name is medium.
 ///
 /// There is no line between rows: the pictures mark where each row starts.
@@ -880,6 +881,7 @@ class _Row extends StatelessWidget {
                       child: Row(
                         children: [
                           Expanded(child: _Preview(row.latest, unread: isUnread, group: conversation.id.isChannel)),
+                          if (conversation.muted) ...[const SizedBox(width: Space.s), const MutedMark()],
                           if (isUnread) ...[const SizedBox(width: Space.s), _Unread(unread)],
                         ],
                       ),

@@ -27,6 +27,10 @@ import '../widgets/sender_picture.dart';
 ///
 /// In a channel, a long press on somebody's message, or a tap on their picture, offers a direct
 /// chat with the sender, when the radio knows exactly one person by that name.
+///
+/// The three dots in the top bar hold what every chat app has there and what is possible here:
+/// "Mute" or "Unmute" (no notifications for this chat), and "Delete chat", which asks once, in a
+/// sentence that says what goes and what stays, and then takes the chat off this phone only.
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key, required this.app, required this.id, required this.title, this.now = DateTime.now});
 
@@ -58,6 +62,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final ScrollController _scroll = ScrollController();
   List<StoredMessage> _messages = const [];
   String? _title;
+  bool _muted = false;
   int _limit = ChatScreen.page;
   int _asked = 0;
 
@@ -108,6 +113,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (!mounted || asked != _asked) return;
     setState(() {
       _title = kept?.title;
+      _muted = kept?.muted ?? false;
       _messages = messages;
     });
   }
@@ -132,12 +138,10 @@ class _ChatScreenState extends State<ChatScreen> {
     setState(() => _refusal = why);
   }
 
-  /// What a long press on a channel message of [name], or a tap on its sender's picture, offers: a direct chat when the radio knows
-  /// one person by that name, else a sentence that says why not.
-  void _person(String name) {
-    final found = _chat.peopleNamed(name);
+  /// The app's one sheet: flat, with a bubble's corner at the top, over the dimmed chat.
+  Future<T?> _sheet<T>(WidgetBuilder builder) {
     final colors = StafettColors.of(context);
-    showModalBottomSheet<void>(
+    return showModalBottomSheet<T>(
       context: context,
       // By night the paper is as dark as the dimmed chat, so the sheet takes the tone of a field.
       backgroundColor: Theme.of(context).brightness == Brightness.dark ? colors.surface : colors.paper,
@@ -152,7 +156,58 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
       clipBehavior: Clip.antiAlias,
       constraints: const BoxConstraints(minWidth: double.infinity),
-      builder: (sheet) => SafeArea(
+      builder: builder,
+    );
+  }
+
+  /// "Delete chat": one question, one sentence on what goes and what stays, and the two answers.
+  /// Nothing is said to the radio.
+  Future<void> _askDelete() async {
+    final colors = StafettColors.of(context);
+    final yes = await _sheet<bool>(
+      (sheet) => SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, Space.m),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(strings.deleteChatAsk, style: StafettType.bodyBold.copyWith(color: colors.ink)),
+            ),
+            const SizedBox(height: Space.s),
+            Text(
+              widget.id.isChannel ? strings.deleteChatGroup : strings.deleteChatPerson,
+              key: const Key('delete-what'),
+              style: StafettType.body.copyWith(color: colors.ink),
+            ),
+            const SizedBox(height: Space.m),
+            // An outline: yellow is for the thing to do next, and this is not one.
+            OutlinedButton(
+              key: const Key('delete-yes'),
+              onPressed: () => Navigator.of(sheet).pop(true),
+              child: Text(strings.deleteChat),
+            ),
+            const SizedBox(height: Space.xs),
+            TextButton(onPressed: () => Navigator.of(sheet).pop(false), child: Text(strings.cancel)),
+          ],
+        ),
+      ),
+    );
+    if (yes != true || !mounted) return;
+    final navigator = Navigator.of(context);
+    await _chat.delete();
+    if (mounted) navigator.pop();
+  }
+
+  /// What a long press on a channel message of [name], or a tap on its sender's picture, offers: a direct chat when the radio knows
+  /// one person by that name, else a sentence that says why not.
+  void _person(String name) {
+    final found = _chat.peopleNamed(name);
+    final colors = StafettColors.of(context);
+    _sheet<void>(
+      (sheet) => SafeArea(
         top: false,
         minimum: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, Space.m),
         child: Column(
@@ -288,11 +343,18 @@ class _ChatScreenState extends State<ChatScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: StafettType.bodyBold.copyWith(color: colors.ink),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: StafettType.bodyBold.copyWith(color: colors.ink),
+                          ),
+                        ),
+                        if (_muted) ...[const SizedBox(width: Space.s), const MutedMark()],
+                      ],
                     ),
                     // A direct chat has no second line: the radio knows nothing about the person that
                     // is true right now.
@@ -301,10 +363,30 @@ class _ChatScreenState extends State<ChatScreen> {
                   ],
                 ),
               ),
-              const SizedBox(width: Space.m),
             ],
           ),
         ),
+        actions: [
+          PopupMenuButton<VoidCallback>(
+            key: const Key('chat-menu'),
+            tooltip: strings.more,
+            icon: const Icon(Icons.more_vert),
+            popUpAnimationStyle: AnimationStyle.noAnimation,
+            position: PopupMenuPosition.under,
+            menuPadding: EdgeInsets.zero,
+            clipBehavior: Clip.antiAlias,
+            onSelected: (act) => act(),
+            itemBuilder: (_) => [
+              PopupMenuItem<VoidCallback>(
+                value: () => _chat.setMuted(!_muted),
+                height: Shape.touch,
+                child: Text(_muted ? strings.unmute : strings.mute),
+              ),
+              PopupMenuItem<VoidCallback>(value: _askDelete, height: Shape.touch, child: Text(strings.deleteChat)),
+            ],
+          ),
+          const SizedBox(width: Space.xs),
+        ],
         // Messages scroll under the bar: the hairline keeps a bubble from reading as part of it.
         shape: Border(bottom: BorderSide(color: colors.divider, width: Shape.hairline)),
       ),
@@ -328,6 +410,22 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The mark of a muted chat, beside its name: a bell struck through, in the quiet tone. A screen
+/// reader says "Muted".
+class MutedMark extends StatelessWidget {
+  const MutedMark({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Icon(
+      Icons.notifications_off_outlined,
+      size: MediaQuery.textScalerOf(context).scale(16),
+      color: StafettColors.of(context).inkMuted,
+      semanticLabel: strings.muted,
     );
   }
 }

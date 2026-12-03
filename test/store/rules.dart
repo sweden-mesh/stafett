@@ -422,6 +422,117 @@ void storeRules(String name, Future<ChatStore> Function(DateTime Function() now)
       });
     });
 
+    group('muting', () {
+      test('a conversation is not muted until it is set so, and can be set back', () async {
+        await store.keepConversation(adaId, title: 'Ada');
+        await store.keepConversation(boId, title: 'Bo');
+        expect((await store.conversation(adaId))!.muted, isFalse);
+        await store.setMuted(adaId, muted: true);
+        expect((await store.conversation(adaId))!.muted, isTrue);
+        expect((await store.conversation(boId))!.muted, isFalse, reason: 'only the one that was named');
+        expect({for (final c in await store.conversations()) c.id: c.muted}, {adaId: true, boId: false});
+        await store.setMuted(adaId, muted: false);
+        expect((await store.conversation(adaId))!.muted, isFalse);
+      });
+
+      test('it stays through messages, a new title and an opening, and its messages are kept and counted', () async {
+        await store.keepConversation(adaId, title: 'Ada');
+        await store.setMuted(adaId, muted: true);
+        await store.addIncoming(adaId, direct('hej'), title: 'Ada L');
+        await store.addOutgoing(adaId, out(1, 'svar'), title: 'Ada L');
+        expect((await store.conversation(adaId))!.unread, 1);
+        await store.markRead(adaId);
+        await store.keepConversation(adaId, title: 'Ada');
+        final kept = (await store.conversation(adaId))!;
+        expect(kept.muted, isTrue);
+        expect(await store.messages(adaId), hasLength(2));
+      });
+
+      test('muting a conversation that is not there makes none', () async {
+        await store.setMuted(adaId, muted: true);
+        expect(await store.conversation(adaId), isNull);
+        expect(await store.conversations(), isEmpty);
+      });
+
+      test('a merge is muted when either conversation was', () async {
+        final unknown = ConversationId.unknownSender(ada.publicKey.sublist(0, 6));
+        for (final (from, into, muted) in [(true, false, true), (false, true, true), (false, false, false), (true, true, true)]) {
+          await store.keepConversation(unknown, title: 'x');
+          await store.keepConversation(adaId, title: 'Ada');
+          await store.setMuted(unknown, muted: from);
+          await store.setMuted(adaId, muted: into);
+          await store.mergeConversation(unknown, adaId, title: 'Ada');
+          expect((await store.conversation(adaId))!.muted, muted, reason: '$from into $into');
+        }
+      });
+    });
+
+    group('deleting', () {
+      test('takes the conversation and all its messages away, and no other', () async {
+        await store.addIncoming(adaId, direct('hej'), title: 'Ada');
+        await store.addOutgoing(adaId, out(1, 'svar'), title: 'Ada');
+        await store.addIncoming(boId, direct('hallå', from: bo), title: 'Bo');
+        await store.addIncoming(pratId, onChannel('alla'), title: '#prat');
+        expect(await store.deleteConversation(adaId), isTrue);
+        expect(await store.conversation(adaId), isNull);
+        expect(await store.messages(adaId), isEmpty);
+        expect((await store.conversations()).map((c) => c.id).toSet(), {boId, pratId});
+        expect((await store.messages(boId)).single.text, 'hallå');
+        expect((await store.messages(pratId)).single.text, 'alla');
+      });
+
+      test('a group is deleted like a chat with one person', () async {
+        await store.addIncoming(pratId, onChannel('alla'), title: '#prat');
+        await store.addOutgoing(pratId, out(1, 'jag med', channel: 2), title: '#prat');
+        expect(await store.deleteConversation(pratId), isTrue);
+        expect(await store.conversations(), isEmpty);
+        expect(await store.messages(pratId), isEmpty);
+      });
+
+      test('deleting what is not there changes nothing and says so', () async {
+        await store.addIncoming(boId, direct('hallå', from: bo), title: 'Bo');
+        expect(await store.deleteConversation(adaId), isFalse);
+        expect(await store.conversations(), hasLength(1));
+      });
+
+      test('a new message makes the conversation again: unmuted, with that message alone', () async {
+        await store.addIncoming(pratId, onChannel('gammalt', time: 1), title: '#prat');
+        await store.setMuted(pratId, muted: true);
+        await store.deleteConversation(pratId);
+        clock.tick();
+        expect(await store.addIncoming(pratId, onChannel('nytt', time: 2), title: '#prat'), isTrue);
+        final back = (await store.conversation(pratId))!;
+        expect(back.unread, 1);
+        expect(back.muted, isFalse);
+        expect(back.lastMessageAt, clock.at);
+        expect((await store.messages(pratId)).map((m) => m.text), ['nytt']);
+      });
+
+      test('a message that was kept before the delete is stored again when the radio hands it over again', () async {
+        await store.addIncoming(adaId, direct('hej'), title: 'Ada');
+        await store.deleteConversation(adaId);
+        expect(await store.addIncoming(adaId, direct('hej'), title: 'Ada'), isTrue);
+        expect(await store.addIncoming(adaId, direct('hej'), title: 'Ada'), isFalse);
+      });
+
+      test('a report of the outbox for a deleted message stores nothing, and its id can be used again', () async {
+        await store.addOutgoing(adaId, out(1, 'på väg'), title: 'Ada');
+        await store.deleteConversation(adaId);
+        expect(await store.updateOutgoing(out(1, 'på väg', state: DeliveryState.sent, attempts: 1)), isFalse);
+        expect(await store.conversations(), isEmpty);
+        expect(await store.settleOutgoing(), 0);
+        await store.addOutgoing(adaId, out(1, 'ny'), title: 'Ada');
+        expect((await store.messages(adaId)).single.text, 'ny');
+      });
+
+      test('the settings stay', () async {
+        await store.addIncoming(adaId, direct('hej'), title: 'Ada');
+        await store.putSetting('a', 'b');
+        await store.deleteConversation(adaId);
+        expect(await store.setting('a'), 'b');
+      });
+    });
+
     test('a setting is kept, replaced and taken away', () async {
       await store.putSetting('a', 'ett');
       await store.putSetting('b', 'två');
@@ -466,6 +577,11 @@ void storeRules(String name, Future<ChatStore> Function(DateTime Function() now)
       expect(await after(() => store.settleOutgoing()), 1);
       expect(await after(() => store.settleOutgoing()), 0);
       expect(await after(() => store.putSetting('a', 'b')), 1);
+      expect(await after(() => store.setMuted(adaId, muted: true)), 1);
+      expect(await after(() => store.setMuted(adaId, muted: true)), 0);
+      expect(await after(() => store.setMuted(pratId, muted: true)), 0, reason: 'no such conversation');
+      expect(await after(() => store.deleteConversation(boId)), 1);
+      expect(await after(() => store.deleteConversation(boId)), 0);
       expect(await after(() => store.conversations()), 0);
       expect(await after(() => store.messages(adaId)), 0);
       await listening.cancel();

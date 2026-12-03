@@ -10,6 +10,7 @@ class _Kept {
   String title;
   int? lastMessageAt;
   int unread = 0;
+  bool muted = false;
 }
 
 /// The store in memory, for tests of what stands on it. It follows the same rules as the SQLite
@@ -40,6 +41,7 @@ class MemoryChatStore implements ChatStore {
     title: kept.title,
     lastMessageAt: kept.lastMessageAt == null ? null : DateTime.fromMillisecondsSinceEpoch(kept.lastMessageAt!),
     unread: kept.unread,
+    muted: kept.muted,
   );
 
   @override
@@ -192,6 +194,7 @@ class MemoryChatStore implements ChatStore {
       }
     }
     kept.unread += old.unread;
+    kept.muted = kept.muted || old.muted;
     final a = old.lastMessageAt, b = kept.lastMessageAt;
     kept.lastMessageAt = a == null || (b != null && b > a) ? b : a;
     _conversations.remove(from);
@@ -205,6 +208,24 @@ class MemoryChatStore implements ChatStore {
     if (kept == null || kept.unread == 0) return;
     kept.unread = 0;
     _changed();
+  }
+
+  @override
+  Future<void> setMuted(ConversationId id, {required bool muted}) async {
+    final kept = _conversations[id];
+    if (kept == null || kept.muted == muted) return;
+    kept.muted = muted;
+    _changed();
+  }
+
+  @override
+  Future<bool> deleteConversation(ConversationId id) async {
+    if (_conversations.remove(id) == null) return false;
+    _messages.removeWhere((_, message) => message.conversation == id);
+    // A later report of the outbox for a message that is gone finds nothing.
+    _byOutboxId.removeWhere((_, stored) => !_messages.containsKey(stored));
+    _changed();
+    return true;
   }
 
   @override

@@ -231,6 +231,50 @@ void main() {
     });
   });
 
+  group('mute and delete', () {
+    test('muting is kept in the store for this conversation, and sends nothing to the radio', () async {
+      final b = await bench();
+      await b.app.store.keepConversation(adaId, title: 'Ada');
+      final chat = Chat(b.app, adaId);
+      final sent = b.link.sent.length;
+      await chat.setMuted(true);
+      expect((await b.app.store.conversation(adaId))!.muted, isTrue);
+      await chat.setMuted(false);
+      expect((await b.app.store.conversation(adaId))!.muted, isFalse);
+      expect(b.link.sent, hasLength(sent));
+    });
+
+    test('deleting takes the chat and its messages off the phone, sends nothing, and leaves a group on the radio', () async {
+      final b = await bench();
+      final chat = Chat(b.app, pratId);
+      await chat.open();
+      expect(chat.send('hej alla'), isNull);
+      await b.settle();
+      expect(await b.texts(pratId), ['hej alla']);
+      final sent = b.link.sent.length;
+      expect(await chat.delete(), isTrue);
+      await b.settle();
+      expect(await b.app.store.conversation(pratId), isNull);
+      expect(await b.texts(pratId), isEmpty);
+      expect(b.link.sent, hasLength(sent), reason: 'nothing is said to the radio');
+      expect(b.app.channels.inUse.map((slot) => slot.name), contains('#prat'), reason: 'the group itself stays on the radio');
+      expect(b.app.attention.onScreen, isNull, reason: 'it is no longer the chat on the screen');
+      expect(await chat.delete(), isFalse, reason: 'gone already');
+    });
+
+    test('what the outbox says later about a deleted message brings nothing back', () async {
+      final b = await bench();
+      final chat = Chat(b.app, pratId);
+      expect(chat.send('hej alla'), isNull);
+      await b.settle();
+      await chat.delete();
+      await b.pass(const Duration(minutes: 1));
+      await b.settle();
+      expect(await b.app.store.conversations(), isEmpty);
+      expect(b.errors, isEmpty);
+    });
+  });
+
   group('unread', () {
     Future<int> unread(Bench b, ConversationId id) async => (await b.store.conversation(id))!.unread;
 

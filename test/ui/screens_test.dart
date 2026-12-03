@@ -1188,6 +1188,9 @@ void main() {
       testWidgets('the list with twelve conversations, a long name and a long message, ${mode.name}', (tester) async {
         final scene = await really(tester, () => Scene.open());
         await scene.twelveConversations();
+        // Two muted chats, one of them with unread messages: the mark is in the picture.
+        await scene.store.setMuted(ConversationId.channel(trailSlot), muted: true);
+        await scene.store.setMuted(ConversationId.contact(person(220, longName)), muted: true);
         // Chats with delivered messages under "Waiting to hear other radios" would not go together.
         await really(tester, () async {
           for (final repeater in [0x4c, 0x5a]) {

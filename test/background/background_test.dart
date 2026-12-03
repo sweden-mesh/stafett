@@ -140,11 +140,21 @@ void main() {
 
   group('whether a message notifies', () {
     test('the rule: never on the screen, a direct message always, a channel once it was opened', () {
-      expect(notifiesFor(channel: false, opened: false, onScreen: false), isTrue);
-      expect(notifiesFor(channel: false, opened: false, onScreen: true), isFalse);
-      expect(notifiesFor(channel: true, opened: false, onScreen: false), isFalse);
-      expect(notifiesFor(channel: true, opened: true, onScreen: false), isTrue);
-      expect(notifiesFor(channel: true, opened: true, onScreen: true), isFalse);
+      expect(notifiesFor(channel: false, opened: false, onScreen: false, muted: false), isTrue);
+      expect(notifiesFor(channel: false, opened: false, onScreen: true, muted: false), isFalse);
+      expect(notifiesFor(channel: true, opened: false, onScreen: false, muted: false), isFalse);
+      expect(notifiesFor(channel: true, opened: true, onScreen: false, muted: false), isTrue);
+      expect(notifiesFor(channel: true, opened: true, onScreen: true, muted: false), isFalse);
+    });
+
+    test('the rule: a muted conversation never notifies, whatever else is true', () {
+      for (final channel in [false, true]) {
+        for (final opened in [false, true]) {
+          for (final onScreen in [false, true]) {
+            expect(notifiesFor(channel: channel, opened: opened, onScreen: onScreen, muted: true), isFalse);
+          }
+        }
+      }
     });
 
     test('the sound: for the first message, and again from 10 seconds after the last sound', () {
@@ -212,6 +222,59 @@ void main() {
       expect(back.notifier.messages[pratId]!.title, '#prat');
       expect(back.notifier.messages[pratId]!.text, 'no name here');
       expect(back.notifier.messages[pratId]!.countWords, '2 new messages');
+    });
+
+    test('a muted chat is not notified, its messages come in and count all the same, and unmuted it notifies again', () async {
+      final back = await Back.open();
+      final chat = Chat(back.app, adaId);
+      await back.app.store.keepConversation(adaId, title: 'Ada');
+      await chat.setMuted(true);
+      await back.receive(fromAda('one'));
+      expect(back.notifier.messages, isEmpty);
+      expect(back.notifier.said('message:'), isEmpty);
+      expect(await unread(back, adaId), 1);
+      await chat.setMuted(false);
+      await back.receive(fromAda('two', time: 1700000201));
+      final notice = back.notifier.messages[adaId]!;
+      expect(notice.text, 'two');
+      expect(notice.count, 1, reason: 'the one that came while it was muted was never notified, and is not counted in');
+    });
+
+    test('a muted group that was opened is silent too, and only that one', () async {
+      final back = await Back.open();
+      final store = back.app.store;
+      await store.markChatOpened(pratId);
+      await store.keepConversation(pratId, title: '#prat');
+      await store.setMuted(pratId, muted: true);
+      await back.receive(onPrat('Bo: anyone there'));
+      await back.receive(fromAda('one'));
+      expect(back.notifier.messages.keys, [adaId]);
+    });
+
+    test('a deleted group that a new message brings back is silent until its chat is opened again', () async {
+      final back = await Back.open();
+      final chat = Chat(back.app, pratId);
+      await chat.open();
+      await chat.close();
+      await back.receive(onPrat('Bo: one'));
+      expect(back.notifier.messages.keys, [pratId]);
+      expect(await chat.delete(), isTrue);
+      expect(await back.app.store.chatOpened(pratId), isFalse);
+      back.notifier.messages.clear();
+      await back.receive(onPrat('Bo: two', time: 1700000301));
+      expect(back.notifier.messages, isEmpty);
+      expect(await unread(back, pratId), 1, reason: 'the chat is back in the list');
+      expect(await back.b.texts(pratId), ['two']);
+    });
+
+    test('a deleted chat with one person notifies again when they write', () async {
+      final back = await Back.open();
+      await back.receive(fromAda('one'));
+      await Chat(back.app, adaId).delete();
+      back.notifier.messages.clear();
+      await back.receive(fromAda('two', time: 1700000201));
+      expect(back.notifier.messages.keys, [adaId]);
+      expect(await back.b.texts(adaId), ['two']);
     });
 
     test('the opened mark is kept in the store: a channel opened in an earlier run notifies', () async {

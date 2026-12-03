@@ -156,8 +156,8 @@ void main() {
   });
 
   group('the schema', () {
-    test('is version 1, and a new database gets exactly its tables and indexes', () async {
-      expect(schemaVersion, 1);
+    test('is version 2, and a new database gets exactly its tables and indexes', () async {
+      expect(schemaVersion, 2);
       final db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath, options: OpenDatabaseOptions(singleInstance: false));
       for (final statement in migration(0, schemaVersion)) {
         await db.execute(statement);
@@ -176,14 +176,24 @@ void main() {
 
     test('a migration is the steps between the versions, in order', () {
       expect(migration(0, 1), schemaSteps[0]);
+      expect(migration(1, 2), schemaSteps[1]);
+      expect(migration(0, 2), [...schemaSteps[0]!, ...schemaSteps[1]!]);
       expect(migration(1, 1), isEmpty);
+      expect(migration(2, 2), isEmpty);
       expect(migration(0, 0), isEmpty);
     });
 
     test('a step that is not written, and a database newer than the app, are errors', () {
-      expect(() => migration(1, 2), throwsStateError);
-      expect(() => migration(0, 2), throwsStateError);
+      expect(() => migration(2, 3), throwsStateError);
+      expect(() => migration(0, 3), throwsStateError);
       expect(() => migration(2, 1), throwsStateError);
+    });
+
+    test('version 1, the first that was built into an app, is as it was: its step is not edited', () {
+      final first = schemaSteps[0]!.join('\n');
+      expect(first, isNot(contains('muted')));
+      expect(first, contains('unread INTEGER NOT NULL DEFAULT 0\n)'));
+      expect(schemaSteps[1], ['ALTER TABLE conversations ADD COLUMN muted INTEGER NOT NULL DEFAULT 0']);
     });
 
     test('the database itself refuses a second copy of an incoming message, and a message without its conversation', () async {
@@ -266,6 +276,42 @@ void main() {
       await store.addOutgoing(adaId, out(1, 'ny'), title: 'Ada');
       expect((await store.messages(adaId)).map((m) => m.text), ['på väg', 'sänt', 'framme', 'ny']);
       await store.close();
+    });
+
+    test('a file from version 1 is taken to version 2 with everything in it, and nothing muted', () async {
+      final old = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: 1,
+          singleInstance: false,
+          onCreate: (db, _) async {
+            for (final statement in migration(0, 1)) {
+              await db.execute(statement);
+            }
+          },
+        ),
+      );
+      await old.execute('INSERT INTO conversations (id, title, last_message_at, unread) VALUES (?, ?, ?, ?)', [adaId.value, 'Ada', 5000, 2]);
+      await old.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 5000]);
+      await old.execute(sqlPutSetting, ['a', 'b']);
+      await old.close();
+
+      final store = await open();
+      final kept = (await store.conversation(adaId))!;
+      expect(kept.title, 'Ada');
+      expect(kept.unread, 2);
+      expect(kept.lastMessageAt, DateTime.fromMillisecondsSinceEpoch(5000));
+      expect(kept.muted, isFalse);
+      expect((await store.messages(adaId)).single.text, 'hej');
+      expect(await store.setting('a'), 'b');
+      await store.setMuted(adaId, muted: true);
+      await store.close();
+      final db = await databaseFactoryFfi.openDatabase(path, options: OpenDatabaseOptions(singleInstance: false));
+      expect(await db.getVersion(), 2);
+      await db.close();
+      final again = await open();
+      expect((await again.conversation(adaId))!.muted, isTrue, reason: 'kept across a restart');
+      await again.close();
     });
 
     test('the file is marked with the schema version, and one from a newer app is not opened', () async {

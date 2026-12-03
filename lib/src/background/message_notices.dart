@@ -8,12 +8,13 @@ import 'notifier.dart';
 /// Whether a message that just came gets a notification.
 ///
 /// - Never for the conversation that is on the screen: it is read there.
+/// - Never for a conversation the owner has muted. Its messages still come in and are counted.
 /// - A direct message always.
 /// - A channel message only when the owner has opened that channel's chat at least once. Writing
 ///   in a channel is done from its chat, so a channel written in is an opened one. A channel the
 ///   radio came with and nobody looked at stays silent: its messages wait in the list.
-bool notifiesFor({required bool channel, required bool opened, required bool onScreen}) =>
-    !onScreen && (!channel || opened);
+bool notifiesFor({required bool channel, required bool opened, required bool onScreen, required bool muted}) =>
+    !onScreen && !muted && (!channel || opened);
 
 /// Whether a notification only changes its words. The phone makes its sound for a conversation's
 /// first message, and again for one that comes [MessageNotices.soundGap] or more after the last
@@ -27,6 +28,15 @@ extension OpenedChats on ChatStore {
   Future<bool> chatOpened(ConversationId id) async => await setting('chat.opened.$id') != null;
 
   Future<void> markChatOpened(ConversationId id) => putSetting('chat.opened.$id', '1');
+
+  /// "Delete chat": the conversation and its messages go from this phone, and so does its opened
+  /// mark. A group that a later message brings back is then as one nobody has looked at: it is in
+  /// the list, and it stays silent until its chat is opened again. False when there was none.
+  Future<bool> deleteChat(ConversationId id) async {
+    final deleted = await deleteConversation(id);
+    if (deleted) await putSetting('chat.opened.$id', null);
+    return deleted;
+  }
 }
 
 /// One notification per conversation with messages the person has not seen.
@@ -62,7 +72,8 @@ class MessageNotices {
   Future<void> _arrived(Arrival arrival) async {
     final id = arrival.conversation;
     final opened = id.isChannel && await app.store.chatOpened(id);
-    if (!notifiesFor(channel: id.isChannel, opened: opened, onScreen: app.attention.onScreen == id)) return;
+    final muted = (await app.store.conversation(id))?.muted ?? false;
+    if (!notifiesFor(channel: id.isChannel, opened: opened, onScreen: app.attention.onScreen == id, muted: muted)) return;
     final count = (_counts[id] ?? 0) + 1;
     _counts[id] = count;
     final now = _now();
