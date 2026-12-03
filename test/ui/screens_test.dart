@@ -125,6 +125,17 @@ void main() {
       expect(find.descendant(of: find.byType(LicensePage), matching: find.text('Stafett')), findsWidgets);
     });
 
+    testWidgets('the app\'s mark on the welcome is a tile by day and by night: where the paper is as dark as the tile, a thin edge is drawn', (tester) async {
+      for (final (mode, edge) in [(ThemeMode.light, null), (ThemeMode.dark, StafettColors.dark.rule)]) {
+        await show(tester, await noRadioApp(tester), hasRadio: false, onPairRadio: () {}, mode: mode);
+        final mark = tester.widget<CustomPaint>(find.byKey(const Key('welcome-mark')));
+        // ignore: avoid_dynamic_calls
+        expect((mark.painter! as dynamic).edge, edge, reason: mode.name);
+        expect(tester.getSize(find.byKey(const Key('welcome-mark'))), const Size(88, 88), reason: 'as large with the line as without');
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
     testWidgets('while there is no pairing to open, nothing offers it', (tester) async {
       await show(tester, await noRadioApp(tester), hasRadio: false);
       expect(find.byKey(const Key('welcome')), findsOneWidget);

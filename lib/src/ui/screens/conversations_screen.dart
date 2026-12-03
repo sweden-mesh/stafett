@@ -720,7 +720,15 @@ class _Welcome extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const ExcludeSemantics(child: CustomPaint(size: Size(_MarkPainter.side, _MarkPainter.side), painter: _MarkPainter())),
+                    ExcludeSemantics(
+                      child: CustomPaint(
+                        key: const Key('welcome-mark'),
+                        size: const Size(_MarkPainter.side, _MarkPainter.side),
+                        // By night the ink tile is as dark as the paper: a thin edge in the colour of
+                        // a control's outline keeps it a tile, and not three bars adrift.
+                        painter: _MarkPainter(edge: Theme.of(context).brightness == Brightness.dark ? colors.rule : null),
+                      ),
+                    ),
                     const SizedBox(height: Space.l),
                     Semantics(
                       header: true,
@@ -799,9 +807,13 @@ class _ReportWaiting extends StatelessWidget {
 }
 
 /// The app's own mark, as on its icon: the baton in three legs, yellow on the ink, rising to the
-/// right. Drawn from the icon's own points, in both themes alike.
+/// right. Drawn from the icon's own points, in both themes alike, with an [edge] around the tile
+/// where the paper is as dark as the tile.
 class _MarkPainter extends CustomPainter {
-  const _MarkPainter();
+  const _MarkPainter({this.edge});
+
+  /// The colour of a thin line around the tile. Null for none.
+  final Color? edge;
 
   static const double side = 88;
 
@@ -815,10 +827,19 @@ class _MarkPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final box = Offset.zero & size;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(box, Radius.circular(size.width * 0.22)),
-      Paint()..color = StafettColors.light.ink,
-    );
+    final tile = RRect.fromRectAndRadius(box, Radius.circular(size.width * 0.22));
+    canvas.drawRRect(tile, Paint()..color = StafettColors.light.ink);
+    final edge = this.edge;
+    if (edge != null) {
+      // Inside the tile's own outline, so that the tile is as large with the line as without.
+      canvas.drawRRect(
+        tile.deflate(Shape.line / 2),
+        Paint()
+          ..color = edge
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = Shape.line,
+      );
+    }
     final scale = size.width / 72;
     final bar = Paint()..color = StafettColors.light.accent;
     for (final points in _bars) {
@@ -830,7 +851,7 @@ class _MarkPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_MarkPainter old) => false;
+  bool shouldRepaint(_MarkPainter old) => old.edge != edge;
 }
 
 /// What the list says while it has a radio and no rows: one sentence a little above the middle of

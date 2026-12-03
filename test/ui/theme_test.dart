@@ -99,11 +99,16 @@ void main() {
     expect(StafettColors.light.accent, StafettColors.dark.accent);
   });
 
-  test('your bubble: the yellow by day, a dark tone of it by night', () {
+  test('your bubble: the yellow by day; by night a deeper gold of the same hue, with the same dark ink on it', () {
     expect(StafettColors.light.bubbleOwn, StafettColors.light.accent);
-    expect(luminance(StafettColors.dark.bubbleOwn), lessThan(0.1), reason: 'not a bright block in the dark');
-    final own = HSLColor.fromColor(StafettColors.dark.bubbleOwn), yellow = HSLColor.fromColor(StafettColors.dark.accent);
-    expect((own.hue - yellow.hue).abs(), lessThan(6), reason: 'still the yellow\'s hue');
+    final night = StafettColors.dark.bubbleOwn, yellow = StafettColors.dark.accent;
+    expect(luminance(night) / luminance(yellow), inInclusiveRange(0.55, 0.65), reason: 'clearly less bright than the full yellow in the dark');
+    final own = HSLColor.fromColor(night);
+    expect((own.hue - HSLColor.fromColor(yellow).hue).abs(), lessThan(2), reason: 'the yellow\'s own hue: "yours" is yellow day and night');
+    expect(own.saturation, greaterThan(0.9), reason: 'a clean tone: a greyed or darkened yellow is olive brown, and reads as switched off');
+    expect(StafettColors.dark.onBubbleOwn, StafettColors.light.onBubbleOwn, reason: 'dark ink on gold, as by day');
+    expect(contrast(night, StafettColors.dark.paper), greaterThan(4.5), reason: 'it stands out from the night\'s paper');
+    expect(contrast(night, StafettColors.dark.bubbleTheirs), greaterThan(4.5), reason: 'and from what others wrote');
   });
 
   test('each theme carries its own colour set, and the phone\'s own typeface: no family is named', () {

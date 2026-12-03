@@ -62,8 +62,9 @@ class StafettColors extends ThemeExtension<StafettColors> {
   /// Text on a [warning] fill.
   final Color onWarning;
 
-  /// The bubble of one of your own messages. The accent itself by day; by night a dark tone of it,
-  /// because a screen of full yellow blocks is too bright in the dark.
+  /// The bubble of one of your own messages. The accent itself by day. By night a deeper gold of
+  /// the same hue, about three fifths as bright: a screen of full yellow blocks is too bright in
+  /// the dark, and a dark tone of yellow is olive brown, which reads as switched off.
   final Color bubbleOwn;
 
   /// Text, the time and the ticks in [bubbleOwn].
@@ -136,9 +137,9 @@ class StafettColors extends ThemeExtension<StafettColors> {
     accentEdge: Color(0xFFFFCD00),
     warning: Color(0xFFFF9C8F),
     onWarning: Color(0xFF0B141B),
-    bubbleOwn: Color(0xFF4D3F00),
-    onBubbleOwn: Color(0xFFE6EEF3),
-    problemOnBubbleOwn: Color(0xFFFF9C8F),
+    bubbleOwn: Color(0xFFCCA400),
+    onBubbleOwn: Color(0xFF0F1D26),
+    problemOnBubbleOwn: Color(0xFFA61B14),
     bubbleTheirs: Color(0xFF1A2A35),
     senders: [
       Color(0xFF8FBDF2),
