@@ -45,6 +45,7 @@ void main() {
 
       test('a message bubble: its text, its time and its ticks are at least 7:1', () {
         expect(contrast(c.onBubbleOwn, c.bubbleOwn), greaterThanOrEqualTo(7));
+        expect(contrast(c.problemOnBubbleOwn, c.bubbleOwn), greaterThanOrEqualTo(3), reason: 'the disc of "Not sent" is a drawing, and has to be seen in the bubble');
         expect(contrast(c.ink, c.bubbleTheirs), greaterThanOrEqualTo(7));
         expect(contrast(c.inkMuted, c.bubbleTheirs), greaterThanOrEqualTo(7));
       });
@@ -73,7 +74,7 @@ void main() {
       });
 
       test('no colour is see-through', () {
-        for (final colour in [c.paper, c.surface, c.ink, c.inkMuted, c.rule, c.divider, c.accent, c.warning, c.bubbleOwn, c.onBubbleOwn, c.bubbleTheirs]) {
+        for (final colour in [c.paper, c.surface, c.ink, c.inkMuted, c.rule, c.divider, c.accent, c.warning, c.bubbleOwn, c.onBubbleOwn, c.problemOnBubbleOwn, c.bubbleTheirs]) {
           expect(colour.a, 1);
         }
       });

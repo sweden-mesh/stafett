@@ -21,6 +21,7 @@ class StafettColors extends ThemeExtension<StafettColors> {
     required this.onWarning,
     required this.bubbleOwn,
     required this.onBubbleOwn,
+    required this.problemOnBubbleOwn,
     required this.bubbleTheirs,
     required this.senders,
   });
@@ -68,6 +69,10 @@ class StafettColors extends ThemeExtension<StafettColors> {
   /// Text, the time and the ticks in [bubbleOwn].
   final Color onBubbleOwn;
 
+  /// The disc of "Not sent" where it stands in [bubbleOwn], beside the time. A drawing, not text: at
+  /// least 3:1 on the bubble.
+  final Color problemOnBubbleOwn;
+
   /// The bubble of somebody else's message, and the chip of a day label. [ink] and [inkMuted] stand on it.
   final Color bubbleTheirs;
 
@@ -107,6 +112,7 @@ class StafettColors extends ThemeExtension<StafettColors> {
     onWarning: Color(0xFFFFFFFF),
     bubbleOwn: Color(0xFFFFCD00),
     onBubbleOwn: Color(0xFF0F1D26),
+    problemOnBubbleOwn: Color(0xFFA61B14),
     bubbleTheirs: Color(0xFFF1F4F6),
     senders: [
       Color(0xFF1A5A9E),
@@ -132,6 +138,7 @@ class StafettColors extends ThemeExtension<StafettColors> {
     onWarning: Color(0xFF0B141B),
     bubbleOwn: Color(0xFF4D3F00),
     onBubbleOwn: Color(0xFFE6EEF3),
+    problemOnBubbleOwn: Color(0xFFFF9C8F),
     bubbleTheirs: Color(0xFF1A2A35),
     senders: [
       Color(0xFF8FBDF2),

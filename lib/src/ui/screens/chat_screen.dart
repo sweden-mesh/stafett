@@ -21,8 +21,9 @@ import '../widgets/sender_picture.dart';
 /// Every message is a bubble with its time inside: your own at the right, with the ticks that say
 /// how far it got; what others wrote at the left, in a channel under the sender's name and beside
 /// the sender's picture. Messages one person wrote within [ChatScreen.together] of each other stand
-/// close together as one run. A message that did not get through says so in words under its bubble
-/// and offers "Send again", which sends a new message with the same text.
+/// close together as one run. A message that did not get through has its mark in the bubble like
+/// any other, and one short line under it: the two or three words, and "Send again", which sends a
+/// new message with the same text. A tap on the mark or on the words shows what may be the reason.
 ///
 /// In a channel, a long press on somebody's message, or a tap on their picture, offers a direct
 /// chat with the sender, when the radio knows exactly one person by that name.
@@ -62,6 +63,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// Why the last message was not sent. Null when it was, and before any.
   SendRefusal? _refusal;
+
+  /// The messages whose reason is open: a tap on a failed message's mark or words opens and closes it.
+  final Set<int> _explained = {};
 
   @override
   void initState() {
@@ -220,7 +224,6 @@ class _ChatScreenState extends State<ChatScreen> {
   List<Widget> _rows(BuildContext context) {
     final now = widget.now();
     final use24Hour = MediaQuery.alwaysUse24HourFormatOf(context);
-    final newestOwn = _messages.lastWhere((m) => m.outgoing, orElse: () => _messages.first);
     final rows = <Widget>[];
     DateTime? day;
     for (var i = 0; i < _messages.length; i++) {
@@ -241,8 +244,11 @@ class _ChatScreenState extends State<ChatScreen> {
                 time: time,
                 first: first,
                 last: last,
-                newest: identical(message, newestOwn),
                 channel: widget.id.isChannel,
+                explained: _explained.contains(message.id),
+                onExplain: () => setState(() {
+                  if (!_explained.remove(message.id)) _explained.add(message.id);
+                }),
                 onSendAgain: () => _sendAgain(message),
               )
             : _Theirs(
@@ -554,16 +560,19 @@ class _Theirs extends StatelessWidget {
   }
 }
 
-/// One of your own messages: a bubble at the right with the time and the ticks in it. One that did
-/// not get through has no tick: the words, and "Send again", stand under the bubble.
+/// One of your own messages: a bubble at the right with the time and its mark in it, whatever
+/// became of it. One that did not get through also has one short line under the bubble: the mark's
+/// two or three words, and "Send again". What may be the reason is a paragraph, so it is not there
+/// until the person taps the mark or the words; a screen reader is read it with the words.
 class _Own extends StatelessWidget {
   const _Own(
     this.message, {
     required this.time,
     required this.first,
     required this.last,
-    required this.newest,
     required this.channel,
+    required this.explained,
+    required this.onExplain,
     required this.onSendAgain,
   });
 
@@ -571,58 +580,101 @@ class _Own extends StatelessWidget {
   final String time;
   final bool first;
   final bool last;
-
-  /// The newest of your messages, when it did not get through, also says what may be the reason.
-  final bool newest;
   final bool channel;
+
+  /// Whether the reason is open.
+  final bool explained;
+  final VoidCallback onExplain;
   final VoidCallback onSendAgain;
 
   @override
   Widget build(BuildContext context) {
     final colors = StafettColors.of(context);
     final state = message.state ?? DeliveryState.sent;
-    final isProblem = state == DeliveryState.notConfirmed || state == DeliveryState.failed;
-    final when = Text(time, style: StafettType.small.copyWith(color: colors.onBubbleOwn));
+    final failed = state == DeliveryState.failed;
+    final isProblem = failed || state == DeliveryState.notConfirmed;
+    final small = Theme.of(context).textTheme.bodySmall!;
+    final words = deliveryWords(state, group: channel);
+    final why = strings.problemWords(state, channel: channel, attempts: message.attempts);
+    Widget meta = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(time, style: StafettType.small.copyWith(color: colors.onBubbleOwn)),
+        const SizedBox(width: Space.xs),
+        // The red disc is the one mark that is not in the bubble's own ink: it has to be seen at a glance.
+        DeliveryMark(
+          state: state,
+          group: channel,
+          showWords: false,
+          color: failed ? colors.problemOnBubbleOwn : colors.onBubbleOwn,
+        ),
+      ],
+    );
+    if (isProblem) {
+      // For a screen reader the words under the bubble do this, and carry the reason: the mark stays
+      // a part of the message it is read with.
+      meta = GestureDetector(
+        key: Key('problem-mark-${message.id}'),
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: onExplain,
+        child: meta,
+      );
+    }
     return Padding(
       padding: EdgeInsets.fromLTRB(Space.m, _over(first), Space.m, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          _Bubble(
-            text: message.text,
-            own: true,
-            tail: last,
-            meta: isProblem
-                ? when
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      when,
-                      const SizedBox(width: Space.xs),
-                      DeliveryMark(state: state, group: channel, showWords: false, color: colors.onBubbleOwn),
-                    ],
-                  ),
-          ),
+          _Bubble(text: message.text, own: true, tail: last, meta: meta),
           if (isProblem)
-            Wrap(
-              alignment: WrapAlignment.end,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: Space.s,
+            Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                DeliveryMark(state: state, group: channel),
-                TextButton(onPressed: onSendAgain, child: Text(strings.sendAgain)),
+                // The words and the reason are one thing to a screen reader, open or not.
+                Semantics(
+                  container: true,
+                  button: true,
+                  label: '$words. $why',
+                  onTap: onExplain,
+                  excludeSemantics: true,
+                  child: TextButton(
+                    key: Key('problem-${message.id}'),
+                    onPressed: onExplain,
+                    style: ButtonStyle(
+                      // "Not sent" is a fault: bold, in the warning colour. "May not have arrived" is
+                      // not one: the quiet tone.
+                      foregroundColor: WidgetStatePropertyAll(failed ? colors.warning : colors.inkMuted),
+                      textStyle: WidgetStatePropertyAll(small.copyWith(fontWeight: failed ? StafettType.bold : StafettType.regular)),
+                    ),
+                    child: Text(words),
+                  ),
+                ),
+                TextButton(
+                  onPressed: onSendAgain,
+                  style: ButtonStyle(
+                    // At the size of the words it belongs to, not louder than them.
+                    textStyle: WidgetStatePropertyAll(
+                      small.copyWith(fontWeight: StafettType.bold, decoration: TextDecoration.underline),
+                    ),
+                  ),
+                  child: Text(strings.sendAgain),
+                ),
               ],
             ),
-          if (isProblem && newest)
+          if (isProblem && explained)
             Container(
               constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.8),
+              padding: const EdgeInsets.only(right: Space.s, bottom: Space.xs),
               // In the tone of the words it explains, so that it is not taken for a message: the
               // warning under "Not sent", the quiet tone under "May not have arrived".
-              child: Text(
-                strings.problemWords(state, channel: channel, attempts: message.attempts),
-                key: const Key('problem-words'),
-                textAlign: TextAlign.right,
-                style: StafettType.meta.copyWith(color: state == DeliveryState.failed ? colors.warning : colors.inkMuted),
+              child: ExcludeSemantics(
+                child: Text(
+                  why,
+                  key: const Key('problem-words'),
+                  textAlign: TextAlign.right,
+                  style: StafettType.meta.copyWith(color: failed ? colors.warning : colors.inkMuted),
+                ),
               ),
             ),
         ],

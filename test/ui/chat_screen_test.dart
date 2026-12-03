@@ -371,17 +371,15 @@ void main() {
       expect(find.byType(DeliveryMark), findsNWidgets(5));
     });
 
-    testWidgets('the ticks stand without words; a message that did not get through says so in words', (tester) async {
+    testWidgets('every mark stands without words in its bubble; a message that did not get through says so in two or three words under it', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await everyState(scene);
       await openChat(tester, scene, hill);
-      expect(markUnder(tester, 'I brought the spare antenna').showWords, isTrue, reason: 'not sent');
-      expect(markUnder(tester, 'Is the gate open?').showWords, isTrue, reason: 'may not have arrived');
-      expect(markUnder(tester, 'Yes, around ten').showWords, isFalse);
-      expect(markUnder(tester, 'Leaving now').showWords, isFalse);
-      expect(markUnder(tester, 'At the gate').showWords, isFalse);
-      expect(find.text('Not sent'), findsOneWidget);
-      expect(find.text('May not have arrived'), findsOneWidget);
+      for (final mark in tester.widgetList<DeliveryMark>(find.byType(DeliveryMark))) {
+        expect(mark.showWords, isFalse, reason: mark.state.name);
+      }
+      expect(find.widgetWithText(TextButton, 'Not sent'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'May not have arrived'), findsOneWidget);
       for (final words in ['Sent', 'Sending', 'Delivered']) {
         expect(find.text(words), findsNothing);
       }
@@ -405,22 +403,101 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('the ticks are inside the bubble, after the time; the words of a problem are under it', (tester) async {
+    testWidgets('every mark is inside its bubble, after the time, also the mark of a message that did not get through; its words are under the bubble', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await everyState(scene);
       await openChat(tester, scene, hill);
-      Rect markOf(String text) => tester.getRect(
-        find.descendant(of: find.ancestor(of: find.text(text), matching: find.byType(Column)).first, matching: find.byType(DeliveryMark)),
-      );
-      for (final text in ['Yes, around ten', 'Leaving now', 'At the gate']) {
+      for (final text in ['Yes, around ten', 'Leaving now', 'At the gate', 'Is the gate open?', 'I brought the spare antenna']) {
         final bubble = tester.getRect(blockOf(text));
-        expect(bubble.contains(markOf(text).topLeft) && bubble.contains(markOf(text).bottomRight), isTrue, reason: text);
-        expect(tester.widget<DeliveryMark>(find.descendant(of: blockOf(text), matching: find.byType(DeliveryMark))).color, StafettColors.light.onBubbleOwn);
+        final inBubble = find.descendant(of: blockOf(text), matching: find.byType(DeliveryMark));
+        expect(inBubble, findsOneWidget, reason: 'no bubble is without its mark: $text');
+        final mark = tester.getRect(inBubble);
+        expect(bubble.contains(mark.topLeft) && bubble.contains(mark.bottomRight), isTrue, reason: text);
+        expect(mark.right, bubble.right - Space.m, reason: text);
       }
-      for (final text in ['Is the gate open?', 'I brought the spare antenna']) {
-        expect(markOf(text).top, greaterThanOrEqualTo(tester.getRect(blockOf(text)).bottom), reason: text);
-        expect(find.descendant(of: blockOf(text), matching: find.byType(DeliveryMark)), findsNothing);
+      for (final text in ['Yes, around ten', 'Leaving now', 'At the gate', 'Is the gate open?']) {
+        expect(markUnder(tester, text).color, StafettColors.light.onBubbleOwn, reason: text);
       }
+      expect(markUnder(tester, 'I brought the spare antenna').color, StafettColors.light.problemOnBubbleOwn, reason: 'the red disc');
+      for (final (text, words) in [('Is the gate open?', 'May not have arrived'), ('I brought the spare antenna', 'Not sent')]) {
+        final line = find.descendant(of: find.ancestor(of: find.text(text), matching: find.byType(Column)).first, matching: find.text(words));
+        expect(tester.getRect(line).top, greaterThanOrEqualTo(tester.getRect(blockOf(text)).bottom), reason: text);
+      }
+    });
+
+    testWidgets('under a failed bubble: one line with the words and "Send again", at one size, and no paragraph', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await everyState(scene);
+      await openChat(tester, scene, hill);
+      final words = find.widgetWithText(TextButton, 'Not sent');
+      final again = find.descendant(
+        of: find.ancestor(of: find.text('I brought the spare antenna'), matching: find.byType(Column)).first,
+        matching: find.widgetWithText(TextButton, 'Send again'),
+      );
+      expect(tester.getCenter(words).dy, tester.getCenter(again).dy, reason: 'one line');
+      expect(tester.getTopLeft(again).dx, greaterThanOrEqualTo(tester.getTopRight(words).dx));
+      TextStyle styleOf(Finder button) => tester.widget<RichText>(find.descendant(of: button, matching: find.byType(RichText))).text.style!;
+      expect(styleOf(words).fontSize, StafettType.meta.fontSize);
+      expect(styleOf(again).fontSize, StafettType.meta.fontSize, reason: 'not bigger than the words it belongs to');
+      expect(styleOf(words).color, StafettColors.light.warning);
+      expect(styleOf(words).fontWeight, StafettType.bold);
+      expect(styleOf(again).decoration, TextDecoration.underline);
+      expect(tester.getSize(words).height, greaterThanOrEqualTo(Shape.touch));
+      expect(find.byKey(const Key('problem-words')), findsNothing, reason: 'the reason is not shown until it is asked for');
+    });
+
+    testWidgets('a tap on the words shows what may be the reason, a second tap takes it away; a tap on the mark in the bubble does the same', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await everyState(scene);
+      await openChat(tester, scene, hill);
+      final why = find.byKey(const Key('problem-words'));
+      await tester.tap(find.text('Not sent'));
+      await tester.pump();
+      expect(tester.widget<Text>(why).data, 'Your radio did not send the message. Check that it is connected.');
+      expect(tester.widget<Text>(why).style!.color, StafettColors.light.warning, reason: 'in the tone of "Not sent", so that it is not taken for a message');
+      expect(tester.getTopLeft(why).dy, greaterThanOrEqualTo(tester.getBottomLeft(find.text('Not sent')).dy));
+      await tester.tap(find.text('Not sent'));
+      await tester.pump();
+      expect(why, findsNothing);
+      final mark = find.descendant(of: blockOf('I brought the spare antenna'), matching: find.byType(DeliveryMark));
+      await tester.tap(mark);
+      await tester.pump();
+      expect(why, findsOneWidget);
+      await tester.tap(mark);
+      await tester.pump();
+      expect(why, findsNothing);
+    });
+
+    testWidgets('each failed message has its own reason, opened by its own words', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await everyState(scene);
+      await openChat(tester, scene, hill);
+      await tester.tap(find.text('May not have arrived'));
+      await tester.pump();
+      final why = tester.widget<Text>(find.byKey(const Key('problem-words')));
+      expect(why.data, 'No answer came back to the message. The other radio may be off or out of reach.');
+      expect(why.style!.color, StafettColors.light.inkMuted);
+      await tester.tap(find.text('Not sent'));
+      await tester.pump();
+      expect(find.byKey(const Key('problem-words')), findsNWidgets(2));
+    });
+
+    testWidgets('a screen reader is read the reason with the words, whether it is open or not', (tester) async {
+      final handle = tester.ensureSemantics();
+      final scene = await really(tester, () => Scene.open());
+      await everyState(scene);
+      await openChat(tester, scene, hill);
+      const notSent = 'Not sent. Your radio did not send the message. Check that it is connected.';
+      const maybe = 'May not have arrived. No answer came back to the message. The other radio may be off or out of reach.';
+      String read(String words) => tester.getSemantics(find.widgetWithText(TextButton, words)).label;
+      expect(read('Not sent'), notSent);
+      expect(read('May not have arrived'), maybe);
+      expect(tester.getSemantics(find.widgetWithText(TextButton, 'Not sent')).getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+      await tester.tap(find.text('Not sent'));
+      await tester.pump();
+      expect(read('Not sent'), notSent);
+      expect(find.bySemanticsLabel('Your radio did not send the message. Check that it is connected.'), findsNothing, reason: 'read once, not twice');
+      handle.dispose();
     });
 
     testWidgets('the mark follows the message: sending, sent, delivered', (tester) async {
@@ -482,27 +559,21 @@ void main() {
       expect(tester.widget<Text>(find.text('11:47')).style!.color, StafettColors.light.onBubbleOwn);
     });
 
-    testWidgets('the newest of yours, when it did not get through, says what happened and what may be why', (tester) async {
-      final scene = await really(tester, () => Scene.open());
-      await everyState(scene);
-      await openChat(tester, scene, hill);
-      final why = tester.widget<Text>(find.byKey(const Key('problem-words')));
-      expect(why.data, 'Your radio did not send the message. Check that it is connected.');
-      expect(why.style!.color, StafettColors.light.warning, reason: 'in the tone of "Not sent", so that it is not taken for a message');
-      expect(find.textContaining('no answer came back'), findsNothing, reason: 'the older one has the words and the action only');
-    });
-
-    testWidgets('"May not have arrived" is quiet, not red: the mark, the words and the reason are in the muted ink, and "Send again" stays', (tester) async {
+    testWidgets('"May not have arrived" is quiet, not red: the words and the reason are in the muted ink, the mark in the bubble\'s own, and "Send again" stays', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await scene.wrote(hillId, hill, 'Is the gate open?', DeliveryState.notConfirmed, outboxId: 1);
       await openChat(tester, scene, hill);
-      final words = tester.widget<Text>(find.text('May not have arrived'));
-      expect(words.style!.color, StafettColors.light.inkMuted);
-      expect(words.style!.fontWeight, StafettType.regular);
+      final words = find.widgetWithText(TextButton, 'May not have arrived');
+      final style = tester.widget<RichText>(find.descendant(of: words, matching: find.byType(RichText))).text.style!;
+      expect(style.color, StafettColors.light.inkMuted);
+      expect(style.fontWeight, StafettType.regular);
+      await tester.tap(words);
+      await tester.pump();
       final why = tester.widget<Text>(find.byKey(const Key('problem-words')));
       expect(why.data, 'No answer came back to the message. The other radio may be off or out of reach.');
       expect(why.style!.color, StafettColors.light.inkMuted);
       expect(find.widgetWithText(TextButton, 'Send again'), findsOneWidget);
+      expect(markUnder(tester, 'Is the gate open?').color, StafettColors.light.onBubbleOwn);
       for (final text in tester.widgetList<Text>(find.byType(Text))) {
         expect(text.style?.color, isNot(StafettColors.light.warning), reason: '${text.data}: red is for "Not sent" only');
       }
@@ -517,11 +588,15 @@ void main() {
       );
       await scene.wrote(trailId, '#vandring', 'Once', DeliveryState.notConfirmed, outboxId: 2);
       await openChat(tester, scene, hill);
+      await tester.tap(find.text('May not have arrived'));
+      await tester.pump();
       expect(find.text('The message went out twice and no answer came back. The other radio may be off or out of reach.'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
       await tester.tap(find.text('#vandring'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('May not have arrived'));
+      await tester.pump();
       expect(find.text('No other radio was heard passing the message on. There may be none in reach.'), findsOneWidget);
     });
   });
