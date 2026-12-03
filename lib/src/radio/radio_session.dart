@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import '../../connector/meshcore_protocol.dart';
 import '../link/link.dart';
 import 'device_info.dart';
+import 'preset.dart';
 import 'radio_exception.dart';
 import 'self_info.dart';
 
@@ -160,6 +161,35 @@ class RadioSession {
     final command = buildSetAdvertNameFrame(wanted);
     await request(command, expect: const {respCodeOk});
     _selfInfo = _selfInfo?.withName(utf8.decode(command.sublist(1)));
+  }
+
+  /// Sets the radio's frequency, bandwidth, spreading factor and coding rate, and [selfInfo] has
+  /// them once the radio says OK. The radio uses them at once and keeps them. Nothing else in the
+  /// app sends this command: it is for the owner's press of a button.
+  ///
+  /// Command 11 is the code, the frequency in kHz and the bandwidth in Hz, each 4 bytes little
+  /// endian, then the spreading factor and the coding rate, one byte each (MyMesh.cpp,
+  /// CMD_SET_RADIO_PARAMS; upstream's builder names the frequency Hz, the firmware divides it by
+  /// 1000 to get MHz). The optional byte after them, "repeat as a client", is not sent, which the
+  /// firmware reads as off: it allows that mode only on three frequencies that are no country's
+  /// preset. The firmware refuses values outside 150 to 2500 MHz, 7 to 500 kHz, SF 5 to 12 and CR 5
+  /// to 8 ([RadioRefused]).
+  Future<void> setRadioParameters(RadioParameters parameters) async {
+    await request(
+      buildSetRadioParamsFrame(
+        parameters.frequencyKhz,
+        parameters.bandwidthHz,
+        parameters.spreadingFactor,
+        parameters.codingRate,
+      ),
+      expect: const {respCodeOk},
+    );
+    _selfInfo = _selfInfo?.withRadio(
+      frequencyKhz: parameters.frequencyKhz,
+      bandwidthHz: parameters.bandwidthHz,
+      spreadingFactor: parameters.spreadingFactor,
+      codingRate: parameters.codingRate,
+    );
   }
 
   /// Stops listening to the link. The link itself stays as it is.

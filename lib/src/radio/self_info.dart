@@ -121,6 +121,30 @@ class SelfInfo {
     name: name,
   );
 
+  /// The same radio with other radio settings.
+  SelfInfo withRadio({
+    required int frequencyKhz,
+    required int bandwidthHz,
+    required int spreadingFactor,
+    required int codingRate,
+  }) => SelfInfo(
+    advertType: advertType,
+    txPower: txPower,
+    maxTxPower: maxTxPower,
+    publicKey: publicKey,
+    latitude: latitude,
+    longitude: longitude,
+    multiAcks: multiAcks,
+    advertLocationPolicy: advertLocationPolicy,
+    telemetryModes: telemetryModes,
+    manualAddContacts: manualAddContacts,
+    frequencyKhz: frequencyKhz,
+    bandwidthHz: bandwidthHz,
+    spreadingFactor: spreadingFactor,
+    codingRate: codingRate,
+    name: name,
+  );
+
   @override
   String toString() => 'SelfInfo($name, $frequencyKhz kHz, SF$spreadingFactor)';
 }

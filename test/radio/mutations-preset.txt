@@ -1,0 +1,304 @@
+lib/src/radio/preset.dart
+----
+  frequencyKhz: 869618,
+  bandwidthHz: 62500,
+----
+  frequencyKhz: 869525,
+  bandwidthHz: 62500,
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset.dart
+----
+  bandwidthHz: 62500,
+  spreadingFactor: 8,
+----
+  bandwidthHz: 125000,
+  spreadingFactor: 8,
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset.dart
+----
+  spreadingFactor: 8,
+  codingRate: 8,
+----
+  spreadingFactor: 7,
+  codingRate: 8,
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset.dart
+----
+  spreadingFactor: 8,
+  codingRate: 8,
+----
+  spreadingFactor: 8,
+  codingRate: 5,
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset.dart
+----
+  'GB': europeNarrow,
+----
+  'GB': europeNarrow,
+  'NL': europeNarrow,
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset.dart
+----
+  'SE': europeNarrow,
+----
+
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset.dart
+----
+countryCode?.trim().toUpperCase()
+----
+countryCode?.toUpperCase()
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset.dart
+----
+countryCode?.trim().toUpperCase()
+----
+countryCode?.trim()
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset.dart
+----
+if (usual == null) return const PresetUnknownCountry();
+----
+if (usual == null) return const PresetFine();
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset.dart
+----
+if (current.frequencyKhz != usual.frequencyKhz) RadioSetting.frequency,
+----
+
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset.dart
+----
+if (current.bandwidthHz != usual.bandwidthHz) RadioSetting.bandwidth,
+----
+
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset.dart
+----
+if (current.spreadingFactor != usual.spreadingFactor) RadioSetting.spreadingFactor,
+----
+
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset.dart
+----
+if (current.codingRate != usual.codingRate) RadioSetting.codingRate,
+----
+
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset.dart
+----
+if (current.bandwidthHz != usual.bandwidthHz) RadioSetting.bandwidth,
+----
+if (current.bandwidthHz != usual.bandwidthHz) RadioSetting.frequency,
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset.dart
+----
+if (differs.isEmpty) return const PresetFine();
+----
+if (differs.length < 2) return const PresetFine();
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset.dart
+----
+PresetMismatch(current: current, suggested: usual, differs: differs);
+----
+PresetMismatch(current: usual, suggested: usual, differs: differs);
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset.dart
+----
+PresetMismatch(current: current, suggested: usual, differs: differs);
+----
+PresetMismatch(current: current, suggested: current, differs: differs);
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset.dart
+----
+      other.frequencyKhz == frequencyKhz &&
+----
+
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset.dart
+----
+      other.bandwidthHz == bandwidthHz &&
+----
+
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset.dart
+----
+      other.spreadingFactor == spreadingFactor &&
+----
+
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset.dart
+----
+ &&
+      other.codingRate == codingRate;
+----
+;
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset.dart
+----
+bandwidthHz = info.bandwidthHz,
+----
+bandwidthHz = info.frequencyKhz,
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset.dart
+----
+codingRate = info.codingRate;
+----
+codingRate = info.spreadingFactor;
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+        parameters.frequencyKhz,
+        parameters.bandwidthHz,
+        parameters.spreadingFactor,
+        parameters.codingRate,
+      ),
+----
+        parameters.frequencyKhz * 1000,
+        parameters.bandwidthHz,
+        parameters.spreadingFactor,
+        parameters.codingRate,
+      ),
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+        parameters.spreadingFactor,
+        parameters.codingRate,
+      ),
+----
+        parameters.codingRate,
+        parameters.spreadingFactor,
+      ),
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+        parameters.codingRate,
+      ),
+      expect: const {respCodeOk},
+----
+        parameters.codingRate,
+        clientRepeat: false,
+      ),
+      expect: const {respCodeOk},
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+        parameters.codingRate,
+      ),
+      expect: const {respCodeOk},
+----
+        parameters.codingRate,
+      ),
+      expect: const {respCodeOk, respCodeErr},
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+    _selfInfo = _selfInfo?.withRadio(
+----
+    _selfInfo?.withRadio(
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+      frequencyKhz: parameters.frequencyKhz,
+      bandwidthHz: parameters.bandwidthHz,
+----
+      frequencyKhz: parameters.bandwidthHz,
+      bandwidthHz: parameters.bandwidthHz,
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/self_info.dart
+----
+    codingRate: codingRate,
+    name: name,
+  );
+
+  @override
+----
+    codingRate: this.codingRate,
+    name: name,
+  );
+
+  @override
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/self_info.dart
+----
+    manualAddContacts: manualAddContacts,
+    frequencyKhz: frequencyKhz,
+    bandwidthHz: bandwidthHz,
+    spreadingFactor: spreadingFactor,
+    codingRate: codingRate,
+    name: name,
+  );
+
+  @override
+----
+    manualAddContacts: 0,
+    frequencyKhz: frequencyKhz,
+    bandwidthHz: bandwidthHz,
+    spreadingFactor: spreadingFactor,
+    codingRate: codingRate,
+    name: name,
+  );
+
+  @override
+----
+test/radio/preset_test.dart
