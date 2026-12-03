@@ -1,0 +1,71 @@
+lib/src/background/message_notices.dart
+----
+        title: sender == null ? arrival.title : Strings.senderInGroup(sender, arrival.title),
+----
+        title: arrival.title,
+----
+test/background/background_test.dart
+====
+lib/src/background/message_notices.dart
+----
+        text: arrival.text,
+----
+        text: sender == null ? arrival.text : Strings.fromSender(sender, arrival.text),
+----
+test/background/background_test.dart
+====
+lib/src/ui/strings.dart
+----
+  static String senderInGroup(String name, String group) => '$name in $group';
+----
+  static String senderInGroup(String name, String group) => '$group in $name';
+----
+test/background/background_test.dart
+====
+lib/src/background/link_service.dart
+----
+return const NoticeWords(Strings.serviceConnected);
+----
+return const NoticeWords(Strings.connected);
+----
+test/background/background_test.dart
+====
+lib/src/background/radio_gone.dart
+----
+  LinkFault.bluetoothOff => const NoticeWords(Strings.goneBluetoothOff, Strings.goneBluetoothOffDo),
+----
+  LinkFault.bluetoothOff => const NoticeWords(Strings.goneOutOfReach, Strings.goneOutOfReachDo),
+----
+test/background/background_test.dart
+====
+lib/src/background/radio_gone.dart
+----
+  LinkFault.permissionMissing => const NoticeWords(Strings.goneNotAllowed, Strings.goneNotAllowedDo),
+----
+  LinkFault.permissionMissing => const NoticeWords(Strings.gonePairingLost, Strings.gonePairingLostDo),
+----
+test/background/background_test.dart
+====
+lib/src/ui/licences.dart
+----
+const [StafettType.family]
+----
+const ['font']
+----
+test/ui/licences_test.dart
+====
+lib/src/ui/licences.dart
+----
+const String fontLicenceAsset = 'assets/fonts/OFL.txt';
+----
+const String fontLicenceAsset = 'assets/fonts/AtkinsonHyperlegibleNext-Regular.ttf';
+----
+test/ui/licences_test.dart
+====
+lib/src/ui/strings.dart
+----
+      radios == 0 ? 'No other radios heard yet.' : 'Radios nearby that pass messages on: $radios';
+----
+      radios <= 1 ? 'No other radios heard yet.' : 'Radios nearby that pass messages on: $radios';
+----
+test/ui/my_radio_test.dart

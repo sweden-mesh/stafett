@@ -11,7 +11,7 @@ abstract final class Strings {
 
   // The status line.
   static const statusNoRadio = 'No radio yet.';
-  static const statusTapToPair = 'Tap to pair one.';
+  static const statusTapToPair = 'Tap to connect one.';
   static const statusConnecting = 'Connecting…';
   static String statusConnectingTo(String radio) => 'Connecting to $radio…';
 
@@ -24,8 +24,8 @@ abstract final class Strings {
   static const statusNotConnected = 'Not connected.';
   static const statusOutOfReach = 'Radio out of reach. Trying again.';
   static const statusBluetoothOff = 'Bluetooth is off.';
-  static const statusPairingLost = 'Pairing was lost.';
-  static const statusNotAllowed = 'Stafett may not use Bluetooth.';
+  static const statusPairingLost = 'The radio must be connected again.';
+  static const statusNotAllowed = 'Stafett cannot use Bluetooth.';
   static const statusTapToFix = 'Tap to fix.';
 
   // The conversations list.
@@ -186,7 +186,7 @@ abstract final class Strings {
 
   // Said outside the first run: by "My radio" and by the notification while Stafett stays connected.
   static const doOutOfRange = 'Switch it on and hold it close to the phone.';
-  static const doBluetoothOn = 'Switch it on to reach the radio.';
+  static const doBluetoothOn = 'Switch Bluetooth on to reach your radio.';
 
   // The first run: notifications.
   static const notificationsTitle = 'Know when a message comes';
@@ -206,12 +206,6 @@ abstract final class Strings {
   static const yourName = 'Your name';
   static const skipForNow = 'Skip for now';
 
-  // "My radio": the name.
-  static const nameHint = 'Name';
-  static const saveName = 'Save the name';
-  static String keepName(String name) => 'Keep $name';
-  static const keepNoName = 'Keep it without a name';
-
   // The first run: a radio that is set for another part of the world.
   static const areaTitle = 'Your radio is set for another area';
   static String areaWhy(String countryCode) {
@@ -223,12 +217,6 @@ abstract final class Strings {
   static const areaKeep = 'Keep as it is';
   static const areaNow = 'Now';
   static String areaThen(String countryCode) => 'For ${countryName(countryCode)}';
-
-  // "My radio": the radio's settings.
-  static String presetWhy(String countryCode) =>
-      'This radio is not set the way radios in ${countryName(countryCode)} are, and radios only hear each other on the same settings.';
-  static String presetUsual(String countryCode) => 'Usual in ${countryName(countryCode)}';
-  static const switchSettings = 'Switch to the usual settings';
 
   /// Frequency, bandwidth, spreading factor and coding rate, as radio people write them.
   static String radioSettings({
@@ -263,112 +251,117 @@ abstract final class Strings {
   static const tickMaybe = 'No answer came back. It may still have arrived, and you can send it again.';
   static const tickFailed = 'Your radio did not take it. Check that the radio is connected, then send it again.';
 
-  // My radio.
+  // My radio: the top, as a chat app's profile, and the rows under it in the order they are needed.
   static const myRadio = 'My radio';
-  static const changeName = 'Change the name';
-  static String modelAndFirmware(String model, String version) => '$model, firmware $version.';
-  static const onBluetooth = 'The radio is paired over Bluetooth.';
-  static const onUsb = 'The radio is on the USB cable.';
+  static const changeName = 'The name others see. Tap to change it.';
+  static const saveName = 'Save the name';
+  static const cancel = 'Cancel';
   static const connected = 'Connected.';
-  static String repeatersHeard(int repeaters) => switch (repeaters) {
-    0 => 'No repeaters heard in the last 30 minutes.',
-    1 => '1 repeater heard in the last 30 minutes.',
-    _ => '$repeaters repeaters heard in the last 30 minutes.',
-  };
-  static String settingsNow(String settings) => 'Radio settings: $settings.';
-  static String settingsUsual(String countryCode) => 'They are the usual ones in ${countryName(countryCode)}.';
-  static const doPairAgain = 'Search for radios to pair it again.';
-  static const doAllowAgain = 'Search for radios, and allow it when Android asks.';
-  static const restWhenConnected = 'The rest shows here when the radio is connected.';
+
+  /// [radios] is the number of other radios heard passing messages on in the last 30 minutes. With
+  /// none, the status line's own words.
+  static String radiosNearby(int radios) =>
+      radios == 0 ? 'No other radios heard yet.' : 'Radios nearby that pass messages on: $radios';
+  static const doPairAgain = 'Search for radios and connect it again.';
+  static const doAllowAgain = 'Search for radios, and allow it when the phone asks.';
   static const useAnotherRadio = 'Use another radio';
-  static String forgetWhy(String radio) =>
-      'Stafett then forgets $radio and looks for radios nearby. Your chats stay on the phone.';
+  static const forgetWhy = 'Stafett then forgets this radio and looks for another. Your chats stay on the phone.';
   static const forgetRadio = 'Forget this radio';
   static const keepRadio = 'Keep this radio';
 
   // My radio: staying connected, and notifications.
-  static const stayConnected = 'Stay connected in the background';
-  static const switchOn = 'On';
-  static const switchOff = 'Off';
+  static const stayConnected = 'Keep connected in the background';
   static const stayConnectedOn =
-      'Messages come in with the screen off too, and Android shows one notification for it. Switched off, they come in only while Stafett is open. After the phone is restarted, Stafett connects when you open it.';
+      'Messages come in while the screen is off, and the phone shows one quiet notification for it.';
   static const stayConnectedOff = 'Messages come in only while Stafett is open.';
-  static const notificationsRefused =
-      'Stafett may not show notifications, so a new message shows only when you open the app. They are allowed in the phone\'s settings.';
+  static const notificationsRefused = 'Notifications are off, so you see a new message only when you open Stafett.';
 
-  // The notification while Stafett stays connected.
-  static String serviceConnectedTo(String radio) => 'Connected to $radio.';
+  // My radio: About this radio, the quiet part near the end. The one place that says "firmware".
+  static const aboutRadio = 'About this radio';
+  static const aboutModel = 'Model';
+  static const aboutFirmware = 'Firmware';
+  static const aboutLink = 'Connection';
+  static const onBluetooth = 'Bluetooth';
+  static const onUsb = 'USB cable';
+  static const aboutSettings = 'Radio settings';
+  static const restWhenConnected = 'More shows here when the radio is connected.';
+  static const licences = 'Licences';
+
+  // The notification while Stafett stays connected: one short line, and nothing that sounds like an alarm.
+  static const serviceConnected = 'Connected to your radio.';
   static const serviceOpenToFix = 'Open Stafett to fix it.';
-  static const serviceChannel = 'Connection to the radio';
-  static const serviceChannelAbout = 'One silent notification while Stafett stays connected to the radio.';
+  static const serviceChannel = 'Staying connected to your radio';
+  static const serviceChannelAbout = 'One quiet notification while Stafett stays connected to your radio.';
 
   // The notifications for messages.
-  static const messagesChannel = 'Messages';
-  static const messagesChannelAbout = 'New messages, and one notification when the radio has been out of reach for a while.';
+  static const messagesChannel = 'New messages';
+  static const messagesChannelAbout = 'New messages, and one notification when your radio has been out of reach for a while.';
   static String newMessages(int count) => '$count new messages';
 
-  // The "radio disconnected" notification: what happened, then what to do.
-  static const theRadio = 'The radio';
-  static const goneOutOfReach = 'Radio out of reach';
-  static String goneOutOfReachDo(String radio, int minutes) =>
-      '$radio has been out of reach for $minutes minutes. Switch it on and hold it close to the phone.';
-  static const goneBluetoothOff = 'Bluetooth is off';
-  static String goneBluetoothOffDo(String radio) => '$radio cannot be reached. Switch Bluetooth on.';
-  static const gonePairingLost = 'Pairing was lost';
-  static String gonePairingLostDo(String radio) =>
-      '$radio cannot be reached. Open Stafett and search for radios to pair it again.';
-  static const goneNotAllowed = 'Stafett may not use Bluetooth';
-  static String goneNotAllowedDo(String radio) =>
-      '$radio cannot be reached. Open Stafett, search for radios, and allow it when Android asks.';
+  /// The first line of a notification for a message in a group: who wrote it, and where.
+  static String senderInGroup(String name, String group) => '$name in $group';
 
-  // My radio: the Advanced part.
+  // The "radio disconnected" notification: what happened, then what to do.
+  static const goneOutOfReach = 'Your radio is out of reach';
+  static const goneOutOfReachDo = 'Switch it on and hold it close to the phone. Stafett then connects by itself.';
+  static const goneBluetoothOff = 'Bluetooth is off';
+  static const goneBluetoothOffDo = 'Stafett cannot reach your radio. Switch Bluetooth on.';
+  static const gonePairingLost = 'Your radio must be connected again';
+  static const gonePairingLostDo = 'Open Stafett to fix it.';
+  static const goneNotAllowed = 'Stafett cannot use Bluetooth';
+  static const goneNotAllowedDo = 'Open Stafett and allow it when the phone asks.';
+
+  // My radio: the Advanced part. The one place that says "region".
   static const advanced = 'Advanced';
+  static const advancedWhat = 'Nothing here is needed to chat.';
   static const show = 'Show';
   static const hide = 'Hide';
   static const region = 'Region';
-  static const regionWhat = 'A region keeps your messages among the repeaters of one area.';
+  static const regionWhat =
+      'In one area, the radios that pass messages on share a name, the region. A message marked with it stays in that area.';
 
   /// The region in use and why, in one or two sentences.
   static String regionInUse(ScopeChoice choice) {
     final region = choice.scope;
     return switch (choice.source) {
-      ScopeSource.learned => 'In use: $region, learned from the repeaters nearby.',
-      ScopeSource.country => 'In use: $region, the country\'s usual region.',
-      ScopeSource.none => 'In use: no region. No repeater nearby has said one.',
-      ScopeSource.chosen => region == null ? 'In use: no region, chosen by you.' : 'In use: $region, chosen by you.',
+      ScopeSource.learned => 'In use: $region, heard from the radios nearby.',
+      ScopeSource.country => 'In use: $region, the usual one in this country.',
+      ScopeSource.none => 'In use: none. No radio nearby has said one.',
+      ScopeSource.chosen => region == null ? 'In use: none, chosen by you.' : 'In use: $region, chosen by you.',
       ScopeSource.radio =>
         region == null
-            ? 'The radio decides. It had no region when Stafett last asked it.'
-            : 'The radio decides. It had $region when Stafett last asked it.',
+            ? 'The radio decides. It had none when Stafett last asked.'
+            : 'The radio decides. It had $region when Stafett last asked.',
     };
   }
 
   static const chosen = 'Chosen';
   static const regionAutomatic = 'Decide for me';
   static const regionAutomaticWhat =
-      'Stafett uses the region the repeaters nearby say, or the country\'s usual one when they say none.';
-  static const regionNamed = 'A region you name';
-  static const regionNamedWhat = 'Every message goes out with the region you type here.';
+      'Stafett listens to the radios nearby and uses their region, or the usual one in this country when they say none.';
+  static const regionNamed = 'A region you type';
+  static const regionNamedWhat = 'Every message is marked with the name you type here.';
   static const regionNameHint = 'Region name';
   static const useRegion = 'Use this region';
   static const regionNameForm = 'A region name has letters a to z, digits and single hyphens, at most 30.';
   static const regionNameBad =
       'That is not a region name. Use letters a to z, digits and single hyphens, at most 30.';
   static const regionNone = 'No region';
-  static const regionNoneWhat =
-      'Messages go out without a region, and repeaters that ask for one do not pass them on.';
+  static const regionNoneWhat = 'Messages are not marked, and radios that ask for a region do not pass them on.';
   static const regionRadio = 'Let the radio decide';
-  static const regionRadioWhat =
-      'The radio picks the region by itself, also while Stafett is closed, and Stafett sets none.';
-  static const regionRadioCannot = 'This radio\'s firmware cannot pick a region by itself.';
-  static const publicKey = 'Public key';
-  static const copyKey = 'Copy the key';
+  static const regionRadioWhat = 'The radio picks the region by itself, also while Stafett is closed.';
+  static const regionRadioCannot = 'This radio cannot pick a region by itself.';
+  static const publicKey = 'Your radio\'s public address';
+  static const publicKeyWhat = 'Also called its public key. It is safe to share, and it is how other radios tell yours from the rest.';
+  static const copyKey = 'Copy the address';
   static const keyCopied = 'Copied.';
-  static const contacts = 'Contacts';
-  static String contactsOnRadio(int count, int room) =>
-      room > 0 ? 'The radio holds $count of $room contacts.' : 'The radio holds $count contacts.';
+
+  /// How full the radio's own list is. [room] is 0 when the radio did not say how many fit.
+  static String contactsOnRadio(int count, int room) => room > 0
+      ? 'People and radios your radio remembers: $count of $room'
+      : 'People and radios your radio remembers: $count';
   static String contactsTidy(int percent) =>
-      'When the list is $percent % full, Stafett removes the oldest ones you never wrote with, repeaters first.';
+      'When the list is $percent % full, Stafett removes the oldest ones you never wrote to. Radios that pass messages on go first.';
 
   static const _days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   static const _longMonths = [

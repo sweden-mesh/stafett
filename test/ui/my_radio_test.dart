@@ -14,6 +14,8 @@ import 'package:stafett/src/ui/screens/my_radio_screen.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
 import 'package:stafett/src/ui/status_line.dart';
 import 'package:stafett/src/ui/strings.dart';
+import 'package:stafett/src/ui/theme/stafett_theme.dart';
+import 'package:stafett/src/ui/widgets/sender_picture.dart';
 
 import '../radio/support.dart';
 import '../scope/scope_controller_test.dart' show announcement, setScope;
@@ -35,8 +37,8 @@ bool enabled(WidgetTester tester, String label) =>
 
 /// The app started with a remembered radio, and the status line tapped. [tall] makes the screen
 /// long enough to hold all of "Advanced", so that a test need not scroll.
-Future<void> openMyRadio(WidgetTester tester, Rig rig, {ThemeMode mode = ThemeMode.light, bool tall = true}) async {
-  await showShell(tester, rig, mode: mode);
+Future<void> openMyRadio(WidgetTester tester, Rig rig, {ThemeMode mode = ThemeMode.light, bool tall = true, double textScale = 1}) async {
+  await showShell(tester, rig, mode: mode, textScale: textScale);
   if (tall) {
     tester.view.physicalSize = const Size(390, 2600);
     await tester.pump();
@@ -50,6 +52,9 @@ Future<void> openAdvanced(WidgetTester tester) async {
   await tester.tap(find.byKey(const Key('advanced')));
   await settle(tester);
 }
+
+/// The profile at the top is tapped: the name opens for a change.
+Future<void> tapProfile(WidgetTester tester) => tapKey(tester, 'profile');
 
 /// A repeater says its region: one more repeater heard, and one vote for [region].
 Future<void> hearRegion(WidgetTester tester, Rig rig, String region, {required int repeater}) async {
@@ -70,13 +75,13 @@ void main() {
 
   group('the words', () {
     test('the region in use and why, for every source', () {
-      expect(Strings.regionInUse(const ScopeChoice('se-xxx', ScopeSource.learned)), 'In use: se-xxx, learned from the repeaters nearby.');
-      expect(Strings.regionInUse(const ScopeChoice('se', ScopeSource.country)), 'In use: se, the country\'s usual region.');
-      expect(Strings.regionInUse(const ScopeChoice(null, ScopeSource.none)), 'In use: no region. No repeater nearby has said one.');
+      expect(Strings.regionInUse(const ScopeChoice('se-xxx', ScopeSource.learned)), 'In use: se-xxx, heard from the radios nearby.');
+      expect(Strings.regionInUse(const ScopeChoice('se', ScopeSource.country)), 'In use: se, the usual one in this country.');
+      expect(Strings.regionInUse(const ScopeChoice(null, ScopeSource.none)), 'In use: none. No radio nearby has said one.');
       expect(Strings.regionInUse(const ScopeChoice('se-xxx', ScopeSource.chosen)), 'In use: se-xxx, chosen by you.');
-      expect(Strings.regionInUse(const ScopeChoice(null, ScopeSource.chosen)), 'In use: no region, chosen by you.');
-      expect(Strings.regionInUse(const ScopeChoice('se-xxx', ScopeSource.radio)), 'The radio decides. It had se-xxx when Stafett last asked it.');
-      expect(Strings.regionInUse(const ScopeChoice(null, ScopeSource.radio)), 'The radio decides. It had no region when Stafett last asked it.');
+      expect(Strings.regionInUse(const ScopeChoice(null, ScopeSource.chosen)), 'In use: none, chosen by you.');
+      expect(Strings.regionInUse(const ScopeChoice('se-xxx', ScopeSource.radio)), 'The radio decides. It had se-xxx when Stafett last asked.');
+      expect(Strings.regionInUse(const ScopeChoice(null, ScopeSource.radio)), 'The radio decides. It had none when Stafett last asked.');
     });
 
     test('a typed region is taken as the controller takes it, or not at all', () {
@@ -88,15 +93,16 @@ void main() {
       }
     });
 
-    test('the repeaters heard', () {
-      expect(Strings.repeatersHeard(0), 'No repeaters heard in the last 30 minutes.');
-      expect(Strings.repeatersHeard(1), '1 repeater heard in the last 30 minutes.');
-      expect(Strings.repeatersHeard(2), '2 repeaters heard in the last 30 minutes.');
+    test('the radios nearby that pass messages on, in plain words', () {
+      expect(Strings.radiosNearby(0), 'No other radios heard yet.');
+      expect(Strings.radiosNearby(0), Strings.statusConnected(0).substring('Connected. '.length), reason: 'the status line\'s words');
+      expect(Strings.radiosNearby(1), 'Radios nearby that pass messages on: 1');
+      expect(Strings.radiosNearby(12), 'Radios nearby that pass messages on: 12');
     });
 
-    test('the contacts, with and without a known room', () {
-      expect(Strings.contactsOnRadio(41, 350), 'The radio holds 41 of 350 contacts.');
-      expect(Strings.contactsOnRadio(41, 0), 'The radio holds 41 contacts.');
+    test('the radio\'s list, with and without a known room', () {
+      expect(Strings.contactsOnRadio(41, 350), 'People and radios your radio remembers: 41 of 350');
+      expect(Strings.contactsOnRadio(41, 0), 'People and radios your radio remembers: 41');
       expect(Strings.contactsTidy(80), startsWith('When the list is 80 % full, Stafett removes'));
     });
 
@@ -122,10 +128,10 @@ void main() {
       expect(linkTodo(status(LinkState.connected, name: 'R')), isNull);
       expect(linkTodo(status(LinkState.connecting)), isNull);
       expect(linkTodo(status(LinkState.off)), isNull, reason: 'closed on purpose');
-      expect(linkTodo(status(LinkState.off, fault: LinkFault.bluetoothOff)), 'Switch it on to reach the radio.');
-      expect(linkTodo(status(LinkState.off, fault: LinkFault.staleBond)), 'Search for radios to pair it again.');
-      expect(linkTodo(status(LinkState.off, fault: LinkFault.pairingRefused)), 'Search for radios to pair it again.');
-      expect(linkTodo(status(LinkState.off, fault: LinkFault.permissionMissing)), 'Search for radios, and allow it when Android asks.');
+      expect(linkTodo(status(LinkState.off, fault: LinkFault.bluetoothOff)), 'Switch Bluetooth on to reach your radio.');
+      expect(linkTodo(status(LinkState.off, fault: LinkFault.staleBond)), 'Search for radios and connect it again.');
+      expect(linkTodo(status(LinkState.off, fault: LinkFault.pairingRefused)), 'Search for radios and connect it again.');
+      expect(linkTodo(status(LinkState.off, fault: LinkFault.permissionMissing)), 'Search for radios, and allow it when the phone asks.');
       for (final away in [LinkFault.outOfRange, LinkFault.radioGone, LinkFault.other]) {
         expect(linkTodo(status(LinkState.off, fault: away)), 'Switch it on and hold it close to the phone.');
       }
@@ -133,37 +139,113 @@ void main() {
   });
 
   group('the plain part', () {
-    testWidgets('what the radio is, as the radio says it, with "Advanced" closed', (tester) async {
+    testWidgets('a profile at the top, then the rows in the order of need, with "Advanced" closed', (tester) async {
       final rig = await openRig(tester, kept: kept);
       await openMyRadio(tester, rig);
       expect(find.widgetWithText(AppBar, 'My radio'), findsOneWidget);
       expect(words(tester, 'radio-name'), 'Tall-7 Mobile');
-      expect(words(tester, 'model'), 'Heltec V3, firmware v1.17.1.');
-      expect(words(tester, 'link'), 'Connected. The radio is paired over Bluetooth.');
-      expect(words(tester, 'repeaters'), 'No repeaters heard in the last 30 minutes.');
-      expect(words(tester, 'settings'), 'Radio settings: 869.618 MHz, 62.5 kHz, SF8, CR8. They are the usual ones in Sweden.');
-      expect(find.text('Switch to the usual settings'), findsNothing);
+      final picture = tester.widget<SenderPicture>(find.descendant(of: find.byKey(const Key('profile')), matching: find.byType(SenderPicture)));
+      expect(picture.name, 'Tall-7 Mobile');
+      expect(picture.channel, isFalse);
+      expect(picture.size, Shape.pictureProfile);
+      expect(find.descendant(of: find.byKey(const Key('profile')), matching: find.text('TM')), findsOneWidget);
+      expect(find.text('The name others see. Tap to change it.'), findsOneWidget);
+      expect(words(tester, 'link'), 'Connected.');
+      expect(words(tester, 'radios-nearby'), 'No other radios heard yet.');
       expect(find.text('Search for radios'), findsNothing, reason: 'the radio is here');
       expect(find.text('Use another radio'), findsOneWidget);
       expect(find.text('Advanced'), findsOneWidget);
+      expect(find.text('Nothing here is needed to chat.'), findsOneWidget);
       expect(find.text('Region'), findsNothing);
       expect(find.byKey(const Key('public-key')), findsNothing);
+      expect(find.byKey(const Key('area')), findsNothing, reason: 'a radio set as the country\'s are: nothing is said');
       expect(find.byType(FilledButton), findsNothing, reason: 'no yellow button without something to mend');
+      // From the top down: what a person needs first stands first, and the rare things last.
+      final order = [
+        find.byKey(const Key('profile')),
+        find.byKey(const Key('link')),
+        find.byKey(const Key('radios-nearby')),
+        find.text('Use another radio'),
+        find.text('About this radio'),
+        find.text('Licences'),
+        find.byKey(const Key('advanced')),
+      ];
+      for (var i = 1; i < order.length; i++) {
+        expect(tester.getTopLeft(order[i]).dy, greaterThan(tester.getTopLeft(order[i - 1]).dy), reason: '$i');
+      }
+    });
+
+    testWidgets('"About this radio" holds the model, the firmware, how it is connected and the radio settings', (tester) async {
+      final rig = await openRig(tester, kept: kept);
+      await openMyRadio(tester, rig);
+      expect(words(tester, 'about-model'), 'Heltec V3');
+      expect(words(tester, 'about-firmware'), 'v1.17.1');
+      expect(words(tester, 'about-link'), 'Bluetooth');
+      expect(words(tester, 'about-settings'), '869.618 MHz, 62.5 kHz, SF8, CR8');
+      for (final label in ['Model', 'Firmware', 'Connection', 'Radio settings']) {
+        expect(find.text(label), findsOneWidget, reason: label);
+        expect(tester.getTopLeft(find.text(label)).dy, greaterThan(tester.getTopLeft(find.text('About this radio')).dy), reason: label);
+      }
     });
 
     testWidgets('a radio on the cable says so', (tester) async {
       final rig = await openRig(tester, kept: const KeptRadio(RadioKind.usb, '/dev/bus/usb/001/004', name: 'Heltec V3'));
       await openMyRadio(tester, rig);
-      expect(words(tester, 'link'), 'Connected. The radio is on the USB cable.');
+      expect(words(tester, 'link'), 'Connected.');
+      expect(words(tester, 'about-link'), 'USB cable');
     });
 
-    testWidgets('the repeaters heard follow what the radio hears while the screen is open', (tester) async {
+    testWidgets('the radios nearby follow what the radio hears while the screen is open', (tester) async {
       final rig = await openRig(tester, kept: kept);
       await openMyRadio(tester, rig);
       await hearRegion(tester, rig, 'se-xxx', repeater: 1);
-      expect(words(tester, 'repeaters'), '1 repeater heard in the last 30 minutes.');
+      expect(words(tester, 'radios-nearby'), 'Radios nearby that pass messages on: 1');
       await hearRegion(tester, rig, 'se-xxx', repeater: 2);
-      expect(words(tester, 'repeaters'), '2 repeaters heard in the last 30 minutes.');
+      expect(words(tester, 'radios-nearby'), 'Radios nearby that pass messages on: 2');
+    });
+
+    testWidgets('no word of the plain part is a radio person\'s: they are in "About" and "Advanced" only', (tester) async {
+      final rig = await openRig(tester, kept: kept);
+      await openMyRadio(tester, rig);
+      await hearRegion(tester, rig, 'se-xxx', repeater: 1);
+      final about = tester.getTopLeft(find.text('About this radio')).dy;
+      for (final element in find.byType(Text).evaluate()) {
+        final text = element.widget as Text;
+        final said = (text.data ?? text.textSpan?.toPlainText() ?? '').toLowerCase();
+        if (tester.getTopLeft(find.byWidget(text)).dy >= about) continue;
+        for (final never in ['repeater', 'region', 'firmware', 'preset', 'node', 'pair', 'mesh', 'contact', 'mhz', 'device']) {
+          expect(said.contains(never), isFalse, reason: '"$never" in "$said"');
+        }
+      }
+      expect(find.textContaining('epeater'), findsNothing, reason: 'nor in "About"');
+    });
+
+    testWidgets('with the phone\'s text set large, every part still fits the width', (tester) async {
+      final rig = await openRig(tester, kept: kept);
+      rig.radio
+        ..frequencyKhz = 910525
+        ..spreadingFactor = 7;
+      await openMyRadio(tester, rig, textScale: 1.6);
+      // Long enough to hold every part at this text size: the list builds only what is in view.
+      tester.view.physicalSize = const Size(390, 5000);
+      await tester.pump();
+      await tapProfile(tester);
+      await openAdvanced(tester);
+      expect(tester.takeException(), isNull, reason: 'nothing overflows');
+      for (final key in ['radio-name', 'radios-nearby', 'area', 'about-settings', 'region-in-use', 'public-key', 'contacts']) {
+        final box = tester.getRect(find.byKey(Key(key)));
+        expect(box.left, greaterThanOrEqualTo(0), reason: key);
+        expect(box.right, lessThanOrEqualTo(390), reason: key);
+      }
+    });
+
+    testWidgets('"Licences" opens the licences of the packages and the font', (tester) async {
+      final rig = await openRig(tester, kept: kept);
+      await openMyRadio(tester, rig);
+      await press(tester, 'Licences');
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(LicensePage), findsOneWidget);
+      expect(find.descendant(of: find.byType(LicensePage), matching: find.text('Stafett')), findsWidgets);
     });
 
     testWidgets('nothing is asked of the radio that this screen has no business with', (tester) async {
@@ -182,8 +264,10 @@ void main() {
       final rig = await openRig(tester, kept: kept);
       await openMyRadio(tester, rig);
       expect(find.byKey(const Key('name')), findsNothing);
-      await press(tester, 'Change the name');
+      await tapProfile(tester);
       expect(tester.widget<TextField>(find.byKey(const Key('name'))).controller!.text, 'Tall-7 Mobile');
+      expect(find.text('Others see this name next to your messages.'), findsOneWidget);
+      expect(find.text('The name others see. Tap to change it.'), findsNothing, reason: 'it is open');
       expect(enabled(tester, 'Save the name'), isFalse, reason: 'it is the name the radio has');
       await tester.enterText(find.byKey(const Key('name')), ' Tall-8 Cabin ');
       await tester.pump();
@@ -191,13 +275,14 @@ void main() {
       expect(rig.sent.where((f) => f[0] == cmdSetName).single, [cmdSetName, ...utf8.encode('Tall-8 Cabin')]);
       expect(words(tester, 'radio-name'), 'Tall-8 Cabin');
       expect(find.byKey(const Key('name')), findsNothing);
-      expect(find.text('Change the name'), findsOneWidget);
+      expect(find.text('The name others see. Tap to change it.'), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('profile')), matching: find.text('TC')), findsOneWidget, reason: 'the picture follows the name');
     });
 
     testWidgets('31 bytes fit, 32 do not, an empty one does not, and the room is said from 8 left', (tester) async {
       final rig = await openRig(tester, kept: kept);
       await openMyRadio(tester, rig);
-      await press(tester, 'Change the name');
+      await tapProfile(tester);
       final field = find.byKey(const Key('name'));
       await tester.enterText(field, 'a' * 22);
       await tester.pump();
@@ -227,7 +312,7 @@ void main() {
       final rig = await openRig(tester, kept: kept);
       rig.radio.refuseName = true;
       await openMyRadio(tester, rig);
-      await press(tester, 'Change the name');
+      await tapProfile(tester);
       await tester.enterText(find.byKey(const Key('name')), 'Tall-8 Cabin');
       await tester.pump();
       await press(tester, 'Save the name');
@@ -240,18 +325,18 @@ void main() {
       expect(find.byKey(const Key('name-problem')), findsNothing);
     });
 
-    testWidgets('"Keep" leaves the name as it is and sends nothing', (tester) async {
+    testWidgets('"Cancel" leaves the name as it is and sends nothing', (tester) async {
       final rig = await openRig(tester, kept: kept);
       await openMyRadio(tester, rig);
-      await press(tester, 'Change the name');
+      await tapProfile(tester);
       await tester.enterText(find.byKey(const Key('name')), 'Tall-8 Cabin');
       await tester.pump();
-      await press(tester, 'Keep Tall-7 Mobile');
+      await press(tester, 'Cancel');
       expect(find.byKey(const Key('name')), findsNothing);
       expect(words(tester, 'radio-name'), 'Tall-7 Mobile');
       expect(rig.count(cmdSetName), 0);
       // Opened again, the field holds the radio's name, not what was typed and left.
-      await press(tester, 'Change the name');
+      await tapProfile(tester);
       expect(tester.widget<TextField>(find.byKey(const Key('name'))).controller!.text, 'Tall-7 Mobile');
     });
   });
@@ -266,41 +351,46 @@ void main() {
       return rig;
     }
 
-    testWidgets('not the country\'s: the sentence and the one button of the first run, which sets them', (tester) async {
+    testWidgets('not the country\'s: the first run\'s words and its one button, which sets them', (tester) async {
       final rig = await otherSettings(tester);
       await openMyRadio(tester, rig);
-      expect(words(tester, 'settings'), 'Radio settings: 910.525 MHz, 62.5 kHz, SF7, CR5.');
-      expect(words(tester, 'settings-differ'), Strings.presetWhy('SE'));
-      expect(find.text('Usual in Sweden'), findsOneWidget);
-      expect(find.text('869.618 MHz, 62.5 kHz, SF8, CR8'), findsOneWidget);
+      expect(words(tester, 'area'), 'Your radio is set for another area');
+      expect(
+        words(tester, 'area-why'),
+        'People in Sweden will not hear you, and you will not hear them. Stafett can set the radio for Sweden now.',
+      );
+      expect(tester.getTopLeft(find.byKey(const Key('area'))).dy, greaterThan(tester.getTopLeft(find.byKey(const Key('radios-nearby'))).dy));
+      expect(tester.getTopLeft(find.byKey(const Key('area'))).dy, lessThan(tester.getTopLeft(find.text('Use another radio')).dy));
+      expect(words(tester, 'about-settings'), '910.525 MHz, 62.5 kHz, SF7, CR5', reason: 'the numbers are in "About" only');
       expect(find.byType(FilledButton), findsOneWidget);
-      await press(tester, 'Switch to the usual settings');
+      await press(tester, 'Set it for Sweden');
       expect(rig.sent.where((f) => f[0] == cmdSetRadio).single, [cmdSetRadio, ...u32(869618), ...u32(62500), 8, 8]);
-      expect(words(tester, 'settings'), 'Radio settings: 869.618 MHz, 62.5 kHz, SF8, CR8. They are the usual ones in Sweden.');
-      expect(find.text('Switch to the usual settings'), findsNothing);
-      expect(find.byKey(const Key('settings-differ')), findsNothing);
+      expect(words(tester, 'about-settings'), '869.618 MHz, 62.5 kHz, SF8, CR8');
+      expect(find.text('Set it for Sweden'), findsNothing);
+      expect(find.byKey(const Key('area')), findsNothing);
+      expect(find.byKey(const Key('area-why')), findsNothing);
     });
 
     testWidgets('a radio that does not take them: two sentences, and the button stays', (tester) async {
       final rig = await otherSettings(tester);
       rig.radio.refuseSettings = true;
       await openMyRadio(tester, rig);
-      await press(tester, 'Switch to the usual settings');
+      await press(tester, 'Set it for Sweden');
       expect(words(tester, 'settings-problem'), Strings.radioNoAnswer);
-      expect(enabled(tester, 'Switch to the usual settings'), isTrue);
+      expect(enabled(tester, 'Set it for Sweden'), isTrue);
       rig.radio.refuseSettings = false;
-      await press(tester, 'Switch to the usual settings');
+      await press(tester, 'Set it for Sweden');
       expect(find.byKey(const Key('settings-problem')), findsNothing);
-      expect(find.text('Switch to the usual settings'), findsNothing);
+      expect(find.text('Set it for Sweden'), findsNothing);
     });
 
-    testWidgets('a country with no preset, or none: the line and nothing more', (tester) async {
+    testWidgets('a country with no usual settings, or none: nothing is said, and the numbers stay in "About"', (tester) async {
       for (final country in ['NO', null]) {
         final rig = await otherSettings(tester, country: country);
         await openMyRadio(tester, rig);
-        expect(words(tester, 'settings'), 'Radio settings: 910.525 MHz, 62.5 kHz, SF7, CR5.', reason: '$country');
-        expect(find.byKey(const Key('settings-differ')), findsNothing);
-        expect(find.text('Switch to the usual settings'), findsNothing);
+        expect(words(tester, 'about-settings'), '910.525 MHz, 62.5 kHz, SF7, CR5', reason: '$country');
+        expect(find.byKey(const Key('area')), findsNothing);
+        expect(find.byType(FilledButton), findsNothing);
         expect(rig.count(cmdSetRadio), 0);
         await tester.pumpWidget(const SizedBox());
       }
@@ -313,7 +403,7 @@ void main() {
       await openMyRadio(tester, rig);
       expect(find.byKey(const Key('forget-why')), findsNothing);
       await press(tester, 'Use another radio');
-      expect(words(tester, 'forget-why'), 'Stafett then forgets Tall-7 Mobile and looks for radios nearby. Your chats stay on the phone.');
+      expect(words(tester, 'forget-why'), 'Stafett then forgets this radio and looks for another. Your chats stay on the phone.');
       expect(find.text('Use another radio'), findsNothing);
       expect(rig.link.hasRadio, isTrue, reason: 'nothing happens before the answer');
       await press(tester, 'Keep this radio');
@@ -373,13 +463,17 @@ void main() {
       expect(find.byType(MyRadioScreen), findsOneWidget);
       expect(words(tester, 'radio-name'), boxName);
       expect(words(tester, 'link'), 'Radio out of reach. Trying again.');
-      expect(words(tester, 'link-todo'), 'Switch it on and hold it close to the phone. The radio is paired over Bluetooth.');
-      expect(find.text(Strings.restWhenConnected), findsOneWidget);
-      for (final gone in ['model', 'repeaters', 'settings', 'advanced']) {
+      expect(words(tester, 'link-todo'), 'Switch it on and hold it close to the phone.');
+      expect(words(tester, 'about-link'), 'Bluetooth');
+      expect(find.text('More shows here when the radio is connected.'), findsOneWidget);
+      for (final gone in ['about-model', 'about-firmware', 'radios-nearby', 'about-settings', 'advanced']) {
         expect(find.byKey(Key(gone)), findsNothing, reason: gone);
       }
-      expect(find.text('Change the name'), findsNothing);
+      expect(find.text('The name others see. Tap to change it.'), findsNothing);
+      await tapProfile(tester);
+      expect(find.byKey(const Key('name')), findsNothing, reason: 'the name is the radio\'s to keep');
       expect(find.text('Use another radio'), findsOneWidget);
+      expect(find.text('Licences'), findsOneWidget);
     });
 
     testWidgets('"Search for radios" opens the pairing and keeps the remembered radio', (tester) async {
@@ -399,7 +493,7 @@ void main() {
       rig.ble.adapterNow = BleAdapter.off;
       await openMyRadio(tester, rig);
       expect(words(tester, 'link'), 'Bluetooth is off.');
-      expect(words(tester, 'link-todo'), 'Switch it on to reach the radio. The radio is paired over Bluetooth.');
+      expect(words(tester, 'link-todo'), 'Switch Bluetooth on to reach your radio.');
       expect(find.textContaining('Tap to'), findsNothing);
     });
 
@@ -408,6 +502,7 @@ void main() {
       rig.box.connectError = const BleFailure(BleFailureKind.timeout);
       await openMyRadio(tester, rig);
       expect(words(tester, 'radio-name'), 'Radio without a name');
+      expect(find.descendant(of: find.byKey(const Key('profile')), matching: find.byIcon(Icons.person)), findsOneWidget);
     });
 
     testWidgets('it comes back while the screen is open, and the screen fills in', (tester) async {
@@ -418,7 +513,7 @@ void main() {
       await tester.runAsync(() async => rig.timers.elapse(const Duration(seconds: 1)));
       await settle(tester);
       expect(words(tester, 'radio-name'), 'Tall-7 Mobile');
-      expect(words(tester, 'link'), 'Connected. The radio is paired over Bluetooth.');
+      expect(words(tester, 'link'), 'Connected.');
       expect(find.text('Search for radios'), findsNothing);
       expect(find.text(Strings.restWhenConnected), findsNothing);
       expect(find.byKey(const Key('advanced')), findsOneWidget);
@@ -440,23 +535,28 @@ void main() {
       expect(find.text('Show'), findsOneWidget);
       await openAdvanced(tester);
       expect(find.text('Hide'), findsOneWidget);
-      for (final part in ['Region', 'Public key', 'Contacts']) {
+      for (final part in ['Region', 'Your radio\'s public address']) {
         expect(find.text(part), findsOneWidget);
       }
+      expect(find.byKey(const Key('contacts')), findsOneWidget);
+      expect(
+        find.text('In one area, the radios that pass messages on share a name, the region. A message marked with it stays in that area.'),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('advanced')), findsOneWidget, reason: 'no second corner inside');
       await openAdvanced(tester);
       expect(find.text('Region'), findsNothing);
       expect(find.text('Show'), findsOneWidget);
     });
 
-    testWidgets('the region in use and why: the country\'s, then learned from the repeaters', (tester) async {
+    testWidgets('the region in use and why: the country\'s, then heard from the radios nearby', (tester) async {
       final rig = await openRig(tester, kept: kept);
       await openMyRadio(tester, rig);
       await openAdvanced(tester);
-      expect(words(tester, 'region-in-use'), 'In use: se, the country\'s usual region.');
+      expect(words(tester, 'region-in-use'), 'In use: se, the usual one in this country.');
       expect(chosenOf(tester), ['region-automatic']);
       await hearRegion(tester, rig, 'se-xxx', repeater: 1);
-      expect(words(tester, 'region-in-use'), 'In use: se-xxx, learned from the repeaters nearby.');
+      expect(words(tester, 'region-in-use'), 'In use: se-xxx, heard from the radios nearby.');
       expect(chosenOf(tester), ['region-automatic']);
       for (final what in [Strings.regionAutomaticWhat, Strings.regionNoneWhat, Strings.regionRadioCannot, Strings.regionNamedWhat]) {
         expect(find.text(what), findsOneWidget);
@@ -467,7 +567,7 @@ void main() {
       final rig = await openRig(tester, kept: kept, country: null);
       await openMyRadio(tester, rig);
       await openAdvanced(tester);
-      expect(words(tester, 'region-in-use'), 'In use: no region. No repeater nearby has said one.');
+      expect(words(tester, 'region-in-use'), 'In use: none. No radio nearby has said one.');
     });
 
     testWidgets('"No region" takes the scope off the radio and is remembered', (tester) async {
@@ -477,13 +577,13 @@ void main() {
       await tapKey(tester, 'region-none');
       expect(rig.sent.where((f) => f[0] == cmdSetScope).last, [cmdSetScope]);
       expect(rig.radio.scope, isNull);
-      expect(words(tester, 'region-in-use'), 'In use: no region, chosen by you.');
+      expect(words(tester, 'region-in-use'), 'In use: none, chosen by you.');
       expect(chosenOf(tester), ['region-none']);
       await tester.runAsync(() => rig.app.settled);
       expect(await rig.store.loadOwnerScope(), const OwnerScope.noScope());
       // A repeater's region does not replace the owner's choice.
       await hearRegion(tester, rig, 'se-xxx', repeater: 1);
-      expect(words(tester, 'region-in-use'), 'In use: no region, chosen by you.');
+      expect(words(tester, 'region-in-use'), 'In use: none, chosen by you.');
       expect(rig.radio.scope, isNull);
     });
 
@@ -494,7 +594,7 @@ void main() {
       await tapKey(tester, 'region-none');
       await tapKey(tester, 'region-automatic');
       expect(rig.radio.scope, 'se');
-      expect(words(tester, 'region-in-use'), 'In use: se, the country\'s usual region.');
+      expect(words(tester, 'region-in-use'), 'In use: se, the usual one in this country.');
       expect(chosenOf(tester), ['region-automatic']);
       await tester.runAsync(() => rig.app.settled);
       expect(await rig.store.loadOwnerScope(), const OwnerScope.automatic());
@@ -566,7 +666,7 @@ void main() {
       await tapKey(tester, 'region-radio');
       expect(rig.sent.where((f) => f[0] == cmdSetScope).last, setScope('<auto>'));
       expect(rig.radio.learning, isTrue);
-      expect(words(tester, 'region-in-use'), 'The radio decides. It had se when Stafett last asked it.');
+      expect(words(tester, 'region-in-use'), 'The radio decides. It had se when Stafett last asked.');
       expect(chosenOf(tester), ['region-radio']);
       await tester.runAsync(() => rig.app.settled);
       expect(await rig.store.loadOwnerScope(), const OwnerScope.radioDecides());
@@ -583,7 +683,7 @@ void main() {
       final rig = await openRig(tester, kept: kept);
       await openMyRadio(tester, rig);
       await openAdvanced(tester);
-      expect(find.text('This radio\'s firmware cannot pick a region by itself.'), findsOneWidget);
+      expect(find.text('This radio cannot pick a region by itself.'), findsOneWidget);
       expect(find.text(Strings.regionRadioWhat), findsNothing);
       final sent = rig.sent.length;
       await tapKey(tester, 'region-radio');
@@ -599,7 +699,7 @@ void main() {
       await tester.runAsync(() async => rig.app.scope.letRadioDecide());
       await openMyRadio(tester, rig);
       await openAdvanced(tester);
-      expect(words(tester, 'region-in-use'), 'In use: se, the country\'s usual region.');
+      expect(words(tester, 'region-in-use'), 'In use: se, the usual one in this country.');
       expect(chosenOf(tester), ['region-automatic']);
       expect(rig.sent.where((f) => f[0] == cmdSetScope), [setScope('se')]);
     });
@@ -616,10 +716,10 @@ void main() {
       await tapKey(tester, 'region-automatic');
       expect(rig.radio.learning, isFalse);
       expect(rig.radio.scope, 'se');
-      expect(words(tester, 'region-in-use'), 'In use: se, the country\'s usual region.');
+      expect(words(tester, 'region-in-use'), 'In use: se, the usual one in this country.');
     });
 
-    testWidgets('the public key, and only it, as text that can be copied', (tester) async {
+    testWidgets('the public key, and only it, as "the radio\'s public address" that can be copied', (tester) async {
       String? copied;
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
         if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
@@ -632,7 +732,8 @@ void main() {
       const hex = 'a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf';
       expect(words(tester, 'public-key'), 'a0a1a2a3 a4a5a6a7 a8a9aaab acadaeaf b0b1b2b3 b4b5b6b7 b8b9babb bcbdbebf');
       expect(find.byKey(const Key('key-copied')), findsNothing);
-      await press(tester, 'Copy the key');
+      expect(find.textContaining('Also called its public key.'), findsOneWidget);
+      await press(tester, 'Copy the address');
       expect(copied, hex);
       expect(words(tester, 'key-copied'), 'Copied.');
       expect(rig.count(cmdExportPrivateKey), 0);
@@ -643,11 +744,13 @@ void main() {
       rig.radio.rest.contacts = [contactFrame(seed: 1, name: hill), contactFrame(seed: 40, name: lake)];
       await openMyRadio(tester, rig);
       await openAdvanced(tester);
-      expect(words(tester, 'contacts'), 'The radio holds 2 of 350 contacts.');
+      expect(words(tester, 'contacts'), 'People and radios your radio remembers: 2 of 350');
       expect(
-        find.text('When the list is 80 % full, Stafett removes the oldest ones you never wrote with, repeaters first.'),
+        find.text('When the list is 80 % full, Stafett removes the oldest ones you never wrote to. Radios that pass messages on go first.'),
         findsOneWidget,
       );
+      expect(find.textContaining('epeater'), findsNothing, reason: 'not in "Advanced" either');
+      expect(find.textContaining('ontacts'), findsNothing);
     });
   });
 
@@ -679,7 +782,7 @@ void main() {
       testWidgets('"Advanced" open with a learned region, ${mode.name}', (tester) async {
         await heard(tester);
         await openAdvanced(tester);
-        await tester.drag(find.byType(ListView), const Offset(0, -392));
+        await tester.drag(find.byType(ListView), const Offset(0, -428));
         await tester.pump();
         await golden(tester, 'advanced_learned');
       });
@@ -691,7 +794,32 @@ void main() {
         await tester.pump();
         await tester.enterText(find.byKey(const Key('region-name')), 'Se xxx!');
         await tester.pump();
+        // To the end of the list, in jumps: a drag past the end would stretch the picture.
+        final position = tester.state<ScrollableState>(find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first).position;
+        for (var i = 0; i < 4; i++) {
+          position.jumpTo(position.maxScrollExtent);
+          await tester.pump();
+        }
         await golden(tester, 'region_invalid');
+      });
+
+      testWidgets('the name open for a change, with little room left, ${mode.name}', (tester) async {
+        await heard(tester);
+        await tapProfile(tester);
+        await tester.enterText(find.byKey(const Key('name')), 'Tall-7 Mobile at the north cabin');
+        await tester.pump();
+        await golden(tester, 'rename');
+      });
+
+      testWidgets('a radio set for another area, and "Use another radio" pressed, ${mode.name}', (tester) async {
+        final rig = await openRig(tester, kept: kept);
+        rig.radio
+          ..frequencyKhz = 910525
+          ..spreadingFactor = 7
+          ..codingRate = 5;
+        await openMyRadio(tester, rig, mode: mode, tall: false);
+        await press(tester, 'Use another radio');
+        await golden(tester, 'other_area');
       });
 
       testWidgets('the radio out of reach, ${mode.name}', (tester) async {

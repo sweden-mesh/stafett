@@ -118,12 +118,26 @@ void main() {
       }
     });
 
-    testWidgets('a channel: "#" in ink on the quiet tone, whatever its name', (tester) async {
-      await tester.pumpWidget(inApp(const SenderPicture(name: 'Public', channel: true, size: 40)));
-      final box = tester.widget<Container>(find.descendant(of: find.byType(SenderPicture), matching: find.byType(Container)));
-      expect((box.decoration! as BoxDecoration).color, StafettColors.light.bubbleTheirs);
-      expect(tester.widget<Text>(find.text('#')).style!.color, StafettColors.light.ink);
-      expect(tester.getSize(find.byType(SenderPicture)), const Size(40, 40));
+    testWidgets('a group: two people drawn in ink on the quiet tone, whatever its name, and no "#"', (tester) async {
+      for (final name in ['Public', '#vandring']) {
+        await tester.pumpWidget(inApp(SenderPicture(name: name, channel: true, size: 40)));
+        final box = tester.widget<Container>(find.descendant(of: find.byType(SenderPicture), matching: find.byType(Container)));
+        expect((box.decoration! as BoxDecoration).color, StafettColors.light.bubbleTheirs);
+        final mark = tester.widget<CustomPaint>(find.byKey(const Key('group-mark')));
+        final painter = mark.painter! as GroupMarkPainter;
+        expect(painter.color, StafettColors.light.ink);
+        expect(painter.behind, StafettColors.light.bubbleTheirs);
+        expect(tester.getSize(find.byKey(const Key('group-mark'))), const Size(24, 24));
+        expect(find.descendant(of: find.byType(SenderPicture), matching: find.byType(Text)), findsNothing, reason: name);
+        expect(tester.getSize(find.byType(SenderPicture)), const Size(40, 40));
+      }
+    });
+
+    test('the group mark is drawn again only when a colour changes', () {
+      const mark = GroupMarkPainter(color: Color(0xFF000000), behind: Color(0xFFFFFFFF));
+      expect(mark.shouldRepaint(const GroupMarkPainter(color: Color(0xFF000000), behind: Color(0xFFFFFFFF))), isFalse);
+      expect(mark.shouldRepaint(const GroupMarkPainter(color: Color(0xFF111111), behind: Color(0xFFFFFFFF))), isTrue);
+      expect(mark.shouldRepaint(const GroupMarkPainter(color: Color(0xFF000000), behind: Color(0xFFEEEEEE))), isTrue);
     });
 
     testWidgets('a name with nothing to show gets the outline of a person', (tester) async {

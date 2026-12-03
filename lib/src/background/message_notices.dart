@@ -33,8 +33,8 @@ extension OpenedChats on ChatStore {
 ///
 /// The rules:
 /// - a stored incoming message is notified when [notifiesFor] says so. The notification's title is
-///   the conversation's name and its text the newest message, in a channel with the sender's name
-///   before it; from the second message on it says how many came;
+///   who wrote it: the conversation's name, and in a channel the sender's name and the channel's
+///   ("Name in Group"). Its text is the newest message; from the second on it says how many came;
 /// - a conversation that comes on the screen loses its notification and its count, also one left
 ///   in the phone's list by an earlier run of the app;
 /// - a message the store dropped as a duplicate never gets here: [AppState.arrivals] has none.
@@ -72,8 +72,8 @@ class MessageNotices {
     await notifier.showMessage(
       MessageNotice(
         conversation: id,
-        title: arrival.title,
-        text: sender == null ? arrival.text : Strings.fromSender(sender, arrival.text),
+        title: sender == null ? arrival.title : Strings.senderInGroup(sender, arrival.title),
+        text: arrival.text,
         count: count,
         countWords: count > 1 ? Strings.newMessages(count) : null,
         quiet: quiet,

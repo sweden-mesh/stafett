@@ -122,7 +122,7 @@ void main() {
       await back.pass(const Duration(seconds: 30));
       expect(back.app.status.isStarted, isTrue);
       expect(back.notifier.radioGone, isNull);
-      expect(back.notifier.service!.title, 'Connected to Räven.');
+      expect(back.notifier.service!.title, 'Connected to your radio.');
       await back.receive(directFrame(seed: 1, text: 'still there'));
       expect(back.notifier.messages.values.single.text, 'still there');
     });

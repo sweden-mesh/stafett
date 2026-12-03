@@ -19,7 +19,7 @@ void main() {
       expect(statusWords(status(LinkState.off), hasRadio: false), const StatusWords('No radio yet.'));
       expect(
         statusWords(status(LinkState.off), hasRadio: false, canPair: true),
-        const StatusWords('No radio yet. Tap to pair one.', tap: StatusTap.pairing),
+        const StatusWords('No radio yet. Tap to connect one.', tap: StatusTap.pairing),
       );
       expect(
         statusWords(status(LinkState.off), hasRadio: false, canOpenRadio: true),
@@ -81,9 +81,9 @@ void main() {
     test('a fault the person has to mend, with "Tap to fix." only when there is something to open', () {
       const words = {
         LinkFault.bluetoothOff: 'Bluetooth is off.',
-        LinkFault.staleBond: 'Pairing was lost.',
-        LinkFault.pairingRefused: 'Pairing was lost.',
-        LinkFault.permissionMissing: 'Stafett may not use Bluetooth.',
+        LinkFault.staleBond: 'The radio must be connected again.',
+        LinkFault.pairingRefused: 'The radio must be connected again.',
+        LinkFault.permissionMissing: 'Stafett cannot use Bluetooth.',
       };
       words.forEach((fault, said) {
         expect(statusWords(status(LinkState.off, fault: fault), hasRadio: true), StatusWords(said, isFault: true), reason: fault.name);

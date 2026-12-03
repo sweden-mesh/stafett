@@ -14,6 +14,7 @@ import 'src/firstrun/radios.dart';
 import 'src/firstrun/setup_advert.dart';
 import 'src/link/chosen_link.dart';
 import 'src/store/sqflite_chat_store.dart';
+import 'src/ui/licences.dart';
 import 'src/ui/screens/first_run_screen.dart';
 import 'src/ui/stafett_shell.dart';
 
@@ -26,6 +27,7 @@ const bool setupAdvertOn = bool.fromEnvironment(
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  registerLicences();
   final store = await SqfliteChatStore.open(databaseFactory, '${await getDatabasesPath()}/stafett.db');
   final radios = Radios.phone();
   final link = ChosenLink();

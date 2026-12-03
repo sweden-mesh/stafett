@@ -45,33 +45,40 @@ Color senderColor(BuildContext context, String name) {
   return senders[senderTone(name, senders.length)];
 }
 
-/// A round picture for a person or a channel, since nobody on the radio has a photo: the person's
-/// initials on the colour their name gets, or "#" for a channel. A screen reader passes it by; the
-/// name stands beside it.
+/// A round picture for a person or a group, since nobody on the radio has a photo: the person's
+/// initials on the colour their name gets, or two people drawn on the quiet tone for a group (what
+/// the radio calls a channel). A screen reader passes it by; the name stands beside it.
+///
+/// A group's picture has no "#": a hashtag group has one in its name already, and a group with a
+/// key of its own has none at all. The drawing says "several people" for both.
 class SenderPicture extends StatelessWidget {
   const SenderPicture({super.key, required this.name, this.size = Shape.picture, this.channel = false});
 
   final String name;
   final double size;
 
-  /// A channel's picture: "#" on the quiet tone, whatever the name.
+  /// A group's picture: two people on the quiet tone, whatever the name.
   final bool channel;
 
   @override
   Widget build(BuildContext context) {
     final colors = StafettColors.of(context);
-    final letters = channel ? '#' : initialsOf(name);
+    final letters = channel ? '' : initialsOf(name);
     final on = channel ? colors.ink : colors.paper;
+    final tone = channel ? colors.bubbleTheirs : senderColor(context, name);
     return ExcludeSemantics(
       child: Container(
         width: size,
         height: size,
         alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: channel ? colors.bubbleTheirs : senderColor(context, name),
-          shape: BoxShape.circle,
-        ),
-        child: letters.isEmpty
+        decoration: BoxDecoration(color: tone, shape: BoxShape.circle),
+        child: channel
+            ? CustomPaint(
+                key: const Key('group-mark'),
+                size: Size.square(size * 0.6),
+                painter: GroupMarkPainter(color: on, behind: tone),
+              )
+            : letters.isEmpty
             ? Icon(Icons.person, size: size * 0.6, color: on)
             : Text(
                 letters,
@@ -90,4 +97,45 @@ class SenderPicture extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Two people, one a little behind the other: a head and shoulders each, filled, on a grid of 24.
+/// The one in front has a rim in the colour behind it, so the two stay apart at any size.
+class GroupMarkPainter extends CustomPainter {
+  const GroupMarkPainter({required this.color, required this.behind});
+
+  final Color color;
+  final Color behind;
+
+  static Path _person(Offset head, double headRadius, Rect shoulders) => Path()
+    ..addOval(Rect.fromCircle(center: head, radius: headRadius))
+    ..addRRect(
+      RRect.fromRectAndCorners(
+        shoulders,
+        topLeft: Radius.circular(shoulders.width / 2),
+        topRight: Radius.circular(shoulders.width / 2),
+        bottomLeft: const Radius.circular(1),
+        bottomRight: const Radius.circular(1),
+      ),
+    );
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 24);
+    final fill = Paint()..color = color;
+    final back = _person(const Offset(16.5, 8), 3, const Rect.fromLTRB(11.5, 12.5, 21.5, 18));
+    final front = _person(const Offset(9, 8.5), 3.75, const Rect.fromLTRB(2.5, 13.5, 15.5, 20));
+    canvas.drawPath(back, fill);
+    canvas.drawPath(
+      front,
+      Paint()
+        ..color = behind
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5,
+    );
+    canvas.drawPath(front, fill);
+  }
+
+  @override
+  bool shouldRepaint(GroupMarkPainter old) => old.color != color || old.behind != behind;
 }

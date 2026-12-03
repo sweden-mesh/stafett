@@ -23,7 +23,7 @@ const staleBondWords =
 const bluetoothOffWords = 'Bluetooth is switched off on the phone.';
 const permissionMissingWords = 'The app is not allowed to use Bluetooth. Allow "Nearby devices" for it in the phone\'s settings.';
 const radioGoneWords = 'The radio dropped the link.';
-const notMeshCoreWords = 'This device does not answer as a MeshCore radio.';
+const notMeshCoreWords = 'This does not answer as a MeshCore radio.';
 
 /// What went wrong, from what the phone reported.
 ///

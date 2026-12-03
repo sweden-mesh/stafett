@@ -121,7 +121,7 @@ void main() {
       expect(find.text('Public'), findsOneWidget);
       expect(find.text('No messages yet'), findsOneWidget);
       expect(newChatButton, findsNothing);
-      expect(statusLine(tester), 'No radio yet. Tap to pair one.');
+      expect(statusLine(tester), 'No radio yet. Tap to connect one.');
       await tester.tap(find.byKey(const Key('status-line')));
       expect(pairings, 1, reason: 'the status line opens the pairing');
     });
@@ -330,7 +330,12 @@ void main() {
         expect(pictureOf(title).channel, isTrue, reason: title);
       }
       expect(find.descendant(of: rowOf(tall), matching: find.text('TM')), findsOneWidget);
-      expect(find.descendant(of: rowOf('Public'), matching: find.text('#')), findsOneWidget);
+      // A group's picture is two people drawn, with no "#": the name has it when it is a hashtag group.
+      for (final title in ['#vandring', 'Public']) {
+        expect(find.descendant(of: rowOf(title), matching: find.byKey(const Key('group-mark'))), findsOneWidget, reason: title);
+        expect(find.descendant(of: rowOf(title), matching: find.text('#')), findsNothing, reason: title);
+      }
+      expect(find.text('#vandring'), findsOneWidget, reason: 'the name is shown as the radio has it');
       final picture = find.descendant(of: rowOf(tall), matching: find.byType(SenderPicture));
       expect(tester.getTopLeft(picture).dx, Space.m);
       expect(tester.getTopLeft(find.text(tall)).dx, Space.m + Shape.pictureList + Space.m, reason: 'the name starts after the picture');

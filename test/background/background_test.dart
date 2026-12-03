@@ -198,17 +198,20 @@ void main() {
       expect(await unread(back, pratId), 1);
     });
 
-    test('a channel that was opened once notifies, with the sender before the text', () async {
+    test('a channel that was opened once notifies, as "Name in Group" with the message as its text', () async {
       final back = await Back.open();
       final chat = Chat(back.app, pratId);
       await chat.open();
       await chat.close();
       await back.receive(onPrat('Bo: anyone there'));
       final notice = back.notifier.messages[pratId]!;
-      expect(notice.title, '#prat');
-      expect(notice.text, 'Bo: anyone there');
+      expect(notice.title, 'Bo in #prat');
+      expect(notice.text, 'anyone there');
+      // A text that carried no name: the group alone is the title.
       await back.receive(onPrat('no name here', time: 1700000301));
+      expect(back.notifier.messages[pratId]!.title, '#prat');
       expect(back.notifier.messages[pratId]!.text, 'no name here');
+      expect(back.notifier.messages[pratId]!.countWords, '2 new messages');
     });
 
     test('the opened mark is kept in the store: a channel opened in an earlier run notifies', () async {
@@ -309,29 +312,37 @@ void main() {
 
     test('the words: what happened, then what to do, for each fault', () {
       expect(
-        radioGoneWords(LinkFault.outOfRange, 'Räven'),
-        const NoticeWords('Radio out of reach', 'Räven has been out of reach for 2 minutes. Switch it on and hold it close to the phone.'),
+        radioGoneWords(LinkFault.outOfRange),
+        const NoticeWords('Your radio is out of reach', 'Switch it on and hold it close to the phone. Stafett then connects by itself.'),
       );
-      expect(radioGoneWords(LinkFault.radioGone, 'Räven'), radioGoneWords(LinkFault.outOfRange, 'Räven'));
-      expect(radioGoneWords(LinkFault.other, 'Räven'), radioGoneWords(null, 'Räven'));
-      expect(radioGoneWords(LinkFault.outOfRange, null).text, startsWith('The radio has been out of reach'));
-      expect(radioGoneWords(LinkFault.outOfRange, '').text, startsWith('The radio has been'));
+      expect(radioGoneWords(LinkFault.radioGone), radioGoneWords(LinkFault.outOfRange));
+      expect(radioGoneWords(LinkFault.other), radioGoneWords(LinkFault.outOfRange));
+      expect(radioGoneWords(null), radioGoneWords(LinkFault.outOfRange));
       expect(
-        radioGoneWords(LinkFault.bluetoothOff, 'Räven'),
-        const NoticeWords('Bluetooth is off', 'Räven cannot be reached. Switch Bluetooth on.'),
+        radioGoneWords(LinkFault.bluetoothOff),
+        const NoticeWords('Bluetooth is off', 'Stafett cannot reach your radio. Switch Bluetooth on.'),
       );
       expect(
-        radioGoneWords(LinkFault.staleBond, 'Räven'),
-        const NoticeWords('Pairing was lost', 'Räven cannot be reached. Open Stafett and search for radios to pair it again.'),
+        radioGoneWords(LinkFault.staleBond),
+        const NoticeWords('Your radio must be connected again', 'Open Stafett to fix it.'),
       );
-      expect(radioGoneWords(LinkFault.pairingRefused, 'Räven'), radioGoneWords(LinkFault.staleBond, 'Räven'));
+      expect(radioGoneWords(LinkFault.pairingRefused), radioGoneWords(LinkFault.staleBond));
       expect(
-        radioGoneWords(LinkFault.permissionMissing, 'Räven'),
-        const NoticeWords(
-          'Stafett may not use Bluetooth',
-          'Räven cannot be reached. Open Stafett, search for radios, and allow it when Android asks.',
-        ),
+        radioGoneWords(LinkFault.permissionMissing),
+        const NoticeWords('Stafett cannot use Bluetooth', 'Open Stafett and allow it when the phone asks.'),
       );
+    });
+
+    test('no word of them is a radio person\'s, shouts, or names the radio by the name others call the person', () {
+      for (final fault in [...LinkFault.values, null]) {
+        final words = radioGoneWords(fault);
+        final all = '${words.title} ${words.text}'.toLowerCase();
+        for (final never in ['pair', 'android', 'repeater', 'node', 'device', '!', 'error', 'warning', 'lost']) {
+          expect(all.contains(never), isFalse, reason: '$never in "$all"');
+        }
+        expect(words.title.endsWith('.'), isFalse, reason: 'a title, not a sentence');
+        expect(words.text!.endsWith('.'), isTrue);
+      }
     });
 
     test('the grace time is 2 minutes: longer than the quick tries of the reconnect schedule take', () {
@@ -350,7 +361,7 @@ void main() {
       expect(back.notifier.radioGone, isNull);
       expect(back.background.radioGone.said, isFalse);
       await back.pass(const Duration(milliseconds: 1));
-      expect(back.notifier.radioGone, radioGoneWords(LinkFault.radioGone, 'Räven'));
+      expect(back.notifier.radioGone, radioGoneWords(LinkFault.radioGone));
       expect(back.background.radioGone.said, isTrue);
     });
 
@@ -374,7 +385,7 @@ void main() {
       await expectLater(back.app.connect(), throwsA(isA<LinkException>()));
       await back.settle();
       await back.pass(const Duration(seconds: 20));
-      expect(back.notifier.radioGone, radioGoneWords(LinkFault.bluetoothOff, 'Räven'), reason: 'the fault it has then');
+      expect(back.notifier.radioGone, radioGoneWords(LinkFault.bluetoothOff), reason: 'the fault it has then');
       await back.pass(const Duration(minutes: 5));
       expect(back.notifier.said('radio gone:'), hasLength(1), reason: 'one wait, however many tries');
     });
@@ -461,9 +472,9 @@ void main() {
   });
 
   group('what the service\'s notification says', () {
-    test('the status line\'s words, with the radio\'s name when connected', () {
-      expect(serviceWords(status(LinkState.connected, name: 'Räven', repeaters: 3)), const NoticeWords('Connected to Räven.'));
-      expect(serviceWords(status(LinkState.connected, name: '')), const NoticeWords('Connected.'));
+    test('one short line when connected, without the radio\'s name; else the status line\'s words', () {
+      expect(serviceWords(status(LinkState.connected, name: 'Räven', repeaters: 3)), const NoticeWords('Connected to your radio.'));
+      expect(serviceWords(status(LinkState.connected, name: '')), const NoticeWords('Connected to your radio.'));
       expect(serviceWords(status(LinkState.connected)), const NoticeWords('Connecting…'));
       expect(serviceWords(status(LinkState.connecting)), const NoticeWords('Connecting…'));
       expect(serviceWords(status(LinkState.connecting, name: 'Räven')), const NoticeWords('Connecting to Räven…'));
@@ -479,13 +490,13 @@ void main() {
       }
       expect(
         serviceWords(status(LinkState.off, fault: LinkFault.bluetoothOff)),
-        const NoticeWords('Bluetooth is off.', 'Switch it on to reach the radio.'),
+        const NoticeWords('Bluetooth is off.', 'Switch Bluetooth on to reach your radio.'),
       );
-      expect(serviceWords(status(LinkState.off, fault: LinkFault.staleBond)), const NoticeWords('Pairing was lost.', 'Open Stafett to fix it.'));
-      expect(serviceWords(status(LinkState.off, fault: LinkFault.pairingRefused)), const NoticeWords('Pairing was lost.', 'Open Stafett to fix it.'));
+      expect(serviceWords(status(LinkState.off, fault: LinkFault.staleBond)), const NoticeWords('The radio must be connected again.', 'Open Stafett to fix it.'));
+      expect(serviceWords(status(LinkState.off, fault: LinkFault.pairingRefused)), const NoticeWords('The radio must be connected again.', 'Open Stafett to fix it.'));
       expect(
         serviceWords(status(LinkState.off, fault: LinkFault.permissionMissing)),
-        const NoticeWords('Stafett may not use Bluetooth.', 'Open Stafett to fix it.'),
+        const NoticeWords('Stafett cannot use Bluetooth.', 'Open Stafett to fix it.'),
       );
     });
 
@@ -513,7 +524,7 @@ void main() {
       expect(back.notifier.service, const NoticeWords('Not connected.'));
       expect(await back.app.connect(), isTrue);
       await back.settle();
-      expect(back.notifier.service, const NoticeWords('Connected to Räven.'));
+      expect(back.notifier.service, const NoticeWords('Connected to your radio.'));
       back.b.link.drop();
       await back.settle();
       expect(back.notifier.service!.title, 'Radio out of reach. Trying again.');

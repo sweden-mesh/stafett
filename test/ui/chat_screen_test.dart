@@ -852,7 +852,7 @@ void main() {
   });
 
   group('the top bar', () {
-    testWidgets('a channel: a back arrow, a picture with "#", the name, and "Group" under it', (tester) async {
+    testWidgets('a channel: a back arrow, the picture of a group, the name, and "Group" under it', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await threeSenders(scene);
       await openChat(tester, scene, '#vandring');
@@ -862,7 +862,8 @@ void main() {
       expect(find.descendant(of: find.byType(AppBar), matching: find.text('Group')), findsOneWidget);
       final picture = find.descendant(of: find.byType(AppBar), matching: find.byType(SenderPicture));
       expect(tester.widget<SenderPicture>(picture).channel, isTrue);
-      expect(find.descendant(of: picture, matching: find.text('#')), findsOneWidget);
+      expect(find.descendant(of: picture, matching: find.byKey(const Key('group-mark'))), findsOneWidget);
+      expect(find.descendant(of: picture, matching: find.byType(Text)), findsNothing, reason: 'the "#" is in the name only');
       expect(tester.getSize(picture), const Size(40, 40));
       expect(tester.getRect(picture).right, lessThan(tester.getRect(find.text('#vandring')).left));
       expect(tester.getRect(find.text('Group')).top, greaterThanOrEqualTo(tester.getRect(find.text('#vandring')).bottom));

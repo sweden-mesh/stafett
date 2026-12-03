@@ -24,19 +24,17 @@ LinkHealth linkHealth(AppStatus status) {
   return LinkHealth.down;
 }
 
-/// What the "radio disconnected" notification says: what happened, then what to do.
-NoticeWords radioGoneWords(LinkFault? fault, String? radioName) {
-  final name = radioName == null || radioName.isEmpty ? Strings.theRadio : radioName;
-  return switch (fault) {
-    LinkFault.bluetoothOff => NoticeWords(Strings.goneBluetoothOff, Strings.goneBluetoothOffDo(name)),
-    LinkFault.staleBond || LinkFault.pairingRefused => NoticeWords(Strings.gonePairingLost, Strings.gonePairingLostDo(name)),
-    LinkFault.permissionMissing => NoticeWords(Strings.goneNotAllowed, Strings.goneNotAllowedDo(name)),
-    LinkFault.outOfRange || LinkFault.radioGone || LinkFault.other || null => NoticeWords(
-      Strings.goneOutOfReach,
-      Strings.goneOutOfReachDo(name, RadioGone.grace.inMinutes),
-    ),
-  };
-}
+/// What the "radio disconnected" notification says: what happened, then what to do. The radio is
+/// "your radio" and not its name: the name is what other people call the person.
+NoticeWords radioGoneWords(LinkFault? fault) => switch (fault) {
+  LinkFault.bluetoothOff => const NoticeWords(Strings.goneBluetoothOff, Strings.goneBluetoothOffDo),
+  LinkFault.staleBond || LinkFault.pairingRefused => const NoticeWords(Strings.gonePairingLost, Strings.gonePairingLostDo),
+  LinkFault.permissionMissing => const NoticeWords(Strings.goneNotAllowed, Strings.goneNotAllowedDo),
+  LinkFault.outOfRange || LinkFault.radioGone || LinkFault.other || null => const NoticeWords(
+    Strings.goneOutOfReach,
+    Strings.goneOutOfReachDo,
+  ),
+};
 
 /// Says once that the radio is gone, when a link that worked has been down for [grace].
 ///
@@ -81,9 +79,6 @@ class RadioGone {
   bool _worked = false;
   bool _said = false;
 
-  /// The radio's name when the link last worked: a link that is down has none to give.
-  String? _name;
-
   /// The notification is showing.
   bool get said => _said;
 
@@ -91,7 +86,6 @@ class RadioGone {
     switch (linkHealth(status)) {
       case LinkHealth.working:
         _worked = true;
-        _name = status.radioName;
         _end();
       case LinkHealth.closed:
         _worked = false;
@@ -107,7 +101,7 @@ class RadioGone {
     final status = app.status;
     if (linkHealth(status) != LinkHealth.down) return;
     _said = true;
-    notifier.showRadioGone(radioGoneWords(status.fault, _name));
+    notifier.showRadioGone(radioGoneWords(status.fault));
   }
 
   void _end() {

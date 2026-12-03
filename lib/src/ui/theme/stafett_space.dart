@@ -28,6 +28,13 @@ abstract final class Shape {
   static const double picture = 32;
   static const double pictureLarge = 40;
 
+  /// The round picture at the top of "My radio", as a chat app's profile has one.
+  static const double pictureProfile = 72;
+
+  /// The switch as this app draws one: a track round at both ends, and a round knob in it.
+  static const double switchWidth = 52;
+  static const double switchHeight = 32;
+
   /// The corner of one bar of the delivery mark.
   static const double markCorner = 1.5;
 

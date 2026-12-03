@@ -94,7 +94,7 @@ void main() {
       await tester.runAsync(() => alone.store.keepConversation(ConversationId.channel(publicSlot), title: 'Public'));
       await showShell(tester, alone);
       expect(find.byKey(const Key('welcome')), findsNothing);
-      expect(statusLine(tester), 'No radio yet. Tap to pair one.');
+      expect(statusLine(tester), 'No radio yet. Tap to connect one.');
     });
   });
 
@@ -1098,7 +1098,7 @@ void main() {
       final rig = await openRig(tester);
       await tester.runAsync(() => rig.store.keepConversation(ConversationId.channel(publicSlot), title: 'Public'));
       await showShell(tester, rig);
-      expect(statusLine(tester), 'No radio yet. Tap to pair one.');
+      expect(statusLine(tester), 'No radio yet. Tap to connect one.');
       await tester.tap(find.byKey(const Key('status-line')));
       await settle(tester);
       await tester.pump(const Duration(seconds: 1));

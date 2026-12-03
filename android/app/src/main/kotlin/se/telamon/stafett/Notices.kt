@@ -53,6 +53,8 @@ class Notices(private val activity: Activity, messenger: BinaryMessenger) : Meth
                     .setOngoing(true)
                     .setOnlyAlertOnce(true)
                     .setShowWhen(false)
+                    // Not on the lock screen: it is no news.
+                    .setVisibility(Notification.VISIBILITY_SECRET)
                     .setCategory(Notification.CATEGORY_SERVICE)
                     .setContentIntent(opens(null))
                     .build()
@@ -89,6 +91,12 @@ class Notices(private val activity: Activity, messenger: BinaryMessenger) : Meth
         val made = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val made = NotificationChannel(channelId, call.argument<String>("channelName"), importance)
             made.description = call.argument<String>("channelAbout")
+            if (importance == NotificationManager.IMPORTANCE_LOW) {
+                // The notice of the service is as quiet as Android lets one be: no sound (low is the
+                // lowest a foreground service may have), no dot on the app's icon, not on the lock screen.
+                made.setShowBadge(false)
+                made.lockscreenVisibility = Notification.VISIBILITY_SECRET
+            }
             manager.createNotificationChannel(made)
             Notification.Builder(activity, channelId)
         } else {

@@ -27,6 +27,9 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # The font's licence, for the licences page.
+  assets:
+    - assets/fonts/OFL.txt
   fonts:
     - family: Atkinson Hyperlegible Next
       fonts:

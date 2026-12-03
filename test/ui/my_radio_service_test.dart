@@ -65,6 +65,14 @@ Future<void> openMyRadio(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 1));
 }
 
+/// The switch as it is drawn: the knob at the right on a filled track, or at the left.
+bool isOn(WidgetTester tester) {
+  final on = find.byKey(const Key('service-on')).evaluate().length;
+  final off = find.byKey(const Key('service-off')).evaluate().length;
+  expect(on + off, 1, reason: 'one switch, in one state');
+  return on == 1;
+}
+
 String text(WidgetTester tester, String key) {
   final keyed = find.byKey(Key(key));
   final words = tester.widget(keyed) is Text ? keyed : find.descendant(of: keyed, matching: find.byType(Text));
@@ -85,15 +93,14 @@ void main() {
     testWidgets('is on from the start, and says what that means and what off would', (tester) async {
       final phone = await openPhone(tester);
       await openMyRadio(tester);
-      expect(find.text('Stay connected in the background'), findsOneWidget);
-      expect(text(tester, 'service-state'), 'On');
+      expect(find.text('Keep connected in the background'), findsOneWidget);
+      expect(isOn(tester), isTrue);
       expect(
         text(tester, 'service-what'),
-        'Messages come in with the screen off too, and Android shows one notification for it. '
-        'Switched off, they come in only while Stafett is open. '
-        'After the phone is restarted, Stafett connects when you open it.',
+        'Messages come in while the screen is off, and the phone shows one quiet notification for it.',
       );
-      expect(phone.notifier.service!.title, 'Connected to Tall-7 Mobile.');
+      expect(phone.notifier.service!.title, 'Connected to your radio.');
+      expect(phone.notifier.service!.text, isNull, reason: 'one short line, and nothing more');
       expect(find.byKey(const Key('notifications-refused')), findsNothing);
     });
 
@@ -102,13 +109,13 @@ void main() {
       await openMyRadio(tester);
       await tester.tap(find.byKey(const Key('service-switch')));
       await settle(tester);
-      expect(text(tester, 'service-state'), 'Off');
+      expect(isOn(tester), isFalse);
       expect(text(tester, 'service-what'), 'Messages come in only while Stafett is open.');
       expect(phone.notifier.service, isNull);
       expect(phone.background.service.on, isFalse);
       await tester.tap(find.byKey(const Key('service-switch')));
       await settle(tester);
-      expect(text(tester, 'service-state'), 'On');
+      expect(isOn(tester), isTrue);
       expect(phone.notifier.service, isNotNull);
     });
 
@@ -132,7 +139,7 @@ void main() {
       final background = (await tester.runAsync(() => Background.start(rig.app, rig.link, notifier, newTimer: rig.timers.call)))!;
       await showShell(tester, rig, background: background);
       await openMyRadio(tester);
-      expect(text(tester, 'service-state'), 'On');
+      expect(isOn(tester), isTrue);
       expect(notifier.service!.title, 'Radio out of reach. Trying again.');
     });
 
@@ -157,17 +164,20 @@ void main() {
   });
 
   group('notifications that were refused', () {
-    testWidgets('one sentence says what that costs, and a button opens the phone\'s settings', (tester) async {
+    testWidgets('one sentence says what that costs, and "Open settings" opens the phone\'s settings', (tester) async {
       final phone = await openPhone(tester, notifications: false);
       await openMyRadio(tester);
-      expect(
-        text(tester, 'notifications-refused'),
-        'Stafett may not show notifications, so a new message shows only when you open the app. '
-        'They are allowed in the phone\'s settings.',
-      );
+      expect(text(tester, 'notifications-refused'), 'Notifications are off, so you see a new message only when you open Stafett.');
       await press(tester, 'Open settings');
       expect(phone.rig.permissions.calls, ['openAppSettings']);
-      expect(text(tester, 'service-state'), 'On', reason: 'the app works without them');
+      expect(isOn(tester), isTrue, reason: 'the app works without them');
+    });
+
+    testWidgets('while they are allowed, the screen says nothing about notifications', (tester) async {
+      await openPhone(tester);
+      await openMyRadio(tester);
+      expect(find.textContaining('otification'), findsOneWidget, reason: 'only the switch\'s sentence');
+      expect(find.text('Open settings'), findsNothing);
     });
 
     testWidgets('allowed in the settings: the sentence goes when the app is in front again', (tester) async {
@@ -294,5 +304,15 @@ void main() {
       expect(words.contains('!'), isFalse, reason: words);
     }
     expect(Strings.newMessages(3), '3 new messages');
+  });
+
+  test('the two kinds of notification have plain names in the phone\'s settings', () {
+    expect(Strings.messagesChannel, 'New messages');
+    expect(Strings.serviceChannel, 'Staying connected to your radio');
+    for (final words in [Strings.messagesChannel, Strings.serviceChannel, Strings.messagesChannelAbout, Strings.serviceChannelAbout]) {
+      for (final never in ['Connection', 'service', 'channel', 'silent', 'foreground']) {
+        expect(words.contains(never), isFalse, reason: '$never in "$words"');
+      }
+    }
   });
 }
