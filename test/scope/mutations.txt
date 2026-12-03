@@ -1,0 +1,169 @@
+lib/src/scope/scope_engine.dart
+----
+if (n * 2 > total) majority = region;
+----
+if (n * 2 >= total) majority = region;
+----
+test/scope/scope_engine_test.dart
+====
+lib/src/scope/scope_engine.dart
+----
+_votes.removeWhere((_, v) => now - v.at > voteWindow);
+    final count
+----
+_votes.removeWhere((_, v) => now - v.at >= voteWindow);
+    final count
+----
+test/scope/scope_engine_test.dart
+====
+lib/src/scope/scope_engine.dart
+----
+now - _lastAnnouncement! > silenceLimit
+----
+now - _lastAnnouncement! >= silenceLimit
+----
+test/scope/scope_engine_test.dart
+====
+lib/src/scope/scope_engine.dart
+----
+static const int missesToDrop = 2;
+----
+static const int missesToDrop = 1;
+----
+test/scope/scope_engine_test.dart
+====
+lib/src/scope/scope_engine.dart
+----
+if (!relaying) return;
+----
+if (!relaying) {}
+----
+test/scope/scope_engine_test.dart
+====
+lib/src/scope/scope_engine.dart
+----
+now - _lastRelayHeard! <= relayHeardWindow
+----
+now - _lastRelayHeard! <= relayHeardWindow * 2
+----
+test/scope/scope_engine_test.dart
+====
+lib/src/scope/scope_engine.dart
+----
+_blockedUntil[inUse] = now + blockTime;
+----
+_blockedUntil[inUse] = now;
+----
+test/scope/scope_engine_test.dart
+====
+lib/src/scope/scope_engine.dart
+----
+if (now >= until) {
+----
+if (now > until) {
+----
+test/scope/scope_engine_test.dart
+====
+lib/src/scope/scope_engine.dart
+----
+if (repeated || inUse == null) {
+----
+if (inUse == null) {
+----
+test/scope/scope_engine_test.dart
+====
+lib/src/scope/scope_engine.dart
+----
+if (_chosen != null) return; // the owner's choice
+----
+if (false) return; // the owner's choice
+----
+test/scope/scope_engine_test.dart
+====
+lib/src/scope/scope_engine.dart
+----
+if (_learned != null && count.containsKey(_learned)) return;
+----
+if (false) return;
+----
+test/scope/scope_engine_test.dart
+====
+lib/src/scope/scope_engine.dart
+----
+final bySnr = snr[b]!.compareTo(snr[a]!);
+----
+final bySnr = snr[a]!.compareTo(snr[b]!);
+----
+test/scope/scope_engine_test.dart
+====
+lib/src/scope/scope_engine.dart
+----
+return bySnr != 0 ? bySnr : a.compareTo(b);
+----
+return bySnr != 0 ? bySnr : b.compareTo(a);
+----
+test/scope/scope_engine_test.dart
+====
+lib/src/scope/scope_engine.dart
+----
+if (country != null && !_blocked(country, now))
+----
+if (country != null)
+----
+test/scope/scope_engine_test.dart
+====
+lib/src/scope/scope_engine.dart
+----
+if (!_blocked(v.region, now)) count
+----
+if (true) count
+----
+test/scope/scope_engine_test.dart
+====
+lib/src/scope/scope_engine.dart
+----
+if (_learned == inUse) _learned = null;
+----
+if (false) _learned = null;
+----
+test/scope/scope_engine_test.dart
+====
+lib/src/scope/region_announcement.dart
+----
+frame[1].toSigned(8) / 4
+----
+frame[1] / 4
+----
+test/scope/scope_engine_test.dart
+====
+lib/src/scope/region_announcement.dart
+----
+payload[0] != typeRegionAnswer
+----
+payload[0] == 0
+----
+test/scope/scope_engine_test.dart
+====
+lib/src/scope/region_announcement.dart
+----
+payload.length < 12 + length
+----
+payload.length < 11 + length
+----
+test/scope/scope_engine_test.dart
+====
+lib/src/scope/region_announcement.dart
+----
+if (!_name.hasMatch(name)) return null;
+----
+if (false) return null;
+----
+test/scope/scope_engine_test.dart
+====
+lib/src/scope/region_announcement.dart
+----
+payload.sublist(5, 9)
+----
+payload.sublist(4, 8)
+----
+test/scope/scope_engine_test.dart

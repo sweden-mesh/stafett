@@ -1,0 +1,171 @@
+import 'country_scopes.dart';
+import 'region_announcement.dart';
+
+/// Where the scope in use came from.
+enum ScopeSource {
+  /// The owner chose it under "Advanced". Nothing replaces it.
+  chosen,
+
+  /// The repeaters nearby announce it.
+  learned,
+
+  /// The country's documented default, used while no repeater announces a region.
+  country,
+
+  /// No scope: messages go to everyone who relays unscoped traffic.
+  none,
+}
+
+class ScopeChoice {
+  const ScopeChoice(this.scope, this.source);
+
+  /// The region's name, or null for no scope.
+  final String? scope;
+  final ScopeSource source;
+
+  @override
+  bool operator ==(Object other) => other is ScopeChoice && other.scope == scope && other.source == source;
+
+  @override
+  int get hashCode => Object.hash(scope, source);
+
+  @override
+  String toString() => '${scope ?? '*'} ($source)';
+}
+
+/// Decides which scope the radio's messages carry. No I/O and no clock of its own: the caller passes
+/// the time in milliseconds from any steady clock, and sets the radio's default scope when [choice]
+/// changes.
+///
+/// The rules are those of the lou-22 companion firmware, so the app and such a radio agree:
+/// - every repeater has one vote, its latest announcement, for [voteWindow];
+/// - a region with more than half of the votes is taken at once; without such a majority the
+///   region in use is kept while it still has a vote;
+/// - with no announcement for [silenceLimit] the learned region is dropped;
+/// - two flood messages in a row that no repeater repeats, while repeaters are heard relaying, drop
+///   the scope in use at once and block it for [blockTime]. Nothing is sent again.
+/// Below a learned region comes the country's default, and below that no scope.
+class ScopeEngine {
+  ScopeEngine({this.countryCode, String? chosen}) : _chosen = chosen;
+
+  static const int voteWindow = 30 * 60 * 1000;
+  static const int silenceLimit = 3 * 60 * 60 * 1000;
+  static const int blockTime = 30 * 60 * 1000;
+  static const int repeatWait = 15 * 1000;
+  static const int relayHeardWindow = 10 * 60 * 1000;
+  static const int missesToDrop = 2;
+
+  /// The phone's country, ISO 3166-1 alpha-2, or null when unknown.
+  String? countryCode;
+
+  String? _chosen;
+  String? _learned;
+  int? _lastAnnouncement;
+  int? _lastRelayHeard;
+  int _misses = 0;
+  final Map<String, _Vote> _votes = {};
+  final Map<String, int> _blockedUntil = {};
+
+  /// The owner's own choice under "Advanced"; null hands the decision back to the engine.
+  set chosen(String? scope) => _chosen = (scope == null || scope.isEmpty) ? null : scope;
+
+  /// A repeater announced its region.
+  void heardAnnouncement(RegionAnnouncement a, int now) {
+    _votes[a.repeater] = _Vote(a.region, a.snr, now);
+    _lastAnnouncement = now;
+    _elect(now);
+  }
+
+  /// Some repeater was heard relaying any packet. Without this, a missing repeat proves nothing:
+  /// there may be no repeater in range at all.
+  void heardRelay(int now) => _lastRelayHeard = now;
+
+  /// The outcome of one flood message sent with the scope in use: was a repeat of it heard within
+  /// [repeatWait]? Call it once per message, [repeatWait] after sending.
+  void floodOutcome({required bool repeated, required int now}) {
+    final inUse = choice(now).scope;
+    if (repeated || inUse == null) {
+      _misses = 0;
+      return;
+    }
+    final relaying = _lastRelayHeard != null && now - _lastRelayHeard! <= relayHeardWindow;
+    if (!relaying) return;
+    _misses += 1;
+    if (_misses < missesToDrop) return;
+    _misses = 0;
+    if (_chosen != null) return; // the owner's choice is never dropped, only reported by the caller
+    _blockedUntil[inUse] = now + blockTime;
+    if (_learned == inUse) _learned = null;
+  }
+
+  /// The scope to use now.
+  ScopeChoice choice(int now) {
+    if (_chosen != null) return ScopeChoice(_chosen, ScopeSource.chosen);
+    _expire(now);
+    if (_learned != null) return ScopeChoice(_learned, ScopeSource.learned);
+    final country = scopeFor(countryCode);
+    if (country != null && !_blocked(country, now)) return ScopeChoice(country, ScopeSource.country);
+    return const ScopeChoice(null, ScopeSource.none);
+  }
+
+  /// The country table (country_scopes.dart); replaceable in tests.
+  String? Function(String? countryCode) scopeFor = scopeForCountry;
+
+  bool _blocked(String scope, int now) {
+    final until = _blockedUntil[scope];
+    if (until == null) return false;
+    if (now >= until) {
+      _blockedUntil.remove(scope);
+      return false;
+    }
+    return true;
+  }
+
+  void _expire(int now) {
+    _votes.removeWhere((_, v) => now - v.at > voteWindow);
+    if (_learned != null && _lastAnnouncement != null && now - _lastAnnouncement! > silenceLimit) {
+      _learned = null;
+    }
+  }
+
+  void _elect(int now) {
+    _votes.removeWhere((_, v) => now - v.at > voteWindow);
+    final count = <String, int>{};
+    for (final v in _votes.values) {
+      if (!_blocked(v.region, now)) count[v.region] = (count[v.region] ?? 0) + 1;
+    }
+    if (count.isEmpty) return;
+    final total = count.values.fold(0, (a, b) => a + b);
+    String? majority;
+    count.forEach((region, n) {
+      if (n * 2 > total) majority = region;
+    });
+    if (majority != null) {
+      if (majority != _learned) _misses = 0;
+      _learned = majority;
+      return;
+    }
+    if (_learned != null && count.containsKey(_learned)) return; // no majority: keep what is in use
+    // Nothing in use and no majority: the most votes, then the strongest signal, then the name.
+    final snr = <String, double>{};
+    for (final v in _votes.values) {
+      snr[v.region] = (snr[v.region] ?? 0) + v.snr;
+    }
+    final ranked = count.keys.toList()
+      ..sort((a, b) {
+        final byCount = count[b]!.compareTo(count[a]!);
+        if (byCount != 0) return byCount;
+        final bySnr = snr[b]!.compareTo(snr[a]!);
+        return bySnr != 0 ? bySnr : a.compareTo(b);
+      });
+    _learned = ranked.first;
+    _misses = 0;
+  }
+}
+
+class _Vote {
+  const _Vote(this.region, this.snr, this.at);
+  final String region;
+  final double snr;
+  final int at;
+}
