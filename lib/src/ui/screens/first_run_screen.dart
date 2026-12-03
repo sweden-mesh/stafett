@@ -57,7 +57,8 @@ enum _Settings { app, bluetooth }
 /// The first run, from "which radio" to the conversations list: the Bluetooth permission, the list
 /// of radios found, the connection, and then what a new radio still needs. Each part is shown
 /// only when there is something to ask or say:
-/// - the sentence before Android's Bluetooth question, while the permission is not given;
+/// - the sentence before Android's Bluetooth question (on Android 11 and older, its location
+///   question), while the permission is not given;
 /// - the sentence before Android's notification question, once;
 /// - the name, once per radio, while the radio has the name the firmware gave it;
 /// - the radio's settings, when they are not the usual ones in the phone's country;
@@ -91,6 +92,9 @@ class _FirstRunScreenState extends State<FirstRunScreen> {
   bool _scanning = false;
   bool _busy = false;
   bool _forGood = false;
+
+  /// Android 11 and older: the question before the search is about location.
+  bool _needsLocation = false;
   String _target = '';
   bool _targetUsb = false;
   _Fault? _fault;
@@ -132,6 +136,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> {
   // Finding the radio.
 
   Future<void> _begin() async {
+    _needsLocation = await _permissions.scanNeedsLocation();
     if (await _permissions.hasBluetooth()) {
       await _search();
     } else {
@@ -376,7 +381,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> {
       _Stage.why => _Page(
         headline: Strings.findRadio,
         parts: [
-          _Words(Strings.bluetoothWhy, style: body),
+          _Words(_needsLocation ? Strings.locationWhy : Strings.bluetoothWhy, style: body),
           ..._usbRows(hint: false),
         ],
         main: _Action(Strings.searchForRadios, _busy ? null : _askBluetooth),

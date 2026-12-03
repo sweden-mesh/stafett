@@ -1,6 +1,7 @@
 package se.telamon.stafett
 
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
 import com.meshcore.meshcore_open.MeshcoreUsbFunctions
 import io.flutter.embedding.android.FlutterActivity
@@ -16,14 +17,17 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         usbFunctions.configureFlutterEngine(flutterEngine)
         notices = Notices(this, flutterEngine.dartExecutor.binaryMessenger)
-        // The phone's Bluetooth settings, where an old pairing is removed.
+        // The phone's Bluetooth settings, where an old pairing is removed, and the Android version,
+        // which decides what the search for radios needs permission for.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "stafett/phone")
             .setMethodCallHandler { call, result ->
-                if (call.method == "openBluetoothSettings") {
-                    startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
-                    result.success(null)
-                } else {
-                    result.notImplemented()
+                when (call.method) {
+                    "openBluetoothSettings" -> {
+                        startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                        result.success(null)
+                    }
+                    "androidVersion" -> result.success(Build.VERSION.SDK_INT)
+                    else -> result.notImplemented()
                 }
             }
     }

@@ -27,12 +27,18 @@ class FakePermissions implements PhonePermissions {
   bool bluetooth = true;
   bool notifications = true;
 
+  /// Android 11 or older: the search needs the location permission.
+  bool oldAndroid = false;
+
   /// What Android answers the next time it is asked. A grant is remembered, as on a phone.
   Permit bluetoothAnswer = Permit.granted;
   Permit notificationAnswer = Permit.granted;
 
   /// Every call that shows something to the person, oldest first.
   final List<String> calls = [];
+
+  @override
+  Future<bool> scanNeedsLocation() async => oldAndroid;
 
   @override
   Future<bool> hasBluetooth() async => bluetooth;

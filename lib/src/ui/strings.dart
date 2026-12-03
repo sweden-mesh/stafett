@@ -96,6 +96,8 @@ abstract final class Strings {
   static const findRadio = 'Find your radio';
   static const bluetoothWhy =
       'Stafett reaches your radio over Bluetooth, so Android asks next if it may find and connect to radios nearby.';
+  static const locationWhy =
+      'Old Android versions tie the search for Bluetooth radios to the location permission, so Android asks for it next, but Stafett does not read or keep your position.';
   static const searchForRadios = 'Search for radios';
   static const searchAgain = 'Search again';
   static const searching = 'Searching';

@@ -47,6 +47,63 @@ void main() {
       expect(find.text('Radios nearby'), findsOneWidget);
     });
 
+    testWidgets('Android 12 and newer: the sentence says nothing about location', (tester) async {
+      final rig = await openRig(tester);
+      rig.permissions.bluetooth = false;
+      await startPairing(tester, rig);
+      expect(find.text(Strings.bluetoothWhy), findsOneWidget);
+      expect(find.text(Strings.locationWhy), findsNothing);
+      expect(find.textContaining('location'), findsNothing);
+    });
+
+    testWidgets('Android 11 and older: one sentence about location comes first, then Android is asked', (tester) async {
+      final rig = await openRig(tester);
+      rig.permissions
+        ..oldAndroid = true
+        ..bluetooth = false;
+      await startPairing(tester, rig);
+      expect(find.text(Strings.locationWhy), findsOneWidget);
+      expect(find.text(Strings.bluetoothWhy), findsNothing);
+      expect(Strings.locationWhy, contains('location permission'));
+      expect(Strings.locationWhy, contains('Stafett does not read or keep your position'));
+      expect(rig.permissions.calls, isEmpty);
+      expect(rig.ble.calls, isNot(contains('startScan')));
+      await press(tester, 'Search for radios');
+      expect(rig.permissions.calls, ['askBluetooth']);
+      expect(rig.ble.calls, contains('startScan'));
+      expect(find.text('Radios nearby'), findsOneWidget);
+    });
+
+    testWidgets('Android 11 and older, location given before: no sentence, the search starts at once', (tester) async {
+      final rig = await openRig(tester);
+      rig.permissions.oldAndroid = true;
+      await startPairing(tester, rig);
+      expect(find.text(Strings.locationWhy), findsNothing);
+      expect(rig.permissions.calls, isEmpty);
+      expect(rig.ble.calls, contains('startScan'));
+    });
+
+    testWidgets('Android 11 and older, location refused: the same words as for Bluetooth, the cable still offered', (tester) async {
+      final rig = await openRig(tester);
+      await rig.store.markStepsShown();
+      rig.usbPorts = [usbPort];
+      rig.permissions
+        ..oldAndroid = true
+        ..bluetooth = false
+        ..bluetoothAnswer = Permit.refused;
+      await startPairing(tester, rig);
+      await press(tester, 'Search for radios');
+      expect(find.text('Bluetooth is not allowed'), findsOneWidget);
+      expect(find.text(Strings.bluetoothRefused), findsOneWidget);
+      expect(find.text(Strings.locationWhy), findsNothing);
+      expect(find.text('Ask again'), findsOneWidget);
+      expect(rig.ble.calls, isNot(contains('startScan')));
+      await press(tester, 'Radio on the USB cable');
+      await closed(tester);
+      expect(rig.ble.calls, isNot(contains('startScan')));
+      expect(statusLine(tester), 'Connected. No repeaters heard yet.');
+    });
+
     testWidgets('given before: no sentence, the search starts at once', (tester) async {
       final rig = await openRig(tester);
       await startPairing(tester, rig);
@@ -678,6 +735,15 @@ void main() {
         rig.permissions.bluetooth = false;
         await startPairing(tester, rig, mode: mode);
         await golden(tester, 'permission');
+      });
+
+      testWidgets('the sentence before the location question on Android 11 and older, ${mode.name}', (tester) async {
+        final rig = await openRig(tester);
+        rig.permissions
+          ..oldAndroid = true
+          ..bluetooth = false;
+        await startPairing(tester, rig, mode: mode);
+        await golden(tester, 'location_old_android');
       });
 
       testWidgets('two radios found and one on the cable, ${mode.name}', (tester) async {

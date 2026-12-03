@@ -8,21 +8,43 @@ import 'phone_permissions.dart';
 class HandlerPermissions implements PhonePermissions {
   static const MethodChannel _phone = MethodChannel('stafett/phone');
 
-  /// Android 12 and newer ask for these two. On Android 11 and older the package answers "granted"
-  /// for both, and the scan itself then fails for want of the location permission the app does not
-  /// ask for: the link layer says that as "permission missing".
-  static const List<handler.Permission> _bluetooth = [handler.Permission.bluetoothScan, handler.Permission.bluetoothConnect];
+  /// The last Android version whose Bluetooth scan gives no result without the location permission
+  /// (Android 11). The manifest declares that permission up to this version only.
+  static const int lastLocationVersion = 30;
+
+  int? _version;
+
+  /// Android's API level. A phone that does not say is taken for a new one: location is not asked for.
+  Future<int> _androidVersion() async {
+    try {
+      return _version ??= await _phone.invokeMethod<int>('androidVersion') ?? lastLocationVersion + 1;
+    } on PlatformException {
+      return lastLocationVersion + 1;
+    } on MissingPluginException {
+      return lastLocationVersion + 1;
+    }
+  }
+
+  @override
+  Future<bool> scanNeedsLocation() async => await _androidVersion() <= lastLocationVersion;
+
+  /// Android 12 and newer ask for the two Bluetooth permissions and never for location. On Android
+  /// 11 and older the package answers "granted" for those two, and the scan needs the location
+  /// permission instead.
+  Future<List<handler.Permission>> _bluetooth() async => await scanNeedsLocation()
+      ? const [handler.Permission.locationWhenInUse]
+      : const [handler.Permission.bluetoothScan, handler.Permission.bluetoothConnect];
 
   @override
   Future<bool> hasBluetooth() async {
-    for (final permission in _bluetooth) {
+    for (final permission in await _bluetooth()) {
       if (!await permission.isGranted) return false;
     }
     return true;
   }
 
   @override
-  Future<Permit> askBluetooth() async => _worst((await _bluetooth.request()).values);
+  Future<Permit> askBluetooth() async => _worst((await (await _bluetooth()).request()).values);
 
   @override
   Future<bool> hasNotifications() => handler.Permission.notification.isGranted;
