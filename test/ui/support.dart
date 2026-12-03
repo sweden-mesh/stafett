@@ -43,6 +43,9 @@ const lake = 'SE-XXX-Lake-9C0D';
 const tall = 'Tall-7 Mobile';
 const mast = 'SE-XXX-Mast-77AF';
 
+/// A name too long for one line of a row.
+const longName = 'SE-XXX-Hilltop-Cabin-Mill-3C4D';
+
 final publicSecret = List<int>.generate(16, (i) => 0x30 + i);
 final trailSecret = List<int>.generate(16, (i) => 0xC0 + i);
 final publicSlot = ChannelSlot.parse(Uint8List.fromList(channelFrame(0, 'Public', secret: publicSecret)));
@@ -125,6 +128,53 @@ class Scene {
     await heardFrom(tallContact, 'On the ridge, wind from the west', time: 1700000500);
     time = DateTime(2026, 12, 3, 11, 42);
     await heardFrom(tallContact, 'Kettle is on if you pass by', time: 1700000600);
+    time = noon;
+  }
+
+  /// Twelve conversations, newest first: the first has a name and a message too long for a row and
+  /// three unread messages; the rest are people and groups from today back to last year.
+  Future<void> twelveConversations() async {
+    final people = [
+      for (final (i, name) in ['Karin', 'Olle Berg', 'SE-XXX-Bog-A0A1', 'Maja', 'North-3 Cabin', 'Anders', 'SE-XXX-Ridge-5E6F'].indexed)
+        person(130 + 10 * i, name),
+    ];
+    final said = [
+      'See you at the car park',
+      'Thanks, that worked',
+      'Fog on the south side',
+      'Is the shelter free on Saturday?',
+      'Wood is stacked by the door',
+      'Call me on the radio at eight',
+      'Good night',
+    ];
+    final days = [
+      DateTime(2025, 11, 2, 10),
+      DateTime(2026, 9, 14, 17, 30),
+      DateTime(2026, 11, 20, 8),
+      DateTime(2026, 11, 26, 19, 45),
+      DateTime(2026, 11, 28, 9, 12),
+      DateTime(2026, 11, 30, 13),
+      DateTime(2026, 12, 1, 18, 40),
+    ];
+    time = DateTime(2025, 6, 24, 15);
+    await heardOnChannel(publicSlot, '$mast: Midsummer net at nine');
+    for (var i = people.length - 1; i >= 0; i--) {
+      time = days[people.length - 1 - i];
+      await heardFrom(people[i], said[i], time: 1700001000 + i);
+      await store.markRead(ConversationId.contact(people[i]));
+    }
+    await store.markRead(ConversationId.channel(publicSlot));
+    time = DateTime(2026, 12, 2, 21, 3);
+    await wrote(ConversationId.channel(trailSlot), '#vandring', 'Trail is clear up to the ridge', DeliveryState.repeated, outboxId: 901);
+    time = DateTime(2026, 12, 3, 8, 15);
+    await wrote(ConversationId.contact(hillContact), hill, 'Are you coming up today?', DeliveryState.notConfirmed, outboxId: 902);
+    time = DateTime(2026, 12, 3, 10, 2);
+    await wrote(ConversationId.contact(lakeContact), lake, 'On my way', DeliveryState.delivered, outboxId: 903);
+    final long = person(220, longName);
+    for (final (i, text) in ['First', 'Second', 'The long way round the lake is open again, but bring boots: the bridge by the mill is under water'].indexed) {
+      time = DateTime(2026, 12, 3, 11, 53 + i);
+      await heardFrom(long, text, time: 1700002000 + i);
+    }
     time = noon;
   }
 }

@@ -15,6 +15,7 @@ import 'package:stafett/src/ui/screens/new_chat_screen.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
 import 'package:stafett/src/ui/theme/stafett_theme.dart';
 import 'package:stafett/src/ui/widgets/delivery_mark.dart';
+import 'package:stafett/src/ui/widgets/sender_picture.dart';
 
 import '../radio/support.dart';
 import 'support.dart';
@@ -45,6 +46,7 @@ Future<void> show(
   VoidCallback? onPairRadio,
   VoidCallback? onOpenRadio,
   ThemeMode mode = ThemeMode.light,
+  double textScale = 1,
 }) async {
   phone(tester);
   await tester.pumpWidget(
@@ -52,6 +54,7 @@ Future<void> show(
       data: MediaQueryData(
         size: const Size(390, 844),
         alwaysUse24HourFormat: true,
+        textScaler: TextScaler.linear(textScale),
         platformBrightness: mode == ThemeMode.dark ? Brightness.dark : Brightness.light,
       ),
       child: StafettApp(
@@ -68,6 +71,11 @@ Future<void> show(
   await tester.pump();
 }
 
+final newChatButton = find.byKey(const Key('new-chat'));
+
+/// The row of the conversation named [title]: the whole of what a tap on it hits.
+Finder rowOf(String title) => find.ancestor(of: find.text(title), matching: find.byType(InkWell));
+
 String statusLine(WidgetTester tester) => tester.widget<Text>(find.byKey(const Key('status-line'))).data!;
 
 Future<AppState> noRadioApp(WidgetTester tester) =>
@@ -82,8 +90,13 @@ void main() {
       await show(tester, await noRadioApp(tester), hasRadio: false, onPairRadio: () => pairings++);
       expect(statusLine(tester), 'No radio yet. Tap to pair one.');
       expect(find.text('Stafett sends messages through a MeshCore radio. Switch yours on and keep it close to the phone.'), findsOneWidget);
-      expect(find.text('New chat'), findsNothing);
-      await tester.tap(find.widgetWithText(FilledButton, 'Pair a radio'));
+      expect(newChatButton, findsNothing, reason: 'with no radio there is nobody to write to');
+      expect(find.byKey(const Key('menu')), findsNothing);
+      final button = find.widgetWithText(FilledButton, 'Pair a radio');
+      expect(tester.getCenter(button).dx, 195, reason: 'the one action stands in the middle');
+      expect(tester.getCenter(button).dy, inInclusiveRange(300, 520));
+      expect(tester.getSize(button).height, greaterThanOrEqualTo(Shape.touch));
+      await tester.tap(button);
       expect(pairings, 1);
       await tester.tap(find.byKey(const Key('status-line')));
       expect(pairings, 2, reason: 'the status line opens the pairing too');
@@ -101,11 +114,12 @@ void main() {
       await show(tester, app, hasRadio: false);
       expect(find.text('Public'), findsOneWidget);
       expect(find.text('No messages yet'), findsOneWidget);
+      expect(newChatButton, findsNothing);
     });
   });
 
   group('the status line on the screen', () {
-    testWidgets('follows the radio: connecting, connected, repeaters heard, out of reach', (tester) async {
+    testWidgets('follows the radio: connecting, connected, radios heard passing on, out of reach', (tester) async {
       final scene = await really(tester, () => Scene.open(connect: false));
       await show(tester, scene.bench.app);
       expect(statusLine(tester), 'Not connected.');
@@ -114,15 +128,15 @@ void main() {
         await scene.bench.app.connect();
         await scene.bench.settle();
       });
-      expect(statusLine(tester), 'Connected. No repeaters heard yet.');
+      expect(statusLine(tester), 'Connected. No other radios heard yet.');
 
       await really(tester, () => scene.bench.hear(heardFrame(path: [0x4c], payload: [1, 2])));
-      expect(statusLine(tester), 'Connected. 1 repeater heard.');
+      expect(statusLine(tester), 'Connected. 1 radio nearby passes messages on.');
       await really(tester, () => scene.bench.hear(heardFrame(path: [0x5a], payload: [1, 2])));
-      expect(statusLine(tester), 'Connected. 2 repeaters heard.');
+      expect(statusLine(tester), 'Connected. 2 radios nearby pass messages on.');
 
       await really(tester, () => scene.bench.pass(const Duration(minutes: 30)));
-      expect(statusLine(tester), 'Connected. No repeaters heard yet.');
+      expect(statusLine(tester), 'Connected. No other radios heard yet.');
 
       await really(tester, () async {
         scene.bench.link.drop(LinkFault.outOfRange);
@@ -131,11 +145,11 @@ void main() {
       expect(statusLine(tester), 'Radio out of reach. Trying again.');
     });
 
-    testWidgets('a fault is bold, in the warning colour, with the struck bar before it; a plain line is not', (tester) async {
+    testWidgets('all is well: a quiet, muted line. A fault: bold, in the warning colour, with the "not sent" disc', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await show(tester, scene.bench.app);
       var line = tester.widget<Text>(find.byKey(const Key('status-line')));
-      expect(line.style!.color, StafettColors.light.ink);
+      expect(line.style!.color, StafettColors.light.inkMuted);
       expect(line.style!.fontWeight, StafettType.regular);
       expect(find.byType(DeliveryMark), findsNothing);
 
@@ -158,20 +172,62 @@ void main() {
       expect(opened, 1);
     });
 
-    testWidgets('the line is one line, and the header is at least a thumb high', (tester) async {
+    testWidgets('the three dots open a menu with "My radio", which opens it', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      var opened = 0;
+      await show(tester, scene.bench.app, onOpenRadio: () => opened++);
+      expect(find.text('My radio'), findsNothing);
+      expect(tester.getSize(find.byKey(const Key('menu'))).shortestSide, greaterThanOrEqualTo(Shape.touch));
+      await tester.tap(find.byKey(const Key('menu')));
+      await tester.pumpAndSettle();
+      expect(opened, 0);
+      await tester.tap(find.text('My radio'));
+      await tester.pumpAndSettle();
+      expect(opened, 1);
+      expect(find.text('My radio'), findsNothing, reason: 'the menu closed');
+    });
+
+    testWidgets('with no "My radio" to open there are no dots', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await show(tester, scene.bench.app);
+      expect(find.byKey(const Key('menu')), findsNothing);
+    });
+
+    testWidgets('the line is one line, also with many radios heard, and the header is at least a thumb high', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await show(tester, scene.bench.app, onOpenRadio: () {});
       expect(tester.getSize(find.byKey(const Key('status-line'))).height, 20);
-      expect(tester.getSize(find.byType(AppBar)).height, greaterThanOrEqualTo(Shape.touch));
+      await really(tester, () async {
+        for (var repeater = 0x10; repeater < 0x10 + 12; repeater++) {
+          await scene.bench.hear(heardFrame(path: [repeater], payload: [1, 2]));
+        }
+      });
+      expect(statusLine(tester), 'Connected. 12 radios nearby pass messages on.');
+      expect(tester.getSize(find.byKey(const Key('status-line'))).height, 20);
+      final header = find.ancestor(of: find.byKey(const Key('status-line')), matching: find.byType(InkWell));
+      expect(tester.getSize(header).height, greaterThanOrEqualTo(Shape.touch));
+      expect(tester.getSize(header).width, 390);
+    });
+
+    testWidgets('at a large text size the line may take two lines, and nothing overflows', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.fiveConversations();
+      await really(tester, () => scene.bench.hear(heardFrame(path: [0x4c], payload: [1, 2])));
+      await show(tester, scene.bench.app, onOpenRadio: () {}, textScale: 1.6);
+      expect(statusLine(tester), 'Connected. 1 radio nearby passes messages on.');
+      expect(tester.getSize(find.byKey(const Key('status-line'))).height, greaterThan(40));
+      expect(tester.takeException(), isNull);
     });
   });
 
   group('the conversations list', () {
-    testWidgets('with a radio and no conversations: one sentence and "New chat"', (tester) async {
+    testWidgets('with a radio and no conversations: one sentence in the middle that says how to start, and the round button', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await show(tester, scene.bench.app);
-      expect(find.text('No chats yet. Write to someone your radio has heard, or on a channel.'), findsOneWidget);
-      expect(find.widgetWithText(FilledButton, 'New chat'), findsOneWidget);
+      final words = find.text('No chats yet.\nTap the plus button to start one.');
+      expect(tester.getCenter(words).dx, 195);
+      expect(tester.getCenter(words).dy, inInclusiveRange(300, 480));
+      expect(newChatButton, findsOneWidget);
       expect(find.text('Pair a radio'), findsNothing);
       expect(find.byType(Card), findsNothing);
     });
@@ -183,7 +239,7 @@ void main() {
       final titles = [tall, hill, '#vandring', lake, 'Public'];
       final tops = [for (final title in titles) tester.getTopLeft(find.text(title)).dy];
       expect(tops, [...tops]..sort());
-      expect(find.text('No chats yet. Write to someone your radio has heard, or on a channel.'), findsNothing);
+      expect(find.textContaining('No chats yet'), findsNothing);
     });
 
     testWidgets('a row has the title, the latest message in one line, and when it came', (tester) async {
@@ -196,12 +252,14 @@ void main() {
       expect(find.text('Back at the cabin now'), findsOneWidget);
       expect(find.text('11:42'), findsOneWidget);
       expect(find.text('08:15'), findsOneWidget);
-      expect(find.text('2 Dec'), findsOneWidget);
-      expect(find.text('1 Dec'), findsOneWidget);
-      expect(find.text('28 Nov'), findsOneWidget);
+      expect(find.text('Yesterday'), findsOneWidget);
+      expect(find.text('Tuesday'), findsOneWidget);
+      expect(find.text('Saturday'), findsOneWidget);
       for (final title in [tall, hill, '#vandring', lake, 'Public']) {
-        expect(tester.getSize(find.ancestor(of: find.text(title), matching: find.byType(InkWell))).height, Shape.row, reason: title);
+        expect(tester.getSize(rowOf(title)), const Size(390, Shape.chatRow), reason: title);
       }
+      expect(Shape.chatRow, greaterThanOrEqualTo(Shape.touch + Space.m), reason: 'a row is a comfortable target outdoors');
+      expect(find.byType(Divider), findsNothing, reason: 'the pictures part the rows');
       expect(
         tester.getTopLeft(find.text('08:15')).dy - tester.getTopLeft(find.text(hill)).dy,
         tester.getTopLeft(find.text('11:42')).dy - tester.getTopLeft(find.text(tall)).dy,
@@ -209,21 +267,92 @@ void main() {
       );
     });
 
-    testWidgets('the unread count stands in a yellow box, only on the row that has unread messages', (tester) async {
+    testWidgets('a row starts with a round picture: a person\'s initials on their colour, "#" for a group', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.fiveConversations();
+      await show(tester, scene.bench.app);
+      SenderPicture pictureOf(String title) =>
+          tester.widget<SenderPicture>(find.descendant(of: rowOf(title), matching: find.byType(SenderPicture)));
+      for (final title in [tall, hill, lake]) {
+        expect(pictureOf(title).channel, isFalse, reason: title);
+        expect(pictureOf(title).name, title);
+        expect(pictureOf(title).size, Shape.pictureList);
+      }
+      for (final title in ['#vandring', 'Public']) {
+        expect(pictureOf(title).channel, isTrue, reason: title);
+      }
+      expect(find.descendant(of: rowOf(tall), matching: find.text('TM')), findsOneWidget);
+      expect(find.descendant(of: rowOf('Public'), matching: find.text('#')), findsOneWidget);
+      final picture = find.descendant(of: rowOf(tall), matching: find.byType(SenderPicture));
+      expect(tester.getTopLeft(picture).dx, Space.m);
+      expect(tester.getTopLeft(find.text(tall)).dx, Space.m + Shape.pictureList + Space.m, reason: 'the name starts after the picture');
+      expect(tester.getCenter(picture).dy, tester.getCenter(rowOf(tall)).dy, reason: 'the picture stands in the middle of the row');
+    });
+
+    testWidgets('a picture follows a rename, as the title does', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.fiveConversations();
+      await show(tester, scene.bench.app);
+      await scene.store.keepConversation(ConversationId.contact(tallContact), title: 'Karin');
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: rowOf('Karin'), matching: find.text('K')), findsOneWidget);
+      expect(find.text('TM'), findsNothing);
+    });
+
+    testWidgets('the unread count stands on a round yellow badge under the time, only on the row that has unread messages', (tester) async {
       final handle = tester.ensureSemantics();
       final scene = await really(tester, () => Scene.open());
       await scene.fiveConversations();
       await show(tester, scene.bench.app);
       expect(find.text('2'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('2 unread messages')), findsOneWidget);
-      final box = tester.widget<Container>(find.ancestor(of: find.text('2'), matching: find.byType(Container)).first);
-      expect((box.decoration! as BoxDecoration).color, StafettColors.light.accent);
-      expect((box.decoration! as BoxDecoration).border!.top.color, StafettColors.light.accentEdge);
-      expect(tester.getTopLeft(find.text('2')).dy, greaterThan(tester.getTopLeft(find.text('11:42')).dy));
+      final badge = find.byKey(const Key('unread'));
+      expect(badge, findsOneWidget);
+      final decoration = tester.widget<Container>(badge).decoration! as ShapeDecoration;
+      expect(decoration.color, StafettColors.light.accent);
+      expect(decoration.shape, isA<StadiumBorder>());
+      expect(tester.getSize(badge), const Size(Shape.badge, Shape.badge), reason: 'one digit: a disc');
+      expect(tester.widget<Text>(find.text('2')).style!.color, StafettColors.light.onAccent);
+      expect(tester.getTopLeft(badge).dy, greaterThan(tester.getBottomLeft(find.text('11:42')).dy), reason: 'under the time');
+      expect(tester.getTopRight(badge).dx, 390 - Space.m, reason: 'the badge ends at the margin');
       expect(tester.getTopRight(find.text('11:42')).dx, 390 - Space.m, reason: 'the time ends at the margin');
-      expect(tester.widget<Text>(find.text('Kettle is on if you pass by')).style!.color, StafettColors.light.ink);
-      expect(tester.widget<Text>(find.text('Back at the cabin now')).style!.color, StafettColors.light.inkMuted);
       handle.dispose();
+    });
+
+    testWidgets('a count of two or three digits widens the badge, and above 99 it says "99+"', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      for (var i = 0; i < 12; i++) {
+        await scene.heardFrom(tallContact, 'Message $i', time: 1700000500 + i);
+      }
+      await show(tester, scene.bench.app);
+      final badge = find.byKey(const Key('unread'));
+      expect(find.descendant(of: badge, matching: find.text('12')), findsOneWidget);
+      expect(tester.getSize(badge).height, Shape.badge);
+      expect(tester.getSize(badge).width, greaterThan(Shape.badge));
+      for (var i = 12; i < 100; i++) {
+        await scene.heardFrom(tallContact, 'Message $i', time: 1700000500 + i);
+      }
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: badge, matching: find.text('99+')), findsOneWidget);
+      expect(tester.getTopRight(badge).dx, 390 - Space.m);
+    });
+
+    testWidgets('a row with unread messages has its name, message and time in bold; a read row has none of them bold', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.fiveConversations();
+      await show(tester, scene.bench.app);
+      TextStyle styleOf(String words) => tester.widget<Text>(find.text(words)).style!;
+      expect(styleOf(tall).fontWeight, StafettType.bold);
+      expect(styleOf('Kettle is on if you pass by').fontWeight, StafettType.bold);
+      expect(styleOf('Kettle is on if you pass by').color, StafettColors.light.ink);
+      expect(styleOf('11:42').fontWeight, StafettType.bold);
+      expect(styleOf('11:42').color, StafettColors.light.ink);
+      expect(styleOf(lake).fontWeight, StafettType.regular);
+      expect(styleOf(lake).color, StafettColors.light.ink);
+      expect(styleOf('Back at the cabin now').fontWeight, StafettType.regular);
+      expect(styleOf('Back at the cabin now').color, StafettColors.light.inkMuted);
+      expect(styleOf('Tuesday').fontWeight, StafettType.regular);
+      expect(styleOf('Tuesday').color, StafettColors.light.inkMuted);
     });
 
     testWidgets('a message of yours starts with its mark; one that was not sent says so in words', (tester) async {
@@ -238,11 +367,49 @@ void main() {
       expect(find.textContaining('Not sent. Trail', findRichText: true), findsNothing);
     });
 
-    testWidgets('a message that was not confirmed says that', (tester) async {
+    testWidgets('a message with no answer says so in the chat\'s own words', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await scene.wrote(ConversationId.contact(lakeContact), lake, 'Hello?', DeliveryState.notConfirmed, outboxId: 1);
       await show(tester, scene.bench.app);
-      expect(find.textContaining('Not confirmed. Hello?', findRichText: true), findsOneWidget);
+      expect(find.textContaining('May not have arrived. Hello?', findRichText: true), findsOneWidget);
+      expect(find.textContaining('Not confirmed', findRichText: true), findsNothing);
+    });
+
+    testWidgets('the words of a failure in the list are the delivery mark\'s words', (tester) async {
+      for (final state in [DeliveryState.failed, DeliveryState.notConfirmed]) {
+        final scene = await really(tester, () => Scene.open());
+        await scene.wrote(ConversationId.contact(lakeContact), lake, 'Hello?', state, outboxId: 1);
+        await show(tester, scene.bench.app);
+        expect(find.textContaining('${deliveryWords(state)}. Hello?', findRichText: true), findsOneWidget, reason: state.name);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('a long name and a long message end in three dots, and the time and the badge keep their place', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.twelveConversations();
+      await show(tester, scene.bench.app);
+      expect(tester.takeException(), isNull);
+      final name = find.text(longName);
+      expect(tester.getSize(name).height, 26, reason: 'one line');
+      expect(tester.getTopRight(name).dx, lessThanOrEqualTo(tester.getTopLeft(find.text('11:55')).dx - Space.s));
+      expect(tester.getTopRight(find.text('11:55')).dx, 390 - Space.m);
+      expect(tester.getSize(rowOf(longName)).height, Shape.chatRow);
+      final badge = find.descendant(of: rowOf(longName), matching: find.byKey(const Key('unread')));
+      expect(tester.getTopRight(badge).dx, 390 - Space.m);
+      final preview = find.textContaining('The long way round');
+      expect(tester.getSize(preview).height, 20, reason: 'one line');
+      expect(tester.getTopRight(preview).dx, lessThanOrEqualTo(tester.getTopLeft(badge).dx - Space.s));
+    });
+
+    testWidgets('the last row can be scrolled clear of the round button', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.twelveConversations();
+      await show(tester, scene.bench.app);
+      await tester.drag(find.byType(ListView), const Offset(0, -2000));
+      await tester.pumpAndSettle();
+      final last = rowOf('Public');
+      expect(tester.getBottomLeft(last).dy, lessThanOrEqualTo(tester.getTopLeft(newChatButton).dy));
     });
 
     testWidgets('a message that comes in shows at once, and its conversation moves to the top', (tester) async {
@@ -290,20 +457,28 @@ void main() {
       expect(find.descendant(of: find.byType(AppBar), matching: find.text('SE-XXX-Shore-9C0D')), findsOneWidget);
     });
 
-    testWidgets('"New chat" opens the picking screen', (tester) async {
+    testWidgets('the round button opens the picking screen', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await show(tester, scene.bench.app);
-      await tester.tap(find.text('New chat'));
+      await tester.tap(newChatButton);
       await tester.pumpAndSettle();
       expect(find.byType(NewChatScreen), findsOneWidget);
     });
 
-    testWidgets('the one button is at least a thumb high and as wide as the screen allows', (tester) async {
+    testWidgets('the round button: a disc in the accent at the lower right, larger than a thumb, named for a screen reader', (tester) async {
+      final handle = tester.ensureSemantics();
       final scene = await really(tester, () => Scene.open());
+      await scene.fiveConversations();
       await show(tester, scene.bench.app);
-      final size = tester.getSize(find.byType(FilledButton));
-      expect(size.height, greaterThanOrEqualTo(Shape.touch));
-      expect(size.width, 390 - 2 * Space.m);
+      expect(tester.getSize(newChatButton), const Size(Shape.floating, Shape.floating));
+      expect(Shape.floating, greaterThanOrEqualTo(Shape.touch));
+      expect(tester.getBottomRight(newChatButton), const Offset(390 - Space.m, 844 - Space.m));
+      final button = tester.widget<FilledButton>(newChatButton);
+      expect(button.style!.shape!.resolve({}), isA<CircleBorder>());
+      expect(Theme.of(tester.element(newChatButton)).filledButtonTheme.style!.backgroundColor!.resolve({}), StafettColors.light.accent);
+      expect(find.bySemanticsLabel('New chat'), findsOneWidget);
+      expect(find.text('New chat'), findsNothing, reason: 'the button has a drawing, not words');
+      handle.dispose();
     });
 
     testWidgets('the dark theme is used when the phone is set to dark', (tester) async {
@@ -317,25 +492,55 @@ void main() {
     Future<Scene> opened(WidgetTester tester, {Scene? scene}) async {
       final Scene shown = scene ?? await really<Scene>(tester, () => Scene.open());
       await show(tester, shown.bench.app);
-      await tester.tap(find.text('New chat'));
+      await tester.tap(newChatButton);
       await tester.pumpAndSettle();
       return shown;
     }
 
-    testWidgets('lists the radio\'s channels, then the people by name; a repeater is no one to write to', (tester) async {
+    testWidgets('lists the people by name, then the groups, then joining one; a repeater is no one to write to', (tester) async {
       await opened(tester);
-      final order = ['Channels', 'Public', '#vandring', 'People', hill, lake, tall];
+      final order = ['People', hill, lake, tall, 'Groups', 'Public', '#vandring', 'Join a group by name', 'Join'];
       final tops = [for (final words in order) tester.getTopLeft(find.text(words)).dy];
       expect(tops, [...tops]..sort());
       expect(find.text(mast), findsNothing);
-      expect(find.byKey(const Key('search')), findsNothing, reason: 'three people fit on one screen');
+      expect(find.byKey(const Key('search')), findsNothing, reason: 'three people and two groups fit on one screen');
       expect(find.byType(Card), findsNothing);
+    });
+
+    testWidgets('no word on the screen says "channel"', (tester) async {
+      await opened(tester);
+      for (final text in tester.widgetList<Text>(find.byType(Text))) {
+        expect((text.data ?? '').toLowerCase().contains('channel'), isFalse, reason: text.data);
+      }
+      expect(find.text('Group name'), findsOneWidget, reason: 'the field\'s hint');
+    });
+
+    testWidgets('joining by name says who lands in the group and who can read it', (tester) async {
+      await opened(tester);
+      final words = find.text(
+        'Everyone who types the same name lands in the same group. Anyone who knows the name can read what is written there.',
+      );
+      expect(words, findsOneWidget);
+      expect(tester.getTopLeft(words).dy, greaterThan(tester.getTopLeft(find.text('Join a group by name')).dy));
+      expect(tester.getBottomLeft(words).dy, lessThan(tester.getTopLeft(find.byKey(const Key('channel-name'))).dy));
+    });
+
+    testWidgets('a person has their initials on their colour, a group has "#"', (tester) async {
+      await opened(tester);
+      SenderPicture pictureOf(String name) =>
+          tester.widget<SenderPicture>(find.descendant(of: rowOf(name), matching: find.byType(SenderPicture)));
+      expect(pictureOf(tall).channel, isFalse);
+      expect(pictureOf(tall).name, tall);
+      expect(find.descendant(of: rowOf(tall), matching: find.text('TM')), findsOneWidget);
+      expect(pictureOf('Public').channel, isTrue);
+      expect(pictureOf('#vandring').channel, isTrue);
     });
 
     testWidgets('a name to pick is at least a thumb high', (tester) async {
       await opened(tester);
       for (final name in ['Public', hill]) {
-        expect(tester.getSize(find.ancestor(of: find.text(name), matching: find.byType(InkWell))).height, greaterThanOrEqualTo(Shape.touch));
+        expect(tester.getSize(rowOf(name)).height, greaterThanOrEqualTo(Shape.touch));
+        expect(tester.getSize(rowOf(name)).width, 390);
       }
     });
 
@@ -360,7 +565,7 @@ void main() {
       expect(await scene.store.conversation(ConversationId.channel(trailSlot)), isNotNull);
     });
 
-    testWidgets('joining a hashtag channel by name sets it on the radio and opens it', (tester) async {
+    testWidgets('joining a group by name sets the hashtag channel on the radio and opens it', (tester) async {
       final scene = await really(tester, () => Scene.open());
       final sets = <List<int>>[];
       final answer = scene.bench.link.onSend!;
@@ -379,12 +584,12 @@ void main() {
       expect((await scene.store.conversations()).single.title, '#fiske');
     });
 
-    testWidgets('a name that is no channel name is said, and nothing is sent', (tester) async {
+    testWidgets('a name that is no group name is said, and nothing is sent', (tester) async {
       final scene = await opened(tester);
       final sent = scene.bench.link.sent.length;
       await tester.enterText(find.byKey(const Key('channel-name')), 'two words');
       await pressJoin(tester);
-      expect(find.text('That is not a channel name. Use letters a to z, digits and hyphens, at most 30.'), findsOneWidget);
+      expect(find.text('That is not a group name. Use letters a to z, digits and hyphens, at most 30.'), findsOneWidget);
       expect(scene.bench.link.sent, hasLength(sent));
       expect(find.byType(NewChatScreen), findsOneWidget);
     });
@@ -398,7 +603,7 @@ void main() {
       await opened(tester, scene: scene);
       await tester.enterText(find.byKey(const Key('channel-name')), 'fiske');
       await pressJoin(tester);
-      expect(find.text('The radio has no room for another channel. One has to be removed before a new one fits.'), findsOneWidget);
+      expect(find.text('The radio has no room for another group. One has to be removed before a new one fits.'), findsOneWidget);
     });
 
     testWidgets('a radio that refuses: the fault, and the button can be pressed again', (tester) async {
@@ -419,26 +624,28 @@ void main() {
       await opened(tester, scene: scene);
       await tester.enterText(find.byKey(const Key('channel-name')), '??');
       await pressJoin(tester);
-      expect(find.textContaining('That is not a channel name'), findsOneWidget);
+      expect(find.textContaining('That is not a group name'), findsOneWidget);
       await tester.enterText(find.byKey(const Key('channel-name')), 'fiske');
       await pressJoin(tester);
-      expect(find.textContaining('That is not a channel name'), findsNothing);
+      expect(find.textContaining('That is not a group name'), findsNothing);
       expect(find.textContaining('The radio did not answer'), findsOneWidget);
     });
 
-    testWidgets('with nobody heard, a sentence stands where the people would', (tester) async {
+    testWidgets('with nobody heard, the groups lead and a sentence about people stands last', (tester) async {
       final scene = await really(tester, () => Scene.open(radio: meshRadio()..contacts = [contactFrame(seed: 120, name: mast, type: 2)]));
       await opened(tester, scene: scene);
-      expect(find.text('Nobody heard yet. A person shows here when your radio has heard theirs.'), findsOneWidget);
-      expect(find.text('Public'), findsOneWidget);
+      final order = ['Groups', 'Public', 'Join a group by name', 'People', 'Nobody heard yet. A person shows here when your radio has heard theirs.'];
+      final tops = [for (final words in order) tester.getTopLeft(find.text(words)).dy];
+      expect(tops, [...tops]..sort());
     });
 
     testWidgets('with no radio connected and nothing known, one sentence and no field', (tester) async {
       final scene = await really(tester, () => Scene.open(connect: false));
       await opened(tester, scene: scene);
-      expect(find.text('The radio is not connected. People and channels show here when it is.'), findsOneWidget);
+      expect(find.text('The radio is not connected. People and groups show here when it is.'), findsOneWidget);
       expect(find.byKey(const Key('channel-name')), findsNothing);
-      expect(find.text('Channels'), findsNothing);
+      expect(find.text('Groups'), findsNothing);
+      expect(find.text('Join a group by name'), findsNothing);
     });
 
     testWidgets('a person the radio hears while the screen is open shows', (tester) async {
@@ -451,29 +658,39 @@ void main() {
       expect(find.text('SE-XXX-Bog-A0A1'), findsOneWidget);
     });
 
-    testWidgets('more people than one screen holds: a search field, which narrows by any part of the name', (tester) async {
+    testWidgets('more people and groups than one screen holds: a search field at the top, which narrows both by any part of the name', (tester) async {
       final radio = meshRadio()
         ..contacts = [for (var i = 0; i < 9; i++) contactFrame(seed: 10 + 20 * i, name: i == 4 ? 'SE-XXX-Lake-9C0D' : 'SE-XXX-Node-$i')];
       final scene = await really(tester, () => Scene.open(radio: radio));
       await opened(tester, scene: scene);
       expect(find.byKey(const Key('search')), findsOneWidget);
+      expect(tester.getTopLeft(find.byKey(const Key('search'))).dy, lessThan(tester.getTopLeft(find.text('People')).dy));
       await tester.enterText(find.byKey(const Key('search')), 'lake');
       await tester.pump();
       expect(find.text('SE-XXX-Lake-9C0D'), findsOneWidget);
       expect(find.textContaining('SE-XXX-Node'), findsNothing);
+      expect(find.text('Public'), findsNothing);
+      expect(find.text('Groups'), findsNothing, reason: 'a part with no match has no heading');
+      await tester.enterText(find.byKey(const Key('search')), 'VAND');
+      await tester.pump();
+      expect(find.text('#vandring'), findsOneWidget);
+      expect(find.text('People'), findsNothing);
+      expect(find.textContaining('SE-XXX-'), findsNothing);
       await tester.enterText(find.byKey(const Key('search')), 'zzz');
       await tester.pump();
-      expect(find.text('Nobody by that name.'), findsOneWidget);
+      expect(find.text('No person or group by that name.'), findsOneWidget);
+      expect(find.text('Nobody heard yet. A person shows here when your radio has heard theirs.'), findsNothing);
       await tester.enterText(find.byKey(const Key('search')), ' ');
       await tester.pump();
       expect(find.text('SE-XXX-Node-0'), findsOneWidget);
     });
 
-    testWidgets('eight people need no search field', (tester) async {
+    testWidgets('eight people and two groups need no search field', (tester) async {
       final radio = meshRadio()..contacts = [for (var i = 0; i < 8; i++) contactFrame(seed: 10 + 20 * i, name: 'SE-XXX-Node-$i')];
       final scene = await really(tester, () => Scene.open(radio: radio));
       await opened(tester, scene: scene);
       expect(find.byKey(const Key('search')), findsNothing);
+      expect(find.text('Nobody heard yet. A person shows here when your radio has heard theirs.'), findsNothing);
     });
   });
 
@@ -493,14 +710,21 @@ void main() {
           }
         });
         await show(tester, scene.bench.app, onOpenRadio: () {}, mode: mode);
-        expect(statusLine(tester), 'Connected. 3 repeaters heard.');
+        expect(statusLine(tester), 'Connected. 3 radios nearby pass messages on.');
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/list_five_${mode.name}.png'));
+      });
+
+      testWidgets('the list with twelve conversations, a long name and a long message, ${mode.name}', (tester) async {
+        final scene = await really(tester, () => Scene.open());
+        await scene.twelveConversations();
+        await show(tester, scene.bench.app, onOpenRadio: () {}, mode: mode);
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/list_twelve_${mode.name}.png'));
       });
 
       testWidgets('new chat, ${mode.name}', (tester) async {
         final scene = await really(tester, () => Scene.open());
         await show(tester, scene.bench.app, mode: mode);
-        await tester.tap(find.text('New chat'));
+        await tester.tap(newChatButton);
         await tester.pumpAndSettle();
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/new_chat_${mode.name}.png'));
       });

@@ -345,7 +345,7 @@ void main() {
       await closed(tester);
       expect(find.byType(FirstRunScreen), findsNothing);
       expect(find.byType(MyRadioScreen), findsNothing);
-      expect(statusLine(tester), 'Connected. No repeaters heard yet.');
+      expect(statusLine(tester), 'Connected. No other radios heard yet.');
       expect(await rig.store.loadKeptRadio(), kept);
     });
 

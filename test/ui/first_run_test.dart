@@ -101,7 +101,7 @@ void main() {
       await press(tester, 'Radio on the USB cable');
       await closed(tester);
       expect(rig.ble.calls, isNot(contains('startScan')));
-      expect(statusLine(tester), 'Connected. No repeaters heard yet.');
+      expect(statusLine(tester), 'Connected. No other radios heard yet.');
     });
 
     testWidgets('given before: no sentence, the search starts at once', (tester) async {
@@ -157,7 +157,7 @@ void main() {
       await press(tester, 'Radio on the USB cable');
       await closed(tester);
       expect(rig.ble.calls, isNot(contains('startScan')));
-      expect(statusLine(tester), 'Connected. No repeaters heard yet.');
+      expect(statusLine(tester), 'Connected. No other radios heard yet.');
       expect(await rig.store.loadKeptRadio(), const KeptRadio(RadioKind.usb, '/dev/bus/usb/001/004', name: 'Heltec V3'));
     });
 
@@ -258,8 +258,8 @@ void main() {
       expect(await rig.store.loadKeptRadio(), kept);
       expect(rig.link.hasRadio, isTrue);
       expect(find.byType(FirstRunScreen), findsNothing);
-      expect(statusLine(tester), 'Connected. No repeaters heard yet.');
-      expect(find.text('New chat'), findsOneWidget);
+      expect(statusLine(tester), 'Connected. No other radios heard yet.');
+      expect(find.byKey(const Key('new-chat')), findsOneWidget);
       expect(find.text('Pair a radio'), findsNothing);
     });
 
@@ -442,7 +442,7 @@ void main() {
       await closed(tester);
       expect(find.text(Strings.notificationsWhy), findsNothing);
       expect(find.byType(FirstRunScreen), findsNothing);
-      expect(statusLine(tester), 'Connected. No repeaters heard yet.');
+      expect(statusLine(tester), 'Connected. No other radios heard yet.');
     });
   });
 
@@ -616,7 +616,7 @@ void main() {
       await closed(tester);
       expect(await rig.store.stepsShown(), isTrue);
       expect(find.byType(FirstRunScreen), findsNothing);
-      expect(statusLine(tester), 'Connected. No repeaters heard yet.');
+      expect(statusLine(tester), 'Connected. No other radios heard yet.');
     });
 
     testWidgets('can be left by the back arrow, with the radio still paired', (tester) async {
@@ -625,8 +625,8 @@ void main() {
       await tester.pageBack();
       await closed(tester);
       expect(find.byType(FirstRunScreen), findsNothing);
-      expect(statusLine(tester), 'Connected. No repeaters heard yet.');
-      expect(find.text('New chat'), findsOneWidget);
+      expect(statusLine(tester), 'Connected. No other radios heard yet.');
+      expect(find.byKey(const Key('new-chat')), findsOneWidget);
     });
   });
 
@@ -683,9 +683,9 @@ void main() {
       expect(rig.link.state, LinkState.off);
       await showShell(tester, rig);
       expect(find.byType(FirstRunScreen), findsNothing);
-      expect(statusLine(tester), 'Connected. No repeaters heard yet.');
+      expect(statusLine(tester), 'Connected. No other radios heard yet.');
       expect(rig.ble.calls, isNot(contains('startScan')));
-      expect(find.text('New chat'), findsOneWidget);
+      expect(find.byKey(const Key('new-chat')), findsOneWidget);
     });
 
     testWidgets('a remembered radio that is away is tried again, and the status line follows', (tester) async {
@@ -696,7 +696,7 @@ void main() {
       rig.box.connectError = null;
       await tester.runAsync(() async => rig.timers.elapse(const Duration(seconds: 1)));
       await settle(tester);
-      expect(statusLine(tester), 'Connected. No repeaters heard yet.');
+      expect(statusLine(tester), 'Connected. No other radios heard yet.');
     });
 
     testWidgets('a fault the person must act on: the status line says so, and the first run is two taps away', (tester) async {
@@ -711,7 +711,7 @@ void main() {
       rig.ble.adapterNow = BleAdapter.on;
       await tester.pageBack();
       await closed(tester);
-      expect(statusLine(tester), 'Connected. No repeaters heard yet.');
+      expect(statusLine(tester), 'Connected. No other radios heard yet.');
     });
 
     testWidgets('while connected, a tap on the status line opens "My radio", not the first run', (tester) async {

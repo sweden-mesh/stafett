@@ -14,10 +14,12 @@ abstract final class Strings {
   static const statusTapToPair = 'Tap to pair one.';
   static const statusConnecting = 'Connecting…';
   static String statusConnectingTo(String radio) => 'Connecting to $radio…';
-  static String statusConnected(int repeaters) => switch (repeaters) {
-    0 => 'Connected. No repeaters heard yet.',
-    1 => 'Connected. 1 repeater heard.',
-    _ => 'Connected. $repeaters repeaters heard.',
+
+  /// [radios] is the number of other radios heard passing messages on (repeaters, in radio words).
+  static String statusConnected(int radios) => switch (radios) {
+    0 => 'Connected. No other radios heard yet.',
+    1 => 'Connected. 1 radio nearby passes messages on.',
+    _ => 'Connected. $radios radios nearby pass messages on.',
   };
   static const statusNotConnected = 'Not connected.';
   static const statusOutOfReach = 'Radio out of reach. Trying again.';
@@ -30,26 +32,30 @@ abstract final class Strings {
   static const newChat = 'New chat';
   static const pairRadio = 'Pair a radio';
   static const emptyNoRadio = 'Stafett sends messages through a MeshCore radio. Switch yours on and keep it close to the phone.';
-  static const emptyNoChats = 'No chats yet. Write to someone your radio has heard, or on a channel.';
+  static const emptyNoChats = 'No chats yet.\nTap the plus button to start one.';
+  static const more = 'More';
   static const noMessagesYet = 'No messages yet';
   static String unread(int count) => count == 1 ? '1 unread message' : '$count unread messages';
   static String fromSender(String name, String text) => '$name: $text';
 
-  /// What a message of yours that did not get through starts with in the list.
-  static String problemPrefix(DeliveryState state) => state == DeliveryState.failed ? 'Not sent.' : 'Not confirmed.';
+  /// The unread count as the badge shows it.
+  static String unreadBadge(int count) => count > 99 ? '99+' : '$count';
 
-  // New chat.
-  static const channels = 'Channels';
+  // New chat. What the radio calls a channel is a "group" in every sentence a person reads.
+  static const channels = 'Groups';
   static const people = 'People';
-  static const channelNameLabel = 'Channel name';
-  static const channelNameHint = '#name of a channel';
+  static const joinGroup = 'Join a group by name';
+  static const joinGroupWhat =
+      'Everyone who types the same name lands in the same group. Anyone who knows the name can read what is written there.';
+  static const channelNameLabel = 'Group name';
+  static const channelNameHint = 'Group name';
   static const join = 'Join';
   static const searchPeople = 'Search by name';
   static const nobodyHeard = 'Nobody heard yet. A person shows here when your radio has heard theirs.';
-  static const nobodyByThatName = 'Nobody by that name.';
-  static const notConnectedNoLists = 'The radio is not connected. People and channels show here when it is.';
-  static const channelNameBad = 'That is not a channel name. Use letters a to z, digits and hyphens, at most 30.';
-  static const channelsFull = 'The radio has no room for another channel. One has to be removed before a new one fits.';
+  static const nobodyByThatName = 'No person or group by that name.';
+  static const notConnectedNoLists = 'The radio is not connected. People and groups show here when it is.';
+  static const channelNameBad = 'That is not a group name. Use letters a to z, digits and hyphens, at most 30.';
+  static const channelsFull = 'The radio has no room for another group. One has to be removed before a new one fits.';
   static const radioNoAnswer = 'The radio did not answer. Check that it is connected, then try again.';
 
   // The chat.
@@ -71,7 +77,7 @@ abstract final class Strings {
   static const notSentPersonGone =
       'The radio no longer has this person in its list, so the message was not sent. They are back when the radio hears theirs again.';
   static const notSentChannelGone =
-      'This channel is not on the radio any more, so the message was not sent. Join it again under New chat.';
+      'This group is not on the radio any more, so the message was not sent. Join it again under New chat.';
   static const notSentTooLong = 'The message is too long for the radio, so it was not sent. Write a shorter one.';
 
   /// What stands under the newest of your messages when it did not get through: what happened, and
@@ -197,7 +203,7 @@ abstract final class Strings {
       'A repeater is a radio on a roof, a mast or a hill that sends on what it hears. That is how a message gets further than your own radio reaches.';
   static const stepAnswerLead = 'The other radio answers.';
   static const stepAnswer =
-      'Only a message to one person is confirmed. On a channel, the repeaters passing it on are the sign that it went out.';
+      'Only a message to one person is confirmed. In a group, the repeaters passing it on are the sign that it went out.';
   static const openChats = 'Open the chats';
 
   // My radio.
@@ -333,12 +339,15 @@ abstract final class Strings {
 
   static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-  /// When a conversation's latest message came, as short as it can be said: the time for today, the
-  /// day for this year, the day and the year before that.
+  /// When a conversation's latest message came, as chat apps say it: the time for today,
+  /// "Yesterday", the weekday for the five days before that, then the day and the month, with the
+  /// year when it is not this one. A time on a day after today (a clock that was wrong) is a date.
   static String listTime(DateTime at, DateTime now, {required bool use24Hour}) {
-    if (at.year == now.year && at.month == now.month && at.day == now.day) {
-      return clock(at, use24Hour: use24Hour);
-    }
+    // Counted in calendar days, in UTC so that a day with a changed clock is still one day.
+    final daysAgo = DateTime.utc(now.year, now.month, now.day).difference(DateTime.utc(at.year, at.month, at.day)).inDays;
+    if (daysAgo == 0) return clock(at, use24Hour: use24Hour);
+    if (daysAgo == 1) return yesterday;
+    if (daysAgo > 1 && daysAgo < 7) return _days[at.weekday - 1];
     final day = '${at.day} ${_months[at.month - 1]}';
     return at.year == now.year ? day : '$day ${at.year}';
   }

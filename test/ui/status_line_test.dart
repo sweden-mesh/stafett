@@ -38,18 +38,29 @@ void main() {
       );
     });
 
-    test('connected: the repeaters heard, none, one and several', () {
+    test('connected: the radios heard passing messages on, none, one and several', () {
       StatusWords at(int n) => statusWords(status(LinkState.connected, name: 'Kanot-7', repeaters: n), hasRadio: true);
-      expect(at(0), const StatusWords('Connected. No repeaters heard yet.'));
-      expect(at(1), const StatusWords('Connected. 1 repeater heard.'));
-      expect(at(2), const StatusWords('Connected. 2 repeaters heard.'));
-      expect(at(12), const StatusWords('Connected. 12 repeaters heard.'));
+      expect(at(0), const StatusWords('Connected. No other radios heard yet.'));
+      expect(at(1), const StatusWords('Connected. 1 radio nearby passes messages on.'));
+      expect(at(2), const StatusWords('Connected. 2 radios nearby pass messages on.'));
+      expect(at(12), const StatusWords('Connected. 12 radios nearby pass messages on.'));
+    });
+
+    test('no line with a radio says "repeater": the word is for the Advanced part', () {
+      for (final link in LinkState.values) {
+        for (final fault in [null, ...LinkFault.values]) {
+          for (final n in [0, 1, 3]) {
+            final words = statusWords(status(link, fault: fault, name: 'Kanot-7', repeaters: n), hasRadio: true, canOpenRadio: true).words;
+            expect(words.toLowerCase().contains('repeater'), isFalse, reason: words);
+          }
+        }
+      }
     });
 
     test('the region is never said, whatever the scope', () {
       for (final scope in const [ScopeChoice('se', ScopeSource.country), ScopeChoice('jkp', ScopeSource.learned), ScopeChoice('se', ScopeSource.chosen)]) {
         final words = statusWords(status(LinkState.connected, name: 'Kanot-7', repeaters: 3, scope: scope), hasRadio: true).words;
-        expect(words, 'Connected. 3 repeaters heard.');
+        expect(words, 'Connected. 3 radios nearby pass messages on.');
       }
     });
 
@@ -99,7 +110,7 @@ void main() {
       }
     });
 
-    test('no line ends in an exclamation mark or is longer than fits one line', () {
+    test('no line has an exclamation mark or is longer than fits one line at the normal text size', () {
       final lines = [
         for (final link in LinkState.values)
           for (final fault in [null, ...LinkFault.values])
@@ -108,7 +119,7 @@ void main() {
       ];
       for (final line in lines) {
         expect(line.contains('!'), isFalse, reason: line);
-        expect(line.length, lessThanOrEqualTo(44), reason: line);
+        expect(line.length, lessThanOrEqualTo(46), reason: line);
       }
     });
 
@@ -124,26 +135,64 @@ void main() {
   });
 
   group('the time in the list', () {
+    // A Thursday.
     final now = DateTime(2026, 12, 3, 12);
+    String at(DateTime at, {bool use24Hour = true}) => Strings.listTime(at, now, use24Hour: use24Hour);
 
     test('today: the time, by the phone\'s 24 or 12 hour setting', () {
-      expect(Strings.listTime(DateTime(2026, 12, 3, 8, 5), now, use24Hour: true), '08:05');
-      expect(Strings.listTime(DateTime(2026, 12, 3, 0, 0), now, use24Hour: true), '00:00');
-      expect(Strings.listTime(DateTime(2026, 12, 3, 8, 5), now, use24Hour: false), '8:05 am');
-      expect(Strings.listTime(DateTime(2026, 12, 3, 0, 30), now, use24Hour: false), '12:30 am');
-      expect(Strings.listTime(DateTime(2026, 12, 3, 12, 0), now, use24Hour: false), '12:00 pm');
-      expect(Strings.listTime(DateTime(2026, 12, 3, 23, 59), now, use24Hour: false), '11:59 pm');
+      expect(at(DateTime(2026, 12, 3, 8, 5)), '08:05');
+      expect(at(DateTime(2026, 12, 3, 0, 0)), '00:00');
+      expect(at(DateTime(2026, 12, 3, 23, 59)), '23:59', reason: 'later today is still today');
+      expect(at(DateTime(2026, 12, 3, 8, 5), use24Hour: false), '8:05 am');
+      expect(at(DateTime(2026, 12, 3, 0, 30), use24Hour: false), '12:30 am');
+      expect(at(DateTime(2026, 12, 3, 12, 0), use24Hour: false), '12:00 pm');
+      expect(at(DateTime(2026, 12, 3, 23, 59), use24Hour: false), '11:59 pm');
     });
 
-    test('another day this year: the day and the month', () {
-      expect(Strings.listTime(DateTime(2026, 12, 2, 23, 59), now, use24Hour: true), '2 Dec');
-      expect(Strings.listTime(DateTime(2026, 11, 3, 12), now, use24Hour: true), '3 Nov');
-      expect(Strings.listTime(DateTime(2026, 1, 31), now, use24Hour: false), '31 Jan');
+    test('the day before, from its first minute to its last: "Yesterday"', () {
+      expect(at(DateTime(2026, 12, 2, 23, 59)), 'Yesterday');
+      expect(at(DateTime(2026, 12, 2, 0, 0)), 'Yesterday');
+      expect(Strings.listTime(DateTime(2026, 11, 30, 23), DateTime(2026, 12, 1, 0, 5), use24Hour: true), 'Yesterday', reason: 'across a month');
+    });
+
+    test('two to six days before: the weekday', () {
+      expect(at(DateTime(2026, 12, 1, 23, 59)), 'Tuesday');
+      expect(at(DateTime(2026, 12, 1, 0, 0)), 'Tuesday');
+      expect(at(DateTime(2026, 11, 30, 12)), 'Monday');
+      expect(at(DateTime(2026, 11, 29, 12)), 'Sunday');
+      expect(at(DateTime(2026, 11, 28, 9)), 'Saturday');
+      expect(at(DateTime(2026, 11, 27, 0, 0)), 'Friday', reason: 'six days before is the last with a weekday');
+    });
+
+    test('a week before or more: the day and the month, so that no weekday is taken for the one just past', () {
+      expect(at(DateTime(2026, 11, 26, 23, 59)), '26 Nov');
+      expect(at(DateTime(2026, 11, 3, 12)), '3 Nov');
+      expect(at(DateTime(2026, 1, 31), use24Hour: false), '31 Jan');
     });
 
     test('another year: the year too, also on the same day and month', () {
-      expect(Strings.listTime(DateTime(2025, 12, 3, 12), now, use24Hour: true), '3 Dec 2025');
+      expect(at(DateTime(2025, 12, 3, 12)), '3 Dec 2025');
+      expect(Strings.listTime(DateTime(2026, 12, 31, 22), DateTime(2027, 1, 1, 9), use24Hour: true), 'Yesterday', reason: 'the night before is yesterday in any year');
+      expect(Strings.listTime(DateTime(2026, 12, 20), DateTime(2027, 1, 1, 9), use24Hour: true), '20 Dec 2026');
     });
+
+    test('a day after today, from a clock that was wrong, is a date and never a weekday', () {
+      expect(at(DateTime(2026, 12, 4, 0, 0)), '4 Dec');
+      expect(at(DateTime(2026, 12, 6, 12)), '6 Dec');
+      expect(at(DateTime(2027, 1, 2)), '2 Jan 2027');
+    });
+
+    test('a day is counted by the calendar, also in a week when the clocks change', () {
+      // In zones with summer time the Sunday is 23 or 25 hours long; elsewhere this is a plain week.
+      expect(Strings.listTime(DateTime(2026, 3, 28, 23, 30), DateTime(2026, 3, 30, 0, 30), use24Hour: true), 'Saturday');
+      expect(Strings.listTime(DateTime(2026, 10, 24, 0, 30), DateTime(2026, 10, 25, 23, 30), use24Hour: true), 'Yesterday');
+    });
+  });
+
+  test('the unread badge says the count, and "99+" above 99', () {
+    expect(Strings.unreadBadge(1), '1');
+    expect(Strings.unreadBadge(99), '99');
+    expect(Strings.unreadBadge(100), '99+');
   });
 
   test('the count of unread messages is said in words for a screen reader', () {

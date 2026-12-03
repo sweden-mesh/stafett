@@ -1,0 +1,71 @@
+lib/src/ui/strings.dart
+----
+if (daysAgo == 1) return yesterday;
+----
+if (daysAgo == 2) return yesterday;
+----
+test/ui/status_line_test.dart
+====
+lib/src/ui/strings.dart
+----
+if (daysAgo > 1 && daysAgo < 7) return
+----
+if (daysAgo > 1 && daysAgo < 8) return
+----
+test/ui/status_line_test.dart
+====
+lib/src/ui/strings.dart
+----
+if (daysAgo > 1 && daysAgo < 7) return
+----
+if (daysAgo < 7) return
+----
+test/ui/status_line_test.dart
+====
+lib/src/ui/strings.dart
+----
+if (daysAgo > 1 && daysAgo < 7) return
+----
+if (daysAgo > 1 && daysAgo < 6) return
+----
+test/ui/status_line_test.dart
+====
+lib/src/ui/strings.dart
+----
+if (daysAgo == 0) return clock(at, use24Hour: use24Hour);
+----
+if (daysAgo <= 0) return clock(at, use24Hour: use24Hour);
+----
+test/ui/status_line_test.dart
+====
+lib/src/ui/strings.dart
+----
+DateTime.utc(now.year, now.month, now.day).difference(DateTime.utc(at.year, at.month, at.day)).inDays;
+----
+DateTime(now.year, now.month, now.day).difference(DateTime(at.year, at.month, at.day)).inDays;
+----
+test/ui/status_line_test.dart
+====
+lib/src/ui/strings.dart
+----
+return _days[at.weekday - 1];
+----
+return _days[now.weekday - 1];
+----
+test/ui/status_line_test.dart
+====
+lib/src/ui/strings.dart
+----
+count > 99 ? '99+'
+----
+count > 100 ? '99+'
+----
+test/ui/status_line_test.dart
+====
+lib/src/ui/strings.dart
+----
+1 => 'Connected. 1 radio nearby passes messages on.',
+----
+1 => 'Connected. 1 radios nearby pass messages on.',
+----
+test/ui/status_line_test.dart

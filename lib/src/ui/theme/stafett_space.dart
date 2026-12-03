@@ -30,8 +30,23 @@ abstract final class Shape {
   /// The smallest thing a thumb is asked to hit, for a hand that also holds a radio or wears a glove.
   static const double touch = 56;
 
-  /// The height of a row in the conversations list: a name line and a preview line.
+  /// The height of a plain list row: a name line and a second line.
   static const double row = 72;
+
+  /// The height of a row in the conversations list: a round picture, a name line and a preview line.
+  static const double chatRow = 76;
+
+  /// The round picture at the left of a row in the conversations list.
+  static const double pictureList = 48;
+
+  /// The height of a row to pick in "New chat": a round picture and a name.
+  static const double pickRow = 64;
+
+  /// The round "New chat" button that floats over the conversations list.
+  static const double floating = 64;
+
+  /// The unread count: a disc this high, wider for two digits.
+  static const double badge = 24;
 
   /// The outline of a control, and the ink edge of a yellow fill on white paper.
   static const double line = 1.5;

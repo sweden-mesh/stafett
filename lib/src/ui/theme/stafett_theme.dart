@@ -163,6 +163,19 @@ abstract final class StafettTheme {
         errorBorder: field(c.warning, Shape.line),
         focusedErrorBorder: field(c.warning, 2),
       ),
+      // The menu behind the three dots: flat paper with a control's outline. No shadow.
+      popupMenuTheme: PopupMenuThemeData(
+        color: c.paper,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Shape.corner),
+          side: BorderSide(color: c.rule, width: Shape.line),
+        ),
+        textStyle: StafettType.body.copyWith(color: ink),
+        labelTextStyle: WidgetStatePropertyAll(StafettType.body.copyWith(color: ink)),
+      ),
       // The mark where the next letter goes is ink: yellow cannot be seen on a light field.
       textSelectionTheme: TextSelectionThemeData(cursorColor: ink, selectionHandleColor: ink),
       progressIndicatorTheme: ProgressIndicatorThemeData(color: ink, linearTrackColor: c.divider),

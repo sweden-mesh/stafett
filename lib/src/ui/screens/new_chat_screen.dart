@@ -8,17 +8,21 @@ import '../../store/chat_store.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
 import '../widgets/rebuild_on.dart';
+import '../widgets/sender_picture.dart';
 import 'chat_screen.dart';
 
-/// Pick who to write to: one of the radio's channels, a hashtag channel by its name, or a person
-/// the radio has heard. Channels come first: they are few, and a public one is the surest place
-/// for a first message.
+/// Pick who to write to: a person the radio has heard, one of the radio's channels, or a hashtag
+/// channel by its name. A channel is a "group" in every word on the screen.
+///
+/// People come first when there are any, as in the chat apps people know; then the groups; then
+/// joining a group by name, with what that means said in plain words. With nobody heard yet the
+/// groups lead, and the sentence about people stands last.
 class NewChatScreen extends StatefulWidget {
   const NewChatScreen({super.key, required this.app});
 
-  /// The search field is shown when there are more people than this: about what one screen holds
-  /// under the channels.
-  static const int searchAbove = 8;
+  /// The search field is shown when there are more people and groups than this: about what one
+  /// screen holds.
+  static const int searchAbove = 10;
 
   final AppState app;
 
@@ -92,17 +96,51 @@ class _NewChatScreenState extends State<NewChatScreen> {
     if (!started && channels.isEmpty && people.isEmpty) return const _Words(Strings.notConnectedNoLists);
 
     final wanted = _search.text.trim().toLowerCase();
-    final searching = people.length > NewChatScreen.searchAbove;
-    final shown = searching && wanted.isNotEmpty ? people.where((c) => c.name.toLowerCase().contains(wanted)).toList() : people;
+    final searching = people.length + channels.length > NewChatScreen.searchAbove;
+    final narrowed = searching && wanted.isNotEmpty;
+    bool isWanted(String name) => !narrowed || name.toLowerCase().contains(wanted);
+    final shownPeople = [
+      for (final Contact person in people)
+        if (isWanted(person.name)) person,
+    ];
+    final shownChannels = [
+      for (final slot in channels)
+        if (isWanted(slot.name)) slot,
+    ];
     final fault = _joinFault;
     return ListView(
       padding: const EdgeInsets.only(bottom: Space.l),
       children: [
-        const _Heading(Strings.channels),
-        for (final slot in channels) _Pick(slot.name, onTap: () => _open(ConversationId.channel(slot), slot.name)),
-        if (started)
+        if (searching)
           Padding(
             padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, 0),
+            child: TextField(
+              key: const Key('search'),
+              controller: _search,
+              autocorrect: false,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(hintText: Strings.searchPeople),
+            ),
+          ),
+        if (narrowed && shownPeople.isEmpty && shownChannels.isEmpty) const _Words(Strings.nobodyByThatName),
+        if (shownPeople.isNotEmpty) ...[
+          const _Heading(Strings.people),
+          for (final person in shownPeople)
+            _Pick(person.name, onTap: () => _open(ConversationId.contact(person), person.name)),
+        ],
+        if (shownChannels.isNotEmpty) ...[
+          const _Heading(Strings.channels),
+          for (final slot in shownChannels)
+            _Pick(slot.name, channel: true, onTap: () => _open(ConversationId.channel(slot), slot.name)),
+        ],
+        if (started) ...[
+          const _Heading(Strings.joinGroup),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.m, 0, Space.m, Space.s + Space.xs),
+            child: Text(Strings.joinGroupWhat, style: StafettType.meta.copyWith(color: colors.inkMuted)),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.m),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -124,35 +162,25 @@ class _NewChatScreenState extends State<NewChatScreen> {
               ],
             ),
           ),
+        ],
         if (fault != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, 0),
             child: Text(fault, style: StafettType.metaBold.copyWith(color: colors.warning)),
           ),
-        const _Heading(Strings.people),
-        if (searching)
+        if (people.isEmpty) ...[
+          const _Heading(Strings.people),
           Padding(
-            padding: const EdgeInsets.fromLTRB(Space.m, 0, Space.m, Space.s),
-            child: TextField(
-              key: const Key('search'),
-              controller: _search,
-              autocorrect: false,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(hintText: Strings.searchPeople),
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: Space.m),
+            child: Text(Strings.nobodyHeard, style: StafettType.meta.copyWith(color: colors.inkMuted)),
           ),
-        if (people.isEmpty)
-          const _Words(Strings.nobodyHeard, top: 0)
-        else if (shown.isEmpty)
-          const _Words(Strings.nobodyByThatName, top: 0)
-        else
-          for (final Contact person in shown)
-            _Pick(person.name, onTap: () => _open(ConversationId.contact(person), person.name)),
+        ],
       ],
     );
   }
 }
 
+/// The label over a part of the list: small, bold and muted, as in a phone's contact list.
 class _Heading extends StatelessWidget {
   const _Heading(this.words);
 
@@ -164,7 +192,7 @@ class _Heading extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, Space.s),
       child: Semantics(
         header: true,
-        child: Text(words, style: StafettType.title.copyWith(color: StafettColors.of(context).ink)),
+        child: Text(words, style: StafettType.metaBold.copyWith(color: StafettColors.of(context).inkMuted)),
       ),
     );
   }
@@ -172,40 +200,47 @@ class _Heading extends StatelessWidget {
 
 /// A sentence in place of a list.
 class _Words extends StatelessWidget {
-  const _Words(this.words, {this.top = Space.l});
+  const _Words(this.words);
 
   final String words;
-  final double top;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.fromLTRB(Space.m, top, Space.xxl, Space.m),
+      padding: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.xl, Space.m),
       child: Text(words, style: StafettType.body.copyWith(color: StafettColors.of(context).ink)),
     );
   }
 }
 
-/// One name to pick, a thumb high.
+/// One person or group to pick: the round picture and the name.
 class _Pick extends StatelessWidget {
-  const _Pick(this.name, {required this.onTap});
+  const _Pick(this.name, {required this.onTap, this.channel = false});
 
   final String name;
   final VoidCallback onTap;
+  final bool channel;
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
       child: Container(
-        constraints: const BoxConstraints(minHeight: Shape.touch),
-        alignment: Alignment.centerLeft,
+        constraints: const BoxConstraints(minHeight: Shape.pickRow),
         padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.s),
-        child: Text(
-          name,
-          style: StafettType.body.copyWith(color: StafettColors.of(context).ink),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+        child: Row(
+          children: [
+            SenderPicture(name: name, size: Shape.pictureLarge, channel: channel),
+            const SizedBox(width: Space.m),
+            Expanded(
+              child: Text(
+                name,
+                style: StafettType.body.copyWith(color: StafettColors.of(context).ink),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
         ),
       ),
     );
