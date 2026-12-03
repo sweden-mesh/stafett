@@ -120,6 +120,8 @@ void main() {
     final store = CountingStore();
     final b = bench(country: 'SE');
     final kept = await KeptOwnerScope.attach(store, b.controller);
+    b.onGet = [[28, ...'se'.codeUnits, ...List.filled(29 + 16, 0), 0]];
+    await b.start();
     b.controller.letRadioDecide();
     await pumpEventQueue();
     await kept.saved;
@@ -128,12 +130,33 @@ void main() {
 
     final next = bench(country: 'SE');
     final again = await KeptOwnerScope.attach(store, next.controller);
-    expect(next.controller.choice, const ScopeChoice(null, ScopeSource.radio));
+    expect(next.controller.radioDecides, isTrue);
+    next.onGet = [[28, ...'ost'.codeUnits, ...List.filled(28 + 16, 0), 0]];
     await next.start();
     expect(next.sets.first, setScope('<auto>'));
     expect(next.sets, isNot(contains(setScope('se'))));
     await again.saved;
     expect(store.puts, ['radio'], reason: 'loading does not save');
+  });
+
+  test('saved "the radio decides" on a radio that cannot: automatic meanwhile, and the saved choice stays', () async {
+    final store = CountingStore();
+    await store.saveOwnerScope(const OwnerScope.radioDecides());
+    store.puts.clear();
+    final b = bench(country: 'SE');
+    final kept = await KeptOwnerScope.attach(store, b.controller);
+    await b.start();
+    expect(b.sets, [setScope('se')]);
+    await b.hear(announcement('jkp'));
+    expect(b.controller.choice, const ScopeChoice('jkp', ScopeSource.learned));
+    await kept.saved;
+    expect(store.puts, isEmpty);
+    expect(kept.ownerScope, const OwnerScope.radioDecides());
+    // The owner chooses something else on this radio: that is saved.
+    b.controller.chooseNoScope();
+    await pumpEventQueue();
+    await kept.saved;
+    expect(store.puts, ['none']);
   });
 
   test('what the radio holds is not the owner\'s choice: it changes and nothing is saved', () async {

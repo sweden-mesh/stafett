@@ -458,7 +458,7 @@ void main() {
       await hearRegion(tester, rig, 'se-xxx', repeater: 1);
       expect(words(tester, 'region-in-use'), 'In use: se-xxx, learned from the repeaters nearby.');
       expect(chosenOf(tester), ['region-automatic']);
-      for (final what in [Strings.regionAutomaticWhat, Strings.regionNoneWhat, Strings.regionRadioWhat, Strings.regionNamedWhat]) {
+      for (final what in [Strings.regionAutomaticWhat, Strings.regionNoneWhat, Strings.regionRadioCannot, Strings.regionNamedWhat]) {
         expect(find.text(what), findsOneWidget);
       }
     });
@@ -555,10 +555,14 @@ void main() {
 
     testWidgets('"Let the radio decide" on a radio that learns: <auto>, and Stafett sets no scope after it', (tester) async {
       final rig = await openRig(tester, kept: kept);
-      rig.radio.learns = true;
+      rig.radio
+        ..learns = true
+        ..learning = true;
       await openMyRadio(tester, rig);
       await openAdvanced(tester);
       expect(rig.radio.scope, 'se');
+      expect(find.text(Strings.regionRadioWhat), findsOneWidget);
+      expect(find.text(Strings.regionRadioCannot), findsNothing);
       await tapKey(tester, 'region-radio');
       expect(rig.sent.where((f) => f[0] == cmdSetScope).last, setScope('<auto>'));
       expect(rig.radio.learning, isTrue);
@@ -575,24 +579,40 @@ void main() {
       expect(chosenOf(tester), ['region-radio']);
     });
 
-    testWidgets('"Let the radio decide" on a radio that cannot learn leaves it with no region', (tester) async {
+    testWidgets('"Let the radio decide" on stock firmware: one sentence says it cannot, and a tap sends nothing', (tester) async {
       final rig = await openRig(tester, kept: kept);
       await openMyRadio(tester, rig);
       await openAdvanced(tester);
+      expect(find.text('This radio\'s firmware cannot pick a region by itself.'), findsOneWidget);
+      expect(find.text(Strings.regionRadioWhat), findsNothing);
+      final sent = rig.sent.length;
       await tapKey(tester, 'region-radio');
-      final sets = rig.sent.where((f) => f[0] == cmdSetScope).toList();
-      expect(sets.sublist(sets.length - 2), [setScope('<auto>'), [cmdSetScope]]);
-      expect(rig.radio.scope, isNull);
-      expect(words(tester, 'region-in-use'), 'The radio decides. It had no region when Stafett last asked it.');
-      expect(chosenOf(tester), ['region-radio']);
+      expect(rig.sent.length, sent);
+      expect(rig.sent.where((f) => f[0] == cmdSetScope), isNot(contains(setScope('<auto>'))));
+      expect(rig.app.scope.radioDecides, isFalse, reason: 'the row takes no tap');
+      expect(rig.radio.scope, 'se');
+      expect(chosenOf(tester), ['region-automatic']);
+    });
+
+    testWidgets('a saved "the radio decides" on stock firmware shows as "Decide for me"', (tester) async {
+      final rig = await openRig(tester, kept: kept);
+      await tester.runAsync(() async => rig.app.scope.letRadioDecide());
+      await openMyRadio(tester, rig);
+      await openAdvanced(tester);
+      expect(words(tester, 'region-in-use'), 'In use: se, the country\'s usual region.');
+      expect(chosenOf(tester), ['region-automatic']);
+      expect(rig.sent.where((f) => f[0] == cmdSetScope), [setScope('se')]);
     });
 
     testWidgets('after "Let the radio decide", any other choice has Stafett set the scope again', (tester) async {
       final rig = await openRig(tester, kept: kept);
-      rig.radio.learns = true;
+      rig.radio
+        ..learns = true
+        ..learning = true;
       await openMyRadio(tester, rig);
       await openAdvanced(tester);
       await tapKey(tester, 'region-radio');
+      expect(rig.radio.learning, isTrue);
       await tapKey(tester, 'region-automatic');
       expect(rig.radio.learning, isFalse);
       expect(rig.radio.scope, 'se');
@@ -638,6 +658,9 @@ void main() {
 
       Future<Rig> heard(WidgetTester tester) async {
         final rig = await openRig(tester, kept: kept);
+        rig.radio
+          ..learns = true
+          ..learning = true;
         rig.radio.rest.contacts = [
           for (var i = 0; i < 41; i++) contactFrame(seed: i * 5, name: 'SE-XXX-Hill-${i.toRadixString(16).padLeft(4, '0')}'),
         ];

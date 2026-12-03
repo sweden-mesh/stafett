@@ -1,29 +1,5 @@
 lib/src/scope/scope_controller.dart
 ----
-if (!_noScope && !_radioDecides) engine.floodOutcome
-----
-if (!_noScope) engine.floodOutcome
-----
-test/scope/scope_controller_test.dart
-====
-lib/src/scope/scope_controller.dart
-----
-answer.length > _learningAt && answer[_learningAt] == 1;
-----
-answer.length > _learningAt && answer[_learningAt] == 0;
-----
-test/scope/scope_controller_test.dart
-====
-lib/src/scope/scope_controller.dart
-----
-answer.length > _learningAt && answer[_learningAt] == 1;
-----
-answer.length > _learningAt;
-----
-test/scope/scope_controller_test.dart
-====
-lib/src/scope/scope_controller.dart
-----
 _radioScope = held == radioDecidesWord ? null : held;
 ----
 _radioScope = held;
@@ -48,15 +24,6 @@ test/scope/scope_controller_test.dart
 ====
 lib/src/scope/scope_controller.dart
 ----
-    _radioDecides = false;
-    _known = false;
-----
-    _radioDecides = false;
-----
-test/scope/scope_controller_test.dart
-====
-lib/src/scope/scope_controller.dart
-----
       _onRadio = wanted;
       _handedOver = false;
 ----
@@ -70,54 +37,6 @@ lib/src/scope/scope_controller.dart
         _handedOver = false;
 ----
         _known = true;
-----
-test/scope/scope_controller_test.dart
-====
-lib/src/scope/scope_controller.dart
-----
-      if (_radioDecides) {
-        await _handOver();
-----
-      if (_radioDecides && _noScope) {
-        await _handOver();
-----
-test/scope/scope_controller_test.dart
-====
-lib/src/scope/scope_controller.dart
-----
-if (_radioDecides) return ScopeChoice(_radioScope, ScopeSource.radio);
-----
-if (_radioDecides) return ScopeChoice(_radioScope, ScopeSource.chosen);
-----
-test/scope/scope_controller_test.dart
-====
-lib/src/scope/scope_controller.dart
-----
-    if (!_handedOver) {
-      _onRadio = null;
-----
-    if (_handedOver) {
-      _onRadio = null;
-----
-test/scope/scope_controller_test.dart
-====
-lib/src/scope/scope_controller.dart
-----
-      _onRadio = null;
-      _radioScope = null;
-----
-      _onRadio = null;
-----
-test/scope/scope_controller_test.dart
-====
-lib/src/scope/scope_controller.dart
-----
-      await session.request(buildSetDefaultFloodScopeFrame(''), expect: const {respCodeOk});
-    }
-    _evaluate();
-----
-      await session.request(buildSetDefaultFloodScopeFrame(''), expect: const {respCodeOk});
-    }
 ----
 test/scope/scope_controller_test.dart
 ====

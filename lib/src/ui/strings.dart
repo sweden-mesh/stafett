@@ -257,6 +257,7 @@ abstract final class Strings {
   static const regionRadio = 'Let the radio decide';
   static const regionRadioWhat =
       'The radio picks the region by itself, also while Stafett is closed, and Stafett sets none.';
+  static const regionRadioCannot = 'This radio\'s firmware cannot pick a region by itself.';
   static const publicKey = 'Public key';
   static const copyKey = 'Copy the key';
   static const keyCopied = 'Copied.';

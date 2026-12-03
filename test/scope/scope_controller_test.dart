@@ -572,7 +572,7 @@ void main() {
     ];
     List<int> pinned(String name) => [28, ...padded(name, 31), ...scopeKey(name), 0];
 
-    // What a firmware without the learning answers: no byte after the key.
+    // What stock firmware (companion v1.17.1) answers: no byte after the key.
     List<int> stock(String name) => [28, ...padded(name, 31), ...scopeKey(name)];
     final auto = setScope('<auto>');
 
@@ -584,14 +584,17 @@ void main() {
       };
     }
 
-    test('the radio is told <auto>, asked what it holds, and the choice is the radio\'s', () async {
+    test('a radio whose answer has the state byte can: it is told <auto>, asked, and the choice is the radio\'s', () async {
       final b = bench(country: 'SE');
+      expect(b.controller.radioCanDecide, isFalse, reason: 'not known before the radio was asked');
+      b.onGet = [pinned('se')];
       await b.start();
-      expect(b.sets, [setScope('se')]);
+      expect(b.controller.radioCanDecide, isTrue);
+      expect(b.scopeCommands, [[cmdGetScope]]);
       b.onGet = [learning('se-xxx')];
       b.controller.letRadioDecide();
       await pumpEventQueue();
-      expect(b.scopeCommands.sublist(2), [auto, [cmdGetScope]]);
+      expect(b.scopeCommands.sublist(1), [auto, [cmdGetScope]]);
       expect(auto.sublist(0, 8), [cmdSetScope, ...utf8.encode('<auto>'), 0]);
       expect(b.controller.choice, const ScopeChoice('se-xxx', ScopeSource.radio));
       expect(b.choices.last, const ScopeChoice('se-xxx', ScopeSource.radio));
@@ -606,28 +609,45 @@ void main() {
 
     test('a radio that learns and has learned nothing yet has no region', () async {
       final b = bench();
-      await b.start();
       b.onGet = [learning(null)];
+      await b.start();
+      expect(b.controller.radioCanDecide, isTrue);
       b.controller.letRadioDecide();
       await pumpEventQueue();
-      expect(b.sets, [auto]);
+      expect(b.sets.last, auto);
       expect(b.controller.choice, const ScopeChoice(null, ScopeSource.radio));
     });
 
-    test('a radio that says it is pinned after <auto> does not learn: it is left without a scope', () async {
-      for (final answer in [stock('<auto>'), pinned('<auto>'), pinned('ost'), [28]]) {
+    test('stock firmware cannot: <auto> is never sent, and the scope is chosen automatically', () async {
+      // A scope held, none held, and a firmware that does not know the command.
+      for (final answer in [stock('se'), [28], [1, 2]]) {
         final b = bench(country: 'SE');
-        await b.start();
         b.onGet = [answer];
+        await b.start();
+        expect(b.controller.radioCanDecide, isFalse, reason: '$answer');
+        final sent = b.link.sent.length;
         b.controller.letRadioDecide();
         await pumpEventQueue();
-        expect(b.sets, [setScope('se'), auto, [cmdSetScope]], reason: '$answer');
-        expect(b.controller.choice, const ScopeChoice(null, ScopeSource.radio));
-        // Nothing more until the next start.
+        expect(b.link.sent.length, sent, reason: 'nothing is sent: $answer');
+        expect(b.controller.radioDecides, isTrue);
+        expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
         await b.hear(announcement('jkp'));
+        expect(b.controller.choice, const ScopeChoice('jkp', ScopeSource.learned));
+        expect(b.sets.last, setScope('jkp'));
         await b.pass(const Duration(minutes: 5));
-        expect(b.sets.length, 3);
+        expect(b.sets, isNot(contains(auto)));
       }
+    });
+
+    test('chosen before a radio is connected, it waits for what the radio says: stock gets no <auto>', () async {
+      final b = bench(country: 'SE');
+      b.controller.letRadioDecide();
+      await pumpEventQueue();
+      expect(b.link.sent, isEmpty);
+      expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
+      b.onGet = [stock('ost')];
+      await b.start();
+      expect(b.sets, [setScope('se')]);
     });
 
     test('while it holds nothing else is set: not by an announcement, a tick or the country', () async {
@@ -643,11 +663,9 @@ void main() {
       expect(b.controller.choice, const ScopeChoice('ost', ScopeSource.radio));
     });
 
-    test('at a start a radio that no longer learns is told again, once', () async {
+    test('at a start a radio that can, and no longer learns, is told again, once', () async {
       final b = bench();
       b.controller.letRadioDecide();
-      await pumpEventQueue();
-      expect(b.link.sent, isEmpty, reason: 'nothing goes to a radio that is not started');
       gets(b, [pinned('ost'), learning('ost')]);
       await b.start();
       expect(b.scopeCommands, [[cmdGetScope], auto, [cmdGetScope]]);
@@ -669,8 +687,22 @@ void main() {
       expect(b.sets, isEmpty);
     });
 
+    test('another radio at the next start that cannot: automatic again, and no <auto>', () async {
+      final b = bench();
+      b.controller.letRadioDecide();
+      gets(b, [learning('ost'), stock('ost')]);
+      await b.start();
+      expect(b.controller.choice.source, ScopeSource.radio);
+      b.link.drop();
+      await b.start();
+      expect(b.controller.radioCanDecide, isFalse);
+      expect(b.controller.choice, const ScopeChoice(null, ScopeSource.none));
+      expect(b.sets, [[cmdSetScope]]);
+    });
+
     test('flood outcomes are kept from the engine: its learned scope is not dropped meanwhile', () async {
       final b = bench();
+      b.onGet = [pinned('jkp')];
       await b.start();
       await b.hear(announcement('jkp'));
       await b.hear(relay);
@@ -691,6 +723,7 @@ void main() {
       expect(b.sets, isEmpty);
       b.controller.chooseAutomatic();
       await pumpEventQueue();
+      expect(b.controller.radioDecides, isFalse);
       expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
       expect(b.sets, [setScope('se')], reason: 'only this pins it: the radio would go on learning');
 
@@ -704,10 +737,25 @@ void main() {
 
       b.controller.letRadioDecide();
       await pumpEventQueue();
+      expect(b.controller.choice.source, ScopeSource.radio, reason: 'the name chosen before does not stay');
       b.controller.chooseNoScope();
       await pumpEventQueue();
       expect(b.sets.sublist(3), [auto, [cmdSetScope]]);
       expect(b.controller.choice, const ScopeChoice(null, ScopeSource.chosen));
+    });
+
+    test('after a name or "no scope", on a radio that cannot, it is automatic and not what was chosen before', () async {
+      final b = bench(country: 'SE');
+      await b.start();
+      b.controller.chooseScope('ost');
+      b.controller.letRadioDecide();
+      await pumpEventQueue();
+      expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
+      b.controller.chooseNoScope();
+      b.controller.letRadioDecide();
+      await pumpEventQueue();
+      expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
+      expect(b.sets, isNot(contains(auto)));
     });
 
     test('a scope set for one piece of work is followed by <auto> again', () async {
@@ -721,14 +769,15 @@ void main() {
       expect(b.controller.choice, const ScopeChoice('ost', ScopeSource.radio));
     });
 
-    test('a radio that does not answer the reading back is not cleared', () async {
-      final b = bench();
+    test('a radio that does not answer the reading back keeps the choice, and nothing more is sent', () async {
+      final b = bench(country: 'SE');
+      b.onGet = [pinned('se')];
       await b.start();
       b.link.onSend = (f) => f[0] == cmdGetScope ? [[1, 2]] : b.answer(f);
       b.controller.letRadioDecide();
       await pumpEventQueue();
       expect(b.sets, [auto]);
-      expect(b.controller.choice, const ScopeChoice(null, ScopeSource.radio));
+      expect(b.controller.choice, const ScopeChoice('se', ScopeSource.radio));
     });
   });
 

@@ -15,19 +15,22 @@ import 'chat_store.dart';
 ///   (a name, no scope, automatic, or that the radio decides) is saved when it is not what was saved last. A change the app
 ///   made by itself (a region learned or dropped) leaves the owner's part as it was and saves
 ///   nothing; nor does the loading;
+/// - "the radio decides" is the owner's choice also while a radio is connected that cannot, and
+///   the scope is chosen automatically meanwhile: it stays saved;
 /// - saves go to the store one at a time, in the order the owner chose.
 class KeptOwnerScope {
-  KeptOwnerScope._(this._store, this._saved);
+  KeptOwnerScope._(this._store, this._controller, this._saved);
 
   static Future<KeptOwnerScope> attach(ChatStore store, ScopeController controller) async {
     final saved = await store.loadOwnerScope();
-    final kept = KeptOwnerScope._(store, saved);
+    final kept = KeptOwnerScope._(store, controller, saved);
     saved.applyTo(controller);
     kept._choices = controller.choices.listen(kept._onChoice);
     return kept;
   }
 
   final ChatStore _store;
+  final ScopeController _controller;
   late final StreamSubscription<ScopeChoice> _choices;
   OwnerScope _saved;
   Future<void> _saving = Future<void>.value();
@@ -45,7 +48,7 @@ class KeptOwnerScope {
   }
 
   void _onChoice(ScopeChoice choice) {
-    final owner = OwnerScope.of(choice);
+    final owner = _controller.radioDecides ? const OwnerScope.radioDecides() : OwnerScope.of(choice);
     if (owner == _saved) return;
     _saved = owner;
     _saving = _saving.then((_) => _store.saveOwnerScope(owner));

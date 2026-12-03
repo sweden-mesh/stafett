@@ -1,0 +1,143 @@
+lib/src/scope/scope_controller.dart
+----
+_canLearn = answer.length > _learningAt;
+----
+_canLearn = true;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+_canLearn = answer.length > _learningAt;
+----
+_canLearn = answer.length >= _learningAt;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+bool get _radioHolds => _radioDecides && _canLearn;
+----
+bool get _radioHolds => _radioDecides;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+bool get _radioHolds => _radioDecides && _canLearn;
+----
+bool get _radioHolds => _canLearn;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+_canLearn && answer[_learningAt] == 1;
+----
+_canLearn && answer[_learningAt] == 0;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+_canLearn && answer[_learningAt] == 1;
+----
+_canLearn;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+    if (_radioHolds) _known = false;
+
+----
+
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+    _radioDecides = true;
+    _noScope = false;
+----
+    _radioDecides = true;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+    _noScope = false;
+    engine.chosen = null;
+    _evaluate();
+  }
+
+  /// The word
+----
+    _noScope = false;
+    _evaluate();
+  }
+
+  /// The word
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+if (!_noScope && !_radioHolds) engine.floodOutcome
+----
+if (!_noScope) engine.floodOutcome
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+if (_radioHolds) return ScopeChoice(_radioScope, ScopeSource.radio);
+----
+if (_radioDecides) return ScopeChoice(_radioScope, ScopeSource.radio);
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+      if (_radioHolds) {
+        await _handOver();
+----
+      if (_radioDecides) {
+        await _handOver();
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+    await _read();
+    _evaluate();
+  }
+----
+    await _read();
+  }
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/store/kept_owner_scope.dart
+----
+final owner = _controller.radioDecides ? const OwnerScope.radioDecides() : OwnerScope.of(choice);
+----
+final owner = OwnerScope.of(choice);
+----
+test/store/kept_owner_scope_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+what: _app.scope.radioCanDecide ? Strings.regionRadioWhat : Strings.regionRadioCannot,
+----
+what: _app.scope.radioCanDecide ? Strings.regionRadioCannot : Strings.regionRadioWhat,
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+onTap: _app.scope.radioCanDecide ? _app.scope.letRadioDecide : null,
+----
+onTap: _app.scope.letRadioDecide,
+----
+test/ui/my_radio_test.dart

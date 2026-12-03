@@ -415,9 +415,9 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
       _Choice(
         key: const Key('region-radio'),
         title: Strings.regionRadio,
-        what: Strings.regionRadioWhat,
+        what: _app.scope.radioCanDecide ? Strings.regionRadioWhat : Strings.regionRadioCannot,
         chosen: owner.radioDecides,
-        onTap: _app.scope.letRadioDecide,
+        onTap: _app.scope.radioCanDecide ? _app.scope.letRadioDecide : null,
       ),
       const Divider(indent: Space.m),
       _Choice(
@@ -587,7 +587,8 @@ class _Fold extends StatelessWidget {
 }
 
 /// One of the owner's choices for the region: its name, one sentence about it, and the word
-/// "Chosen" on the one that holds. With no [onTap] it is the head of the field under it.
+/// "Chosen" on the one that holds. With no [onTap] it cannot be chosen by a tap: the head of the
+/// field under it, and a choice this radio does not have.
 class _Choice extends StatelessWidget {
   const _Choice({super.key, required this.title, required this.what, required this.chosen, this.onTap});
 
