@@ -15,6 +15,8 @@ import 'package:stafett/src/store/memory_chat_store.dart';
 import '../radio/support.dart';
 import '../scope/scope_controller_test.dart' show announcement, cmdGetScope, cmdSetScope, setScope;
 
+const cmdRemoveContact = 15;
+
 final secret = List<int>.generate(16, (i) => 0xC0 + i);
 final otherSecret = List<int>.generate(16, (i) => 0x30 + i);
 final prat = ChannelSlot.parse(Uint8List.fromList(channelFrame(2, '#prat', secret: secret)));
@@ -27,6 +29,10 @@ final boUnknown = ConversationId.unknownSender(key(9).sublist(0, 6));
 
 /// A radio with contacts, channels and a queue of messages.
 class Radio {
+  Radio({int room = 350}) : _start = radio({
+    cmdDeviceQuery: [deviceInfoFrame(halfContacts: room ~/ 2)],
+  });
+
   List<List<int>> contacts = [contactFrame(seed: 1, name: 'Ada')];
   Map<int, List<int>> slots = {0: channelFrame(0, 'Public', secret: otherSecret), 2: channelFrame(2, '#prat', secret: secret)};
   final List<List<int>> waiting = [];
@@ -34,8 +40,12 @@ class Radio {
   /// When set, the answer to "get contacts".
   List<List<int>>? contactsAnswer;
   bool silent = false;
+  bool refuseRemove = false;
 
-  final Iterable<List<int>> Function(Uint8List) _start = radio();
+  final Iterable<List<int>> Function(Uint8List) _start;
+
+  /// The keys' first bytes of the contacts the app took away (command 15).
+  final List<int> removed = [];
 
   Iterable<List<int>> answer(Uint8List f) {
     if (silent) return const [];
@@ -45,6 +55,15 @@ class Radio {
       cmdNextMessage => [waiting.isEmpty ? noMoreMessages : waiting.removeAt(0)],
       cmdContactByKey => [
         contacts.firstWhere((c) => c[1] == f[1], orElse: () => [1, 2]),
+      ],
+      cmdRemoveContact => [
+        if (!refuseRemove && contacts.any((c) => c[1] == f[1])) ok else [1, 2],
+        ...() {
+          if (refuseRemove) return const <List<int>>[];
+          removed.add(f[1]);
+          contacts.removeWhere((c) => c[1] == f[1]);
+          return const <List<int>>[];
+        }(),
       ],
       cmdGetScope => [
         [28],
@@ -125,6 +144,15 @@ class FailingStore extends MemoryChatStore {
       failures--;
       throw StateError('the disk is full');
     }
+    return super.addIncoming(id, message, title: title);
+  }
+}
+
+/// A store that takes its time to store an incoming message.
+class SlowStore extends MemoryChatStore {
+  @override
+  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title}) async {
+    await pumpEventQueue();
     return super.addIncoming(id, message, title: title);
   }
 }
@@ -505,6 +533,85 @@ void main() {
     });
   });
 
+  group('tidying the contacts', () {
+    // Room for 10: the share is 8.
+    Radio crowded() => Radio(room: 10)
+      ..contacts = [
+        for (var i = 0; i < 10; i++) contactFrame(seed: 1 + i * 8, name: 'Nr $i', lastModified: 1700000000 + i),
+      ];
+
+    test('after the contacts are read at a start, what is over the share goes, oldest first', () async {
+      final radio = crowded();
+      final b = await bench(radio: radio);
+      expect(radio.removed, [1, 9]);
+      expect(b.app.contacts.contacts.map((c) => c.name), [for (var i = 2; i < 10; i++) 'Nr $i']);
+      expect(b.errors, isEmpty);
+    });
+
+    test('a sender whose message waited on the radio is not taken away: the messages are stored first', () async {
+      final radio = crowded()..waiting.add(directFrame(seed: 1, text: 'hej'));
+      final b = await bench(radio: radio);
+      expect(radio.removed, [9, 17]);
+      final conversation = (await b.store.conversations()).single;
+      expect(conversation.id, ConversationId.contactKey(key(1)));
+      expect(conversation.title, 'Nr 0');
+    });
+
+    test('a list that is not over the share is left alone', () async {
+      final radio = crowded()..contacts.removeRange(8, 10);
+      await bench(radio: radio);
+      expect(radio.removed, isEmpty);
+    });
+
+    test('a radio that fails on the contacts is not tidied', () async {
+      final radio = crowded()..contactsAnswer = [[1, 9]];
+      final b = await bench(radio: radio);
+      expect(radio.removed, isEmpty);
+      expect(b.count(cmdRemoveContact), 0);
+    });
+
+    test('contacts that could not be read are not tidied from the list of an earlier start', () async {
+      final radio = crowded()..refuseRemove = true;
+      final b = await bench(radio: radio);
+      expect(b.app.contacts.contacts, hasLength(10), reason: 'the radio refused: still over the share');
+      b.link.drop();
+      await b.settle();
+      radio
+        ..refuseRemove = false
+        ..contactsAnswer = [[1, 9]];
+      await b.link.open();
+      await b.settle();
+      expect(b.app.session.isStarted, isTrue);
+      expect(radio.removed, isEmpty);
+    });
+
+    test('a store that is slow with a waiting message is waited for', () async {
+      final radio = crowded()..waiting.add(directFrame(seed: 1, text: 'hej'));
+      final b = await bench(radio: radio, store: SlowStore());
+      expect(radio.removed, [9, 17]);
+      expect((await b.store.conversations()).single.title, 'Nr 0');
+    });
+
+    test('the radio saying its list is full makes one more pass', () async {
+      final radio = Radio(room: 10);
+      final b = await bench(radio: radio);
+      expect(radio.removed, isEmpty);
+      for (var i = 0; i < 9; i++) {
+        radio.contacts.add(contactFrame(seed: 9 + i * 8, name: 'Ny $i', lastModified: 1700000200 + i));
+        b.link.fromRadio([0x80, ...key(9 + i * 8)]);
+      }
+      await b.settle();
+      expect(b.app.contacts.contacts, hasLength(10));
+      await b.hear([0x83]);
+      expect(radio.removed, isEmpty, reason: 'an advert, or any other push, starts no pass');
+      await b.hear([0x90]);
+      expect(radio.removed, [1, 9], reason: 'Ada, the oldest, and the first of the new ones');
+      expect(b.app.contacts.contacts, hasLength(8));
+      await b.hear([0x83]);
+      expect(radio.removed, hasLength(2), reason: 'another push starts no pass');
+    });
+  });
+
   test("the owner's scope choice is saved when it changes", () async {
     final b = await bench(country: 'SE');
     b.app.scope.chooseScope('se-jkp');
@@ -525,7 +632,7 @@ void main() {
     b.radio.waiting.add(directFrame(text: 'för sent'));
     b.link.fromRadio([0x83]);
     await pumpEventQueue();
-    expect(b.count(cmdNextMessage), 1, reason: 'only the one at the start');
+    expect(b.count(cmdNextMessage), 2, reason: 'only those at the start: the inbox\'s, and one more before the tidying');
     expect(b.link.state, LinkState.connected, reason: 'the link is not the app state\'s to close');
   });
 }

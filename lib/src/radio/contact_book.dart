@@ -83,6 +83,15 @@ class ContactBook {
     _changed.add(null);
   });
 
+  /// Takes [contact] off the radio (command 15: the code, then the 32 bytes of the key; MyMesh.cpp,
+  /// CMD_REMOVE_CONTACT) and, when the radio says OK, out of the list. The radio then has room
+  /// again. Throws a [RadioException] and leaves the list as it was when the radio refuses (it
+  /// answers "not found" for a contact it does not hold) or does not answer.
+  Future<void> remove(Contact contact) => _inTurn(() async {
+    await session.request(buildRemoveContactFrame(contact.publicKey), expect: const {respCodeOk});
+    _remove(contact.publicKey, noLongerFull: true);
+  });
+
   /// Stops listening to the session.
   Future<void> dispose() async {
     await _pushes.cancel();

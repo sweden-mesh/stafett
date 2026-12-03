@@ -40,19 +40,18 @@ test/app/app_state_test.dart
 ====
 lib/src/app/app_state.dart
 ----
-      await _quietly(contacts.refresh);
-      await _quietly(channels.read);
+final read = await _quietly(contacts.refresh);
 ----
-      await _quietly(channels.read);
+final read = await Future<bool>.value(true);
 ----
 test/app/app_state_test.dart
 ====
 lib/src/app/app_state.dart
 ----
-      await _quietly(contacts.refresh);
       await _quietly(channels.read);
+      if (read)
 ----
-      await _quietly(contacts.refresh);
+      if (read)
 ----
 test/app/app_state_test.dart
 ====

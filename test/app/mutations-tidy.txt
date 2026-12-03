@@ -1,0 +1,283 @@
+lib/src/radio/contact_tidy.dart
+----
+const int tidyFillPercent = 80;
+----
+const int tidyFillPercent = 81;
+----
+test/radio/contact_tidy_test.dart
+====
+lib/src/radio/contact_tidy.dart
+----
+const int tidyMostPerPass = 20;
+----
+const int tidyMostPerPass = 21;
+----
+test/radio/contact_tidy_test.dart
+====
+lib/src/radio/contact_tidy.dart
+----
+if (room <= 0) return const [];
+----
+if (room < 0) return const [];
+----
+test/radio/contact_tidy_test.dart
+====
+lib/src/radio/contact_tidy.dart
+----
+room * tidyFillPercent ~/ 100;
+----
+(room * tidyFillPercent + 99) ~/ 100;
+----
+test/radio/contact_tidy_test.dart
+====
+lib/src/radio/contact_tidy.dart
+----
+if (over <= 0) return const [];
+----
+if (over < 0) return const [];
+----
+test/radio/contact_tidy_test.dart
+====
+lib/src/radio/contact_tidy.dart
+----
+if (!contact.isFavourite && !chattedWith(contact)) contact,
+----
+if (!chattedWith(contact)) contact,
+----
+test/radio/contact_tidy_test.dart
+====
+lib/src/radio/contact_tidy.dart
+----
+if (!contact.isFavourite && !chattedWith(contact)) contact,
+----
+if (!contact.isFavourite) contact,
+----
+test/radio/contact_tidy_test.dart
+====
+lib/src/radio/contact_tidy.dart
+----
+ContactType.repeater => 0,
+----
+ContactType.repeater => 1,
+----
+test/radio/contact_tidy_test.dart
+====
+lib/src/radio/contact_tidy.dart
+----
+ContactType.chat => 2,
+----
+ContactType.chat => 1,
+----
+test/radio/contact_tidy_test.dart
+====
+lib/src/radio/contact_tidy.dart
+----
+var order = rank(a).compareTo(rank(b));
+----
+var order = rank(b).compareTo(rank(a));
+----
+test/radio/contact_tidy_test.dart
+====
+lib/src/radio/contact_tidy.dart
+----
+order = a.lastModified.compareTo(b.lastModified);
+----
+order = b.lastModified.compareTo(a.lastModified);
+----
+test/radio/contact_tidy_test.dart
+====
+lib/src/radio/contact_tidy.dart
+----
+if (order == 0) order = a.lastModified.compareTo(b.lastModified);
+----
+
+----
+test/radio/contact_tidy_test.dart
+====
+lib/src/radio/contact_tidy.dart
+----
+order = a.lastAdvert.compareTo(b.lastAdvert);
+----
+order = b.lastAdvert.compareTo(a.lastAdvert);
+----
+test/radio/contact_tidy_test.dart
+====
+lib/src/radio/contact_tidy.dart
+----
+place[a]!.compareTo(place[b]!)
+----
+place[b]!.compareTo(place[a]!)
+----
+test/radio/contact_tidy_test.dart
+====
+lib/src/radio/contact_tidy.dart
+----
+final count = over < most ? over : most;
+----
+final count = over;
+----
+test/radio/contact_tidy_test.dart
+====
+lib/src/radio/contact_tidy.dart
+----
+final count = over < most ? over : most;
+----
+final count = most;
+----
+test/radio/contact_tidy_test.dart
+====
+lib/src/radio/contact_book.dart
+----
+    _remove(contact.publicKey, noLongerFull: true);
+----
+
+----
+test/radio/contact_tidy_test.dart
+====
+lib/src/radio/contact_book.dart
+----
+_remove(contact.publicKey, noLongerFull: true);
+----
+_remove(contact.publicKey);
+----
+test/radio/contact_tidy_test.dart
+====
+lib/src/radio/contact_book.dart
+----
+buildRemoveContactFrame(contact.publicKey), expect: const {respCodeOk}
+----
+buildRemoveContactFrame(contact.publicKey), expect: const {respCodeOk, respCodeErr}
+----
+test/radio/contact_tidy_test.dart
+====
+lib/src/app/contact_tidier.dart
+----
+id == ConversationId.contact(contact) || id.isPrefixOf(contact.publicKey)
+----
+id.isPrefixOf(contact.publicKey)
+----
+test/app/contact_tidier_test.dart
+====
+lib/src/app/contact_tidier.dart
+----
+id == ConversationId.contact(contact) || id.isPrefixOf(contact.publicKey)
+----
+id == ConversationId.contact(contact)
+----
+test/app/contact_tidier_test.dart
+====
+lib/src/app/contact_tidier.dart
+----
+if (await store.conversation(ConversationId.contact(contact)) != null) continue;
+----
+
+----
+test/app/contact_tidier_test.dart
+====
+lib/src/app/contact_tidier.dart
+----
+        break;
+      }
+      removed++;
+----
+        continue;
+      }
+      removed++;
+----
+test/app/contact_tidier_test.dart
+====
+lib/src/app/contact_tidier.dart
+----
+      removed++;
+----
+
+----
+test/app/contact_tidier_test.dart
+====
+lib/src/app/contact_tidier.dart
+----
+      most: most,
+----
+
+----
+test/app/contact_tidier_test.dart
+====
+lib/src/app/contact_tidier.dart
+----
+this.most = tidyMostPerPass});
+----
+this.most = 2});
+----
+test/app/contact_tidier_test.dart
+====
+lib/src/app/contact_tidier.dart
+----
+_running ??= _pass()
+----
+_running = _pass()
+----
+test/app/contact_tidier_test.dart
+====
+lib/src/app/contact_tidier.dart
+----
+.whenComplete(() => _running = null);
+----
+;
+----
+test/app/contact_tidier_test.dart
+====
+lib/src/app/contact_tidier.dart
+----
+contacts.session.deviceInfo?.maxContacts ?? 0,
+----
+contacts.session.deviceInfo?.maxContacts ?? 10,
+----
+test/app/contact_tidier_test.dart
+====
+lib/src/app/app_state.dart
+----
+if (frame[0] == pushCodeContactsFull) app._tidy();
+----
+if (frame[0] == pushCodeContactsFull) {}
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+if (frame[0] == pushCodeContactsFull) app._tidy();
+----
+app._tidy();
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+      if (read) _tidy();
+----
+      _tidy();
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+      if (read) _tidy();
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    if (!await _quietly(inbox.drain)) return;
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    _inTurn(tidier.pass);
+----
+    tidier.pass();
+----
+test/app/app_state_test.dart

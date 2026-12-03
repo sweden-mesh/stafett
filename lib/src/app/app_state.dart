@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../connector/meshcore_protocol.dart';
 import '../link/link.dart';
 import '../radio/channel_list.dart';
 import '../radio/contact.dart';
@@ -13,6 +14,7 @@ import '../scope/scope_controller.dart';
 import '../scope/scope_engine.dart';
 import '../store/chat_store.dart';
 import '../store/kept_owner_scope.dart';
+import 'contact_tidier.dart';
 
 /// What the status line shows, at one moment.
 class AppStatus {
@@ -64,6 +66,9 @@ class AppStatus {
 ///     known by those 6 bytes, with them as its title;
 /// - whenever the contacts change, each such conversation whose sender is a contact again is merged
 ///   into that contact's conversation;
+/// - after the contacts were read at a start, and when the radio says its contact list is full
+///   (push 0x90), the [tidier] makes one pass. It waits until the radio's waiting messages are
+///   fetched and stored, so that nobody is taken away whose message is on its way in;
 /// - [sendChannel] and [sendDirect] give the message to the outbox, store it in its conversation
 ///   and store every later report of the outbox for it. A message sent on the outbox directly is
 ///   not stored;
@@ -71,7 +76,8 @@ class AppStatus {
 /// - a radio that fails is not an error here: what failed is tried again at the next start. What
 ///   else goes wrong while storing goes to [errors], and the next message is still handled.
 class AppState {
-  AppState._(this.link, this.store, this.session, this.contacts, this.channels, this.inbox, this.outbox, this.scope);
+  AppState._(this.link, this.store, this.session, this.contacts, this.channels, this.inbox, this.outbox, this.scope)
+    : tidier = ContactTidier(contacts, store);
 
   /// Builds everything on [link], which may be off: [connect] opens it. [now] is the phone's clock
   /// and [newTimer] makes every timer, so a test waits for nothing. [countryCode] is the phone's
@@ -97,6 +103,9 @@ class AppState {
       outbox.updates.listen((message) => app._inTurn(() => app._follow(message))),
       contacts.changed.listen((_) => app._inTurn(app._mergeKnown)),
       scope.choices.listen((_) => app._tell()),
+      session.pushes.listen((frame) {
+        if (frame[0] == pushCodeContactsFull) app._tidy();
+      }),
     ];
     await store.settleOutgoing();
     app._ownerScope = await KeptOwnerScope.attach(store, scope);
@@ -114,6 +123,7 @@ class AppState {
   final Inbox inbox;
   final Outbox outbox;
   final ScopeController scope;
+  final ContactTidier tidier;
 
   final StreamController<AppStatus> _statuses = StreamController<AppStatus>.broadcast();
   final StreamController<Object> _errors = StreamController<Object>.broadcast();
@@ -219,9 +229,16 @@ class AppState {
   void _onStart() {
     _tell();
     _lists = () async {
-      await _quietly(contacts.refresh);
+      final read = await _quietly(contacts.refresh);
       await _quietly(channels.read);
+      if (read) _tidy();
     }();
+  }
+
+  /// One pass of the tidier, once the waiting messages are in the store.
+  Future<void> _tidy() async {
+    if (!await _quietly(inbox.drain)) return;
+    _inTurn(tidier.pass);
   }
 
   /// True when [work] ended without the radio failing.
