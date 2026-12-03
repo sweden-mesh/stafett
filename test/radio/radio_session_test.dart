@@ -9,63 +9,7 @@ import 'package:stafett/src/radio/radio_exception.dart';
 import 'package:stafett/src/radio/radio_session.dart';
 import 'package:stafett/src/radio/self_info.dart';
 
-const cmdAppStart = 1;
-const cmdSetTime = 6;
-const cmdSetName = 8;
-const cmdDeviceQuery = 22;
-
-List<int> u32(int v) => (ByteData(4)..setUint32(0, v, Endian.little)).buffer.asUint8List();
-List<int> i32(int v) => (ByteData(4)..setInt32(0, v, Endian.little)).buffer.asUint8List();
-List<int> padded(String text, int size) => [...utf8.encode(text), ...List.filled(size - utf8.encode(text).length, 0)];
-
-final publicKey = List<int>.generate(32, (i) => 0xA0 + i);
-
-/// Response 13 as companion firmware 1.17.1 writes it: 82 bytes.
-List<int> deviceInfoFrame() => [
-  13, 14, 175, 40, ...u32(123456),
-  ...padded('14 Aug 2026', 12),
-  ...padded('Heltec V3', 40),
-  ...padded('v1.17.1', 20),
-  1, 2,
-];
-
-/// Response 5 as companion firmware 1.17.1 writes it.
-List<int> selfInfoFrame({String name = 'Räven'}) => [
-  5, 1, 0xFE, 22, ...publicKey,
-  ...i32(57782614), ...i32(-14161900),
-  3, 1, 0x25, 1,
-  ...u32(869618), ...u32(62500), 8, 8,
-  ...utf8.encode(name),
-];
-
-const ok = [0];
-
-/// A radio that answers the start, and a name change with OK. [answers] replaces the answer to a
-/// command code.
-Iterable<List<int>> Function(Uint8List) radio([Map<int, List<List<int>>> answers = const {}]) {
-  return (frame) =>
-      answers[frame[0]] ??
-      switch (frame[0]) {
-        cmdDeviceQuery => [deviceInfoFrame()],
-        cmdAppStart => [selfInfoFrame()],
-        cmdSetTime => [ok],
-        cmdSetName => [ok],
-        _ => const <List<int>>[],
-      };
-}
-
-final phoneTime = DateTime.utc(2026, 12, 3, 12, 0, 0, 900);
-
-RadioSession sessionOn(ScriptedLink link, {Duration timeout = const Duration(milliseconds: 40)}) =>
-    RadioSession(link, now: () => phoneTime, timeout: timeout);
-
-Future<(ScriptedLink, RadioSession)> started([Map<int, List<List<int>>> answers = const {}]) async {
-  final link = ScriptedLink()..onSend = radio(answers);
-  await link.open();
-  final session = sessionOn(link);
-  await session.start();
-  return (link, session);
-}
+import 'support.dart';
 
 void main() {
   test('start asks what the device is, then who it is, then sets the clock, in that order', () async {

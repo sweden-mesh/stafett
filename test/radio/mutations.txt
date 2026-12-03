@@ -89,7 +89,7 @@ test/radio/radio_session_test.dart
 ====
 lib/src/radio/radio_session.dart
 ----
-if (waiting.expect.contains(code)) {
+if (waiting.end.contains(code)) {
 ----
 if (code != respCodeErr) {
 ----
@@ -169,12 +169,12 @@ lib/src/radio/radio_session.dart
 ----
     final waiting = _waiting;
     if (waiting == null) return;
-    if (waiting.expect
+    if (waiting.end
 ----
     final waiting = _waiting;
     if (waiting == null) return;
     if (frame.length < 2) return;
-    if (waiting.expect
+    if (waiting.end
 ----
 test/radio/radio_session_test.dart
 ====

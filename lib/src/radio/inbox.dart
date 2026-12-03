@@ -1,0 +1,103 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import '../../connector/meshcore_protocol.dart';
+import 'incoming_message.dart';
+import 'radio_exception.dart';
+import 'radio_session.dart';
+
+/// Fetches the messages the radio holds for the app.
+///
+/// The radio keeps received messages in a queue and says "messages waiting" (push 0x83) for each
+/// one. The app takes them one at a time with "next message" (command 10) until the radio answers
+/// "no more messages" (response 10). The rules:
+/// - a drain runs once after every start of the session and at every push 0x83;
+/// - one drain at a time: a push that comes during a drain makes the drain ask once more after its
+///   "no more messages", so nothing is left behind and no two drains run side by side;
+/// - each request goes through the session's one-at-a-time core, so a drain never takes another
+///   command's answer;
+/// - only plain text goes out on [messages]. Other text types (CLI data, signed, CLI command) are
+///   counted in [dropped]; frames too short to read are counted in [malformed]. Both are gone from
+///   the radio's queue all the same.
+class Inbox {
+  Inbox(this.session) {
+    _pushes = session.pushes.listen((frame) {
+      if (frame[0] == pushCodeMsgWaiting) _quietly();
+    });
+    _starts = session.starts.listen((_) => _quietly());
+  }
+
+  static const Set<int> _answers = {
+    respCodeContactMsgRecv,
+    respCodeContactMsgRecvV3,
+    respCodeChannelMsgRecv,
+    respCodeChannelMsgRecvV3,
+    respCodeNoMoreMessages,
+  };
+
+  final RadioSession session;
+
+  final StreamController<IncomingMessage> _messages = StreamController<IncomingMessage>.broadcast();
+  late final StreamSubscription<Uint8List> _pushes;
+  late final StreamSubscription<void> _starts;
+  Future<void>? _draining;
+  bool _again = false;
+  int _dropped = 0;
+  int _malformed = 0;
+
+  /// Plain text messages, direct and channel, in the order the radio gave them.
+  Stream<IncomingMessage> get messages => _messages.stream;
+
+  /// Messages taken from the radio and not passed on because they were not plain text.
+  int get dropped => _dropped;
+
+  /// Message frames taken from the radio that were too short to read.
+  int get malformed => _malformed;
+
+  /// Takes messages from the radio until it has no more. When a drain is already running, that one
+  /// asks once more at its end and this call ends with it. Throws a [RadioException] when the
+  /// radio fails; the messages taken before that have gone out.
+  Future<void> drain() {
+    final running = _draining;
+    if (running != null) {
+      _again = true;
+      return running;
+    }
+    return _draining = _drain().whenComplete(() => _draining = null);
+  }
+
+  /// Stops listening to the session.
+  Future<void> dispose() async {
+    await _pushes.cancel();
+    await _starts.cancel();
+    await _messages.close();
+  }
+
+  Future<void> _drain() async {
+    do {
+      _again = false;
+      while (true) {
+        final frame = await session.request(buildSyncNextMessageFrame(), expect: _answers);
+        if (frame[0] == respCodeNoMoreMessages) break;
+        final IncomingMessage message;
+        try {
+          message = IncomingMessage.parse(frame);
+        } on RadioBadFrame {
+          _malformed++;
+          continue;
+        }
+        if (!message.isPlain) {
+          _dropped++;
+        } else if (!_messages.isClosed) {
+          _messages.add(message);
+        }
+      }
+    } while (_again);
+  }
+
+  /// A drain nobody waits for: a radio that fails is not an error here, the next push or start
+  /// drains again.
+  void _quietly() {
+    drain().catchError((Object _) {}, test: (e) => e is RadioException);
+  }
+}

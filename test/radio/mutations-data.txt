@@ -1,0 +1,561 @@
+lib/src/radio/radio_session.dart
+----
+    } else if (waiting.collect.contains(code)) {
+      waiting.frames.add(frame);
+      _arm(waiting);
+----
+    } else if (waiting.collect.contains(code)) {
+      waiting.frames.add(frame);
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+      waiting.frames.add(frame);
+      waiting.answer.complete(waiting.frames);
+----
+      waiting.answer.complete(waiting.frames);
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+if (!isStarted) return Future<List<Uint8List>>.error(const RadioNotStarted());
+----
+if (!isStarted) {}
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+    _started = true;
+    _starts.add(null);
+----
+    _started = true;
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact.dart
+----
+if (frame.length < frameLength) throw RadioBadFrame('contact'
+----
+if (frame.length < frameLength - 1) throw RadioBadFrame('contact'
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact.dart
+----
+(pathLength & 63) * ((pathLength >> 6) + 1);
+    if (pathBytes > 64) pathBytes = 64;
+----
+(pathLength & 63) * ((pathLength >> 6) + 1);
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact.dart
+----
+(pathLength & 63) * ((pathLength >> 6) + 1);
+    if
+----
+(pathLength & 63);
+    if
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact.dart
+----
+int? get hops => hasPath ? outPathLength & 63 : null;
+----
+int? get hops => hasPath ? outPathLength : null;
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact.dart
+----
+bool get hasPath => outPathLength != pathUnknown;
+----
+bool get hasPath => outPathLength != 0;
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact.dart
+----
+advTypeRoom => ContactType.room,
+----
+advTypeRoom => ContactType.other,
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact.dart
+----
+if (key.length != publicKey.length) return false;
+----
+if (key.length > publicKey.length) return false;
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact.dart
+----
+bool get isFavourite => flags & 0x01 != 0;
+----
+bool get isFavourite => flags != 0;
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact.dart
+----
+lastAdvert: data.getUint32(contactTimestampOffset, Endian.little),
+----
+lastAdvert: data.getUint32(contactLastModOffset, Endian.little),
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact.dart
+----
+       outPath = Uint8List.fromList(outPath).asUnmodifiableView();
+----
+       outPath = Uint8List.fromList(outPath);
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact_book.dart
+----
+_contacts.where((c) => c.type == ContactType.chat));
+----
+_contacts.where((c) => c.type != ContactType.repeater));
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact_book.dart
+----
+c.type != ContactType.chat && c.type != ContactType.repeater));
+----
+c.type != ContactType.chat));
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact_book.dart
+----
+if (end.length < 5) throw
+----
+if (end.length < 4) throw
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact_book.dart
+----
+_full = room > 0 && read.length >= room;
+----
+_full = room > 0 && read.length > room;
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact_book.dart
+----
+    _contacts = List.unmodifiable(read);
+    _lastModified
+----
+    _contacts = read;
+    _lastModified
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact_book.dart
+----
+      case pushCodeAdvert || pushCodePathUpdated:
+        if (frame.length < 33) return;
+----
+      case pushCodeAdvert || pushCodePathUpdated:
+        if (frame.length < 32) return;
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact_book.dart
+----
+case pushCodeAdvert || pushCodePathUpdated:
+----
+case pushCodeAdvert:
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact_book.dart
+----
+      case pushCodeContactDeleted:
+        if (frame.length < 33) return;
+----
+      case pushCodeContactDeleted:
+        if (frame.length < 32) return;
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact_book.dart
+----
+_quietly(() async => _remove(frame.sublist(1, 33), noLongerFull: true));
+----
+_remove(frame.sublist(1, 33), noLongerFull: true);
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact_book.dart
+----
+    } on RadioRefused {
+      _remove(key);
+      return;
+----
+    } on RadioRefused {
+      return;
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact_book.dart
+----
+    if (at < 0) {
+      next.add(fresh);
+----
+    if (at < 0) {
+      next.insert(0, fresh);
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact_book.dart
+----
+          if (_full) return;
+
+----
+
+
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact_book.dart
+----
+if (noLongerFull) _full = false;
+----
+if (noLongerFull) {}
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact_book.dart
+----
+if (next.length == _contacts.length && _full == wasFull) return;
+----
+if (_full == wasFull) return;
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact_book.dart
+----
+        if (frame.length < Contact.frameLength) return;
+        _heard.add(Contact.parse(frame));
+----
+        if (frame.length < Contact.frameLength) return;
+        _heard.add(Contact.parse(frame));
+        _quietly(() => _readOne(frame.sublist(1, 33)));
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact_book.dart
+----
+    _turn = done.catchError((Object _) {});
+----
+    _turn = done;
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact_book.dart
+----
+    final done = _turn.then((_) => work());
+----
+    final done = work();
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/channel_list.dart
+----
+if (frame.length < frameLength) throw
+----
+if (frame.length < frameLength - 1) throw
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/channel_list.dart
+----
+isEmpty: name.isEmpty && frame.sublist(34, 50).every((b) => b == 0)
+----
+isEmpty: name.isEmpty
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/channel_list.dart
+----
+isEmpty: name.isEmpty && frame
+----
+isEmpty: frame
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/channel_list.dart
+----
+frame.sublist(34, 50).every
+----
+frame.sublist(34, 49).every
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/channel_list.dart
+----
+frame.sublist(34, 50).every((b)
+----
+frame.sublist(35, 50).every((b)
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/channel_list.dart
+----
+if (refused.errorCode != errorNotFound) rethrow;
+----
+if (refused.errorCode == errorNotFound) rethrow;
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/channel_list.dart
+----
+        if (refused.errorCode != errorNotFound) rethrow;
+        break;
+----
+        if (refused.errorCode != errorNotFound) rethrow;
+        continue;
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/channel_list.dart
+----
+for (var index = 0; index < count; index++) {
+----
+for (var index = 0; index <= count; index++) {
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/channel_list.dart
+----
+String toString() => isEmpty ? 'ChannelSlot($index, empty)' : 'ChannelSlot($index, $name)';
+----
+String toString() => 'ChannelSlot($index, $name)';
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/incoming_message.dart
+----
+final type = frame.length > at + 7 ?
+----
+final type = frame.length > at + 6 ?
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/incoming_message.dart
+----
+final textAt = at + 12 + (type == txtTypeSigned ? 4 : 0);
+----
+final textAt = at + 12;
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/incoming_message.dart
+----
+final pathLength = frame.length > at + 1 ?
+----
+final pathLength = frame.length > at ?
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/incoming_message.dart
+----
+if (frame.length < at + 7 + skip) throw
+----
+if (frame.length < at + 6 + skip) throw
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/incoming_message.dart
+----
+if (v3 && pathLength != 0xFF && frame[2] & 0x01 != 0)
+----
+if (v3 && frame[2] & 0x01 != 0)
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/incoming_message.dart
+----
+if (v3 && pathLength != 0xFF &&
+----
+if (pathLength != 0xFF &&
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/incoming_message.dart
+----
+final at = v3 ? 4 : 1;
+----
+final at = 4;
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/incoming_message.dart
+----
+getInt8(1) / 4.0 : null;
+----
+getUint8(1) / 4.0 : null;
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/incoming_message.dart
+----
+int? get hops => pathLength == 0xFF ? null : pathLength & 63;
+----
+int? get hops => pathLength == 0xFF ? null : pathLength;
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/incoming_message.dart
+----
+utf8.decode(end < 0 ? tail : tail.sublist(0, end), allowMalformed: true)
+----
+utf8.decode(tail, allowMalformed: true)
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/incoming_message.dart
+----
+if (colon <= 0 || colon >= text.length - 1 || colon >= 50) return (null, text);
+----
+if (colon <= 0 || colon >= text.length - 1 || colon > 50) return (null, text);
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/incoming_message.dart
+----
+if (colon <= 0 || colon >= text.length - 1 ||
+----
+if (colon < 0 || colon >= text.length - 1 ||
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/incoming_message.dart
+----
+colon >= text.length - 1 || colon >= 50)
+----
+colon >= text.length || colon >= 50)
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/incoming_message.dart
+----
+if (name.contains('[') || name.contains(']')) return (null, text);
+----
+if (name.contains('[')) return (null, text);
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/incoming_message.dart
+----
+text[colon + 1] == ' ' ? colon + 2 : colon + 1
+----
+colon + 2
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/incoming_message.dart
+----
+bool get isPlain => textType == txtTypePlain;
+----
+bool get isPlain => true;
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/inbox.dart
+----
+if (frame[0] == pushCodeMsgWaiting) _quietly();
+----
+_quietly();
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/inbox.dart
+----
+    _starts = session.starts.listen((_) => _quietly());
+----
+    _starts = session.starts.listen((_) {});
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/inbox.dart
+----
+    if (running != null) {
+      _again = true;
+      return running;
+    }
+----
+    if (running != null) {
+      return running;
+    }
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/inbox.dart
+----
+    final running = _draining;
+    if (running != null) {
+----
+    final running = null as Future<void>?;
+    if (running != null) {
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/inbox.dart
+----
+        } on RadioBadFrame {
+          _malformed++;
+          continue;
+----
+        } on RadioBadFrame {
+          _malformed++;
+          break;
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/inbox.dart
+----
+        if (!message.isPlain) {
+          _dropped++;
+----
+        if (!message.isPlain) {
+          _dropped++;
+          break;
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/inbox.dart
+----
+    } while (_again);
+----
+    } while (false);
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/inbox.dart
+----
+      _again = false;
+
+----
+
+
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/inbox.dart
+----
+drain().catchError((Object _) {}, test: (e) => e is RadioException);
+----
+drain();
+----
+test/radio/radio_data_test.dart

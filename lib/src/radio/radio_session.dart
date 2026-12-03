@@ -10,11 +10,18 @@ import 'self_info.dart';
 
 /// One request waiting for its answer.
 class _Waiting {
-  _Waiting(this.command, this.expect);
+  _Waiting(this.command, this.collect, this.end);
 
   final int command;
-  final Set<int> expect;
-  final Completer<Uint8List> answer = Completer<Uint8List>();
+
+  /// Codes of the frames that belong to the answer and are not its last.
+  final Set<int> collect;
+
+  /// Codes of the frame that ends the answer.
+  final Set<int> end;
+  final List<Uint8List> frames = [];
+  final Completer<List<Uint8List>> answer = Completer<List<Uint8List>>();
+  Timer? timer;
 }
 
 /// The conversation with one radio over a [Link]: the start handshake, and one request at a time.
@@ -27,7 +34,10 @@ class _Waiting {
 /// - a frame whose first byte is 0x80 or more is a push: the radio sent it unasked. It is never an
 ///   answer and goes to [pushes];
 /// - any other frame nobody waits for is dropped;
-/// - a request with no answer within [timeout] fails with [RadioTimeout];
+/// - an answer of several frames ([requestMany]) is every frame with a code the request collects, up
+///   to and with the first frame that ends it;
+/// - a request with no answer within [timeout] fails with [RadioTimeout]. In an answer of several
+///   frames the time is counted from the last frame that came;
 /// - when the link leaves "connected", the waiting request fails at once with [RadioLinkLost] and the
 ///   session is not started until [start] is called again.
 /// No clock of its own: the caller passes [now].
@@ -59,6 +69,7 @@ class RadioSession {
   final String appName;
 
   final StreamController<Uint8List> _pushes = StreamController<Uint8List>.broadcast();
+  final StreamController<void> _starts = StreamController<void>.broadcast();
   late final StreamSubscription<Uint8List> _frames;
   late final StreamSubscription<LinkState> _states;
   Future<void> _turn = Future<void>.value();
@@ -84,6 +95,9 @@ class RadioSession {
   /// Whole frames the radio sent unasked (first byte 0x80 or more), as they came.
   Stream<Uint8List> get pushes => _pushes.stream;
 
+  /// One event after each [start] that succeeded.
+  Stream<void> get starts => _starts.stream;
+
   /// The start a companion radio expects, on a link that is already connected: device query, app
   /// start, then the radio's clock from [now]. Throws a [RadioException] and stays not started when
   /// any step fails, except a refused clock.
@@ -97,6 +111,7 @@ class RadioSession {
     _selfInfo = self;
     _clockSet = clock[0] == respCodeOk;
     _started = true;
+    _starts.add(null);
   }
 
   /// Sends one command and gives the radio's answer: the next frame that starts with one of
@@ -105,6 +120,14 @@ class RadioSession {
   Future<Uint8List> request(Uint8List command, {required Set<int> expect}) {
     if (!isStarted) return Future<Uint8List>.error(const RadioNotStarted());
     return _exchange(command, expect);
+  }
+
+  /// Sends one command whose answer is several frames: every frame that starts with one of
+  /// [collect], then one that starts with one of [end]. Gives them all, in order, the last one too.
+  /// No other command goes out before the last frame came. Fails as [request] does.
+  Future<List<Uint8List>> requestMany(Uint8List command, {required Set<int> collect, required Set<int> end}) {
+    if (!isStarted) return Future<List<Uint8List>>.error(const RadioNotStarted());
+    return _exchangeMany(command, collect, end);
   }
 
   /// Gives the radio a new name, and [selfInfo] has it once the radio says OK. Spaces around the name
@@ -125,38 +148,48 @@ class RadioSession {
     await _frames.cancel();
     await _states.cancel();
     await _pushes.close();
+    await _starts.close();
   }
 
-  Future<Uint8List> _exchange(Uint8List command, Set<int> expect) {
+  Future<Uint8List> _exchange(Uint8List command, Set<int> expect) async =>
+      (await _exchangeMany(command, const {}, expect)).last;
+
+  Future<List<Uint8List>> _exchangeMany(Uint8List command, Set<int> collect, Set<int> end) {
     final before = _turn;
     final done = Completer<void>();
     _turn = done.future;
     return () async {
       await before;
       try {
-        return await _one(command, expect);
+        return await _one(command, collect, end);
       } finally {
         done.complete();
       }
     }();
   }
 
-  Future<Uint8List> _one(Uint8List command, Set<int> expect) async {
-    final waiting = _Waiting(command[0], expect);
+  Future<List<Uint8List>> _one(Uint8List command, Set<int> collect, Set<int> end) async {
+    final waiting = _Waiting(command[0], collect, end);
     final answer = waiting.answer.future..ignore();
     _waiting = waiting;
-    final timer = Timer(timeout, () {
-      if (identical(_waiting, waiting)) _fail(RadioTimeout(waiting.command, timeout));
-    });
+    _arm(waiting);
     try {
       await link.send(command);
       return await answer;
     } on LinkException {
       throw const RadioLinkLost();
     } finally {
-      timer.cancel();
+      waiting.timer?.cancel();
       if (identical(_waiting, waiting)) _waiting = null;
     }
+  }
+
+  /// Starts the wait for the next frame of [waiting] anew.
+  void _arm(_Waiting waiting) {
+    waiting.timer?.cancel();
+    waiting.timer = Timer(timeout, () {
+      if (identical(_waiting, waiting)) _fail(RadioTimeout(waiting.command, timeout));
+    });
   }
 
   void _onFrame(Uint8List frame) {
@@ -168,9 +201,13 @@ class RadioSession {
     }
     final waiting = _waiting;
     if (waiting == null) return;
-    if (waiting.expect.contains(code)) {
+    if (waiting.end.contains(code)) {
       _waiting = null;
-      waiting.answer.complete(frame);
+      waiting.frames.add(frame);
+      waiting.answer.complete(waiting.frames);
+    } else if (waiting.collect.contains(code)) {
+      waiting.frames.add(frame);
+      _arm(waiting);
     } else if (code == respCodeErr) {
       _fail(RadioRefused(waiting.command, frame.length > 1 ? frame[1] : 0));
     }

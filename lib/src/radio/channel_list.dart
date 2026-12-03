@@ -1,0 +1,83 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import '../../connector/meshcore_protocol.dart';
+import 'device_info.dart';
+import 'radio_exception.dart';
+import 'radio_session.dart';
+
+/// One of the radio's channel slots. The channel's secret is read from the frame only to tell an
+/// empty slot from a used one, and is not kept.
+///
+/// The layout is the companion firmware's (MyMesh.cpp, CMD_GET_CHANNEL), response 18:
+/// ```
+///  0       18
+///  1       slot index
+///  2..33   name, text, zero ended; the bytes after the zero are leftovers and mean nothing
+/// 34..49   secret, 16 bytes
+/// ```
+/// A frame shorter than 50 bytes is refused. The firmware has no word for "empty": it answers for
+/// every slot it has. A slot with no name and a secret of only zeros is empty, as in upstream's
+/// client.
+class ChannelSlot {
+  const ChannelSlot({required this.index, required this.name, required this.isEmpty});
+
+  static const int frameLength = 50;
+
+  final int index;
+  final String name;
+  final bool isEmpty;
+
+  /// Throws [RadioBadFrame] when [frame] is too short.
+  static ChannelSlot parse(Uint8List frame) {
+    if (frame.length < frameLength) throw RadioBadFrame('channel info', frame.length, frameLength);
+    final name = fixedText(frame, 2, 32);
+    return ChannelSlot(index: frame[1], name: name, isEmpty: name.isEmpty && frame.sublist(34, 50).every((b) => b == 0));
+  }
+
+  @override
+  String toString() => isEmpty ? 'ChannelSlot($index, empty)' : 'ChannelSlot($index, $name)';
+}
+
+/// The radio's channel slots.
+class ChannelList {
+  ChannelList(this.session);
+
+  /// The firmware's "not found": the answer for a slot index it does not have.
+  static const int errorNotFound = 2;
+
+  final RadioSession session;
+
+  final StreamController<void> _changed = StreamController<void>.broadcast();
+  List<ChannelSlot> _slots = const [];
+
+  /// Every slot read, empty ones too, in order. Cannot be changed.
+  List<ChannelSlot> get slots => _slots;
+
+  /// The slots that hold a channel.
+  List<ChannelSlot> get inUse => List.unmodifiable(_slots.where((s) => !s.isEmpty));
+
+  /// One event each time [slots] changed.
+  Stream<void> get changed => _changed.stream;
+
+  /// Reads the slots one by one (command 31), from 0 up to the number the device info gives. The
+  /// firmware answers "not found" for an index past its last slot, and the reading stops there
+  /// without an error. Any other failure throws a [RadioException] and leaves [slots] as it was.
+  Future<void> read() async {
+    final count = session.deviceInfo?.maxChannels;
+    if (count == null) throw const RadioNotStarted();
+    final read = <ChannelSlot>[];
+    for (var index = 0; index < count; index++) {
+      try {
+        read.add(ChannelSlot.parse(await session.request(buildGetChannelFrame(index), expect: const {respCodeChannelInfo})));
+      } on RadioRefused catch (refused) {
+        if (refused.errorCode != errorNotFound) rethrow;
+        break;
+      }
+    }
+    _slots = List.unmodifiable(read);
+    _changed.add(null);
+  }
+
+  Future<void> dispose() => _changed.close();
+}
