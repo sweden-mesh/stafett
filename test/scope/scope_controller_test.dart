@@ -95,12 +95,16 @@ class Bench {
 }
 
 /// A bench that is not started. [country] gives the engine its country.
-Bench bench({String? country}) {
+Bench bench({String? country, Duration? tick}) {
   final timers = FakeTimers();
   final link = ScriptedLink();
   final session = RadioSession(link, now: () => phoneTime.add(timers.time), newTimer: timers.call);
   final outbox = Outbox(session);
-  final b = Bench(link, timers, session, outbox, ScopeController(session, outbox, engine: ScopeEngine(countryCode: country)));
+  final engine = ScopeEngine(countryCode: country);
+  final controller = tick == null
+      ? ScopeController(session, outbox, engine: engine)
+      : ScopeController(session, outbox, engine: engine, tick: tick);
+  final b = Bench(link, timers, session, outbox, controller);
   link.onSend = b.answer;
   b.controller.choices.listen(b.choices.add);
   return b;
@@ -476,6 +480,88 @@ void main() {
     await b.hear([0x83]);
     expect(b.choices, isEmpty);
     expect(b.sets, isEmpty);
+  });
+
+  group('the tick', () {
+    const minutes = Duration(minutes: 1);
+
+    test('a learned region is dropped after three hours of silence, with no event from the radio', () async {
+      final b = bench();
+      await b.start();
+      await b.hear(announcement('jkp'));
+      expect(b.sets, [setScope('jkp')]);
+      await b.pass(minutes * 180);
+      expect(b.controller.choice.scope, 'jkp', reason: 'three hours, not more');
+      expect(b.sets.length, 1);
+      await b.pass(minutes);
+      expect(b.controller.choice, const ScopeChoice(null, ScopeSource.none));
+      expect(b.choices.last, const ScopeChoice(null, ScopeSource.none));
+      expect(b.sets.length, 2);
+      expect(b.sets.last, [cmdSetScope], reason: 'the radio is told: no scope');
+    });
+
+    test('a blocked scope is taken again when its 30 minutes end, with no event from the radio', () async {
+      final b = bench(country: 'SE');
+      await b.start();
+      await b.hear(relay);
+      await b.unrepeatedMessage();
+      await b.unrepeatedMessage();
+      expect(b.controller.choice, const ScopeChoice(null, ScopeSource.none));
+      expect(b.sets, [setScope('se'), [cmdSetScope]]);
+      await b.pass(minutes * 29);
+      expect(b.sets.length, 2);
+      await b.pass(minutes);
+      expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
+      expect(b.sets, [setScope('se'), [cmdSetScope], setScope('se')]);
+    });
+
+    test('a tick that changes nothing sends nothing and says nothing', () async {
+      final b = bench(country: 'SE');
+      await b.start();
+      final sent = b.link.sent.length;
+      final said = b.choices.length;
+      await b.pass(minutes * 600);
+      expect(b.link.sent.length, sent);
+      expect(b.choices.length, said);
+    });
+
+    test('comes once a minute unless another time is given', () async {
+      expect(bench().controller.tick, minutes);
+      final b = bench(tick: minutes * 10);
+      await b.start();
+      await b.hear(announcement('jkp'));
+      await b.pass(minutes * 189);
+      expect(b.controller.choice.scope, 'jkp', reason: 'the last tick was at 180 minutes');
+      expect(b.sets.length, 1);
+      await b.pass(minutes);
+      expect(b.sets.length, 2);
+    });
+
+    test('while the radio is away the choice still follows the time, and the radio gets it at the next start', () async {
+      final b = bench();
+      await b.start();
+      await b.hear(announcement('jkp'));
+      b.link.drop();
+      await b.pass(minutes * 181);
+      expect(b.controller.choice, const ScopeChoice(null, ScopeSource.none));
+      expect(b.sets.length, 1, reason: 'nothing is sent to a radio that is away');
+      b.onGet = [scopeOnRadio('jkp')];
+      await b.start();
+      expect(b.sets.last, [cmdSetScope]);
+      expect(b.sets.length, 2);
+    });
+
+    test('stops when the controller is put away', () async {
+      final b = bench();
+      final before = b.timers.pending;
+      expect(before, 1, reason: 'the tick waits from the first moment');
+      await b.pass(minutes * 5);
+      expect(b.timers.pending, 1, reason: 'one timer, set again at each tick');
+      await b.controller.dispose();
+      expect(b.timers.pending, 0);
+      await b.pass(minutes * 5);
+      expect(b.timers.pending, 0);
+    });
   });
 
   test('a controller that is put away sets nothing more', () async {

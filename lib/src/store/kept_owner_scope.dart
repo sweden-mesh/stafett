@@ -1,0 +1,53 @@
+import 'dart:async';
+
+import '../scope/scope_controller.dart';
+import '../scope/scope_engine.dart';
+import 'chat_store.dart';
+
+/// Keeps the owner's scope choice across restarts: reads it from the store into a
+/// [ScopeController], and saves it whenever the owner chooses something else.
+///
+/// The rules:
+/// - [attach] gives the controller the saved choice before it ends. The controller sends nothing to
+///   a radio that is not started, so attach BEFORE the session's start: the first scope the radio
+///   is given is then the owner's, never the one the app would pick by itself;
+/// - after that every change of the controller's choice is looked at, and the owner's part of it
+///   (a name, no scope, or automatic) is saved when it is not what was saved last. A change the app
+///   made by itself (a region learned or dropped) leaves the owner's part as it was and saves
+///   nothing; nor does the loading;
+/// - saves go to the store one at a time, in the order the owner chose.
+class KeptOwnerScope {
+  KeptOwnerScope._(this._store, this._saved);
+
+  static Future<KeptOwnerScope> attach(ChatStore store, ScopeController controller) async {
+    final saved = await store.loadOwnerScope();
+    final kept = KeptOwnerScope._(store, saved);
+    saved.applyTo(controller);
+    kept._choices = controller.choices.listen(kept._onChoice);
+    return kept;
+  }
+
+  final ChatStore _store;
+  late final StreamSubscription<ScopeChoice> _choices;
+  OwnerScope _saved;
+  Future<void> _saving = Future<void>.value();
+
+  /// What the owner chose last, as it is, or is about to be, in the store.
+  OwnerScope get ownerScope => _saved;
+
+  /// Ends when every save asked for so far is in the store.
+  Future<void> get saved => _saving;
+
+  /// Stops following the controller. What was saved stays.
+  Future<void> dispose() async {
+    await _choices.cancel();
+    await _saving;
+  }
+
+  void _onChoice(ScopeChoice choice) {
+    final owner = OwnerScope.of(choice);
+    if (owner == _saved) return;
+    _saved = owner;
+    _saving = _saving.then((_) => _store.saveOwnerScope(owner));
+  }
+}

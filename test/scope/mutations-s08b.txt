@@ -1,0 +1,90 @@
+lib/src/scope/scope_controller.dart
+----
+this.tick = const Duration(minutes: 1)
+----
+this.tick = const Duration(minutes: 2)
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+    _nextTick();
+  }
+----
+  }
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+      _nextTick();
+      _evaluate();
+----
+      _evaluate();
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+      _nextTick();
+      _evaluate();
+----
+      _nextTick();
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+session.newTimer(tick, () {
+----
+session.newTimer(tick * 2, () {
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+    _ticking?.cancel();
+----
+    _ticking?.isActive;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/store/kept_owner_scope.dart
+----
+    saved.applyTo(controller);
+----
+    saved.isAutomatic;
+----
+test/store/kept_owner_scope_test.dart
+====
+lib/src/store/kept_owner_scope.dart
+----
+if (owner == _saved) return;
+----
+if (owner == _saved) {}
+----
+test/store/kept_owner_scope_test.dart
+====
+lib/src/store/kept_owner_scope.dart
+----
+    _saved = owner;
+----
+    owner.isAutomatic;
+----
+test/store/kept_owner_scope_test.dart
+====
+lib/src/store/kept_owner_scope.dart
+----
+await _choices.cancel();
+----
+_choices.isPaused;
+----
+test/store/kept_owner_scope_test.dart
+====
+lib/src/store/kept_owner_scope.dart
+----
+final owner = OwnerScope.of(choice);
+----
+final owner = choice.scope == null ? const OwnerScope.noScope() : OwnerScope.named(choice.scope!);
+----
+test/store/kept_owner_scope_test.dart

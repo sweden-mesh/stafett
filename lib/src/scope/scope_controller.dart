@@ -19,8 +19,10 @@ import 'scope_engine.dart';
 ///   one message and its retry.
 ///
 /// What it does with the choice:
-/// - the choice is worked out again at every one of those events, at a start and when the owner
-///   chooses. A choice that only time changes (votes that grow old) is seen at the next event;
+/// - the choice is worked out again at every one of those events, at a start, when the owner
+///   chooses, and once every [tick]: a choice that only time changes (three hours with no
+///   announcement, the end of a block) takes effect with no event from the radio. A tick that
+///   finds the same choice sends nothing;
 /// - at every start of the session the radio's scope is read (command 64). If it is the scope
 ///   wanted, nothing is sent;
 /// - when the scope wanted is not what the radio holds, it is set with command 63: ONE attempt. If
@@ -35,7 +37,8 @@ import 'scope_engine.dart';
 /// chosen name. "No scope" is kept here, because the engine reads "none chosen" as "decide
 /// yourself"; while it holds, flood outcomes are not passed on, as no scope is being tried.
 class ScopeController {
-  ScopeController(this.session, this.outbox, {ScopeEngine? engine}) : engine = engine ?? ScopeEngine() {
+  ScopeController(this.session, this.outbox, {ScopeEngine? engine, this.tick = const Duration(minutes: 1)})
+    : engine = engine ?? ScopeEngine() {
     _choice = _current();
     _subscriptions = [
       session.pushes.listen(_onPush),
@@ -47,11 +50,16 @@ class ScopeController {
       outbox.floodOutcomes.listen(_onOutcome),
       outbox.updates.listen(_onUpdate),
     ];
+    _nextTick();
   }
 
   final RadioSession session;
   final Outbox outbox;
   final ScopeEngine engine;
+
+  /// How often the choice is worked out again with no event. The timer is the session's.
+  final Duration tick;
+  Timer? _ticking;
 
   final StreamController<ScopeChoice> _choices = StreamController<ScopeChoice>.broadcast();
   late final List<StreamSubscription<Object?>> _subscriptions;
@@ -102,10 +110,19 @@ class ScopeController {
 
   /// Stops listening. The radio keeps the scope it has.
   Future<void> dispose() async {
+    _ticking?.cancel();
+    _ticking = null;
     for (final subscription in _subscriptions) {
       await subscription.cancel();
     }
     await _choices.close();
+  }
+
+  void _nextTick() {
+    _ticking = session.newTimer(tick, () {
+      _nextTick();
+      _evaluate();
+    });
   }
 
   int _now() => session.now().millisecondsSinceEpoch;
