@@ -1,0 +1,118 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/ui/theme/stafett_theme.dart';
+
+/// The relative luminance of WCAG 2.
+double luminance(Color c) {
+  double linear(double v) => v <= 0.04045 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+  return 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b);
+}
+
+/// The contrast ratio of WCAG 2, from 1 to 21.
+double contrast(Color a, Color b) {
+  final la = luminance(a), lb = luminance(b);
+  return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+}
+
+void main() {
+  test('the contrast measure itself: black on white is 21, a colour on itself is 1', () {
+    expect(contrast(const Color(0xFF000000), const Color(0xFFFFFFFF)), closeTo(21, 0.001));
+    expect(contrast(const Color(0xFF777777), const Color(0xFF777777)), 1);
+    expect(contrast(const Color(0xFF767676), const Color(0xFFFFFFFF)), closeTo(4.54, 0.01));
+  });
+
+  for (final (name, c) in [('light', StafettColors.light), ('dark', StafettColors.dark)]) {
+    group('the $name colours', () {
+      // Text that is read outdoors: 7:1.
+      final outdoor = {
+        'ink on paper': (c.ink, c.paper),
+        'ink on surface': (c.ink, c.surface),
+        'muted ink on paper': (c.inkMuted, c.paper),
+        'muted ink on surface': (c.inkMuted, c.surface),
+        'ink on the accent': (c.onAccent, c.accent),
+        'the warning on paper': (c.warning, c.paper),
+        'text on a warning fill': (c.onWarning, c.warning),
+        'the mark of a waiting message': (c.markWaiting, c.paper),
+        'the mark of a message that got somewhere': (c.markDone, c.paper),
+        'the mark of a problem': (c.markProblem, c.paper),
+      };
+      outdoor.forEach((what, pair) {
+        test('$what is at least 7:1', () => expect(contrast(pair.$1, pair.$2), greaterThanOrEqualTo(7)));
+      });
+
+      test('the warning on a surface is at least 4.5:1', () {
+        expect(contrast(c.warning, c.surface), greaterThanOrEqualTo(4.5));
+      });
+
+      test('the outline of a control is at least 3:1 on paper and on a surface', () {
+        expect(contrast(c.rule, c.paper), greaterThanOrEqualTo(3));
+        expect(contrast(c.rule, c.surface), greaterThanOrEqualTo(3));
+      });
+
+      test('a yellow fill has an edge that is at least 3:1 on paper', () {
+        expect(contrast(c.accentEdge, c.paper), greaterThanOrEqualTo(3));
+      });
+
+      test('no colour is see-through', () {
+        for (final colour in [c.paper, c.surface, c.ink, c.inkMuted, c.rule, c.divider, c.accent, c.warning]) {
+          expect(colour.a, 1);
+        }
+      });
+    });
+  }
+
+  test('the accent is the same yellow in both sets, so "yours" looks the same day and night', () {
+    expect(StafettColors.light.accent, StafettColors.dark.accent);
+  });
+
+  test('each theme carries its own colour set and the bundled typeface', () {
+    expect(StafettTheme.light.extension<StafettColors>(), same(StafettColors.light));
+    expect(StafettTheme.dark.extension<StafettColors>(), same(StafettColors.dark));
+    expect(StafettTheme.light.brightness, Brightness.light);
+    expect(StafettTheme.dark.brightness, Brightness.dark);
+    for (final theme in [StafettTheme.light, StafettTheme.dark]) {
+      expect(theme.textTheme.bodyMedium!.fontFamily, StafettType.family);
+      expect(theme.textTheme.bodyMedium!.color, theme.extension<StafettColors>()!.ink);
+      expect(theme.scaffoldBackgroundColor, theme.extension<StafettColors>()!.paper);
+    }
+  });
+
+  test('four text sizes, each at least a fifth larger than the one below, none under 15', () {
+    final sizes = [StafettType.meta, StafettType.body, StafettType.title, StafettType.display].map((s) => s.fontSize!).toList();
+    expect(sizes.first, greaterThanOrEqualTo(15));
+    for (var i = 1; i < sizes.length; i++) {
+      expect(sizes[i] / sizes[i - 1], greaterThanOrEqualTo(1.2));
+    }
+    expect(StafettType.bodyBold.fontSize, StafettType.body.fontSize);
+    expect(StafettType.metaBold.fontSize, StafettType.meta.fontSize);
+  });
+
+  test('the spacing scale rises, and a touch target is larger than the platform minimum of 48', () {
+    const scale = [Space.xs, Space.s, Space.m, Space.l, Space.xl, Space.xxl];
+    for (var i = 1; i < scale.length; i++) {
+      expect(scale[i], greaterThan(scale[i - 1]));
+    }
+    expect(Shape.touch, greaterThan(48));
+  });
+
+  testWidgets('a filled button is yellow with ink text, at least 56 high, with an ink edge in the light theme', (tester) async {
+    for (final (theme, c) in [(StafettTheme.light, StafettColors.light), (StafettTheme.dark, StafettColors.dark)]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: Center(child: FilledButton(onPressed: () {}, child: const Text('Pair'))),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byType(FilledButton)).height, greaterThanOrEqualTo(Shape.touch));
+      final material = tester.widget<Material>(find.descendant(of: find.byType(FilledButton), matching: find.byType(Material)));
+      expect(material.color, c.accent);
+      expect((material.shape! as RoundedRectangleBorder).side.color, c.accentEdge);
+      expect(material.textStyle!.color, c.onAccent);
+    }
+  });
+}

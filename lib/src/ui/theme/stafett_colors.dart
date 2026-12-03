@@ -1,0 +1,105 @@
+import 'package:flutter/material.dart';
+
+/// Every colour the app uses, each with one job. There is a light set and a dark set; the phone's
+/// setting picks. The values and the reasons are in the design note (planning, design-20261203).
+///
+/// The contrast between the pairs that are used together is pinned by a test, so a changed value
+/// that makes text hard to read in daylight fails there.
+@immutable
+class StafettColors extends ThemeExtension<StafettColors> {
+  const StafettColors({
+    required this.paper,
+    required this.surface,
+    required this.ink,
+    required this.inkMuted,
+    required this.rule,
+    required this.divider,
+    required this.accent,
+    required this.onAccent,
+    required this.accentEdge,
+    required this.warning,
+    required this.onWarning,
+  });
+
+  /// The background of every screen.
+  final Color paper;
+
+  /// A field to type in, and a row while it is pressed.
+  final Color surface;
+
+  /// Text, icons, and the delivery mark of a message that got somewhere.
+  final Color ink;
+
+  /// Text that comes second: a time, a preview, the mark of a message still on its way.
+  final Color inkMuted;
+
+  /// The outline of a control. Has to be seen: at least 3:1 on [paper].
+  final Color rule;
+
+  /// The hairline between list rows. Only a separator; nothing depends on seeing it.
+  final Color divider;
+
+  /// Baton yellow: your own messages, the one main button on a screen, the unread count.
+  /// Always a fill behind [onAccent], never the colour of text on [paper] in the light set.
+  final Color accent;
+
+  /// Text and marks on [accent].
+  final Color onAccent;
+
+  /// The line drawn around an [accent] fill. Yellow on white paper has no edge of its own, so the
+  /// light set draws one in ink. The dark set needs none and gives the accent itself.
+  final Color accentEdge;
+
+  /// Something went wrong or was not confirmed. Always together with a shape or a word.
+  final Color warning;
+
+  /// Text on a [warning] fill.
+  final Color onWarning;
+
+  /// The mark of a message that is sending or sent, with nothing heard back yet.
+  Color get markWaiting => inkMuted;
+
+  /// The mark of a message a repeater passed on, or the receiver confirmed.
+  Color get markDone => ink;
+
+  /// The mark of a message that was not confirmed or not sent.
+  Color get markProblem => warning;
+
+  static const light = StafettColors(
+    paper: Color(0xFFFFFFFF),
+    surface: Color(0xFFF1F4F6),
+    ink: Color(0xFF0F1D26),
+    inkMuted: Color(0xFF42535E),
+    rule: Color(0xFF6B7B86),
+    divider: Color(0xFFD5DCE1),
+    accent: Color(0xFFFFCD00),
+    onAccent: Color(0xFF0F1D26),
+    accentEdge: Color(0xFF0F1D26),
+    warning: Color(0xFFA61B14),
+    onWarning: Color(0xFFFFFFFF),
+  );
+
+  static const dark = StafettColors(
+    paper: Color(0xFF0B141B),
+    surface: Color(0xFF15232D),
+    ink: Color(0xFFE6EEF3),
+    inkMuted: Color(0xFFA9BBC7),
+    rule: Color(0xFF647F8E),
+    divider: Color(0xFF22343F),
+    accent: Color(0xFFFFCD00),
+    onAccent: Color(0xFF0F1D26),
+    accentEdge: Color(0xFFFFCD00),
+    warning: Color(0xFFFF9C8F),
+    onWarning: Color(0xFF0B141B),
+  );
+
+  /// The set of the theme in use.
+  static StafettColors of(BuildContext context) => Theme.of(context).extension<StafettColors>()!;
+
+  @override
+  StafettColors copyWith() => this;
+
+  /// The two sets are not blended: a change of the phone's setting switches at once.
+  @override
+  StafettColors lerp(StafettColors? other, double t) => t < 0.5 || other == null ? this : other;
+}

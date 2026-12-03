@@ -1,0 +1,161 @@
+import 'package:flutter/material.dart';
+
+import 'stafett_colors.dart';
+import 'stafett_space.dart';
+import 'stafett_type.dart';
+
+export 'stafett_colors.dart';
+export 'stafett_space.dart';
+export 'stafett_type.dart';
+
+/// The app's two themes. `MaterialApp(theme: StafettTheme.light, darkTheme: StafettTheme.dark)`
+/// follows the phone's setting. The wallpaper's colours are not used: they cannot promise the
+/// contrast, and yellow has to keep meaning "yours".
+abstract final class StafettTheme {
+  static final ThemeData light = _build(StafettColors.light, Brightness.light);
+  static final ThemeData dark = _build(StafettColors.dark, Brightness.dark);
+
+  static ThemeData _build(StafettColors c, Brightness brightness) {
+    final scheme = ColorScheme(
+      brightness: brightness,
+      primary: c.accent,
+      onPrimary: c.onAccent,
+      secondary: c.ink,
+      onSecondary: c.paper,
+      error: c.warning,
+      onError: c.onWarning,
+      surface: c.paper,
+      onSurface: c.ink,
+      onSurfaceVariant: c.inkMuted,
+      surfaceContainerHighest: c.surface,
+      outline: c.rule,
+      outlineVariant: c.divider,
+      surfaceTint: Colors.transparent,
+      shadow: Colors.transparent,
+    );
+    final pressed = c.ink.withValues(alpha: 0.14);
+    final corner = RoundedRectangleBorder(borderRadius: BorderRadius.circular(Shape.corner));
+    OutlineInputBorder field(Color color, double width) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(Shape.corner),
+      borderSide: BorderSide(color: color, width: width),
+    );
+    final ink = c.ink;
+    return ThemeData(
+      useMaterial3: true,
+      brightness: brightness,
+      colorScheme: scheme,
+      extensions: [c],
+      scaffoldBackgroundColor: c.paper,
+      canvasColor: c.paper,
+      fontFamily: StafettType.family,
+      textTheme: TextTheme(
+        displayLarge: StafettType.display,
+        displayMedium: StafettType.display,
+        displaySmall: StafettType.display,
+        headlineLarge: StafettType.display,
+        headlineMedium: StafettType.title,
+        headlineSmall: StafettType.title,
+        titleLarge: StafettType.title,
+        titleMedium: StafettType.bodyBold,
+        titleSmall: StafettType.bodyBold,
+        bodyLarge: StafettType.body,
+        bodyMedium: StafettType.body,
+        bodySmall: StafettType.meta,
+        labelLarge: StafettType.bodyBold,
+        labelMedium: StafettType.meta,
+        labelSmall: StafettType.meta,
+      ).apply(bodyColor: ink, displayColor: ink),
+      // A press shows at once as a darker field. Nothing spreads or glows.
+      splashFactory: NoSplash.splashFactory,
+      highlightColor: pressed,
+      hoverColor: Colors.transparent,
+      focusColor: pressed,
+      dividerTheme: DividerThemeData(color: c.divider, thickness: Shape.hairline, space: Shape.hairline),
+      appBarTheme: AppBarTheme(
+        backgroundColor: c.paper,
+        foregroundColor: ink,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+        titleTextStyle: StafettType.title.copyWith(color: ink),
+      ),
+      listTileTheme: ListTileThemeData(
+        minTileHeight: Shape.row,
+        contentPadding: const EdgeInsets.symmetric(horizontal: Space.m),
+        titleTextStyle: StafettType.bodyBold.copyWith(color: ink),
+        subtitleTextStyle: StafettType.meta.copyWith(color: c.inkMuted),
+        iconColor: ink,
+      ),
+      // The one main action of a screen: yellow, with an ink edge where the paper is white.
+      filledButtonTheme: FilledButtonThemeData(
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.disabled) ? c.surface : c.accent,
+          ),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.disabled) ? c.inkMuted : c.onAccent,
+          ),
+          overlayColor: WidgetStatePropertyAll(c.onAccent.withValues(alpha: 0.18)),
+          side: WidgetStateProperty.resolveWith(
+            (states) => BorderSide(
+              color: states.contains(WidgetState.disabled) ? c.rule : c.accentEdge,
+              width: Shape.line,
+            ),
+          ),
+          minimumSize: const WidgetStatePropertyAll(Size(Shape.touch, Shape.touch)),
+          padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: Space.l)),
+          shape: WidgetStatePropertyAll(corner),
+          textStyle: const WidgetStatePropertyAll(StafettType.bodyBold),
+          elevation: const WidgetStatePropertyAll(0),
+        ),
+      ),
+      // Every other action: an outline in ink.
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: ButtonStyle(
+          foregroundColor: WidgetStatePropertyAll(ink),
+          overlayColor: WidgetStatePropertyAll(pressed),
+          side: WidgetStatePropertyAll(BorderSide(color: ink, width: Shape.line)),
+          minimumSize: const WidgetStatePropertyAll(Size(Shape.touch, Shape.touch)),
+          padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: Space.l)),
+          shape: WidgetStatePropertyAll(corner),
+          textStyle: const WidgetStatePropertyAll(StafettType.bodyBold),
+        ),
+      ),
+      // An action inside a sentence, such as "Try again": underlined ink.
+      textButtonTheme: TextButtonThemeData(
+        style: ButtonStyle(
+          foregroundColor: WidgetStatePropertyAll(ink),
+          overlayColor: WidgetStatePropertyAll(pressed),
+          minimumSize: const WidgetStatePropertyAll(Size(Shape.touch, Shape.touch)),
+          padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: Space.s)),
+          shape: WidgetStatePropertyAll(corner),
+          textStyle: WidgetStatePropertyAll(
+            StafettType.bodyBold.copyWith(decoration: TextDecoration.underline),
+          ),
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: ButtonStyle(
+          foregroundColor: WidgetStatePropertyAll(ink),
+          overlayColor: WidgetStatePropertyAll(pressed),
+          minimumSize: const WidgetStatePropertyAll(Size(Shape.touch, Shape.touch)),
+          shape: WidgetStatePropertyAll(corner),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: c.surface,
+        contentPadding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.m),
+        hintStyle: StafettType.body.copyWith(color: c.inkMuted),
+        labelStyle: StafettType.body.copyWith(color: c.inkMuted),
+        errorStyle: StafettType.metaBold.copyWith(color: c.warning),
+        border: field(c.rule, Shape.line),
+        enabledBorder: field(c.rule, Shape.line),
+        focusedBorder: field(ink, 2),
+        errorBorder: field(c.warning, Shape.line),
+        focusedErrorBorder: field(c.warning, 2),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(color: ink, linearTrackColor: c.divider),
+    );
+  }
+}

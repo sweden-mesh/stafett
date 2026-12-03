@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'src/ui/theme/stafett_theme.dart';
+
 void main() {
   runApp(const StafettApp());
 }
@@ -9,9 +11,11 @@ class StafettApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
+    return MaterialApp(
       title: 'Stafett',
-      home: Scaffold(body: Center(child: Text('Stafett'))),
+      theme: StafettTheme.light,
+      darkTheme: StafettTheme.dark,
+      home: const Scaffold(body: Center(child: Text('Stafett'))),
     );
   }
 }
