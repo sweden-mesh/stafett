@@ -139,7 +139,7 @@ class FailingStore extends MemoryChatStore {
   int failures = 0;
 
   @override
-  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title}) {
+  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title, Uint8List? hops}) {
     if (failures > 0) {
       failures--;
       throw StateError('the disk is full');
@@ -151,7 +151,7 @@ class FailingStore extends MemoryChatStore {
 /// A store that takes its time to store an incoming message.
 class SlowStore extends MemoryChatStore {
   @override
-  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title}) async {
+  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title, Uint8List? hops}) async {
     await pumpEventQueue();
     return super.addIncoming(id, message, title: title);
   }
@@ -307,6 +307,17 @@ void main() {
   });
 
   group('incoming', () {
+    test('a message keeps the path of the packet the radio reported just before it', () async {
+      final b = await bench();
+      final prat = b.app.channels.slots.firstWhere((s) => s.index == 2);
+      await b.hear(heardFrame(type: 5, path: [0x4C, 0x5A], payload: [prat.hash, 1, 2, 3]));
+      await b.receive(channelMessageFrame(channel: 2, text: 'Bo: via två', time: 1234, pathLength: 2));
+      await b.receive(channelMessageFrame(channel: 2, text: 'Bo: ingen rapport', time: 1235, pathLength: 2));
+      final kept = await b.store.messages(pratId);
+      expect(kept[0].hops, [0x4C, 0x5A]);
+      expect(kept[1].hops, isNull, reason: 'no packet was reported for it');
+    });
+
     test('a channel message goes to the conversation of the channel in its slot', () async {
       final b = await bench();
       await b.receive(channelMessageFrame(channel: 2, text: 'Bo: hallå', time: 1234));

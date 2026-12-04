@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import '../../connector/meshcore_protocol.dart';
 import '../background/app_lifecycle.dart';
@@ -16,6 +17,7 @@ import '../scope/scope_engine.dart';
 import '../store/chat_store.dart';
 import '../store/kept_owner_scope.dart';
 import 'contact_tidier.dart';
+import 'heard_ways.dart';
 import 'repeaters_heard.dart';
 
 /// What the status line shows, at one moment.
@@ -131,7 +133,8 @@ class AppState {
     AppLifecycle lifecycle,
   ) : tidier = ContactTidier(contacts, store),
       attention = Attention(lifecycle),
-      _repeaters = RepeatersHeard(now: now);
+      _repeaters = RepeatersHeard(now: now),
+      _ways = HeardWays(now: now);
 
   /// Builds everything on [link], which may be off: [connect] opens it. [now] is the phone's clock
   /// and [newTimer] makes every timer, so a test waits for nothing. [countryCode] is the phone's
@@ -162,6 +165,7 @@ class AppState {
       scope.choices.listen((_) => app._tell()),
       session.pushes.listen((frame) {
         if (frame[0] == pushCodeContactsFull) app._tidy();
+        app._ways.take(frame);
         if (app._repeaters.take(frame)) app._heardRepeater();
       }),
     ];
@@ -184,6 +188,9 @@ class AppState {
   final ContactTidier tidier;
   final Attention attention;
   final RepeatersHeard _repeaters;
+
+  /// The paths of the text packets heard lately, for the messages they carried.
+  final HeardWays _ways;
   final Timer Function(Duration, void Function()) _newTimer;
   Timer? _repeaterLeaves;
 
@@ -357,8 +364,14 @@ class AppState {
           _unplaced++;
           return;
         }
-        await _keep(ConversationId.channel(slot), message, slot.name);
+        await _keep(
+          ConversationId.channel(slot),
+          message,
+          slot.name,
+          hops: _ways.claim(group: true, pathLength: message.pathLength, mark: slot.hash),
+        );
       case DirectMessage():
+        final hops = _ways.claim(group: false, pathLength: message.pathLength, mark: message.senderKeyPrefix[0]);
         final unknown = ConversationId.unknownSender(message.senderKeyPrefix);
         var sender = _sender(unknown);
         if (sender == null) {
@@ -366,15 +379,15 @@ class AppState {
           sender = _sender(unknown);
         }
         if (sender == null) {
-          await _keep(unknown, message, unknown.value.substring(2));
+          await _keep(unknown, message, unknown.value.substring(2), hops: hops);
         } else {
-          await _keep(ConversationId.contact(sender), message, sender.name);
+          await _keep(ConversationId.contact(sender), message, sender.name, hops: hops);
         }
     }
   }
 
-  Future<void> _keep(ConversationId id, IncomingMessage message, String title) async {
-    if (!await store.addIncoming(id, message, title: title)) return;
+  Future<void> _keep(ConversationId id, IncomingMessage message, String title, {Uint8List? hops}) async {
+    if (!await store.addIncoming(id, message, title: title, hops: hops)) return;
     if (!_arrivals.isClosed) _arrivals.add(Arrival(id, title, senderNameOf(message), message.text));
   }
 

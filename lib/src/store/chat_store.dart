@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../radio/channel_list.dart';
 import '../radio/contact.dart';
 import '../radio/incoming_message.dart';
@@ -113,6 +115,7 @@ class StoredMessage {
     required this.state,
     required this.attempts,
     this.pathLength,
+    this.hops,
   });
 
   /// Counts up in the order the messages were stored.
@@ -141,6 +144,13 @@ class StoredMessage {
   /// How an incoming message came, as the radio gave it: see [route]. Null for an outgoing message
   /// and for one kept before this was kept.
   final int? pathLength;
+
+  /// The radios an incoming message passed, in order, as the first bytes of each one's key
+  /// ([bytesPerHop] of them each). Null when the radio did not report the packet that carried it.
+  final Uint8List? hops;
+
+  /// How many bytes of its key each of [hops] is.
+  int get bytesPerHop => ((pathLength ?? 0) >> 6) + 1;
 
   /// How an incoming message came: -1 along a route the radios had learned, else the number of
   /// radios that passed it on (0: straight from the sender's radio). Null when it is not known.
@@ -202,7 +212,7 @@ abstract interface class ChatStore {
   Future<List<StoredMessage>> messages(ConversationId id, {int limit = 100, int? before});
 
   /// Stores a received message. False when it was kept already and so was dropped.
-  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title});
+  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title, Uint8List? hops});
 
   /// Stores a message given to the outbox, with the state it has, and gives the stored message's id.
   /// A message of this outbox id that is kept already is left as it is.

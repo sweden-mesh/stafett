@@ -6,7 +6,7 @@
 library;
 
 /// The schema this code reads and writes.
-const int schemaVersion = 3;
+const int schemaVersion = 4;
 
 /// Asked at every open: without it SQLite does not hold a message to its conversation.
 const String sqlForeignKeysOn = 'PRAGMA foreign_keys = ON';
@@ -61,6 +61,11 @@ CREATE UNIQUE INDEX messages_incoming_once
     //   kept before this version.
     'ALTER TABLE messages ADD COLUMN path INTEGER',
   ],
+  3: [
+    // hops: for an incoming message that was passed on, the bytes of the path it took when the
+    // radio reported them (the first bytes of each repeater's key, in order). Null when not known.
+    'ALTER TABLE messages ADD COLUMN hops BLOB',
+  ],
 };
 
 /// The statements, in order, that take a database from version [from] to [to]. Throws [StateError]
@@ -112,17 +117,17 @@ const String sqlDeleteConversation = 'DELETE FROM conversations WHERE id = ?';
 
 // Messages.
 
-const String _messageColumns = 'id, conversation, outgoing, text, sender_name, sender_time, local_time, state, attempts, path';
+const String _messageColumns = 'id, conversation, outgoing, text, sender_name, sender_time, local_time, state, attempts, path, hops';
 
 /// Args: conversation, sender name, sender time, text. A row when the incoming message is already kept.
 const String sqlFindIncoming =
     'SELECT id FROM messages '
     'WHERE outgoing = 0 AND conversation = ? AND sender_name = ? AND sender_time = ? AND text = ?';
 
-/// Args: conversation, text, sender name, sender time, local time, path length.
+/// Args: conversation, text, sender name, sender time, local time, path length, hops.
 const String sqlInsertIncoming =
-    'INSERT INTO messages (conversation, outgoing, text, sender_name, sender_time, local_time, path) '
-    'VALUES (?, 0, ?, ?, ?, ?, ?)';
+    'INSERT INTO messages (conversation, outgoing, text, sender_name, sender_time, local_time, path, hops) '
+    'VALUES (?, 0, ?, ?, ?, ?, ?, ?)';
 
 /// Args: outbox id.
 const String sqlFindOutgoing = 'SELECT id FROM messages WHERE outbox_id = ?';

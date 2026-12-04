@@ -156,8 +156,8 @@ void main() {
   });
 
   group('the schema', () {
-    test('is version 3, and a new database gets exactly its tables and indexes', () async {
-      expect(schemaVersion, 3);
+    test('is version 4, and a new database gets exactly its tables and indexes', () async {
+      expect(schemaVersion, 4);
       final db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath, options: OpenDatabaseOptions(singleInstance: false));
       for (final statement in migration(0, schemaVersion)) {
         await db.execute(statement);
@@ -185,8 +185,8 @@ void main() {
     });
 
     test('a step that is not written, and a database newer than the app, are errors', () {
-      expect(() => migration(3, 4), throwsStateError);
-      expect(() => migration(0, 4), throwsStateError);
+      expect(() => migration(4, 5), throwsStateError);
+      expect(() => migration(0, 5), throwsStateError);
       expect(() => migration(2, 1), throwsStateError);
     });
 
@@ -204,10 +204,10 @@ void main() {
       for (final statement in migration(0, schemaVersion)) {
         await db.execute(statement);
       }
-      await expectLater(db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 2, 0]), throwsA(isA<DatabaseException>()));
+      await expectLater(db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 2, 0, null]), throwsA(isA<DatabaseException>()));
       await db.execute(sqlUpsertConversation, [adaId.value, 'Ada']);
-      await db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 2, 0]);
-      await expectLater(db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 3, 0]), throwsA(isA<DatabaseException>()));
+      await db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 2, 0, null]);
+      await expectLater(db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 3, 0, null]), throwsA(isA<DatabaseException>()));
       await db.rawInsert(sqlInsertOutgoing, [adaId.value, 'hej', 1, 2, 'sent', 1, 1]);
       await db.rawInsert(sqlInsertOutgoing, [adaId.value, 'hej', 1, 2, 'sent', 1, 2]);
       await expectLater(db.rawInsert(sqlInsertOutgoing, [adaId.value, 'hej', 1, 2, 'sent', 1, 2]), throwsA(isA<DatabaseException>()));

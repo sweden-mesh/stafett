@@ -116,6 +116,18 @@ void storeRules(String name, Future<ChatStore> Function(DateTime Function() now)
       expect((await store.messages(pratId)).single.senderName, isNull);
     });
 
+    test('the radios an incoming message passed are kept when they are known, and read back with its other things', () async {
+      await store.addIncoming(pratId, onChannel('känd väg', pathLength: 2), title: '#prat', hops: Uint8List.fromList([0x4C, 0x5A]));
+      await store.addIncoming(pratId, onChannel('okänd väg', time: 1001, pathLength: 2), title: '#prat');
+      await store.addIncoming(pratId, onChannel('två byte', time: 1002, pathLength: 0x41), title: '#prat', hops: Uint8List.fromList([1, 2]));
+      final kept = await store.messages(pratId);
+      expect(kept[0].hops, [0x4C, 0x5A]);
+      expect(kept[0].bytesPerHop, 1);
+      expect(kept[1].hops, isNull);
+      expect(kept[2].hops, [1, 2]);
+      expect(kept[2].bytesPerHop, 2);
+    });
+
     test('how an incoming message came is kept: the radios that passed it on, or a learned route; an outgoing one has none', () async {
       await store.addIncoming(pratId, onChannel('rakt', pathLength: 0), title: '#prat');
       await store.addIncoming(pratId, onChannel('via tre', time: 1001, pathLength: 3), title: '#prat');

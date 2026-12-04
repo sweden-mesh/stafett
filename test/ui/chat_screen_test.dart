@@ -5,6 +5,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/link/link.dart';
 import 'package:stafett/src/radio/contact.dart';
+import 'package:stafett/src/radio/incoming_message.dart';
 import 'package:stafett/src/radio/outbox.dart';
 import 'package:stafett/src/store/chat_store.dart';
 import 'package:stafett/src/ui/screens/chat_screen.dart';
@@ -1235,6 +1236,64 @@ void main() {
   });
 
   group('how a message travelled', () {
+    /// A group message that passed three radios: one the radio knows, one whose byte fits two it
+    /// knows, and one it has never heard of.
+    Future<Scene> passedThree(WidgetTester tester, {ThemeMode mode = ThemeMode.light}) async {
+      final second = contactFrame(seed: 0x5A, name: 'SE-XXX-Ridge-5A01', type: 2);
+      final third = contactFrame(seed: 0x5A, name: 'SE-XXX-Harbour-5A77', type: 2)..[9] = 0xEE;
+      final scene = await really(tester, () => Scene.open(radio: meshRadio()..contacts.addAll([second, third])));
+      await really(
+        tester,
+        () => scene.store.addIncoming(
+          trailId,
+          IncomingMessage.parse(Uint8List.fromList(channelMessageFrame(channel: trailSlot.index, text: '$lake: Over three radios', time: 9, pathLength: 3))),
+          title: '#vandring',
+          hops: Uint8List.fromList([120, 0x5A, 0x0E]),
+        ),
+      );
+      await openChat(tester, scene, '#vandring', mode: mode);
+      await tester.tap(find.text('Over three radios'));
+      await tester.pumpAndSettle();
+      return scene;
+    }
+
+    testWidgets('the sheet lists the radios the message passed, in order, between its sender and this radio', (tester) async {
+      await passedThree(tester);
+      expect(find.byKey(const Key('way-steps')), findsOneWidget);
+      final order = [
+        'From $lake',
+        mast,
+        'SE-XXX-Harbour-5A77',
+        'SE-XXX-Ridge-5A01',
+        'A radio yours has not heard of',
+        'To your radio',
+      ];
+      final tops = [for (final words in order) tester.getTopLeft(find.text(words)).dy];
+      expect(tops, [...tops]..sort(), reason: 'top to bottom is the way it went');
+      expect(find.textContaining('Radio 1'), findsOneWidget);
+      expect(find.textContaining('Radio 2: One of these'), findsOneWidget, reason: 'the byte fits two radios, and both are named');
+      expect(find.textContaining('Radio 3'), findsOneWidget);
+      expect(find.textContaining('0E'), findsOneWidget, reason: 'the bytes are all that is certain of a radio with no name');
+      expect(find.text(tall), findsNothing, reason: 'a person\'s radio passes nothing on');
+    });
+
+    testWidgets('a message whose path the radio did not report has no list, only the sentence', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await threeSenders(scene);
+      await openChat(tester, scene, '#vandring');
+      await tester.tap(find.text('Anyone at the shelter today?'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('way-0')), findsOneWidget);
+      expect(find.byKey(const Key('way-steps')), findsNothing);
+    });
+
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      testWidgets('how the list of radios looks, ${mode.name}', (tester) async {
+        await passedThree(tester, mode: mode);
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_way_steps_${mode.name}.png'));
+      });
+    }
+
     StoredMessage message({bool outgoing = false, int? path, DeliveryState? state, int attempts = 1}) => StoredMessage(
       id: 1,
       conversation: hillId,

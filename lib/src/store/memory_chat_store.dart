@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import '../radio/incoming_message.dart';
 import '../radio/outbox.dart';
@@ -82,7 +83,7 @@ class MemoryChatStore implements ChatStore {
   }
 
   @override
-  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title}) async {
+  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title, Uint8List? hops}) async {
     checkKind(id, channelMessage: message is ChannelMessage);
     final kept = _keep(id, title);
     final name = senderNameOf(message);
@@ -108,6 +109,7 @@ class MemoryChatStore implements ChatStore {
         state: null,
         attempts: 0,
         pathLength: message.pathLength,
+        hops: hops,
     );
     kept.lastMessageAt = at.millisecondsSinceEpoch;
     kept.unread++;
@@ -151,6 +153,7 @@ class MemoryChatStore implements ChatStore {
     state: state ?? old.state,
     attempts: attempts ?? old.attempts,
     pathLength: old.pathLength,
+    hops: old.hops,
   );
 
   void _restate(int id, DeliveryState state, int attempts) {

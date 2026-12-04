@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../../app/message_hops.dart';
 import '../../app/app_state.dart';
 import '../../app/chat.dart';
 import '../../radio/contact.dart';
@@ -256,6 +257,11 @@ class _ChatScreenState extends State<ChatScreen> {
   void _way(StoredMessage message) {
     final colors = StafettColors.of(context);
     final lines = wayWords(message, channel: widget.id.isChannel, contact: _chat.contact);
+    final path = message.hops;
+    final steps = message.outgoing || path == null || path.isEmpty
+        ? const <WayHop>[]
+        : hopsOf(path, message.bytesPerHop, widget.app.contacts.contacts);
+    final from = widget.id.isChannel ? message.senderName : widget.title;
     _sheet<void>(
       (sheet) => SafeArea(
         top: false,
@@ -271,6 +277,12 @@ class _ChatScreenState extends State<ChatScreen> {
             for (final (i, line) in lines.indexed) ...[
               const SizedBox(height: Space.s),
               Text(line, key: Key('way-$i'), style: StafettType.body.copyWith(color: colors.ink)),
+            ],
+            // The radios it passed, one under the other, when the radio reported them. A long way
+            // scrolls inside the sheet.
+            if (steps.isNotEmpty) ...[
+              const SizedBox(height: Space.m),
+              Flexible(child: SingleChildScrollView(child: _WaySteps(from: from, steps: steps))),
             ],
             const SizedBox(height: Space.s),
             TextButton(onPressed: () => Navigator.of(sheet).pop(), child: Text(strings.wayClose)),
@@ -971,6 +983,171 @@ class _Input extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The way of a message as a line of stops: the sender, each radio that passed it on, this radio.
+/// A stop whose few key bytes fit several known radios lists them all; one they fit none of says so.
+class _WaySteps extends StatelessWidget {
+  const _WaySteps({required this.from, required this.steps});
+
+  final String? from;
+  final List<WayHop> steps;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = StafettColors.of(context);
+    final label = StafettType.meta.copyWith(color: colors.inkMuted);
+    final name = StafettType.body.copyWith(color: colors.ink);
+    final sender = from;
+    Widget stop(
+      int i,
+      int count,
+      String head, {
+      String? id,
+      List<String> names = const [],
+      bool unsure = false,
+    }) {
+      return IntrinsicHeight(
+        key: Key('way-step-$i'),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: Space.l,
+              child: CustomPaint(
+                painter: _StopPainter(
+                  colors.inkMuted,
+                  first: i == 0,
+                  last: i == count - 1,
+                  hollow: unsure,
+                ),
+              ),
+            ),
+            const SizedBox(width: Space.s),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: Space.s),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text.rich(
+                      TextSpan(
+                        text: head,
+                        children: [
+                          if (id != null)
+                            TextSpan(
+                              text: '  $id',
+                              style: label.copyWith(
+                                fontFamily: StafettType.mono,
+                              ),
+                            ),
+                        ],
+                      ),
+                      style: names.isEmpty ? name : label,
+                    ),
+                    for (final one in names)
+                      Text(
+                        one,
+                        style: name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final count = steps.length + 2;
+    return Semantics(
+      label: strings.wayStepsRead,
+      child: Column(
+        key: const Key('way-steps'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          stop(
+            0,
+            count,
+            sender == null
+                ? strings.waySenderUnnamed
+                : strings.waySender(sender),
+          ),
+          for (final (i, hop) in steps.indexed)
+            if (hop.isKnown)
+              stop(
+                i + 1,
+                count,
+                strings.wayRadio(i + 1),
+                id: hop.id,
+                names: hop.names,
+              )
+            else if (hop.isUnsure)
+              stop(
+                i + 1,
+                count,
+                '${strings.wayRadio(i + 1)}: ${strings.wayRadioOneOf}',
+                id: hop.id,
+                names: hop.names,
+                unsure: true,
+              )
+            else
+              stop(
+                i + 1,
+                count,
+                strings.wayRadio(i + 1),
+                id: hop.id,
+                names: [strings.wayRadioUnknown],
+                unsure: true,
+              ),
+          stop(count - 1, count, strings.wayYou),
+        ],
+      ),
+    );
+  }
+}
+
+/// A dot on a line that runs from the stop above to the stop below.
+class _StopPainter extends CustomPainter {
+  const _StopPainter(
+    this.color, {
+    required this.first,
+    required this.last,
+    required this.hollow,
+  });
+
+  final Color color;
+  final bool first;
+  final bool last;
+  final bool hollow;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const radius = 5.0, top = 10.0;
+    final x = size.width / 2;
+    final line = Paint()
+      ..color = color
+      ..strokeWidth = 2;
+    if (!first) canvas.drawLine(Offset(x, 0), Offset(x, top), line);
+    if (!last) canvas.drawLine(Offset(x, top), Offset(x, size.height), line);
+    canvas.drawCircle(
+      Offset(x, top),
+      radius,
+      Paint()
+        ..color = color
+        ..style = hollow ? PaintingStyle.stroke : PaintingStyle.fill
+        ..strokeWidth = 2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_StopPainter old) =>
+      old.color != color ||
+      old.first != first ||
+      old.last != last ||
+      old.hollow != hollow;
 }
 
 /// How [message] travelled, as the sentences of the sheet a tap on it opens. One that came in: how

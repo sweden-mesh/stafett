@@ -241,6 +241,27 @@
   "@@x-part-message-way": "The sheet a tap on any message opens: how the message travelled, in plain sentences.",
   "wayTitle": "How this message travelled",
   "wayClose": "Close",
+  "waySender": "From {name}",
+  "@waySender": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "waySenderUnnamed": "From the sender's radio",
+  "wayRadio": "Radio {number}",
+  "@wayRadio": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "wayRadioOneOf": "One of these",
+  "wayRadioUnknown": "A radio yours has not heard of",
+  "wayYou": "To your radio",
+  "wayStepsRead": "The radios it passed, in order",
   "wayInUnknown": "Stafett did not keep how this message came.",
   "wayInLearned": "It came from radio to radio along a way the radios had learned.",
   "wayInStraight": "It came straight from the sender's radio to yours. No other radio passed it on.",
