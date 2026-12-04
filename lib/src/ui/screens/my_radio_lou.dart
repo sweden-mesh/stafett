@@ -15,10 +15,14 @@ enum LouPart {
 /// control moves when the radio has said so. A change the radio refuses leaves the control where
 /// it was and says so in one line.
 class LouSection extends StatefulWidget {
-  const LouSection({super.key, required this.settings, required this.part});
+  const LouSection({super.key, required this.settings, required this.part, this.nameOfKey});
 
   final LouSettings settings;
   final LouPart part;
+
+  /// The name of the person whose key starts with these hex digits, when the radio's list of
+  /// people has one; null otherwise. For the list of blocked people.
+  final String? Function(String keyStart)? nameOfKey;
 
   @override
   State<LouSection> createState() => _LouSectionState();
@@ -135,6 +139,7 @@ class _LouSectionState extends State<LouSection> {
     final power = _lou.power;
     final lowBattery = _lou.lowBattery;
     final rounding = _lou.rounding;
+    final blocked = _lou.blocked;
     final pick = StafettType.bodyBold.copyWith(color: colors.ink);
     return [
       if (power != null) ...[
@@ -182,6 +187,27 @@ class _LouSectionState extends State<LouSection> {
           style: muted,
         ),
       ],
+      if (blocked != null && blocked.isNotEmpty) ...[
+        _Heading(strings.blockedHeading),
+        _Words(strings.blockedWhat, style: muted),
+        const SizedBox(height: Space.s),
+        for (final entry in blocked)
+          Padding(
+            padding: const EdgeInsets.only(left: Space.m, right: Space.s),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(_blockedWords(entry), key: Key('blocked-${entry.index}'), style: StafettType.body.copyWith(color: colors.ink)),
+                ),
+                TextButton(
+                  key: Key('unblock-${entry.index}'),
+                  onPressed: () => _change(() => _lou.unblock(entry)),
+                  child: Text(strings.unblock),
+                ),
+              ],
+            ),
+          ),
+      ],
       if (rounding != null) ...[
         _Heading(strings.whereSeen),
         _Words(strings.whereSeenWhat, style: muted),
@@ -196,6 +222,13 @@ class _LouSectionState extends State<LouSection> {
           ),
       ],
     ];
+  }
+
+  /// Who an entry of the blocked list is, as far as it can be said: a name in groups as it is; a
+  /// person by the name the radio's list has for the key, or by the start of the key.
+  String _blockedWords(LouBlocked entry) {
+    if (!entry.isKey) return strings.blockedInGroups(entry.value);
+    return widget.nameOfKey?.call(entry.value.toLowerCase()) ?? strings.blockedUnknown(entry.value.substring(0, entry.value.length < 12 ? entry.value.length : 12));
   }
 
   /// What the switch sets when it is switched on again: the radio's own starting value.

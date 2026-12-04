@@ -157,6 +157,32 @@ class LouSettings {
 
   bool has(String word) => status.has.contains(word);
 
+  /// True when this radio can block senders and the list was read.
+  bool get canBlock => has('block') && blocked != null;
+
+  /// The entry that blocks group messages written under exactly [name], or null.
+  LouBlocked? blockOfName(String name) {
+    for (final entry in blocked ?? const <LouBlocked>[]) {
+      if (!entry.isKey && entry.value == name) return entry;
+    }
+    return null;
+  }
+
+  /// The entry that blocks the private messages of the person with [publicKey] (all of it, or the
+  /// six bytes a message from somebody unknown carries), or null. An entry is the first bytes of
+  /// a key, so it blocks every key that starts with them.
+  LouBlocked? blockOfKey(List<int> publicKey) {
+    final hex = keyHex(publicKey);
+    for (final entry in blocked ?? const <LouBlocked>[]) {
+      if (entry.isKey && hex.startsWith(entry.value.toLowerCase())) return entry;
+    }
+    return null;
+  }
+
+  static String keyHex(List<int> key) => key.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+
+  bool get blockedFull => (blocked?.length ?? 0) >= blockedRoom;
+
   /// Reads every part the radio has. A part the radio does not answer for stays as it was.
   Future<void> read() async {
     if (has('power')) await _quietly(_readPower);

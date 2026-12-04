@@ -41,6 +41,9 @@ class Radio {
   /// "Unknown command", as a stock console gives.
   Map<String, String> console = {};
 
+  /// When set, it answers the lines [console] has no answer for: a console that keeps state.
+  String Function(String line)? consoleAnswer;
+
   /// Every line the app sent to the console.
   final List<String> consoleLines = [];
 
@@ -93,7 +96,7 @@ class Radio {
         final line = utf8.decode(f.sublist(1));
         consoleLines.add(line);
         return [
-          [29, ...utf8.encode(console[line] ?? 'Unknown command')],
+          [29, ...utf8.encode(console[line] ?? consoleAnswer?.call(line) ?? 'Unknown command')],
         ];
       }(),
       _ => _start(f),

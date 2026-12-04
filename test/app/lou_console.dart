@@ -37,11 +37,12 @@ class Console {
     lines.add(line);
     if (silent) return const [];
     return [
-      [29, ...utf8.encode(instead[line] ?? _answer(line))],
+      [29, ...utf8.encode(instead[line] ?? answerLine(line))],
     ];
   }
 
-  String _answer(String line) {
+  /// The console's own answer to one line.
+  String answerLine(String line) {
     if (line == 'lou') return louLine;
     if (line == 'power') return powerLine;
     if (line.startsWith('power ')) {

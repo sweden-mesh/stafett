@@ -220,6 +220,44 @@ void main() {
       expect(lou.blocked, const [LouBlocked(index: 0, isKey: false, value: 'Ada')]);
     });
 
+    test('a name is found blocked only when it is that name exactly', () async {
+      final (_, lou) = await settings(setUp: (c) => c.blocked = ['name Ada', 'key 0a0b0c0d0e0f']);
+      expect(lou.canBlock, isFalse, reason: 'not read yet');
+      await lou.read();
+      expect(lou.canBlock, isTrue);
+      expect(lou.blockOfName('Ada')!.index, 0);
+      expect(lou.blockOfName('Adam'), isNull);
+      expect(lou.blockOfName('ada'), isNull);
+      expect(lou.blockOfName('0a0b0c0d0e0f'), isNull, reason: 'a key is no name');
+    });
+
+    test('a person is found blocked by the start of their key, whole or the six bytes of an unknown sender', () async {
+      final (_, lou) = await settings(setUp: (c) => c.blocked = ['name 0a0b0c0d0e0f1011', 'key 0A0b0c0d0e0f']);
+      await lou.read();
+      final key = List<int>.generate(32, (i) => 0x0a + i);
+      expect(lou.blockOfKey(key)!.index, 1);
+      expect(lou.blockOfKey(key.sublist(0, 6))!.index, 1);
+      expect(lou.blockOfKey([0x0b, ...key.sublist(1)]), isNull);
+      expect(lou.blockOfKey(key.sublist(0, 5)), isNull, reason: 'less of a key than the entry holds');
+    });
+
+    test('a radio that cannot block has nothing to find and cannot block', () async {
+      final (_, lou) = await settings(setUp: (c) => c.has = 'power');
+      await lou.read();
+      expect(lou.canBlock, isFalse);
+      expect(lou.blockOfName('Ada'), isNull);
+      expect(lou.blockOfKey(List.filled(32, 1)), isNull);
+      expect(lou.blockedFull, isFalse);
+    });
+
+    test('the list is full at the radio\'s own number', () async {
+      final (_, lou) = await settings(setUp: (c) => c.blocked = [for (var i = 0; i < 8; i++) 'name n$i']);
+      await lou.read();
+      expect(lou.blockedFull, isTrue);
+      await lou.unblock(lou.blocked!.last);
+      expect(lou.blockedFull, isFalse);
+    });
+
     test('a full list refuses one more and stays as it is', () async {
       final (_, lou) = await settings(setUp: (c) => c.blocked = [for (var i = 0; i < 8; i++) 'name n$i']);
       await lou.read();

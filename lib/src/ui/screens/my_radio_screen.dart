@@ -285,7 +285,17 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
           _Fold(open: _advanced, onTap: () => setState(() => _advanced = !_advanced)),
           if (_advanced) ...[
             ..._advancedParts(colors, body, status, info.publicKey, device?.maxContacts ?? 0),
-            if (_app.louSettings != null) LouSection(settings: _app.louSettings!, part: LouPart.advanced),
+            if (_app.louSettings != null)
+              LouSection(
+                settings: _app.louSettings!,
+                part: LouPart.advanced,
+                nameOfKey: (start) {
+                  for (final person in _app.contacts.contacts) {
+                    if (LouSettings.keyHex(person.publicKey).startsWith(start)) return person.name;
+                  }
+                  return null;
+                },
+              ),
             ..._aboutParts(RadioParameters.of(info), device?.model, device?.version, kept),
           ],
         ],

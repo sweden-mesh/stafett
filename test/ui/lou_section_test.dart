@@ -226,6 +226,43 @@ void main() {
       expect(console.lines, contains('set pos.round off'));
     });
 
+    testWidgets('the blocked are listed as far as they can be named, each with its way back', (tester) async {
+      late Console console;
+      late LouSettings lou;
+      await tester.runAsync(() async {
+        (console, lou) = await settings(setUp: (c) => c.blocked = ['name Ada', 'key 0a0b0c0d0e0f1011', 'key ffeeddccbbaa99887766']);
+        await lou.read();
+      });
+      tester.view.physicalSize = const Size(390, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: StafettTheme.light,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: LouSection(settings: lou, part: LouPart.advanced, nameOfKey: (start) => start == '0a0b0c0d0e0f1011' ? 'Bo' : null),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Blocked'), findsOneWidget);
+      expect(find.text('Ada, in groups'), findsOneWidget);
+      expect(find.text('Bo'), findsOneWidget);
+      expect(find.text('Someone your radio has no name for (ffeeddccbbaa)'), findsOneWidget);
+      console.lines.clear();
+      await tap(tester, 'unblock-1');
+      expect(console.lines.first, 'block del 1');
+      expect(find.text('Bo'), findsNothing);
+      expect(find.text('Ada, in groups'), findsOneWidget);
+      expect(find.byKey(const Key('unblock-1')), findsOneWidget, reason: 'the third is the second now');
+    });
+
+    testWidgets('with nobody blocked there is no such part', (tester) async {
+      await show(tester, LouPart.advanced);
+      expect(find.text('Blocked'), findsNothing);
+    });
+
     testWidgets('a radio without those parts shows none of them', (tester) async {
       await show(tester, LouPart.advanced, setUp: (c) => c.has = 'sos,quiet');
       expect(find.byType(Text), findsNothing);

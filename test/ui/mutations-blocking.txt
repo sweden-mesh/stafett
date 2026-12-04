@@ -1,0 +1,113 @@
+lib/src/app/lou_settings.dart
+----
+      if (!entry.isKey && entry.value == name) return entry;
+----
+      if (entry.value == name) return entry;
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+      if (!entry.isKey && entry.value == name) return entry;
+----
+      if (!entry.isKey && name.startsWith(entry.value)) return entry;
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+      if (entry.isKey && hex.startsWith(entry.value.toLowerCase())) return entry;
+----
+      if (hex.startsWith(entry.value.toLowerCase())) return entry;
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+      if (entry.isKey && hex.startsWith(entry.value.toLowerCase())) return entry;
+----
+      if (entry.isKey && hex.startsWith(entry.value)) return entry;
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+  bool get blockedFull => (blocked?.length ?? 0) >= blockedRoom;
+----
+  bool get blockedFull => (blocked?.length ?? 0) > blockedRoom;
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+  bool get canBlock => has('block') && blocked != null;
+----
+  bool get canBlock => has('block');
+----
+test/app/lou_settings_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+    if (entry == null && lou.blockedFull) return _say(strings.blockFull);
+----
+    if (lou.blockedFull) return _say(strings.blockFull);
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+    if (entry == null && lou.blockedFull) return _say(strings.blockFull);
+----
+
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+              if (_blocker case final lou? when !widget.id.isChannel)
+----
+              if (_blocker case final lou?)
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+      if (mounted) _say(strings.blockRefused);
+----
+
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+              if (lou.blockOfName(name) == null) ...[
+                const SizedBox(height: Space.xs),
+----
+              if (true) ...[
+                const SizedBox(height: Space.xs),
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+    if (!entry.isKey) return strings.blockedInGroups(entry.value);
+----
+
+----
+test/ui/lou_section_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+      if (blocked != null && blocked.isNotEmpty) ...[
+----
+      if (blocked != null) ...[
+----
+test/ui/lou_section_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+                  onPressed: () => _change(() => _lou.unblock(entry)),
+----
+                  onPressed: () => _change(() => _lou.unblock(blocked.first)),
+----
+test/ui/lou_section_test.dart

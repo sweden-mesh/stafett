@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../../app/lou_settings.dart';
 import '../../app/message_hops.dart';
 import '../../app/app_state.dart';
 import '../../app/chat.dart';
@@ -203,6 +204,49 @@ class _ChatScreenState extends State<ChatScreen> {
     if (mounted) navigator.pop();
   }
 
+  /// One sentence over the chat, with one button that closes it.
+  void _say(String words) {
+    final colors = StafettColors.of(context);
+    _sheet<void>(
+      (sheet) => SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, Space.m),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(words, key: const Key('said'), style: StafettType.body.copyWith(color: colors.ink)),
+            const SizedBox(height: Space.s),
+            TextButton(onPressed: () => Navigator.of(sheet).pop(), child: Text(strings.understood)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The lou radio's settings when it can block senders; null on a stock radio.
+  LouSettings? get _blocker {
+    final lou = widget.app.louSettings;
+    return lou != null && lou.canBlock ? lou : null;
+  }
+
+  /// The key this direct chat is with: all of it, or the six bytes of somebody unknown.
+  List<int> get _chatKey {
+    final hex = widget.id.value.substring(2);
+    return [for (var i = 0; i + 1 < hex.length; i += 2) int.parse(hex.substring(i, i + 2), radix: 16)];
+  }
+
+  /// Blocks, or unblocks when [entry] is the block in force. A full list and a refusal are said.
+  Future<void> _block(LouSettings lou, LouBlocked? entry, Future<void> Function() block) async {
+    if (entry == null && lou.blockedFull) return _say(strings.blockFull);
+    try {
+      await (entry == null ? block() : lou.unblock(entry));
+    } on LouRefused {
+      if (mounted) _say(strings.blockRefused);
+    }
+    if (mounted) setState(() {});
+  }
+
   /// What a long press on a channel message of [name], or a tap on its sender's picture, offers: a direct chat when the radio knows
   /// one person by that name, else a sentence that says why not.
   void _person(String name) {
@@ -246,6 +290,25 @@ class _ChatScreenState extends State<ChatScreen> {
                 found.isEmpty ? strings.nobodyNamed(name) : strings.severalNamed(found.length, name),
                 style: StafettType.body.copyWith(color: colors.ink),
               ),
+            if (_blocker case final lou?) ...[
+              const SizedBox(height: Space.xs),
+              OutlinedButton(
+                key: const Key('block-name'),
+                onPressed: () {
+                  Navigator.of(sheet).pop();
+                  _block(lou, lou.blockOfName(name), () => lou.blockName(name));
+                },
+                child: Text(
+                  lou.blockOfName(name) == null ? strings.blockInGroups(name) : strings.unblockNamed(name),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (lou.blockOfName(name) == null) ...[
+                const SizedBox(height: Space.xs),
+                Text(strings.blockInGroupsWhat, style: StafettType.meta.copyWith(color: colors.inkMuted)),
+              ],
+            ],
             const SizedBox(height: Space.xs),
             TextButton(onPressed: () => Navigator.of(sheet).pop(), child: Text(strings.cancel)),
           ],
@@ -434,6 +497,18 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
                   height: Shape.touch,
                   child: Text(strings.groupCodeShow),
+                ),
+              // A person is blocked by their key, on a radio that can: the radio drops their messages.
+              if (_blocker case final lou? when !widget.id.isChannel)
+                PopupMenuItem<VoidCallback>(
+                  key: const Key('block-person'),
+                  value: () => _block(lou, lou.blockOfKey(_chatKey), () => lou.blockKey(LouSettings.keyHex(_chatKey))),
+                  height: Shape.touch,
+                  child: Text(
+                    lou.blockOfKey(_chatKey) == null ? strings.blockPerson(widget.title) : strings.unblockNamed(widget.title),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               PopupMenuItem<VoidCallback>(value: _askDelete, height: Shape.touch, child: Text(strings.deleteChat)),
             ],

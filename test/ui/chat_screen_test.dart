@@ -22,6 +22,7 @@ import 'package:stafett/src/ui/widgets/sender_picture.dart';
 
 import '../radio/support.dart';
 import 'screens_test.dart' show really, show, showGroups, showPeople;
+import '../app/lou_console.dart';
 import 'support.dart';
 
 final hillId = ConversationId.contact(hillContact);
@@ -1085,6 +1086,135 @@ void main() {
       final title = tester.getRect(find.descendant(of: find.byType(AppBar), matching: find.text(long)));
       expect(title.height, 26);
       expect(title.right, lessThanOrEqualTo(tester.getRect(find.byKey(const Key('chat-menu'))).left), reason: 'the name stops before the three dots');
+    });
+  });
+
+  group('blocking, on a radio that can', () {
+    /// A lou radio with a console that keeps its list of blocked senders.
+    // No type is written for the pair: Flutter has a widget called Radio too.
+    louRadio({List<String> blocked = const []}) {
+      final console = Console()..blocked = [...blocked];
+      final radio = meshRadio()
+        ..version = 'v1.19.0-lou-22'
+        ..consoleAnswer = console.answerLine;
+      return (radio, console);
+    }
+
+    Future<void> act(WidgetTester tester) async {
+      await tester.pumpAndSettle();
+      await really(tester, pumpEventQueue);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a stock radio offers no blocking, in the sheet or behind the three dots', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await threeSenders(scene);
+      await openChat(tester, scene, '#vandring');
+      await tester.longPress(find.text(tall));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('block-name')), findsNothing);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('chat-menu')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('block-person')), findsNothing);
+    });
+
+    testWidgets('a name in a group is blocked from its sheet, with what that does and does not do, and unblocked from the same place', (tester) async {
+      final (radio, console) = louRadio();
+      final scene = await really(tester, () => Scene.open(radio: radio));
+      await threeSenders(scene);
+      await openChat(tester, scene, '#vandring');
+      await tester.longPress(find.text(tall));
+      await tester.pumpAndSettle();
+      expect(find.text('Block $tall in groups'), findsOneWidget);
+      expect(find.textContaining('A name can be changed'), findsOneWidget);
+      await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_block_name_light.png'));
+      await tester.tap(find.byKey(const Key('block-name')));
+      await act(tester);
+      expect(console.blocked, ['name $tall']);
+      expect(find.byKey(const Key('sheet-name')), findsNothing, reason: 'the sheet closed');
+      await tester.longPress(find.text(tall));
+      await tester.pumpAndSettle();
+      expect(find.text('Unblock $tall'), findsOneWidget);
+      expect(find.textContaining('A name can be changed'), findsNothing);
+      await tester.tap(find.byKey(const Key('block-name')));
+      await act(tester);
+      expect(console.blocked, isEmpty);
+    });
+
+    testWidgets('a group has no "block" behind its three dots: a group is not a sender', (tester) async {
+      final (radio, _) = louRadio();
+      final scene = await really(tester, () => Scene.open(radio: radio));
+      await threeSenders(scene);
+      await openChat(tester, scene, '#vandring');
+      await tester.tap(find.byKey(const Key('chat-menu')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('block-person')), findsNothing);
+    });
+
+    testWidgets('a person is blocked by their whole key from the three dots of their chat, and unblocked there', (tester) async {
+      final (radio, console) = louRadio();
+      final scene = await really(tester, () => Scene.open(radio: radio));
+      await scene.heardFrom(tallContact, 'hello');
+      await openChat(tester, scene, tall);
+      await tester.tap(find.byKey(const Key('chat-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Block $tall'));
+      await act(tester);
+      expect(console.blocked, ['key ${key(80).map((b) => b.toRadixString(16).padLeft(2, '0')).join()}']);
+      await tester.tap(find.byKey(const Key('chat-menu')));
+      await tester.pumpAndSettle();
+      expect(find.text('Block $tall'), findsNothing);
+      await tester.tap(find.text('Unblock $tall'));
+      await act(tester);
+      expect(console.blocked, isEmpty);
+    });
+
+    testWidgets('a full list is said, with where to make room, and the radio is not asked', (tester) async {
+      final (radio, console) = louRadio(blocked: [for (var i = 0; i < 8; i++) 'name n$i']);
+      final scene = await really(tester, () => Scene.open(radio: radio));
+      await scene.heardFrom(tallContact, 'hello');
+      await openChat(tester, scene, tall);
+      console.lines.clear();
+      await tester.tap(find.byKey(const Key('chat-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Block $tall'));
+      await act(tester);
+      expect(find.text('Your radio\'s list of blocked people is full. Unblock one in Settings first.'), findsOneWidget);
+      expect(console.lines, isEmpty);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('said')), findsNothing);
+    });
+
+    testWidgets('with a full list somebody on it can still be unblocked from their chat', (tester) async {
+      final tallKey = key(80).map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+      final (radio, console) = louRadio(blocked: ['key $tallKey', for (var i = 1; i < 8; i++) 'name n$i']);
+      final scene = await really(tester, () => Scene.open(radio: radio));
+      await scene.heardFrom(tallContact, 'hello');
+      await openChat(tester, scene, tall);
+      await tester.tap(find.byKey(const Key('chat-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Unblock $tall'));
+      await act(tester);
+      expect(find.byKey(const Key('said')), findsNothing);
+      expect(console.blocked.length, 7);
+      expect(console.blocked, isNot(contains('key $tallKey')));
+    });
+
+    testWidgets('a block the radio refuses is said, and nothing is blocked', (tester) async {
+      final (radio, console) = louRadio();
+      radio.console = {'block name $tall': 'Error, a key is 12 to 64 hex digits, a name 1 to 32 bytes'};
+      final scene = await really(tester, () => Scene.open(radio: radio));
+      await threeSenders(scene);
+      await openChat(tester, scene, '#vandring');
+      await tester.longPress(find.text(tall));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('block-name')));
+      await act(tester);
+      expect(find.text('The radio did not change that. Try again.'), findsOneWidget);
+      expect(console.blocked, isEmpty);
     });
   });
 
