@@ -19,8 +19,13 @@ Future<void> settle(WidgetTester tester) async {
   }
 }
 
-Future<Rig> openRig(WidgetTester tester, {String? country = 'SE', bool advert = false, KeptRadio? kept}) async =>
-    (await tester.runAsync(() => Rig.open(country: country, advert: advert, kept: kept)))!;
+Future<Rig> openRig(
+  WidgetTester tester, {
+  String? country = 'SE',
+  bool advert = false,
+  KeptRadio? kept,
+  void Function(SetupRadio radio)? setUp,
+}) async => (await tester.runAsync(() => Rig.open(country: country, advert: advert, kept: kept, setUp: setUp)))!;
 
 /// The app as it starts, on a phone of 390 by 844.
 Future<void> showShell(

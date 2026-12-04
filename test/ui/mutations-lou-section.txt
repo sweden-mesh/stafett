@@ -1,0 +1,99 @@
+lib/src/ui/screens/my_radio_lou.dart
+----
+            chosen: power.profile == profile,
+----
+            chosen: power.profile != 'custom' && profile == 'off',
+----
+test/ui/lou_section_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+    if (_busy) return;
+----
+    if (_busy || true) return;
+----
+test/ui/lou_section_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+    } on LouRefused {
+      refused = true;
+    }
+----
+    } on LouRefused {
+      refused = false;
+    }
+----
+test/ui/lou_section_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+    if (held.contains('gps')) ('gps', strings.batteryHeldGps),
+----
+
+----
+test/ui/lou_section_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+          onTap: () => _change(() => _lou.setQuietWhileApp(!quiet.whileApp)),
+----
+          onTap: () => _change(() => _lou.setQuietWhileApp(true)),
+----
+test/ui/lou_section_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+            onTap: () => _change(() => _lou.setSwitch(name, !on)),
+----
+            onTap: () => _change(() => _lou.setSwitch(name, true)),
+----
+test/ui/lou_section_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+            title: _switchWords(name)?.$1 ?? name,
+----
+            title: _switchWords(name)?.$1 ?? '',
+----
+test/ui/lou_section_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+            chosen: power.rx == level,
+----
+            chosen: level == 'off',
+----
+test/ui/lou_section_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+          on: lowBattery > 0,
+----
+          on: true,
+----
+test/ui/lou_section_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+          onTap: () => _change(() => _lou.setLowBattery(lowBattery > 0 ? 0 : _lowBatteryDefault)),
+----
+          onTap: () => _change(() => _lou.setLowBattery(0)),
+----
+test/ui/lou_section_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+            chosen: rounding == metres,
+----
+            chosen: metres == 0,
+----
+test/ui/lou_section_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+        if (power.profile == 'custom') _Words(
+----
+        if (power.profile != 'off') _Words(
+----
+test/ui/lou_section_test.dart

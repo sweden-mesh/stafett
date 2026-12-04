@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/app_state.dart';
+import '../../app/lou_settings.dart';
 import '../../background/link_service.dart';
 import '../../firstrun/factory_name.dart';
 import '../../firstrun/kept_radio.dart';
@@ -22,6 +23,8 @@ import '../theme/stafett_theme.dart';
 import '../widgets/delivery_mark.dart';
 import '../widgets/rebuild_on.dart';
 import '../widgets/sender_picture.dart';
+
+part 'my_radio_lou.dart';
 
 /// The region's name in what the owner typed, as the scope controller takes it: without the spaces
 /// around it, a `#` in front and capital letters. Null when what is left is not a region's name.
@@ -223,7 +226,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
       appBar: AppBar(title: Text(strings.myRadio)),
       body: SafeArea(
         child: RebuildOn(
-          streams: [_app.statuses, widget.link.states, _app.contacts.changed],
+          streams: [_app.statuses, widget.link.states, _app.contacts.changed, _app.louChanged],
           builder: _parts,
         ),
       ),
@@ -273,6 +276,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
             child: OutlinedButton(onPressed: widget.onSearch, child: Text(strings.searchForRadios)),
           ),
         if (widget.service != null || _mayNotify == false) ..._backgroundParts(colors, body),
+        if (info != null && _app.louSettings != null) LouSection(settings: _app.louSettings!, part: LouPart.plain),
         const SizedBox(height: Space.s),
         ..._forgetParts(body),
         if (info != null) ...[
@@ -281,6 +285,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
           _Fold(open: _advanced, onTap: () => setState(() => _advanced = !_advanced)),
           if (_advanced) ...[
             ..._advancedParts(colors, body, status, info.publicKey, device?.maxContacts ?? 0),
+            if (_app.louSettings != null) LouSection(settings: _app.louSettings!, part: LouPart.advanced),
             ..._aboutParts(RadioParameters.of(info), device?.model, device?.version, kept),
           ],
         ],
@@ -754,7 +759,10 @@ class _LinkLine extends StatelessWidget {
 /// right, on a filled track, while it is on. The whole row is the tap target, and nothing moves:
 /// the knob is at one end or at the other.
 class _Switch extends StatelessWidget {
-  const _Switch({required this.title, required this.on, required this.onTap});
+  const _Switch({required this.title, required this.on, required this.onTap, this.name = 'service'});
+
+  /// The start of the keys: `<name>-switch` on the row, `<name>-on` or `<name>-off` on the knob.
+  final String name;
 
   final String title;
   final bool on;
@@ -766,7 +774,7 @@ class _Switch extends StatelessWidget {
     return Semantics(
       toggled: on,
       child: InkWell(
-        key: const Key('service-switch'),
+        key: Key('$name-switch'),
         onTap: onTap,
         child: Container(
           constraints: const BoxConstraints(minHeight: Shape.touch),
@@ -777,7 +785,7 @@ class _Switch extends StatelessWidget {
               const SizedBox(width: Space.m),
               ExcludeSemantics(
                 child: Container(
-                  key: Key(on ? 'service-on' : 'service-off'),
+                  key: Key(on ? '$name-on' : '$name-off'),
                   width: Shape.switchWidth,
                   height: Shape.switchHeight,
                   padding: const EdgeInsets.all(Space.xs),

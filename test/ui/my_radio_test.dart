@@ -183,6 +183,49 @@ void main() {
       }
     });
 
+    testWidgets('a stock radio shows nothing of what a lou radio adds', (tester) async {
+      final rig = await openRig(tester, kept: kept);
+      await openMyRadio(tester, rig);
+      await openAdvanced(tester);
+      expect(find.byType(LouSection), findsNothing);
+      expect(find.text('Save the radio\'s battery'), findsNothing);
+    });
+
+    testWidgets('a lou radio has its battery choice among the plain rows, and the switches one by one in "Advanced" before "About this radio"', (tester) async {
+      final rig = await openRig(
+        tester,
+        kept: kept,
+        setUp: (radio) => radio.rest
+          ..version = 'v1.19.0-lou-22'
+          ..console = {
+            'lou': 'lou=1 chip=nrf52 has=power,lowbatt power=recommended held=- region=learning lowbatt=3300',
+            'power': 'profile=recommended idle=0 gps=0 lna.off=0 rx=on',
+            'get lowbatt': '> 3300 mV (battery 3900 mV, warn from 3500 mV)',
+          },
+      );
+      await openMyRadio(tester, rig);
+      // The radio is asked after the lists are read, one line at a time.
+      for (var i = 0; i < 5 && rig.app.louSettings == null; i++) {
+        await settle(tester);
+      }
+      expect(rig.app.louSettings, isNotNull);
+      await settle(tester);
+      expect(find.text('Save the radio\'s battery'), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('battery-recommended')), matching: find.byKey(const Key('choice-dot'))), findsOneWidget);
+      expect(tester.getTopLeft(find.text('Save the radio\'s battery')).dy, lessThan(tester.getTopLeft(find.text('Advanced')).dy));
+      expect(find.text('Battery saving, one by one'), findsNothing, reason: 'inside "Advanced", which is closed');
+      // "Advanced" is longer with this radio: the screen is made tall enough to hold all of it.
+      tester.view.physicalSize = const Size(390, 4200);
+      await tester.pump();
+      await openAdvanced(tester);
+      final oneByOne = tester.getTopLeft(find.text('Battery saving, one by one')).dy;
+      expect(oneByOne, greaterThan(tester.getTopLeft(find.text('Region')).dy));
+      expect(oneByOne, lessThan(tester.getTopLeft(find.text('About this radio')).dy));
+      expect(find.text('Sleep while no phone is connected'), findsOneWidget);
+      expect(find.text('The radio switches itself off at 3.30 V. That keeps the battery healthy.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('"About this radio" is the last part of "Advanced": the model, the firmware, how it is connected and the radio settings', (tester) async {
       final rig = await openRig(tester, kept: kept);
       await openMyRadio(tester, rig);

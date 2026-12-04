@@ -30,9 +30,12 @@ final boUnknown = ConversationId.unknownSender(key(9).sublist(0, 6));
 
 /// A radio with contacts, channels and a queue of messages.
 class Radio {
-  Radio({int room = 350, String version = 'v1.17.1'}) : _start = radio({
-    cmdDeviceQuery: [deviceInfoFrame(halfContacts: room ~/ 2, version: version)],
-  });
+  Radio({this.room = 350, this.version = 'v1.17.1'}) : _start = radio();
+
+  final int room;
+
+  /// The version text the radio gives. One with the lou name in it is asked on its console.
+  String version;
 
   /// The answers of the radio's console, by the line sent. A line with no answer here gets
   /// "Unknown command", as a stock console gives.
@@ -58,6 +61,7 @@ class Radio {
   Iterable<List<int>> answer(Uint8List f) {
     if (silent) return const [];
     return switch (f[0]) {
+      cmdDeviceQuery => [deviceInfoFrame(halfContacts: room ~/ 2, version: version)],
       cmdGetContacts => contactsAnswer ?? contactList(contacts),
       cmdGetChannel => [slots[f[1]] ?? (f[1] < 4 ? channelFrame(f[1], '') : [1, 2])],
       // A radio takes a group it is given and says so.
@@ -240,7 +244,7 @@ void main() {
     test('is asked what it has, told to try again twice, and the outbox stops its own retry', () async {
       final radio = Radio(version: 'v1.19.0-lou-22')..console = {'lou': louLine, 'set resend 2': '> 2'};
       final b = await bench(radio: radio);
-      expect(radio.consoleLines, ['lou', 'set resend 2']);
+      expect(radio.consoleLines.take(2), ['lou', 'set resend 2']);
       expect(b.app.lou!.has, contains('sos'));
       expect(b.app.lou!.chip, 'nrf52');
       expect(b.app.outbox.radioResends, isTrue);
@@ -249,7 +253,8 @@ void main() {
     test('that does not have resends is not told to, and the retries stay here', () async {
       final radio = Radio(version: 'v1.19.0-lou-22')..console = {'lou': 'lou=1 chip=esp32 has=power,lowbatt power=off held=- region=off lowbatt=0'};
       final b = await bench(radio: radio);
-      expect(radio.consoleLines, ['lou']);
+      expect(radio.consoleLines.first, 'lou');
+      expect(radio.consoleLines, isNot(contains('set resend 2')));
       expect(b.app.lou, isNotNull);
       expect(b.app.outbox.radioResends, isFalse);
     });
@@ -273,6 +278,53 @@ void main() {
       await b.settle();
       expect(b.app.lou, isNull);
       expect(b.app.outbox.radioResends, isFalse);
+    });
+
+    test('has its settings read once at the start, the parts it has and no others', () async {
+      final radio = Radio(version: 'v1.19.0-lou-22')
+        ..console = {
+          'lou': 'lou=1 chip=nrf52 has=power,privacy power=recommended held=- region=learning lowbatt=0',
+          'power': 'profile=recommended idle=0 gps=0 lna.off=0 rx=on',
+          'get pos.round': '> 500 m',
+        };
+      final b = await bench(radio: radio);
+      expect(b.app.louSettings!.power!.profile, 'recommended');
+      expect(b.app.louSettings!.rounding, 500);
+      expect(radio.consoleLines, ['lou', 'power', 'get pos.round', 'lou']);
+    });
+
+    test('a stock radio has no such settings, and a lou radio\'s are gone when a stock one takes its place', () async {
+      expect((await bench()).app.louSettings, isNull);
+      final radio = Radio(version: 'v1.19.0-lou-22')..console = {'lou': louLine};
+      final b = await bench(radio: radio);
+      final settings = b.app.louSettings!;
+      b.link.drop();
+      await b.settle();
+      b.link.onSend = Radio().answer;
+      await b.link.open();
+      await b.settle();
+      expect(b.app.louSettings, isNull);
+      var told = 0;
+      settings.changed.listen((_) => told++, onDone: () => told = -1);
+      await pumpEventQueue();
+      expect(told, -1, reason: 'the old settings were put away');
+    });
+
+    test('says when the settings came, and when they went', () async {
+      final radio = Radio(version: 'v1.19.0-lou-22')..console = {'lou': louLine};
+      final b = await bench(radio: radio, connect: false);
+      var told = 0;
+      b.app.louChanged.listen((_) => told++);
+      expect(await b.app.connect(), isTrue);
+      await b.settle();
+      expect(b.app.louSettings, isNotNull);
+      expect(told, 1);
+      b.link.drop();
+      await b.settle();
+      b.link.onSend = Radio().answer;
+      await b.link.open();
+      await b.settle();
+      expect(told, 2);
     });
 
     test('with a lou name in its version but a stock console is a stock radio', () async {

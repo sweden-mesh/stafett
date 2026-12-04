@@ -1,0 +1,242 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/app/lou_settings.dart';
+import 'package:stafett/src/ui/screens/my_radio_screen.dart';
+import 'package:stafett/src/ui/theme/stafett_theme.dart';
+
+import '../app/lou_console.dart';
+import 'first_run_support.dart' show settle;
+import 'support.dart';
+
+/// The section over a scripted lou radio whose settings were read once, as the app does at a start.
+Future<(Console, LouSettings)> show(WidgetTester tester, LouPart part, {void Function(Console)? setUp}) async {
+  late Console console;
+  late LouSettings lou;
+  await tester.runAsync(() async {
+    (console, lou) = await settings(setUp: setUp);
+    await lou.read();
+  });
+  console.lines.clear();
+  tester.view.physicalSize = const Size(390, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: StafettTheme.light,
+      home: Scaffold(body: SingleChildScrollView(child: LouSection(settings: lou, part: part))),
+    ),
+  );
+  return (console, lou);
+}
+
+Future<void> tap(WidgetTester tester, String key) async {
+  await tester.tap(find.byKey(Key(key)));
+  await settle(tester);
+}
+
+bool chosen(WidgetTester tester, String key) =>
+    find.descendant(of: find.byKey(Key(key)), matching: find.byKey(const Key('choice-dot'))).evaluate().isNotEmpty;
+
+bool isOn(WidgetTester tester, String name) => find.byKey(Key('$name-on')).evaluate().isNotEmpty;
+
+void main() {
+  setUpAll(loadFonts);
+
+  group('for everybody', () {
+    testWidgets('saving the battery is one choice of three, and the one the radio has is marked', (tester) async {
+      await show(tester, LouPart.plain);
+      expect(find.text('Save the radio\'s battery'), findsOneWidget);
+      expect(find.text('Off'), findsOneWidget);
+      expect(find.text('Recommended'), findsOneWidget);
+      expect(find.text('As long as possible'), findsOneWidget);
+      expect(chosen(tester, 'battery-off'), isTrue);
+      expect(chosen(tester, 'battery-recommended'), isFalse);
+      expect(find.byKey(const Key('battery-custom')), findsNothing);
+      expect(find.byKey(const Key('battery-held-wifi')), findsNothing);
+    });
+
+    testWidgets('a tap asks the radio, and the mark moves to what the radio answers', (tester) async {
+      final (console, _) = await show(tester, LouPart.plain);
+      await tap(tester, 'battery-recommended');
+      expect(console.lines.first, 'power recommended');
+      expect(chosen(tester, 'battery-recommended'), isTrue);
+      expect(chosen(tester, 'battery-off'), isFalse);
+      await tap(tester, 'battery-extreme');
+      expect(chosen(tester, 'battery-extreme'), isTrue);
+    });
+
+    testWidgets('switches set one by one mark none of the three, and say where they were set', (tester) async {
+      await show(tester, LouPart.plain, setUp: (c) => c.profile = 'custom');
+      for (final profile in ['off', 'recommended', 'extreme']) {
+        expect(chosen(tester, 'battery-$profile'), isFalse);
+      }
+      expect(find.text('Set one by one, under Advanced.'), findsOneWidget);
+    });
+
+    testWidgets('says why nothing is saved now, one sentence for each reason', (tester) async {
+      await show(tester, LouPart.plain, setUp: (c) => c.held = 'wifi+usb+later');
+      expect(find.text('The radio\'s Wi-Fi is on, so nothing is saved now.'), findsOneWidget);
+      expect(find.text('The radio is on a computer\'s USB port, so it does not sleep now.'), findsOneWidget);
+      expect(find.byKey(const Key('battery-held-later')), findsNothing, reason: 'a reason a later radio adds has no sentence');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the other two reasons have their sentences too', (tester) async {
+      await show(tester, LouPart.plain, setUp: (c) => c.held = 'gps+repeat');
+      expect(find.text('The radio is finding its position, so it does not sleep now.'), findsOneWidget);
+      expect(find.text('The radio passes messages on for others, so it listens all the time.'), findsOneWidget);
+    });
+
+    testWidgets('the radio\'s own sound while Stafett is connected is a switch', (tester) async {
+      final (console, _) = await show(tester, LouPart.plain);
+      expect(find.text('No sound from the radio while Stafett is connected'), findsOneWidget);
+      expect(isOn(tester, 'quiet-app'), isFalse);
+      await tap(tester, 'quiet-app-switch');
+      expect(console.lines.first, 'set quiet.app on');
+      expect(isOn(tester, 'quiet-app'), isTrue);
+      await tap(tester, 'quiet-app-switch');
+      expect(console.lines, contains('set quiet.app off'));
+      expect(isOn(tester, 'quiet-app'), isFalse);
+    });
+
+    testWidgets('a radio without a part shows nothing of it', (tester) async {
+      await show(tester, LouPart.plain, setUp: (c) => c.has = 'power');
+      expect(find.text('Save the radio\'s battery'), findsOneWidget);
+      expect(find.byKey(const Key('quiet-app-switch')), findsNothing);
+    });
+
+    testWidgets('a radio with neither shows nothing at all', (tester) async {
+      await show(tester, LouPart.plain, setUp: (c) => c.has = 'sos');
+      expect(find.byType(Text), findsNothing);
+    });
+
+    testWidgets('a change the radio refuses leaves the mark where it was and says so', (tester) async {
+      final (console, _) = await show(tester, LouPart.plain);
+      console.instead['power extreme'] = 'Error, use off, recommended or extreme';
+      await tap(tester, 'battery-extreme');
+      expect(chosen(tester, 'battery-off'), isTrue);
+      expect(chosen(tester, 'battery-extreme'), isFalse);
+      expect(find.text('The radio did not change that. Try again.'), findsOneWidget);
+      console.instead.clear();
+      await tap(tester, 'battery-extreme');
+      expect(chosen(tester, 'battery-extreme'), isTrue);
+      expect(find.text('The radio did not change that. Try again.'), findsNothing, reason: 'gone once a change went through');
+    });
+  });
+
+  group('as it looks', () {
+    for (final part in LouPart.values) {
+      testWidgets('${part.name}, with something held back and one switch on', (tester) async {
+        await show(tester, part, setUp: (c) {
+          c.held = 'usb';
+          c.profile = 'recommended';
+          c.switches = {'cpu': true, 'ble.sleep': true, 'ble.tune': true, 'light': true, 'idle': false, 'gps': false, 'lna.off': false};
+          c.quietApp = 'on';
+          c.rounding = 500;
+        });
+        tester.view.physicalSize = Size(390, part == LouPart.plain ? 620 : 1560);
+        await tester.pump();
+        await expectLater(find.byType(Scaffold), matchesGoldenFile('goldens/lou-${part.name}.png'));
+      });
+    }
+  });
+
+  group('in Advanced', () {
+    testWidgets('every switch the radio has is shown with a sentence, in the radio\'s order', (tester) async {
+      await show(tester, LouPart.advanced);
+      expect(find.text('Battery saving, one by one'), findsOneWidget);
+      final titles = [
+        'Slower processor when there is nothing to do',
+        'Bluetooth rests between messages',
+        'Short sleeps between messages',
+        'Sleep while no phone is connected',
+      ];
+      var last = -1.0;
+      for (final title in titles) {
+        final at = tester.getTopLeft(find.text(title)).dy;
+        expect(at, greaterThan(last), reason: title);
+        last = at;
+      }
+      expect(find.text('The radio takes a few seconds longer to find.'), findsOneWidget);
+      expect(find.text('Weaker receiver'), findsNothing, reason: 'this radio has no such switch');
+    });
+
+    testWidgets('a switch is set on the radio by its own name, and shows what the radio answers', (tester) async {
+      final (console, _) = await show(tester, LouPart.advanced);
+      expect(isOn(tester, 'power-idle'), isFalse);
+      await tap(tester, 'power-idle-switch');
+      expect(console.lines.first, 'set power.idle on');
+      expect(isOn(tester, 'power-idle'), isTrue);
+      expect(isOn(tester, 'power-cpu'), isFalse);
+      await tap(tester, 'power-idle-switch');
+      expect(console.lines, contains('set power.idle off'));
+    });
+
+    testWidgets('a switch a later radio adds is shown under the radio\'s own name', (tester) async {
+      final (console, _) = await show(tester, LouPart.advanced, setUp: (c) => c.switches['warp'] = true);
+      expect(find.text('warp'), findsOneWidget);
+      expect(isOn(tester, 'power-warp'), isTrue);
+      await tap(tester, 'power-warp-switch');
+      expect(console.lines.first, 'set power.warp off');
+    });
+
+    testWidgets('how the radio listens is one of three', (tester) async {
+      final (console, _) = await show(tester, LouPart.advanced);
+      expect(chosen(tester, 'listening-off'), isTrue);
+      await tap(tester, 'listening-on');
+      expect(console.lines.first, 'set power.rx on');
+      expect(chosen(tester, 'listening-on'), isTrue);
+      await tap(tester, 'listening-deep');
+      expect(console.lines, contains('set power.rx deep'));
+      expect(chosen(tester, 'listening-deep'), isTrue);
+    });
+
+    testWidgets('switching off before the battery is empty says the voltage, and off says what that costs', (tester) async {
+      final (console, _) = await show(tester, LouPart.advanced);
+      expect(isOn(tester, 'low-battery'), isTrue);
+      expect(find.text('The radio switches itself off at 3.30 V. That keeps the battery healthy.'), findsOneWidget);
+      await tap(tester, 'low-battery-switch');
+      expect(console.lines.first, 'set lowbatt off');
+      expect(isOn(tester, 'low-battery'), isFalse);
+      expect(find.text('The radio runs until the battery is flat, which wears the battery out.'), findsOneWidget);
+      await tap(tester, 'low-battery-switch');
+      expect(console.lines, contains('set lowbatt 3300'));
+      expect(isOn(tester, 'low-battery'), isTrue);
+    });
+
+    testWidgets('a voltage the owner set another way is shown as it is', (tester) async {
+      await show(tester, LouPart.advanced, setUp: (c) => c.lowBattery = 3450);
+      expect(find.text('The radio switches itself off at 3.45 V. That keeps the battery healthy.'), findsOneWidget);
+    });
+
+    testWidgets('how exactly others see the radio is one of four', (tester) async {
+      final (console, _) = await show(tester, LouPart.advanced);
+      expect(find.text('Exactly'), findsOneWidget);
+      expect(find.text('Within 100 metres'), findsOneWidget);
+      expect(find.text('Within 500 metres'), findsOneWidget);
+      expect(find.text('Within 1 kilometre'), findsOneWidget);
+      expect(chosen(tester, 'where-0'), isTrue);
+      await tap(tester, 'where-500');
+      expect(console.lines.first, 'set pos.round 500');
+      expect(chosen(tester, 'where-500'), isTrue);
+      expect(chosen(tester, 'where-0'), isFalse);
+      await tap(tester, 'where-1000');
+      expect(chosen(tester, 'where-1000'), isTrue);
+      await tap(tester, 'where-0');
+      expect(console.lines, contains('set pos.round off'));
+    });
+
+    testWidgets('a radio without those parts shows none of them', (tester) async {
+      await show(tester, LouPart.advanced, setUp: (c) => c.has = 'sos,quiet');
+      expect(find.byType(Text), findsNothing);
+    });
+
+    testWidgets('a refusal is said here too', (tester) async {
+      final (console, _) = await show(tester, LouPart.advanced);
+      console.instead['set pos.round 100'] = 'Error, use off, 100, 500 or 1000 (metres)';
+      await tap(tester, 'where-100');
+      expect(chosen(tester, 'where-0'), isTrue);
+      expect(find.byKey(const Key('lou-refused-advanced')), findsOneWidget);
+    });
+  });
+}

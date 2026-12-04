@@ -224,9 +224,11 @@ class Rig {
     bool advert = false,
     KeptRadio? kept,
     AppLifecycle lifecycle = const AlwaysInFront(),
+    void Function(SetupRadio radio)? setUp,
   }) async {
     final timers = FakeTimers();
     final rig = Rig._(MemoryChatStore(now: () => phoneTime.add(timers.time)), timers);
+    setUp?.call(rig.radio);
     rig.ble.devices[boxId] = rig.box;
     if (kept != null) {
       await rig.store.saveKeptRadio(kept);

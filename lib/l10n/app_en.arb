@@ -580,6 +580,79 @@
   "stayConnectedOn": "Messages come in while the screen is off, and the phone shows one quiet notification for it.",
   "stayConnectedOff": "Messages come in only while Stafett is open.",
   "notificationsRefused": "Notifications are off, so you see a new message only when you open Stafett.",
+  "@@x-part-radio-extras": "Settings: what a radio with the lou additions can do more, shown only for such a radio: saving its battery, and its own sound.",
+  "batterySaving": "Save the radio's battery",
+  "batterySavingWhat": "The radio can use less power between messages. Messages still come in.",
+  "batteryOff": "Off",
+  "batteryOffWhat": "The radio works as it did when it was new.",
+  "batteryRecommended": "Recommended",
+  "batteryRecommendedWhat": "Less power, and nothing you will notice.",
+  "batteryExtreme": "As long as possible",
+  "batteryExtremeWhat": "The most hours. The radio takes a few seconds longer to connect, and reaches a little less far.",
+  "batteryCustom": "Set one by one, under Advanced.",
+  "batteryHeldWifi": "The radio's Wi-Fi is on, so nothing is saved now.",
+  "batteryHeldUsb": "The radio is on a computer's USB port, so it does not sleep now.",
+  "batteryHeldGps": "The radio is finding its position, so it does not sleep now.",
+  "batteryHeldRepeat": "The radio passes messages on for others, so it listens all the time.",
+  "quietWhileConnected": "No sound from the radio while Stafett is connected",
+  "quietWhileConnectedWhat": "Your phone already tells you about a new message.",
+  "radioRefused": "The radio did not change that. Try again.",
+  "@@x-part-radio-extras-one-by-one": "Settings, behind the same fold as the radio's other details, for a radio with the lou additions: its battery switches one by one, when it switches itself off, and how exactly it says where it is.",
+  "batteryOneByOne": "Battery saving, one by one",
+  "batteryOneByOneWhat": "Each switch saves a little. Changing one here takes the place of the choice above.",
+  "powerCpu": "Slower processor when there is nothing to do",
+  "powerCpuWhat": "The radio's processor slows down between messages.",
+  "powerBleSleep": "Bluetooth rests between messages",
+  "powerBleSleepWhat": "The radio's Bluetooth part sleeps for moments at a time.",
+  "powerBleTune": "Slower Bluetooth while nothing is said",
+  "powerBleTuneWhat": "A new message can show up to a second later.",
+  "powerLight": "Short sleeps between messages",
+  "powerLightWhat": "The radio sleeps for moments at a time. It stays awake on a computer's USB port.",
+  "powerIdle": "Sleep while no phone is connected",
+  "powerIdleWhat": "The radio takes a few seconds longer to find.",
+  "powerGps": "Position only now and then",
+  "powerGpsWhat": "The radio finds its position for a few minutes, then switches that part off for a while.",
+  "powerLna": "Weaker receiver",
+  "powerLnaWhat": "Uses less power, and hears less far.",
+  "listening": "How the radio listens",
+  "listeningAlways": "All the time",
+  "listeningAlwaysWhat": "Uses the most power.",
+  "listeningTurns": "In short turns",
+  "listeningTurnsWhat": "Hears every radio.",
+  "listeningShortTurns": "In shorter turns",
+  "listeningShortTurnsWhat": "Saves the most. Does not hear radios whose software is older than MeshCore 1.16.",
+  "switchOffLow": "Switch off before the battery is empty",
+  "switchOffLowOn": "The radio switches itself off at {volts} V. That keeps the battery healthy.",
+  "@switchOffLowOn": {
+    "placeholders": {
+      "volts": {
+        "type": "String"
+      }
+    }
+  },
+  "switchOffLowOff": "The radio runs until the battery is flat, which wears the battery out.",
+  "whereSeen": "Where others see the radio",
+  "whereSeenWhat": "A radio that knows its position says it to the radios nearby. You choose how exactly.",
+  "whereExact": "Exactly",
+  "whereExactWhat": "The place the radio knows.",
+  "whereKilometre": "Within 1 kilometre",
+  "whereKilometreWhat": "The middle of a square 1 kilometre wide.",
+  "whereRounded": "Within {metres} metres",
+  "@whereRounded": {
+    "placeholders": {
+      "metres": {
+        "type": "int"
+      }
+    }
+  },
+  "whereRoundedWhat": "The middle of a square {metres} metres wide.",
+  "@whereRoundedWhat": {
+    "placeholders": {
+      "metres": {
+        "type": "int"
+      }
+    }
+  },
   "@@x-part-about": "Settings: About this radio, shown last and only when asked for. The one place that says \"firmware\" and \"model\".",
   "aboutRadio": "About this radio",
   "aboutModel": "Model",

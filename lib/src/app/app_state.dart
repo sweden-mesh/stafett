@@ -10,6 +10,7 @@ import '../radio/contact_book.dart';
 import '../radio/inbox.dart';
 import '../radio/incoming_message.dart';
 import '../radio/lou_radio.dart';
+import 'lou_settings.dart';
 import '../radio/outbox.dart';
 import '../radio/radio_exception.dart';
 import '../radio/radio_session.dart';
@@ -288,6 +289,8 @@ class AppState {
     await contacts.dispose();
     await session.dispose();
     await attention.dispose();
+    await _louSettings?.dispose();
+    await _louChanged.close();
     await _statuses.close();
     await _errors.close();
     await _arrivals.close();
@@ -321,7 +324,11 @@ class AppState {
   Future<bool> _startSession() => _starting ??= _quietly(session.start).whenComplete(() => _starting = null);
 
   void _onStart() {
+    final had = _louSettings != null;
     _lou = null;
+    _louSettings?.dispose();
+    _louSettings = null;
+    if (had && !_louChanged.isClosed) _louChanged.add(null);
     outbox.radioResends = false;
     _tell();
     _lists = () async {
@@ -336,6 +343,15 @@ class AppState {
   /// before it was asked.
   LouStatus? get lou => _lou;
   LouStatus? _lou;
+
+  /// The settings a lou radio adds, read once at the start. Null for a stock radio.
+  LouSettings? get louSettings => _louSettings;
+  LouSettings? _louSettings;
+  final StreamController<void> _louChanged = StreamController<void>.broadcast();
+
+  /// Fires when [louSettings] came or went: at a start with a lou radio, and at the next start
+  /// after one. The settings' own changes are told by the settings.
+  Stream<void> get louChanged => _louChanged.stream;
 
   /// How many times a lou radio is told to try a direct message again by itself.
   static const int radioResendCount = 2;
@@ -353,6 +369,10 @@ class AppState {
       final set = consoleValue(await runConsole(session, 'set resend $radioResendCount'));
       outbox.radioResends = set == '$radioResendCount';
     }
+    final settings = LouSettings(session, status);
+    await settings.read();
+    _louSettings = settings;
+    if (!_louChanged.isClosed) _louChanged.add(null);
     _tell();
   }
 
