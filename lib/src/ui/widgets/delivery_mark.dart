@@ -15,7 +15,7 @@ enum Tick {
   /// Two ticks: the other person's radio has it. Nothing else is ever drawn so.
   two,
 
-  /// One tick and a question mark: it went out, and nothing was heard after it.
+  /// A warning triangle with a question mark in it: it went out, and nothing was heard after it.
   unsure,
 
   /// A filled disc with an exclamation mark cut out of it: it was not sent.
@@ -85,11 +85,14 @@ class DeliveryMark extends StatelessWidget {
       // With one person one tick still waits for the second; in a group it is the last word.
       Tick.one => (group ? colors.markDone : colors.markWaiting, StafettType.meta),
       Tick.two => (colors.markDone, StafettType.meta),
-      // Not a fault: the message went out, and may have arrived. Quiet, and told by its drawing.
+      // Not a fault: the message went out, and may have arrived. A warning, not an error: the
+      // triangle is in ink with the accent's question mark in it, and the words stay quiet.
       Tick.unsure => (colors.markUnsure, StafettType.meta),
       Tick.failed => (colors.markProblem, StafettType.metaBold),
     };
     final color = this.color ?? own;
+    // The triangle is a sign, not a line of text: in full ink wherever the mark's own colour is used.
+    final drawn = tick == Tick.unsure ? (this.color ?? colors.ink) : color;
     final unit = MediaQuery.textScalerOf(context).scale(height) / height;
     return Semantics(
       label: words,
@@ -99,7 +102,7 @@ class DeliveryMark extends StatelessWidget {
           children: [
             CustomPaint(
               size: Size(_widthOf(tick) * unit, height * unit),
-              painter: _TickPainter(tick, color),
+              painter: _TickPainter(tick, drawn, colors.accent),
             ),
             if (showWords) ...[
               const SizedBox(width: Space.s),
@@ -115,27 +118,27 @@ class DeliveryMark extends StatelessWidget {
 // The drawing is laid out on a 16-high grid, in lines 2 wide with round ends. A tick is 14 wide:
 // a short arm down to the right, then an arm three times as long up, so that two of them do not
 // read as a zigzag. The second tick stands 10 to the right of the first, clear of it, so that two
-// are counted at a glance. The ring of the clock and the disc of
-// "not sent" are 16 across.
+// are counted at a glance. The ring of the clock, the disc of
+// "not sent" and the triangle of "may not have arrived" are 16 across.
 const double _stroke = 2;
 const double _tick = 14;
 const double _second = 10;
 const double _ring = 16;
-const double _gap = 2;
-const double _question = 7;
 
 double _widthOf(Tick tick) => switch (tick) {
-  Tick.clock || Tick.failed => _ring,
+  Tick.clock || Tick.failed || Tick.unsure => _ring,
   Tick.one => _tick,
   Tick.two => _second + _tick,
-  Tick.unsure => _tick + _gap + _question,
 };
 
 class _TickPainter extends CustomPainter {
-  const _TickPainter(this.mark, this.color);
+  const _TickPainter(this.mark, this.color, this.inner);
 
   final Tick mark;
   final Color color;
+
+  /// The colour of the question mark inside the triangle.
+  final Color inner;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -156,16 +159,29 @@ class _TickPainter extends CustomPainter {
       line,
     );
     void ring() => canvas.drawCircle(const Offset(_ring / 2, 8), 7, line);
-    // A question mark with its hook's middle at [x]: a hook, and a dot under it.
-    void question(double x) {
+    // The warning sign: a filled triangle with round corners, and in it a question mark in the
+    // accent, a hook and a dot under it.
+    void warning() {
+      final sign = Path()
+        ..moveTo(8, 1.5)
+        ..lineTo(15, 14.5)
+        ..lineTo(1, 14.5)
+        ..close();
+      canvas.drawPath(sign, fill);
+      canvas.drawPath(sign, line..strokeWidth = 1.5);
+      final hook = Paint()
+        ..color = inner
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..strokeCap = StrokeCap.round;
       canvas.drawPath(
         Path()
-          ..moveTo(x - 2.5, 5.5)
-          ..arcToPoint(Offset(x + 2.5, 5.5), radius: const Radius.circular(2.5))
-          ..quadraticBezierTo(x + 2.5, 7.8, x, 9.5),
-        line,
+          ..moveTo(6.4, 7)
+          ..arcToPoint(const Offset(9.6, 7), radius: const Radius.circular(1.6))
+          ..quadraticBezierTo(9.6, 8.6, 8, 10),
+        hook,
       );
-      canvas.drawCircle(Offset(x, 12.75), _stroke / 2 + 0.25, fill);
+      canvas.drawCircle(const Offset(8, 12.5), 0.9, Paint()..color = inner);
     }
 
     switch (mark) {
@@ -184,8 +200,7 @@ class _TickPainter extends CustomPainter {
         tick(0);
         tick(_second);
       case Tick.unsure:
-        tick(0);
-        question(_tick + _gap + _question / 2);
+        warning();
       case Tick.failed:
         // Filled, so that it is not taken for the clock at a glance: the mark is cut out of the disc.
         canvas.drawPath(
@@ -202,5 +217,5 @@ class _TickPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_TickPainter old) => old.mark != mark || old.color != color;
+  bool shouldRepaint(_TickPainter old) => old.mark != mark || old.color != color || old.inner != inner;
 }

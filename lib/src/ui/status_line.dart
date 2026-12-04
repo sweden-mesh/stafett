@@ -2,7 +2,7 @@ import '../app/app_state.dart';
 import '../link/link.dart';
 import 'strings.dart';
 
-/// The state of the connection as a sentence, and whether it is a fault. "My radio" shows it, and
+/// The state of the connection as a sentence, and whether it is a fault. "Settings" shows it, and
 /// the notification while Stafett stays connected.
 class StatusWords {
   const StatusWords(this.words, {this.isFault = false});
@@ -85,10 +85,10 @@ class HeaderWords {
 }
 
 /// The header's line for [status]. It never says the radio's name, which may be long, and never the
-/// region. The sentence that explains each state is [statusWords], on "My radio".
+/// region. The sentence that explains each state is [statusWords], on "Settings".
 ///
 /// [hasRadio]: a radio was chosen, so there is a link to speak of. [canPair] and [canOpenRadio]:
-/// there is a pairing screen, and a "My radio" screen, for a tap to open. "Tap to fix" is offered
+/// there is a pairing screen, and a "Settings" screen, for a tap to open. "Tap to fix" is offered
 /// only for a fault that the person has to mend and only when the tap leads somewhere: a radio out
 /// of reach is tried again by the app itself.
 HeaderWords headerWords(AppStatus status, {required bool hasRadio, bool canPair = false, bool canOpenRadio = false}) {

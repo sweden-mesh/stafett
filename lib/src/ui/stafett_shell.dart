@@ -25,7 +25,7 @@ import 'widgets/rebuild_on.dart';
 /// - With one chosen, its link is opened at the start, tried again while the radio is away, and
 ///   opened again after a drop when it does not reconnect by itself (see [StartConnect]).
 /// - A tap on a message's notification opens that conversation, over whatever screen is open.
-/// - With one chosen, a tap on the status line opens "My radio", connected or not. From there the
+/// - With one chosen, a tap on the status line opens "Settings", connected or not. From there the
 ///   first run is opened again: by "Search for radios" while the link is off, with the remembered
 ///   radio kept, and by "Use another radio", which first disconnects and forgets it.
 class StafettShell extends StatefulWidget {
@@ -45,7 +45,7 @@ class StafettShell extends StatefulWidget {
   final ChosenLink link;
   final FirstRun firstRun;
 
-  /// The service and the notifications. Null where there are none: "My radio" then has no switch.
+  /// The service and the notifications. Null where there are none: "Settings" then has no switch.
   final Background? background;
 
   /// The kept report and "Report a problem". Null where there are none.
@@ -88,7 +88,7 @@ class _StafettShellState extends State<StafettShell> {
     super.dispose();
   }
 
-  /// The radio's own name is remembered whenever the radio says it, so that "My radio" shows the
+  /// The radio's own name is remembered whenever the radio says it, so that "Settings" shows the
   /// person's name, and not the radio's Bluetooth name, while the radio is away.
   void _keepName(AppStatus status) {
     final name = status.radioName;
@@ -139,7 +139,7 @@ class _StafettShellState extends State<StafettShell> {
     );
   }
 
-  /// "My radio" closes and the pairing opens in its place.
+  /// "Settings" closes and the pairing opens in its place.
   void _searchFromRadio() {
     _navigator.currentState?.pop();
     _pair();

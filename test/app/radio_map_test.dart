@@ -26,18 +26,19 @@ void main() {
     expect('${radioMapLink('DK', languageCode: 'sv')}', 'https://meshguide.dk/');
   });
 
-  test('a country that is not in the table has no link, and neither has no country', () {
+  test('a country that is not in the table, and no country, get MeshMapper\'s front page', () {
     for (final country in ['DE', 'FR', 'GB', 'US', 'AU', 'NO', 'XX', '']) {
-      expect(radioMapLink(country, languageCode: 'en'), isNull, reason: country);
+      expect('${radioMapLink(country, languageCode: 'en')}', 'https://meshmapper.net/', reason: country);
     }
-    expect(radioMapLink(null, languageCode: 'sv'), isNull);
+    expect('${radioMapLink(null, languageCode: 'sv')}', 'https://meshmapper.net/');
+    expect(meshMapper.hasQuery, isFalse);
     expect('${radioMapLink('se', languageCode: 'sv')}', 'https://meshcoresverige.se/', reason: 'small letters are the same country');
   });
 
   test('a link carries nothing: https, a site and a path, no parameter', () {
     for (final country in radioMapCountries) {
       for (final language in ['sv', 'fi', 'en']) {
-        final link = radioMapLink(country, languageCode: language)!;
+        final link = radioMapLink(country, languageCode: language);
         expect(link.scheme, 'https', reason: '$link');
         expect(link.hasQuery, isFalse, reason: '$link');
         expect(link.hasFragment, isFalse, reason: '$link');

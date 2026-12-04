@@ -122,13 +122,13 @@ void main() {
       expect(line.style!.color, StafettColors.light.ink, reason: 'quiet: the ink of the rest, no colour');
       expect(find.byKey(const Key('band')), findsOneWidget);
       expect(find.byKey(const Key('band-hide')), findsNothing);
-      final send = find.widgetWithText(TextButton, 'Send report');
-      final no = find.widgetWithText(TextButton, 'No thanks');
-      expect(tester.getSize(send).height, greaterThanOrEqualTo(Shape.touch));
-      expect(tester.getSize(no).height, greaterThanOrEqualTo(Shape.touch));
-      expect(tester.getTopLeft(find.text('Send report')).dx, Space.m, reason: 'the words start at the margin');
+      final send = find.widgetWithText(OutlinedButton, 'Send report');
+      final no = find.widgetWithText(OutlinedButton, 'No thanks');
+      expect(tester.getSize(send).height, greaterThanOrEqualTo(kMinInteractiveDimension), reason: 'a pill, and a full touch target');
+      expect(tester.getSize(no).height, greaterThanOrEqualTo(kMinInteractiveDimension));
+      expect(tester.getTopLeft(send).dx, Space.m, reason: 'the first pill starts at the margin');
       expect(tester.getTopLeft(find.byKey(const Key('report-waiting'))).dy, greaterThan(tester.getBottomLeft(find.byKey(const Key('status-line'))).dy));
-      expect(tester.getBottomLeft(send).dy, lessThan(tester.getTopLeft(find.text(hill)).dy), reason: 'the chats are under it');
+      expect(tester.getBottomLeft(send).dy, lessThanOrEqualTo(tester.getTopLeft(find.byKey(const Key('tabs-view'))).dy + 1), reason: 'the chats are under it');
     });
 
     testWidgets('"No thanks" takes it away for good, and nothing is handed to the phone', (tester) async {
@@ -221,7 +221,7 @@ void main() {
     testWidgets('is in the menu, between the ticks and the licences', (tester) async {
       await open(tester);
       final entries = tester.widgetList<Text>(find.descendant(of: find.byType(PopupMenuItem<VoidCallback>), matching: find.byType(Text)));
-      expect(entries.map((entry) => entry.data), ['My radio', 'What the ticks mean', 'Report a problem', 'Licences']);
+      expect(entries.map((entry) => entry.data), ['Settings', 'What the ticks mean', 'Report a problem', 'Licences']);
     });
 
     testWidgets('is not there where nothing can be reported with', (tester) async {
@@ -284,20 +284,21 @@ void main() {
       expect(sentence.style!.fontSize, StafettType.meta.fontSize, reason: 'calm: smaller than the line over it');
       expect(sentence.style!.fontWeight, StafettType.regular);
       expect(tester.getTopLeft(find.byKey(const Key('no-radios'))).dy, greaterThanOrEqualTo(tester.getBottomLeft(find.byKey(const Key('status-line'))).dy));
-      final link = find.widgetWithText(TextButton, 'See where radios are');
-      expect(tester.getSize(link).height, greaterThanOrEqualTo(Shape.touch));
+      final link = find.widgetWithText(OutlinedButton, 'See where radios are');
+      expect(tester.getSize(link).height, greaterThanOrEqualTo(kMinInteractiveDimension));
       expect(shown.outside.opened, isEmpty);
       await tester.tap(link);
       await tester.pump();
       expect(shown.outside.opened, [Uri.parse('https://meshcoresverige.se/en/')], reason: 'the site, and nothing after it');
     });
 
-    testWidgets('in a country with no site: the sentence, and no link', (tester) async {
+    testWidgets('in a country with no site of its own: the sentence, and the link goes to MeshMapper', (tester) async {
       final (_, shown) = await connected(tester, country: 'NO');
       await pass(tester, shown, const Duration(minutes: 10));
       expect(find.text(noRadiosWords), findsOneWidget);
-      expect(find.text('See where radios are'), findsNothing);
-      expect(find.byKey(const Key('see-radios')), findsNothing);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'See where radios are'));
+      await tester.pump();
+      expect(shown.outside.opened, [Uri.parse('https://meshmapper.net/')]);
     });
 
     testWidgets('it goes when a radio is heard', (tester) async {
@@ -381,8 +382,8 @@ void main() {
       expect((await listOf(tester, country: 'SE', phone: const Locale('sv', 'SE'))).mapLink, Uri.parse('https://meshcoresverige.se/'));
     });
 
-    testWidgets('a country with no site, and no country, get no link', (tester) async {
-      expect((await listOf(tester, country: 'NO')).mapLink, isNull);
+    testWidgets('a country with no site, and no country, get MeshMapper', (tester) async {
+      expect((await listOf(tester, country: 'NO')).mapLink, Uri.parse('https://meshmapper.net/'));
     });
   });
 

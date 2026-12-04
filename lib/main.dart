@@ -29,9 +29,10 @@ const bool setupAdvertOn = bool.fromEnvironment(
   defaultValue: bool.fromEnvironment('dart.vm.product'),
 );
 
-/// Where a problem report goes when the build names an address: `--dart-define=STAFETT_REPORT_EMAIL=...`.
-/// Empty by default: the person then picks where it goes, in the phone's share sheet.
-const String reportEmail = String.fromEnvironment('STAFETT_REPORT_EMAIL');
+/// Where a problem report goes: the address the person's mail app opens with. A build can name
+/// another with `--dart-define=STAFETT_REPORT_EMAIL=...`; an empty one leaves the choice to the
+/// person, in the phone's share sheet.
+const String reportEmail = String.fromEnvironment('STAFETT_REPORT_EMAIL', defaultValue: 'stafett-app@telamon.it');
 
 /// Set once the store is open. An error before that is shown in the log and not kept.
 Reports? _reports;

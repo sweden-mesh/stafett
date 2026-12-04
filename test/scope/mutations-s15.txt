@@ -146,9 +146,9 @@ test/store/kept_owner_scope_test.dart
 ====
 lib/src/ui/strings.dart
 ----
-ScopeSource.chosen => region == null ? 'In use: no region, chosen by you.'
+ScopeSource.chosen => region == null ? 'In use now: no region, chosen by you.'
 ----
-ScopeSource.chosen => region != null ? 'In use: no region, chosen by you.'
+ScopeSource.chosen => region != null ? 'In use now: no region, chosen by you.'
 ----
 test/ui/my_radio_test.dart
 ====
@@ -164,10 +164,10 @@ test/ui/my_radio_test.dart
 ====
 lib/src/ui/strings.dart
 ----
-      ScopeSource.learned => 'In use: $region, learned from the repeaters nearby.',
+      ScopeSource.learned => 'In use now: $region, learned from the repeaters nearby.',
       ScopeSource.country =>
 ----
-      ScopeSource.country => 'In use: $region, learned from the repeaters nearby.',
+      ScopeSource.country => 'In use now: $region, learned from the repeaters nearby.',
       ScopeSource.learned =>
 ----
 test/ui/my_radio_test.dart

@@ -252,6 +252,34 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  /// What a tap on any message opens: how it travelled, in one to three plain sentences.
+  void _way(StoredMessage message) {
+    final colors = StafettColors.of(context);
+    final lines = wayWords(message, channel: widget.id.isChannel, contact: _chat.contact);
+    _sheet<void>(
+      (sheet) => SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, Space.m),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(strings.wayTitle, key: const Key('way-title'), style: StafettType.bodyBold.copyWith(color: colors.ink)),
+            ),
+            for (final (i, line) in lines.indexed) ...[
+              const SizedBox(height: Space.s),
+              Text(line, key: Key('way-$i'), style: StafettType.body.copyWith(color: colors.ink)),
+            ],
+            const SizedBox(height: Space.s),
+            TextButton(onPressed: () => Navigator.of(sheet).pop(), child: Text(strings.wayClose)),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _openDirect(Contact person) async {
     final id = ConversationId.contact(person);
     await widget.app.store.keepConversation(id, title: person.name);
@@ -305,6 +333,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   if (!_explained.remove(message.id)) _explained.add(message.id);
                 }),
                 onSendAgain: () => _sendAgain(message),
+                onWay: () => _way(message),
               )
             : _Theirs(
                 message,
@@ -313,6 +342,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 last: last,
                 channel: widget.id.isChannel,
                 onPerson: widget.id.isChannel && name != null ? () => _person(name) : null,
+                onWay: () => _way(message),
               ),
       );
     }
@@ -405,8 +435,9 @@ class _ChatScreenState extends State<ChatScreen> {
             controller: _text,
             left: _chat.remainingNearLimit(_text.text),
             refusal: _refusal,
+            connected: widget.app.session.isStarted,
             onChanged: () => setState(() {}),
-            onSend: _text.text.trim().isEmpty || _chat.remaining(_text.text) < 0 ? null : _send,
+            onSend: !widget.app.session.isStarted || _text.text.trim().isEmpty || _chat.remaining(_text.text) < 0 ? null : _send,
           ),
         ],
       ),
@@ -579,6 +610,7 @@ class _Theirs extends StatelessWidget {
     required this.last,
     required this.channel,
     required this.onPerson,
+    required this.onWay,
   });
 
   /// The room at the left of a channel's bubbles: the picture and the space on both sides of it.
@@ -593,6 +625,9 @@ class _Theirs extends StatelessWidget {
   /// Opens "Message this person". Null where there is nobody to offer: a direct chat, or a channel
   /// message that carried no name.
   final VoidCallback? onPerson;
+
+  /// Opens "How this message travelled".
+  final VoidCallback onWay;
 
   @override
   Widget build(BuildContext context) {
@@ -621,16 +656,20 @@ class _Theirs extends StatelessWidget {
         ),
       ],
     );
-    if (onPerson != null) {
-      words = Semantics(
-        customSemanticsActions: {CustomSemanticsAction(label: strings.messageThisPerson): onPerson},
-        child: InkWell(
-          onLongPress: onPerson,
-          borderRadius: BorderRadius.circular(Shape.bubble),
-          child: words,
-        ),
-      );
-    }
+    // A tap on the message says how it travelled; a long press on a group's message offers its writer.
+    final tappable = InkWell(
+      key: Key('message-${message.id}'),
+      onTap: onWay,
+      onLongPress: onPerson,
+      borderRadius: BorderRadius.circular(Shape.bubble),
+      child: words,
+    );
+    words = onPerson == null
+        ? tappable
+        : Semantics(
+            customSemanticsActions: {CustomSemanticsAction(label: strings.messageThisPerson): onPerson},
+            child: tappable,
+          );
     return Padding(
       padding: EdgeInsets.only(top: _over(first), right: Space.m),
       child: Row(
@@ -672,6 +711,7 @@ class _Own extends StatelessWidget {
     required this.explained,
     required this.onExplain,
     required this.onSendAgain,
+    required this.onWay,
   });
 
   final StoredMessage message;
@@ -684,6 +724,9 @@ class _Own extends StatelessWidget {
   final bool explained;
   final VoidCallback onExplain;
   final VoidCallback onSendAgain;
+
+  /// Opens "How this message travelled".
+  final VoidCallback onWay;
 
   @override
   Widget build(BuildContext context) {
@@ -724,7 +767,11 @@ class _Own extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          _Bubble(text: message.text, own: true, tail: last, meta: meta),
+          GestureDetector(
+            key: Key('message-${message.id}'),
+            onTap: onWay,
+            child: _Bubble(text: message.text, own: true, tail: last, meta: meta),
+          ),
           if (isProblem)
             Row(
               mainAxisSize: MainAxisSize.min,
@@ -788,6 +835,7 @@ class _Input extends StatelessWidget {
     required this.controller,
     required this.left,
     required this.refusal,
+    required this.connected,
     required this.onChanged,
     required this.onSend,
   });
@@ -800,6 +848,10 @@ class _Input extends StatelessWidget {
   /// The bytes left, or null while there is plenty of room. Below 0: too long by that many.
   final int? left;
   final SendRefusal? refusal;
+
+  /// The radio is connected. While it is not, nothing can be sent: the field is switched off and
+  /// says why in place of its hint. What was typed stays in it.
+  final bool connected;
   final VoidCallback onChanged;
 
   /// Null while there is nothing to send, or too much.
@@ -879,10 +931,12 @@ class _Input extends StatelessWidget {
                   maxLines: 6,
                   textCapitalization: TextCapitalization.sentences,
                   onChanged: (_) => onChanged(),
+                  enabled: connected,
                   decoration: InputDecoration(
-                    hintText: strings.messageHint,
+                    hintText: connected ? strings.messageHint : strings.messageNoRadio,
                     border: round(colors.rule, Shape.line),
                     enabledBorder: round(colors.rule, Shape.line),
+                    disabledBorder: round(colors.divider, Shape.line),
                     focusedBorder: round(colors.ink, 2),
                   ),
                 ),
@@ -917,4 +971,40 @@ class _Input extends StatelessWidget {
       ),
     );
   }
+}
+
+/// How [message] travelled, as the sentences of the sheet a tap on it opens. One that came in: how
+/// many radios passed it on. One of yours: how far it got, and in a chat with one person the way
+/// the radio knows to [contact]'s radio.
+List<String> wayWords(StoredMessage message, {required bool channel, Contact? contact}) {
+  if (!message.outgoing) {
+    return [
+      switch (message.route) {
+        null => strings.wayInUnknown,
+        -1 => strings.wayInLearned,
+        0 => strings.wayInStraight,
+        final radios => strings.wayInPassed(radios),
+      },
+    ];
+  }
+  final state = message.state ?? DeliveryState.sent;
+  final isProblem = state == DeliveryState.failed || state == DeliveryState.notConfirmed;
+  final hops = contact?.hops;
+  return [
+    if (isProblem)
+      strings.problemWords(state, channel: channel, attempts: message.attempts)
+    else
+      switch (tickFor(state, group: channel)) {
+        Tick.clock => state == DeliveryState.sending ? strings.wayOutSending : strings.wayOutGroupWaiting,
+        Tick.one => channel ? strings.wayOutPassedOn : strings.wayOutSent,
+        _ => strings.wayOutDelivered,
+      },
+    if (!isProblem && message.attempts > 1) strings.wayOutTwice,
+    if (!channel && contact != null && state != DeliveryState.failed)
+      hops == null
+          ? strings.wayToNone
+          : hops == 0
+          ? strings.wayToStraight
+          : strings.wayToVia(hops),
+  ];
 }

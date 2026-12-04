@@ -125,9 +125,10 @@ class Scene {
     return Scene(await app_state.bench(store: store, connect: connect, radio: radio ?? meshRadio()), store, clock);
   }
 
-  Future<void> heardOnChannel(ChannelSlot slot, String text, {int time = 1700000300}) => store.addIncoming(
+  /// [hops]: the radios that passed it on before this one heard it.
+  Future<void> heardOnChannel(ChannelSlot slot, String text, {int time = 1700000300, int hops = 2}) => store.addIncoming(
     ConversationId.channel(slot),
-    IncomingMessage.parse(Uint8List.fromList(channelMessageFrame(channel: slot.index, text: text, time: time))),
+    IncomingMessage.parse(Uint8List.fromList(channelMessageFrame(channel: slot.index, text: text, time: time, pathLength: hops))),
     title: slot.name,
   );
 

@@ -89,7 +89,7 @@ Future<void> changed(WidgetTester tester) async {
 void main() {
   setUpAll(loadFonts);
 
-  group('the switch on "My radio"', () {
+  group('the switch on "Settings"', () {
     testWidgets('is on from the start, and says what that means and what off would', (tester) async {
       final phone = await openPhone(tester);
       await openMyRadio(tester);

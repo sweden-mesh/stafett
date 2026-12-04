@@ -44,15 +44,17 @@ class StafettColors extends ThemeExtension<StafettColors> {
   /// The hairline between list rows. Only a separator; nothing depends on seeing it.
   final Color divider;
 
-  /// Baton yellow: your own messages, the one main button on a screen, the unread count.
-  /// Always a fill behind [onAccent], never the colour of text on [paper] in the light set.
+  /// Baton yellow by day: your own messages, the one main button on a screen, the unread count.
+  /// By night every yellow is a dark bronze of the same hue, so that a screen read in the dark
+  /// does not take the eyes' night vision. Always a fill behind [onAccent], never the colour of text.
   final Color accent;
 
   /// Text and marks on [accent].
   final Color onAccent;
 
   /// The line drawn around an [accent] fill. Yellow on white paper has no edge of its own, so the
-  /// light set draws one in ink. The dark set needs none and gives the accent itself.
+  /// light set draws one in ink. The night's bronze is close to the dark paper, so the dark set
+  /// draws one in a lighter bronze.
   final Color accentEdge;
 
   /// Something went wrong: a message that was not sent, a radio that is away. Always together with
@@ -62,9 +64,7 @@ class StafettColors extends ThemeExtension<StafettColors> {
   /// Text on a [warning] fill.
   final Color onWarning;
 
-  /// The bubble of one of your own messages. The accent itself by day. By night a deeper gold of
-  /// the same hue, about three fifths as bright: a screen of full yellow blocks is too bright in
-  /// the dark, and a dark tone of yellow is olive brown, which reads as switched off.
+  /// The bubble of one of your own messages: the accent itself, by day and by night.
   final Color bubbleOwn;
 
   /// Text, the time and the ticks in [bubbleOwn].
@@ -132,14 +132,14 @@ class StafettColors extends ThemeExtension<StafettColors> {
     inkMuted: Color(0xFFA9BBC7),
     rule: Color(0xFF647F8E),
     divider: Color(0xFF22343F),
-    accent: Color(0xFFFFCD00),
-    onAccent: Color(0xFF0F1D26),
-    accentEdge: Color(0xFFFFCD00),
+    accent: Color(0xFF4D3F00),
+    onAccent: Color(0xFFE6EEF3),
+    accentEdge: Color(0xFF8F7620),
     warning: Color(0xFFFF9C8F),
     onWarning: Color(0xFF0B141B),
-    bubbleOwn: Color(0xFFCCA400),
-    onBubbleOwn: Color(0xFF0F1D26),
-    problemOnBubbleOwn: Color(0xFFA61B14),
+    bubbleOwn: Color(0xFF4D3F00),
+    onBubbleOwn: Color(0xFFE6EEF3),
+    problemOnBubbleOwn: Color(0xFFFF9C8F),
     bubbleTheirs: Color(0xFF1A2A35),
     senders: [
       Color(0xFF8FBDF2),

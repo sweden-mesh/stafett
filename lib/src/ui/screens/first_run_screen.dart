@@ -463,9 +463,8 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
           // Right under the title, at the top of the screen: the phone's own PIN question opens over
           // the middle, and this has to be read while it is up.
           if (!_targetUsb) _Words(strings.pinWhere, key: const Key('pin-where'), strong: pinWithoutScreen, style: body),
-          // A ring alone at the margin reads as something that broke: the word says what it is.
-          _Busy(words: strings.busyConnecting),
         ],
+        busy: strings.busyConnecting,
       ),
       _Stage.fault => _Page(
         headline: _fault!.happened,
@@ -550,9 +549,9 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
               onTap: () => _pick(KeptRadio(RadioKind.bluetooth, radio.id, name: radio.name)),
             ),
         ]),
-        // Under the rows: the search goes on, and more may come.
-        if (_scanning) _Busy(words: strings.searching),
       ],
+      // Under the rows: the search goes on, and more may come.
+      busy: _scanning ? strings.searching : null,
       other: _scanning ? null : _Action(strings.searchAgain, _search),
     );
   }
@@ -736,11 +735,15 @@ class _Progress extends StatelessWidget {
 /// One part of the first run: a headline that is a plain sentence, what there is to read or
 /// choose, and at the foot the one main button, with at most one quiet action under it.
 class _Page extends StatelessWidget {
-  const _Page({required this.headline, required this.parts, this.headlineKey, this.main, this.other});
+  const _Page({required this.headline, required this.parts, this.headlineKey, this.busy, this.main, this.other});
 
   final String headline;
   final Key? headlineKey;
   final List<Widget> parts;
+
+  /// What is going on, in a word, while something runs: shown with a turning ring in the middle of
+  /// the room between what is read above and the buttons below.
+  final String? busy;
   final _Action? main;
   final _Action? other;
 
@@ -749,21 +752,29 @@ class _Page extends StatelessWidget {
     final colors = StafettColors.of(context);
     final main = this.main;
     final other = this.other;
+    final busy = this.busy;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
-          child: ListView(
-            padding: const EdgeInsets.only(bottom: Space.m),
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.l, Space.m),
-                child: Semantics(
-                  header: true,
-                  child: Text(headline, key: headlineKey, style: StafettType.display.copyWith(color: colors.ink)),
-                ),
+          child: CustomScrollView(
+            slivers: [
+              SliverList.list(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.l, Space.m),
+                    child: Semantics(
+                      header: true,
+                      child: Text(headline, key: headlineKey, style: StafettType.display.copyWith(color: colors.ink)),
+                    ),
+                  ),
+                  ...parts,
+                  const SizedBox(height: Space.m),
+                ],
               ),
-              ...parts,
+              // All the room that is left, with the ring in its middle. On a full screen it follows
+              // what is above it, and is scrolled to.
+              if (busy != null) SliverFillRemaining(hasScrollBody: false, child: Center(child: _Busy(words: busy))),
             ],
           ),
         ),
@@ -819,8 +830,8 @@ class _Words extends StatelessWidget {
   }
 }
 
-/// The one thing that moves: a small turning ring while the search or the connection runs, always
-/// with the word for it beside it, because a ring alone reads as something that broke. It is not a
+/// The one thing that moves: a turning ring while the search or the connection runs, always with
+/// the word for it under it, because a ring alone reads as something that broke. It is not a
 /// bar, so that it is not taken for the bar at the top. With Android's "remove animations" on, the
 /// word alone.
 class _Busy extends StatelessWidget {
@@ -829,26 +840,27 @@ class _Busy extends StatelessWidget {
   /// What is going on, in a word.
   final String words;
 
-  static const double ring = 16;
+  static const double ring = 48;
 
   @override
   Widget build(BuildContext context) {
     final colors = StafettColors.of(context);
     final still = MediaQuery.disableAnimationsOf(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, Space.s),
-      child: Row(
+      padding: const EdgeInsets.all(Space.m),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           if (!still) ...[
             SizedBox(
               width: ring,
               height: ring,
-              // The word beside it is what a screen reader reads.
-              child: ExcludeSemantics(child: CircularProgressIndicator(strokeWidth: 2, color: colors.inkMuted)),
+              // The word under it is what a screen reader reads.
+              child: ExcludeSemantics(child: CircularProgressIndicator(strokeWidth: 4, color: colors.ink)),
             ),
-            const SizedBox(width: Space.s),
+            const SizedBox(height: Space.m),
           ],
-          Text(words, style: StafettType.meta.copyWith(color: colors.inkMuted)),
+          Text(words, textAlign: TextAlign.center, style: StafettType.body.copyWith(color: colors.ink)),
         ],
       ),
     );

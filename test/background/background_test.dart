@@ -391,7 +391,7 @@ void main() {
     test('the words: what happened, then what to do, for each fault', () {
       expect(
         radioGoneWords(LinkFault.outOfRange),
-        const NoticeWords('Your radio is out of reach', 'Switch it on and hold it close to the phone. Stafett then connects by itself.'),
+        const NoticeWords('Your radio is out of reach', 'Switch it on and hold it near your phone. Stafett then connects by itself.'),
       );
       expect(radioGoneWords(LinkFault.radioGone), radioGoneWords(LinkFault.outOfRange));
       expect(radioGoneWords(LinkFault.other), radioGoneWords(LinkFault.outOfRange));
@@ -563,7 +563,7 @@ void main() {
       for (final fault in [LinkFault.outOfRange, LinkFault.radioGone, LinkFault.other]) {
         expect(
           serviceWords(status(LinkState.off, fault: fault)),
-          const NoticeWords('Radio out of reach. Trying again.', 'Switch it on and hold it close to the phone.'),
+          const NoticeWords('Radio out of reach. Trying again.', 'Switch it on and hold it near your phone.'),
         );
       }
       expect(

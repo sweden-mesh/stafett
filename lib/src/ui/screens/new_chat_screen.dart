@@ -24,7 +24,7 @@ import 'chat_screen.dart';
 /// outlined button "Tell people nearby I am here" under it makes the radio say its name once. That
 /// is a transmission: it follows a tap only, and [NearbyHello] refuses a second within ten minutes.
 class NewChatScreen extends StatefulWidget {
-  const NewChatScreen({super.key, required this.app, this.hello});
+  const NewChatScreen({super.key, required this.app, this.hello, this.groups});
 
   /// The search field is shown when there are more people and groups than this: about what one
   /// screen holds.
@@ -34,6 +34,10 @@ class NewChatScreen extends StatefulWidget {
 
   /// Null, or switched off: nothing offers it.
   final NearbyHello? hello;
+
+  /// What is offered: people only (false), groups only (true), as the tab of the list it was
+  /// opened from, or both (null).
+  final bool? groups;
 
   @override
   State<NewChatScreen> createState() => _NewChatScreenState();
@@ -144,7 +148,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(strings.newChat)),
+      appBar: AppBar(title: Text(widget.groups == true ? strings.newGroupChat : strings.newChat)),
       body: RebuildOn(
         streams: [_app.contacts.changed, _app.channels.changed, _app.statuses],
         builder: _lists,
@@ -154,8 +158,11 @@ class _NewChatScreenState extends State<NewChatScreen> {
 
   Widget _lists(BuildContext context) {
     final colors = StafettColors.of(context);
-    final channels = _app.channels.inUse;
-    final people = [..._app.contacts.people]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final withPeople = widget.groups != true, withGroups = widget.groups != false;
+    final channels = withGroups ? _app.channels.inUse : const <ChannelSlot>[];
+    final people = withPeople
+        ? ([..._app.contacts.people]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())))
+        : const <Contact>[];
     final started = _app.status.isStarted;
     if (!started && channels.isEmpty && people.isEmpty) return _Words(strings.notConnectedNoLists);
 
@@ -189,7 +196,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
         if (narrowed && shownPeople.isEmpty && shownChannels.isEmpty) _Words(strings.nobodyByThatName),
         // People first in every state. With nobody heard, the sentence on how people appear stands
         // in their place; a search that finds no person shows no empty part.
-        if (shownPeople.isNotEmpty || (people.isEmpty && !narrowed)) ...[
+        if (withPeople && (shownPeople.isNotEmpty || (people.isEmpty && !narrowed))) ...[
           _Heading(strings.people),
           for (final person in shownPeople)
             _Pick(person.name, onTap: () => _open(ConversationId.contact(person), person.name)),
@@ -200,7 +207,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
           for (final slot in shownChannels)
             _Pick(slot.name, channel: true, onTap: () => _open(ConversationId.channel(slot), slot.name)),
         ],
-        if (started) ...[
+        if (started && withGroups) ...[
           _Heading(strings.joinGroup),
           Padding(
             padding: const EdgeInsets.fromLTRB(Space.m, 0, Space.m, Space.s + Space.xs),

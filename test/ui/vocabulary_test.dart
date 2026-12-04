@@ -159,11 +159,11 @@ void main() {
     }
   });
 
-  test('"Licences" is in the list\'s menu, with "More", and not in a part of "My radio"', () {
+  test('"Licences" is in the list\'s menu, with "More", and not in a part of "Settings"', () {
     final withIt = parts.where((part) => part.sentences.contains('Licences')).toList();
     expect(withIt, hasLength(1));
     expect(withIt.single.sentences, contains('More'));
-    expect(withIt.single.head.contains('My radio'), isFalse);
+    expect(withIt.single.head.contains('Settings'), isFalse);
   });
 
   test('the check itself sees a word when one is there', () {

@@ -447,7 +447,7 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       expect(find.byKey(const Key('hold-close')), findsNothing);
       await tester.pump(const Duration(seconds: 2));
-      expect(words(tester, 'hold-close'), 'Switch the radio on and hold it close to the phone.');
+      expect(words(tester, 'hold-close'), 'Switch the radio on and hold it near your phone.');
       expect(find.text('Looking for your radio'), findsOneWidget);
       seeTwo(rig);
       await settle(tester);
@@ -463,7 +463,7 @@ void main() {
       expect(find.byKey(const Key('no-radio')), findsNothing);
       await tester.pump(const Duration(seconds: 2));
       expect(find.text('Your radio did not show up'), findsOneWidget);
-      expect(words(tester, 'no-radio'), 'Check that it is switched on and close to the phone, then search again.');
+      expect(words(tester, 'no-radio'), 'Check that it is switched on and near your phone, then search again.');
       expect(find.byKey(const Key('hold-close')), findsNothing);
       expect(find.text(strings.usbHint), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);
@@ -538,12 +538,17 @@ void main() {
         closeTo(tester.getBottomLeft(find.text('Connecting to $boxName…')).dy + Space.m, 1),
         reason: 'right under the title',
       );
-      // The ring is not alone: a word stands beside it.
+      // The ring is not alone: a word stands under it, both in the middle of the space below the text.
       final ring = find.byType(CircularProgressIndicator);
       final word = find.text('Connecting');
-      expect(tester.getCenter(word).dy, closeTo(tester.getCenter(ring).dy, 2), reason: 'on one line');
-      expect(tester.getTopLeft(word).dx, tester.getTopRight(ring).dx + Space.s);
-      expect(tester.getTopLeft(ring).dy, greaterThan(tester.getBottomLeft(find.byKey(const Key('pin-where'))).dy));
+      expect(tester.getSize(ring), const Size(48, 48), reason: 'large enough to be seen at arm\'s length');
+      expect(tester.getCenter(ring).dx, closeTo(195, 1));
+      expect(tester.getCenter(word).dx, closeTo(195, 1));
+      expect(tester.getTopLeft(word).dy, greaterThan(tester.getBottomLeft(ring).dy), reason: 'the word under the ring');
+      final above = tester.getBottomLeft(find.byKey(const Key('pin-where'))).dy;
+      expect(tester.getTopLeft(ring).dy, greaterThan(above));
+      final middle = (tester.getTopLeft(ring).dy + tester.getBottomLeft(word).dy) / 2;
+      expect(middle, closeTo((above + 844) / 2, 24), reason: 'centred in the space under the text');
       rig.box.connectGate!.complete();
       await closed(tester);
       expect(find.text('Connecting to $boxName…'), findsNothing);
@@ -595,7 +600,7 @@ void main() {
       expect(words(tester, 'fault-happened'), 'The radio did not answer');
       expect(
         words(tester, 'fault-todo'),
-        'It may be switched off or too far away. Switch it on, hold it close to the phone, and try again.',
+        'It may be switched off or too far away. Switch it on, hold it near your phone, and try again.',
       );
     });
 
@@ -617,7 +622,7 @@ void main() {
       rig.box.connectError = const BleFailure(BleFailureKind.link, code: 19);
       await pairBox(tester, rig);
       expect(words(tester, 'fault-happened'), 'The connection was lost');
-      expect(words(tester, 'fault-todo'), 'Hold the radio close to the phone and try again.');
+      expect(words(tester, 'fault-todo'), 'Hold the radio near your phone and try again.');
       expect(find.byKey(const Key('fault-details')), findsNothing);
     });
 
@@ -706,7 +711,7 @@ void main() {
         strings.nameTitle, strings.nameWhy, strings.busyConnecting, strings.yourName, strings.skipForNow,
         strings.areaTitle, strings.areaWhy('SE'), strings.areaSafe, strings.areaSwitch('SE'), strings.areaKeep,
         strings.pickClosest, strings.peopleHow,
-        strings.emptyNoChats, strings.emptyWithGroup('Public'), strings.openGroup('Public'),
+        strings.emptyPeople, strings.emptyGroups, strings.emptyGroupsWith('Public'), strings.openGroup('Public'),
       ];
       for (final words in said) {
         final lower = '${words.toLowerCase()} ';
@@ -991,7 +996,7 @@ void main() {
       await closed(tester);
       expect(find.byType(FirstRunScreen), findsNothing);
       expect(await rig.store.stepsShown(), isFalse, reason: 'there are no steps to have shown');
-      expect(find.text('No chats yet.\nTap the plus button to start one.'), findsOneWidget);
+      expect(find.text('No group chats yet.\nTap the plus to join a group.'), findsOneWidget);
     });
 
     testWidgets('a radio with a group already: the list invites writing there, and joins nothing', (tester) async {
@@ -1001,7 +1006,7 @@ void main() {
       await closed(tester);
       // The radio's groups are read after its people.
       await settle(tester);
-      expect(find.text('No chats yet.\nSay hello in the group Public, or tap the plus to start a chat.'), findsOneWidget);
+      expect(find.text('No group chats yet.\nSay hello in the group Public.'), findsOneWidget);
       expect(find.byKey(const Key('new-chat')), findsOneWidget);
       expect(await tester.runAsync(() => rig.store.conversations()), isEmpty, reason: 'nothing is made before the person asks');
       await tester.tap(find.widgetWithText(OutlinedButton, 'Open Public'));
@@ -1177,6 +1182,10 @@ void main() {
       for (final on in [false, true]) {
         final rig = await openRig(tester, kept: kept, advert: on);
         await showShell(tester, rig);
+        await tester.tap(find.byKey(const Key('tab-1')));
+        await settle(tester);
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump();
         await tester.tap(find.byKey(const Key('new-chat')));
         await settle(tester);
         await tester.pump(const Duration(seconds: 1));
@@ -1199,7 +1208,7 @@ void main() {
       }
     });
 
-    testWidgets('while connected, a tap on the status line opens "My radio", not the first run', (tester) async {
+    testWidgets('while connected, a tap on the status line opens "Settings", not the first run', (tester) async {
       final rig = await openRig(tester, kept: kept);
       await showShell(tester, rig);
       await tester.tap(find.byKey(const Key('status-line')));

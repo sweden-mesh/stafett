@@ -96,7 +96,7 @@ Future<void> closed(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 1));
 }
 
-/// A tap on the status line opens "My radio", and "Search for radios" there opens the pairing with
+/// A tap on the status line opens "Settings", and "Search for radios" there opens the pairing with
 /// the remembered radio kept.
 Future<void> searchFromStatus(WidgetTester tester) async {
   await tester.tap(find.byKey(const Key('status-line')));

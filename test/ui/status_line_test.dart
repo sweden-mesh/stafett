@@ -14,7 +14,7 @@ AppStatus status(LinkState link, {LinkFault? fault, String? name, int repeaters 
 );
 
 void main() {
-  group('the state as a sentence, for "My radio" and the notification', () {
+  group('the state as a sentence, for "Settings" and the notification', () {
     test('connecting, before the radio has said its name and after', () {
       expect(statusWords(status(LinkState.connecting)), const StatusWords('Connecting…'));
       expect(statusWords(status(LinkState.connected)), const StatusWords('Connecting…'));
@@ -50,7 +50,7 @@ void main() {
         expect(linkTodo(status(LinkState.off, fault: fault)), isNotEmpty, reason: fault.name);
       });
       expect(linkTodo(status(LinkState.off)), isNull, reason: 'closed on purpose: nothing to do');
-      expect(linkTodo(status(LinkState.off, fault: LinkFault.outOfRange)), 'Switch it on and hold it close to the phone.');
+      expect(linkTodo(status(LinkState.off, fault: LinkFault.outOfRange)), 'Switch it on and hold it near your phone.');
       expect(linkTodo(status(LinkState.off, fault: LinkFault.bluetoothOff)), 'Switch Bluetooth on to reach your radio.');
     });
 
@@ -74,7 +74,7 @@ void main() {
       expect(
         head(status(LinkState.off), hasRadio: false, canOpenRadio: true),
         const HeaderWords('No radio connected'),
-        reason: '"My radio" is nothing to open without a radio',
+        reason: '"Settings" is nothing to open without a radio',
       );
     });
 
@@ -131,7 +131,7 @@ void main() {
       }
     });
 
-    test('with "My radio" to open, every line with a radio opens it', () {
+    test('with "Settings" to open, every line with a radio opens it', () {
       for (final s in [status(LinkState.connecting), status(LinkState.connected, name: 'R'), status(LinkState.off), status(LinkState.off, fault: LinkFault.radioGone)]) {
         expect(head(s, canOpenRadio: true).tap, StatusTap.radio);
         expect(head(s, canPair: true).tap, StatusTap.nothing);

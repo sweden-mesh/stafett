@@ -186,8 +186,8 @@ void main() {
     });
   }
 
-  testWidgets('the width of each drawing: a clock or a disc, one tick, two ticks, a tick and a question mark', (tester) async {
-    const expected = {Tick.clock: 16.0, Tick.failed: 16.0, Tick.one: 14.0, Tick.unsure: 23.0, Tick.two: 24.0};
+  testWidgets('the width of each drawing: a clock or a disc, one tick, two ticks, a triangle with a question mark', (tester) async {
+    const expected = {Tick.clock: 16.0, Tick.failed: 16.0, Tick.one: 14.0, Tick.unsure: 16.0, Tick.two: 24.0};
     expect(expected.keys.toSet(), Tick.values.toSet());
     for (final (state, group, tick, _) in cases) {
       await tester.pumpWidget(inApp(DeliveryMark(state: state, group: group, showWords: false)));

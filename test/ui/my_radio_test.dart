@@ -75,11 +75,11 @@ void main() {
 
   group('the words', () {
     test('the region in use and why, for every source', () {
-      expect(strings.regionInUse(const ScopeChoice('se-xxx', ScopeSource.learned)), 'In use: se-xxx, heard from the radios nearby.');
-      expect(strings.regionInUse(const ScopeChoice('se', ScopeSource.country)), 'In use: se, the usual one in this country.');
-      expect(strings.regionInUse(const ScopeChoice(null, ScopeSource.none)), 'In use: none. No radio nearby has said one.');
-      expect(strings.regionInUse(const ScopeChoice('se-xxx', ScopeSource.chosen)), 'In use: se-xxx, chosen by you.');
-      expect(strings.regionInUse(const ScopeChoice(null, ScopeSource.chosen)), 'In use: none, chosen by you.');
+      expect(strings.regionInUse(const ScopeChoice('se-xxx', ScopeSource.learned)), 'In use now: se-xxx, heard from the radios nearby.');
+      expect(strings.regionInUse(const ScopeChoice('se', ScopeSource.country)), 'In use now: se, the usual one in this country.');
+      expect(strings.regionInUse(const ScopeChoice(null, ScopeSource.none)), 'In use now: none. No radio nearby has said one.');
+      expect(strings.regionInUse(const ScopeChoice('se-xxx', ScopeSource.chosen)), 'In use now: se-xxx, chosen by you.');
+      expect(strings.regionInUse(const ScopeChoice(null, ScopeSource.chosen)), 'In use now: none, chosen by you.');
       expect(strings.regionInUse(const ScopeChoice('se-xxx', ScopeSource.radio)), 'The radio decides. It had se-xxx when Stafett last asked.');
       expect(strings.regionInUse(const ScopeChoice(null, ScopeSource.radio)), 'The radio decides. It had none when Stafett last asked.');
     });
@@ -136,7 +136,7 @@ void main() {
       expect(linkTodo(status(LinkState.off, fault: LinkFault.pairingRefused)), 'Search for radios and connect it again.');
       expect(linkTodo(status(LinkState.off, fault: LinkFault.permissionMissing)), 'Search for radios, and allow it when the phone asks.');
       for (final away in [LinkFault.outOfRange, LinkFault.radioGone, LinkFault.other]) {
-        expect(linkTodo(status(LinkState.off, fault: away)), 'Switch it on and hold it close to the phone.');
+        expect(linkTodo(status(LinkState.off, fault: away)), 'Switch it on and hold it near your phone.');
       }
     });
   });
@@ -145,7 +145,7 @@ void main() {
     testWidgets('a profile at the top, then the rows in the order of need, with "Advanced" closed', (tester) async {
       final rig = await openRig(tester, kept: kept);
       await openMyRadio(tester, rig);
-      expect(find.widgetWithText(AppBar, 'My radio'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'Settings'), findsOneWidget);
       expect(words(tester, 'radio-name'), 'Ida Lund');
       final picture = tester.widget<SenderPicture>(find.descendant(of: find.byKey(const Key('profile')), matching: find.byType(SenderPicture)));
       expect(picture.name, 'Ida Lund');
@@ -536,7 +536,7 @@ void main() {
       expect(find.byType(MyRadioScreen), findsOneWidget);
       expect(words(tester, 'radio-name'), boxName);
       expect(words(tester, 'link'), 'Radio out of reach. Trying again.');
-      expect(words(tester, 'link-todo'), 'Switch it on and hold it close to the phone.');
+      expect(words(tester, 'link-todo'), 'Switch it on and hold it near your phone.');
       expect(find.text('About this radio'), findsNothing, reason: 'it is in "Advanced", and a radio that is away has none');
       for (final gone in ['about-model', 'about-firmware', 'about-link', 'radios-nearby', 'about-settings', 'advanced', 'edit-name']) {
         expect(find.byKey(Key(gone)), findsNothing, reason: gone);
@@ -623,10 +623,10 @@ void main() {
       final rig = await openRig(tester, kept: kept);
       await openMyRadio(tester, rig);
       await openAdvanced(tester);
-      expect(words(tester, 'region-in-use'), 'In use: se, the usual one in this country.');
+      expect(words(tester, 'region-in-use'), 'In use now: se, the usual one in this country.');
       expect(chosenOf(tester), ['region-automatic']);
       await hearRegion(tester, rig, 'se-xxx', repeater: 1);
-      expect(words(tester, 'region-in-use'), 'In use: se-xxx, heard from the radios nearby.');
+      expect(words(tester, 'region-in-use'), 'In use now: se-xxx, heard from the radios nearby.');
       expect(chosenOf(tester), ['region-automatic']);
       for (final what in [strings.regionAutomaticWhat, strings.regionNoneWhat, strings.regionRadioCannot, strings.regionNamedWhat]) {
         expect(find.text(what), findsOneWidget);
@@ -637,7 +637,7 @@ void main() {
       final rig = await openRig(tester, kept: kept, country: null);
       await openMyRadio(tester, rig);
       await openAdvanced(tester);
-      expect(words(tester, 'region-in-use'), 'In use: none. No radio nearby has said one.');
+      expect(words(tester, 'region-in-use'), 'In use now: none. No radio nearby has said one.');
     });
 
     testWidgets('"No region" takes the scope off the radio and is remembered', (tester) async {
@@ -647,13 +647,13 @@ void main() {
       await tapKey(tester, 'region-none');
       expect(rig.sent.where((f) => f[0] == cmdSetScope).last, [cmdSetScope]);
       expect(rig.radio.scope, isNull);
-      expect(words(tester, 'region-in-use'), 'In use: none, chosen by you.');
+      expect(words(tester, 'region-in-use'), 'In use now: none, chosen by you.');
       expect(chosenOf(tester), ['region-none']);
       await tester.runAsync(() => rig.app.settled);
       expect(await rig.store.loadOwnerScope(), const OwnerScope.noScope());
       // A repeater's region does not replace the owner's choice.
       await hearRegion(tester, rig, 'se-xxx', repeater: 1);
-      expect(words(tester, 'region-in-use'), 'In use: none, chosen by you.');
+      expect(words(tester, 'region-in-use'), 'In use now: none, chosen by you.');
       expect(rig.radio.scope, isNull);
     });
 
@@ -664,7 +664,7 @@ void main() {
       await tapKey(tester, 'region-none');
       await tapKey(tester, 'region-automatic');
       expect(rig.radio.scope, 'se');
-      expect(words(tester, 'region-in-use'), 'In use: se, the usual one in this country.');
+      expect(words(tester, 'region-in-use'), 'In use now: se, the usual one in this country.');
       expect(chosenOf(tester), ['region-automatic']);
       await tester.runAsync(() => rig.app.settled);
       expect(await rig.store.loadOwnerScope(), const OwnerScope.automatic());
@@ -681,7 +681,7 @@ void main() {
       expect(words(tester, 'region-form'), strings.regionNameForm);
       await press(tester, 'Use this region');
       expect(rig.sent.where((f) => f[0] == cmdSetScope).last, setScope('se-xxx'));
-      expect(words(tester, 'region-in-use'), 'In use: se-xxx, chosen by you.');
+      expect(words(tester, 'region-in-use'), 'In use now: se-xxx, chosen by you.');
       expect(chosenOf(tester), ['region-named']);
       expect(enabled(tester, 'Use this region'), isFalse, reason: 'it is the one in use');
       await tester.runAsync(() => rig.app.settled);
@@ -769,7 +769,7 @@ void main() {
       await tester.runAsync(() async => rig.app.scope.letRadioDecide());
       await openMyRadio(tester, rig);
       await openAdvanced(tester);
-      expect(words(tester, 'region-in-use'), 'In use: se, the usual one in this country.');
+      expect(words(tester, 'region-in-use'), 'In use now: se, the usual one in this country.');
       expect(chosenOf(tester), ['region-automatic']);
       expect(rig.sent.where((f) => f[0] == cmdSetScope), [setScope('se')]);
     });
@@ -786,7 +786,7 @@ void main() {
       await tapKey(tester, 'region-automatic');
       expect(rig.radio.learning, isFalse);
       expect(rig.radio.scope, 'se');
-      expect(words(tester, 'region-in-use'), 'In use: se, the usual one in this country.');
+      expect(words(tester, 'region-in-use'), 'In use now: se, the usual one in this country.');
     });
 
     testWidgets('the public key, and only it, as "the radio\'s public address" that can be copied', (tester) async {
@@ -802,7 +802,7 @@ void main() {
       const hex = 'a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf';
       expect(words(tester, 'public-key'), 'a0a1a2a3 a4a5a6a7 a8a9aaab acadaeaf b0b1b2b3 b4b5b6b7 b8b9babb bcbdbebf');
       expect(find.byKey(const Key('key-copied')), findsNothing);
-      expect(find.textContaining('Also called its public key.'), findsOneWidget);
+      expect(find.textContaining('public key'), findsNothing, reason: 'it is the public address, in one name only');
       await press(tester, 'Copy the address');
       expect(copied, hex);
       expect(words(tester, 'key-copied'), 'Copied.');
@@ -824,7 +824,7 @@ void main() {
     });
   });
 
-  group('how "My radio" looks', () {
+  group('how "Settings" looks', () {
     for (final mode in [ThemeMode.light, ThemeMode.dark]) {
       Future<void> golden(WidgetTester tester, String name) =>
           expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/myradio_${name}_${mode.name}.png'));
@@ -872,6 +872,9 @@ void main() {
       testWidgets('a region name that is not one, ${mode.name}', (tester) async {
         await heard(tester);
         await openAdvanced(tester);
+        // The list builds its rows as they come near: first to the part's start, then to the row.
+        await toTop(tester, find.byKey(const Key('advanced')));
+        await toTop(tester, find.byKey(const Key('region-pick')));
         await toTop(tester, find.byKey(const Key('region-radio')));
         await tester.enterText(find.byKey(const Key('region-name')), 'Se xxx!');
         await tester.pump();

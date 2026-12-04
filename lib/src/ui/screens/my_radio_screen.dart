@@ -44,7 +44,7 @@ String keyInGroups(List<int> key) {
 /// A public key as it is copied: lower-case hex, unbroken.
 String keyHex(List<int> key) => key.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 
-/// "My radio": the app's settings screen in effect, laid out as chat apps lay theirs out. At the
+/// "Settings": the app's settings screen in effect, laid out as chat apps lay theirs out. At the
 /// top a round picture and the name, as a profile; under it short plain rows in the order a person
 /// needs them; the rare things last.
 ///
@@ -101,6 +101,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
 
   final TextEditingController _name = TextEditingController();
   final TextEditingController _region = TextEditingController();
+  final FocusNode _regionField = FocusNode();
   KeptRadio? _kept;
 
   /// The name the radio gave for itself when it last answered. Shown while the radio is away.
@@ -154,6 +155,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     _front?.cancel();
     _name.dispose();
     _region.dispose();
+    _regionField.dispose();
     super.dispose();
   }
 
@@ -457,8 +459,26 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
       _Heading(strings.region),
       _Words(strings.regionWhat, style: muted),
       const SizedBox(height: Space.s),
-      _Words(strings.regionInUse(status.scope), key: const Key('region-in-use'), style: body),
-      const SizedBox(height: Space.s),
+      // What holds now: information, in a box of its own, apart from what can be chosen.
+      Padding(
+        padding: const EdgeInsets.fromLTRB(Space.m, 0, Space.m, 0),
+        child: DecoratedBox(
+          key: const Key('region-now'),
+          decoration: BoxDecoration(color: colors.surface, borderRadius: BorderRadius.circular(Shape.bubble)),
+          child: Padding(
+            padding: const EdgeInsets.all(Space.m),
+            child: Text(strings.regionInUse(status.scope), key: const Key('region-in-use'), style: body),
+          ),
+        ),
+      ),
+      // What can be chosen: one of four, with a ring before each and a dot in the one that holds.
+      Padding(
+        padding: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, Space.xs),
+        child: Semantics(
+          header: true,
+          child: Text(strings.regionPick, key: const Key('region-pick'), style: StafettType.bodyBold.copyWith(color: colors.ink)),
+        ),
+      ),
       _Choice(
         key: const Key('region-automatic'),
         title: strings.regionAutomatic,
@@ -478,6 +498,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
         title: strings.regionRadio,
         what: _app.scope.radioCanDecide ? strings.regionRadioWhat : strings.regionRadioCannot,
         chosen: owner.radioDecides,
+        unavailable: !_app.scope.radioCanDecide,
         onTap: _app.scope.radioCanDecide ? _app.scope.letRadioDecide : null,
       ),
       _Choice(
@@ -485,14 +506,18 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
         title: strings.regionNamed,
         what: strings.regionNamedWhat,
         chosen: owner.name != null,
+        // Chosen by typing a name: a tap on the row leads to the field.
+        onTap: _regionField.requestFocus,
       ),
+      // The field and its button belong to the choice above them: they start where its words do.
       Padding(
-        padding: const EdgeInsets.fromLTRB(Space.m, 0, Space.m, 0),
+        padding: const EdgeInsets.fromLTRB(_Choice.wordsAt, 0, Space.m, 0),
         child: Semantics(
           label: strings.regionNameHint,
           child: TextField(
             key: const Key('region-name'),
             controller: _region,
+            focusNode: _regionField,
             style: body,
             autocorrect: false,
             enableSuggestions: false,
@@ -503,13 +528,16 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
         ),
       ),
       const SizedBox(height: Space.s),
-      _Words(
-        bad ? strings.regionNameBad : strings.regionNameForm,
-        key: const Key('region-form'),
-        style: bad ? StafettType.metaBold.copyWith(color: colors.warning) : muted,
+      Padding(
+        padding: const EdgeInsets.fromLTRB(_Choice.wordsAt, 0, Space.l, 0),
+        child: Text(
+          bad ? strings.regionNameBad : strings.regionNameForm,
+          key: const Key('region-form'),
+          style: bad ? StafettType.metaBold.copyWith(color: colors.warning) : muted,
+        ),
       ),
       Padding(
-        padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, 0),
+        padding: const EdgeInsets.fromLTRB(_Choice.wordsAt, Space.s, Space.m, 0),
         child: OutlinedButton(
           onPressed: named == null || named == owner.name ? null : _useRegion,
           child: Text(strings.useRegion),
@@ -818,16 +846,21 @@ class _Fold extends StatelessWidget {
   }
 }
 
-/// One of the owner's choices for the region: its name, one sentence about it, and the word
-/// "Chosen" on the one that holds. With no [onTap] it cannot be chosen by a tap: the head of the
-/// field under it, and a choice this radio does not have.
+/// One of the owner's choices for the region: a ring to tick, its name, and one sentence about it.
+/// The one that holds has a dot in its ring and the word "Chosen" at the right. One that is
+/// [unavailable] on this radio is drawn muted and cannot be tapped.
 class _Choice extends StatelessWidget {
-  const _Choice({super.key, required this.title, required this.what, required this.chosen, this.onTap});
+  const _Choice({super.key, required this.title, required this.what, required this.chosen, this.unavailable = false, this.onTap});
 
   final String title;
   final String what;
   final bool chosen;
+  final bool unavailable;
   final VoidCallback? onTap;
+
+  /// The ring's size, and where the words start: after the margin, the ring and the gap.
+  static const double ring = 24;
+  static const double wordsAt = Space.m + ring + Space.m;
 
   @override
   Widget build(BuildContext context) {
@@ -841,18 +874,49 @@ class _Choice extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: Shape.row),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.s),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Expanded(child: Text(title, style: StafettType.bodyBold.copyWith(color: colors.ink))),
-                    if (chosen) Text(strings.chosen, style: StafettType.metaBold.copyWith(color: colors.ink)),
-                  ],
+                ExcludeSemantics(
+                  child: Container(
+                    key: chosen ? const Key('choice-dot') : null,
+                    width: ring,
+                    height: ring,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: unavailable ? colors.divider : (chosen ? colors.ink : colors.rule),
+                        width: chosen ? 2 : Shape.line,
+                      ),
+                    ),
+                    child: chosen
+                        ? DecoratedBox(
+                            decoration: BoxDecoration(shape: BoxShape.circle, color: colors.ink),
+                            child: const SizedBox(width: ring / 2, height: ring / 2),
+                          )
+                        : null,
+                  ),
                 ),
-                const SizedBox(height: Space.xs),
-                Text(what, style: StafettType.meta.copyWith(color: colors.inkMuted)),
+                const SizedBox(width: Space.m),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(title, style: StafettType.bodyBold.copyWith(color: unavailable ? colors.inkMuted : colors.ink)),
+                          ),
+                          if (chosen) Text(strings.chosen, style: StafettType.metaBold.copyWith(color: colors.ink)),
+                        ],
+                      ),
+                      const SizedBox(height: Space.xs),
+                      Text(what, style: StafettType.meta.copyWith(color: colors.inkMuted)),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),

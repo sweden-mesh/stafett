@@ -61,14 +61,14 @@ List<ConversationRow> rowsNamed(List<ConversationRow> rows, String typed) {
 /// under it, the conversations, and a round "New chat" button that floats at the lower right.
 ///
 /// [hasRadio] is false until a radio was chosen. [onPairRadio] opens the pairing of the first run
-/// and [onOpenRadio] opens "My radio"; while either is null, nothing offers it.
+/// and [onOpenRadio] opens "Settings"; while either is null, nothing offers it.
 ///
 /// A person who has chats always sees them. The header is the app's name and under it one short
 /// line that never wraps: "Connected · 3 radios nearby", "Radio out of reach". The sentence that
-/// explains a state is on "My radio", which a tap on the header opens. Only an app with no radio
+/// explains a state is on "Settings", which a tap on the header opens. Only an app with no radio
 /// and no chat shows the welcome instead of the list.
 ///
-/// The three dots are on the list and on the welcome: "My radio" once a radio is chosen, "What the
+/// The three dots are on the list and on the welcome: "Settings" once a radio is chosen, "What the
 /// ticks mean", "Report a problem" where there are [reports], and "Licences".
 ///
 /// Beside the dots, once there is a chat to find: a magnifying glass that turns the header into a
@@ -132,6 +132,11 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   bool _searching = false;
   final TextEditingController _search = TextEditingController();
 
+  /// The tab in view: 0 the groups, 1 the chats with people. The two are never mixed in one list.
+  /// The app always opens on the groups, where a newcomer's first message goes.
+  int _tab = 0;
+  final PageController _pages = PageController();
+
   /// The bands the person has closed. A closed band comes back when what it was about has ended
   /// and happens again.
   final Set<HeaderBand> _hidden = {};
@@ -151,6 +156,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     _statuses.cancel();
     _untilHint?.cancel();
     _search.dispose();
+    _pages.dispose();
     super.dispose();
   }
 
@@ -252,6 +258,76 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     if (mounted && asked == _asked) setState(() => _rows = rows);
   }
 
+  /// A tap on a tab: the lists slide, as they do under a finger. With the phone's "remove
+  /// animations" on, the other list is there at once.
+  void _showTab(int tab) {
+    final pages = _pages;
+    if (!pages.hasClients) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      pages.jumpToPage(tab);
+    } else {
+      pages.animateToPage(tab, duration: const Duration(milliseconds: 250), curve: Curves.easeOutCubic);
+    }
+  }
+
+  /// One tab's list: its rows, or what to do while it has none.
+  Widget _list(List<ConversationRow> all, List<ConversationRow> found, {required bool groups}) {
+    final tabRows = [
+      for (final row in all)
+        if (row.conversation.id.isChannel == groups) row,
+    ];
+    final shown = [
+      for (final row in found)
+        if (row.conversation.id.isChannel == groups) row,
+    ];
+    if (tabRows.isEmpty) {
+      if (!groups) {
+        return RebuildOn(
+          streams: [widget.app.contacts.changed],
+          builder: (context) => _Empty(
+            strings.emptyPeople,
+            // Why nobody is here yet, where a newcomer looks for their friend.
+            more: widget.app.contacts.people.isEmpty ? strings.peopleHow : null,
+          ),
+        );
+      }
+      // A radio and no group chat: the radio's own first group to write in when it has one.
+      // Nothing is joined for the person.
+      return RebuildOn(
+        streams: [widget.app.channels.changed],
+        builder: (context) {
+          final inUse = widget.app.channels.inUse;
+          final first = inUse.isEmpty ? null : inUse.first;
+          return _Empty(
+            first == null ? strings.emptyGroups : strings.emptyGroupsWith(first.name),
+            action: first == null ? null : strings.openGroup(first.name),
+            onAction: first == null ? null : () => _openGroup(first),
+          );
+        },
+      );
+    }
+    if (shown.isEmpty) {
+      return Align(
+        alignment: Alignment.topLeft,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.xl, Space.m),
+          child: Text(
+            strings.noChatNamed,
+            key: Key(groups ? 'no-group-named' : 'no-chat-named'),
+            style: StafettType.body.copyWith(color: StafettColors.of(context).ink),
+          ),
+        ),
+      );
+    }
+    return ListView.builder(
+      key: PageStorageKey(groups ? 'groups' : 'people'),
+      // The last row can be scrolled clear of the floating button.
+      padding: EdgeInsets.only(bottom: widget.hasRadio ? Shape.floating + Space.xl : 0),
+      itemCount: shown.length,
+      itemBuilder: (context, i) => _Row(shown[i], now: widget.now(), onTap: () => _open(shown[i].conversation)),
+    );
+  }
+
   void _open(Conversation conversation) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -278,7 +354,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
   void _newChat() {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => NewChatScreen(app: widget.app, hello: widget.hello)),
+      MaterialPageRoute<void>(builder: (_) => NewChatScreen(app: widget.app, hello: widget.hello, groups: _tab == 0)),
     );
   }
 
@@ -290,7 +366,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
   void _openLicences() => showLicensePage(context: context, applicationName: appName);
 
-  /// The three dots. "My radio" is in it once a radio is chosen; the rest is there from the start.
+  /// The three dots. "Settings" is in it once a radio is chosen; the rest is there from the start.
   Widget _menu() => _Menu(
     onOpenRadio: widget.hasRadio ? widget.onOpenRadio : null,
     onOpenTicks: _openTicks,
@@ -332,6 +408,8 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                       );
                       return _Header(
                         words,
+                        // Nothing can be sent or received: no radio chosen, or the chosen one cannot be reached.
+                        blocked: !widget.hasRadio || words.isFault,
                         onPairRadio: widget.onPairRadio,
                         onOpenRadio: widget.onOpenRadio,
                         menu: _menu(),
@@ -350,45 +428,30 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                       removeTop: true,
                       child: rows == null
                           ? const SizedBox.expand()
-                          : rows.isEmpty
-                          // A radio and no chat: the first thing to do, with the radio's own first
-                          // group to write in when it has one. Nothing is joined for the person.
-                          ? RebuildOn(
-                              streams: [widget.app.channels.changed],
-                              builder: (context) {
-                                final groups = widget.app.channels.inUse;
-                                final first = groups.isEmpty ? null : groups.first;
-                                return _Empty(
-                                  first == null ? strings.emptyNoChats : strings.emptyWithGroup(first.name),
-                                  // Why nobody is here yet, where a newcomer looks for their friend.
-                                  more: widget.app.contacts.people.isEmpty ? strings.peopleHow : null,
-                                  action: first == null ? null : strings.openGroup(first.name),
-                                  onAction: first == null ? null : () => _openGroup(first),
-                                );
-                              },
-                            )
-                          : found!.isEmpty
-                          ? Padding(
-                              padding: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.xl, Space.m),
-                              child: Text(
-                                strings.noChatNamed,
-                                key: const Key('no-chat-named'),
-                                style: StafettType.body.copyWith(color: StafettColors.of(context).ink),
-                              ),
-                            )
-                          : ListView.builder(
-                              // The last row can be scrolled clear of the floating button.
-                              padding: EdgeInsets.only(bottom: widget.hasRadio ? Shape.floating + Space.xl : 0),
-                              itemCount: found.length,
-                              itemBuilder: (context, i) => _Row(
-                                found[i],
-                                now: widget.now(),
-                                onTap: () => _open(found[i].conversation),
-                              ),
+                          // People and groups, each a list of its own. A finger anywhere on a list
+                          // slides to the other.
+                          : PageView(
+                              key: const Key('tabs-view'),
+                              controller: _pages,
+                              onPageChanged: (tab) => setState(() => _tab = tab),
+                              children: [
+                                _list(rows, found!, groups: true),
+                                _list(rows, found, groups: false),
+                              ],
                             ),
                     ),
                   ),
                 ],
+              ),
+        bottomNavigationBar: !widget.hasRadio && rows != null && rows.isEmpty || rows == null
+            ? null
+            : _Tabs(
+                tab: _tab,
+                unread: [
+                  for (final groups in [true, false])
+                    rows.any((row) => row.conversation.id.isChannel == groups && row.conversation.unread > 0 && !row.conversation.muted),
+                ],
+                onTab: _showTab,
               ),
         // The button is there at once: nothing grows into place.
         floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
@@ -399,7 +462,110 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   }
 }
 
-/// The three dots, where people look for settings and for help: "My radio" once a radio is chosen,
+/// The two tabs at the foot of the list: "Groups" and "People". The one in view has its picture on
+/// a pill in the accent and its name in bold. A tab with a new message in a chat that is not muted
+/// has a dot at its picture, so that a message in the other list is not missed.
+class _Tabs extends StatelessWidget {
+  const _Tabs({required this.tab, required this.unread, required this.onTab});
+
+  final int tab;
+
+  /// For each tab: whether a chat in it has a new message.
+  final List<bool> unread;
+  final ValueChanged<int> onTab;
+
+  static const double dot = 10;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = StafettColors.of(context);
+    final names = [strings.tabGroups, strings.tabPeople];
+    const pictures = [Icons.group, Icons.person];
+    return DecoratedBox(
+      key: const Key('tabs'),
+      decoration: BoxDecoration(
+        color: colors.paper,
+        border: Border(top: BorderSide(color: colors.divider, width: Shape.hairline)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            for (final i in [0, 1])
+              Expanded(
+                child: Semantics(
+                  container: true,
+                  button: true,
+                  selected: tab == i,
+                  label: unread[i] ? strings.tabUnread(names[i]) : names[i],
+                  excludeSemantics: true,
+                  onTap: () => onTab(i),
+                  child: InkWell(
+                    key: Key('tab-$i'),
+                    onTap: () => onTab(i),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: Shape.touch + Space.s),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: Space.s),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                DecoratedBox(
+                                  decoration: ShapeDecoration(
+                                    color: tab == i ? colors.accent : null,
+                                    shape: StadiumBorder(
+                                      side: tab == i ? BorderSide(color: colors.accentEdge, width: Shape.line) : BorderSide.none,
+                                    ),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: Space.l - Space.xs, vertical: Space.xs),
+                                    child: Icon(pictures[i], size: 24, color: tab == i ? colors.onAccent : colors.inkMuted),
+                                  ),
+                                ),
+                                if (unread[i])
+                                  Positioned(
+                                    top: -2,
+                                    right: Space.s,
+                                    child: Container(
+                                      key: Key('tab-dot-$i'),
+                                      width: dot,
+                                      height: dot,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: colors.ink,
+                                        border: Border.all(color: colors.paper, width: Shape.line),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: Space.xs),
+                            Text(
+                              names[i],
+                              maxLines: 1,
+                              style: (tab == i ? StafettType.metaBold : StafettType.meta).copyWith(
+                                color: tab == i ? colors.ink : colors.inkMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The three dots, where people look for settings and for help: "Settings" once a radio is chosen,
 /// "What the ticks mean", and "Licences".
 class _Menu extends StatelessWidget {
   const _Menu({required this.onOpenRadio, required this.onOpenTicks, required this.onReport, required this.onOpenLicences});
@@ -447,6 +613,7 @@ class _Menu extends StatelessWidget {
 class _Header extends StatelessWidget {
   const _Header(
     this.status, {
+    required this.blocked,
     required this.onPairRadio,
     required this.onOpenRadio,
     required this.menu,
@@ -458,6 +625,10 @@ class _Header extends StatelessWidget {
   });
 
   final HeaderWords status;
+
+  /// The phone and the radio are not connected, and will not be until the person does something:
+  /// the name and the line then stand on a light tint of the warning colour.
+  final bool blocked;
   final VoidCallback? onPairRadio;
   final VoidCallback? onOpenRadio;
   final Widget menu;
@@ -494,6 +665,7 @@ class _Header extends StatelessWidget {
       key: const Key('header'),
       // The rows scroll under the header: the hairline says where it ends.
       decoration: BoxDecoration(
+        color: blocked && search == null ? Color.alphaBlend(colors.warning.withValues(alpha: 0.12), colors.paper) : null,
         border: Border(bottom: BorderSide(color: colors.divider, width: Shape.hairline)),
       ),
       child: SafeArea(
@@ -649,9 +821,8 @@ class _Band extends StatelessWidget {
                 ),
                 if (actions.isNotEmpty)
                   Padding(
-                    // The buttons' own padding brings the words to the margin.
-                    padding: const EdgeInsets.only(left: Space.s),
-                    child: Wrap(spacing: Space.s, children: actions),
+                    padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.s, Space.m),
+                    child: Wrap(spacing: Space.s, runSpacing: Space.s, children: actions),
                   ),
               ],
             ),
@@ -664,7 +835,7 @@ class _Band extends StatelessWidget {
   }
 }
 
-/// Words to tap in a band: underlined, at the size of the sentence they stand under.
+/// A thing to do in a band: a small pill with an outline, at the size of the sentence it stands under.
 class _BandAction extends StatelessWidget {
   const _BandAction(this.words, {super.key, required this.onPressed});
 
@@ -673,12 +844,15 @@ class _BandAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TextButton(
+    return OutlinedButton(
       onPressed: onPressed,
       style: ButtonStyle(
-        textStyle: WidgetStatePropertyAll(
-          Theme.of(context).textTheme.bodySmall!.copyWith(fontWeight: StafettType.bold, decoration: TextDecoration.underline),
-        ),
+        // Lower than the screen's main buttons, and still a full touch target.
+        minimumSize: const WidgetStatePropertyAll(Size(0, Shape.pill)),
+        tapTargetSize: MaterialTapTargetSize.padded,
+        padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: Space.m)),
+        shape: const WidgetStatePropertyAll(StadiumBorder()),
+        textStyle: WidgetStatePropertyAll(Theme.of(context).textTheme.bodySmall!.copyWith(fontWeight: StafettType.bold)),
       ),
       child: Text(words),
     );
@@ -726,7 +900,11 @@ class _Welcome extends StatelessWidget {
                         size: const Size(_MarkPainter.side, _MarkPainter.side),
                         // By night the ink tile is as dark as the paper: a thin edge in the colour of
                         // a control's outline keeps it a tile, and not three bars adrift.
-                        painter: _MarkPainter(edge: Theme.of(context).brightness == Brightness.dark ? colors.rule : null),
+                        painter: _MarkPainter(
+                          edge: Theme.of(context).brightness == Brightness.dark ? colors.rule : null,
+                          // By night the bars are the lighter bronze, as every yellow is.
+                          bar: Theme.of(context).brightness == Brightness.dark ? colors.accentEdge : colors.accent,
+                        ),
                       ),
                     ),
                     const SizedBox(height: Space.l),
@@ -791,13 +969,13 @@ class _ReportWaiting extends StatelessWidget {
           child: Text(strings.reportWaiting, key: const Key('report-waiting'), style: StafettType.body.copyWith(color: colors.ink)),
         ),
         Padding(
-          // The buttons' own padding brings the words to the margin.
-          padding: const EdgeInsets.only(left: Space.s),
-          child: Row(
+          padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, 0),
+          child: Wrap(
+            spacing: Space.s,
+            runSpacing: Space.s,
             children: [
-              TextButton(key: const Key('report-send'), onPressed: onSend, child: Text(strings.reportSend)),
-              const SizedBox(width: Space.m),
-              TextButton(key: const Key('report-no-thanks'), onPressed: onNoThanks, child: Text(strings.reportNoThanks)),
+              _BandAction(strings.reportSend, key: const Key('report-send'), onPressed: onSend),
+              _BandAction(strings.reportNoThanks, key: const Key('report-no-thanks'), onPressed: onNoThanks),
             ],
           ),
         ),
@@ -810,7 +988,10 @@ class _ReportWaiting extends StatelessWidget {
 /// right. Drawn from the icon's own points, in both themes alike, with an [edge] around the tile
 /// where the paper is as dark as the tile.
 class _MarkPainter extends CustomPainter {
-  const _MarkPainter({this.edge});
+  const _MarkPainter({this.edge, required this.bar});
+
+  /// The colour of the three bars.
+  final Color bar;
 
   /// The colour of a thin line around the tile. Null for none.
   final Color? edge;
@@ -841,7 +1022,7 @@ class _MarkPainter extends CustomPainter {
       );
     }
     final scale = size.width / 72;
-    final bar = Paint()..color = StafettColors.light.accent;
+    final bar = Paint()..color = this.bar;
     for (final points in _bars) {
       canvas.drawPath(
         Path()..addPolygon([for (final p in points) (p - const Offset(18, 18)) * scale], true),
@@ -851,7 +1032,7 @@ class _MarkPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_MarkPainter old) => old.edge != edge;
+  bool shouldRepaint(_MarkPainter old) => old.edge != edge || old.bar != bar;
 }
 
 /// What the list says while it has a radio and no rows: one sentence a little above the middle of

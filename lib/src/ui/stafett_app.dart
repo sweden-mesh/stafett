@@ -10,7 +10,7 @@ import 'theme/stafett_theme.dart';
 
 /// The app around one [AppState]: the two themes, and the conversations list as its first screen.
 ///
-/// [hasRadio], [onPairRadio] and [onOpenRadio] are where the first run and "My radio" plug in: see
+/// [hasRadio], [onPairRadio] and [onOpenRadio] are where the first run and "Settings" plug in: see
 /// [ConversationsScreen].
 class StafettApp extends StatelessWidget {
   const StafettApp({

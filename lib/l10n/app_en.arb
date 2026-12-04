@@ -1,6 +1,6 @@
 {
   "@@locale": "en",
-  "@@x-part-header": "The one short line under the app's name on the list of chats. It never wraps, so each is a few words, with no full stop. The sentence that explains a state is on \"My radio\".",
+  "@@x-part-header": "The one short line under the app's name on the list of chats. It never wraps, so each is a few words, with no full stop. The sentence that explains a state is on \"Settings\".",
   "headNoRadio": "No radio connected",
   "headConnecting": "Connecting…",
   "headConnected": "{radios, plural, =0{Connected} one{Connected · {radios} radio nearby} other{Connected · {radios} radios nearby}}",
@@ -30,7 +30,7 @@
   },
   "bandConnect": "Messages are sent and received through your radio.",
   "bandHide": "Hide",
-  "@@x-part-status": "The state of the connection as a sentence: on \"My radio\" and in the notification while Stafett stays connected.",
+  "@@x-part-status": "The state of the connection as a sentence: on \"Settings\" and in the notification while Stafett stays connected.",
   "statusConnecting": "Connecting…",
   "statusConnectingTo": "Connecting to {radio}…",
   "@statusConnectingTo": {
@@ -55,16 +55,28 @@
   "statusNotAllowed": "Stafett cannot use Bluetooth.",
   "@@x-part-list": "The conversations list.",
   "newChat": "New chat",
-  "pairRadio": "Connect your radio",
-  "emptyNoChats": "No chats yet.\nTap the plus button to start one.",
-  "emptyWithGroup": "No chats yet.\nSay hello in the group {group}, or tap the plus to start a chat.",
-  "@emptyWithGroup": {
+  "newGroupChat": "Open a group",
+  "tabPeople": "People",
+  "tabGroups": "Groups",
+  "tabUnread": "{tab}, new messages",
+  "@tabUnread": {
+    "placeholders": {
+      "tab": {
+        "type": "String"
+      }
+    }
+  },
+  "emptyPeople": "No chats with people yet.\nTap the plus to start one.",
+  "emptyGroups": "No group chats yet.\nTap the plus to join a group.",
+  "emptyGroupsWith": "No group chats yet.\nSay hello in the group {group}.",
+  "@emptyGroupsWith": {
     "placeholders": {
       "group": {
         "type": "String"
       }
     }
   },
+  "pairRadio": "Connect your radio",
   "openGroup": "Open {group}",
   "@openGroup": {
     "placeholders": {
@@ -140,6 +152,7 @@
   "radioNoAnswer": "The radio did not answer. Check that it is connected, then try again.",
   "@@x-part-chat": "The chat.",
   "messageHint": "Message",
+  "messageNoRadio": "Your radio is not connected",
   "send": "Send",
   "sendAgain": "Send again",
   "today": "Today",
@@ -188,7 +201,7 @@
       }
     }
   },
-  "notSentNoRadio": "The radio is not connected, so the message was not sent. Switch the radio on and hold it close to the phone, then send again.",
+  "notSentNoRadio": "The radio is not connected, so the message was not sent. Switch the radio on and hold it near your phone, then send again.",
   "notSentPersonGone": "The radio no longer has this person in its list, so the message was not sent. They are back when the radio hears theirs again.",
   "notSentChannelGone": "This group is not on the radio any more, so the message was not sent. Join it again under New chat.",
   "notSentTooLong": "The message is too long for the radio, so it was not sent. Write a shorter one.",
@@ -218,6 +231,36 @@
       }
     }
   },
+  "@@x-part-message-way": "The sheet a tap on any message opens: how the message travelled, in plain sentences.",
+  "wayTitle": "How this message travelled",
+  "wayClose": "Close",
+  "wayInUnknown": "Stafett did not keep how this message came.",
+  "wayInLearned": "It came from radio to radio along a way the radios had learned.",
+  "wayInStraight": "It came straight from the sender's radio to yours. No other radio passed it on.",
+  "wayInPassed": "{radios, plural, one{{radios} radio passed it on before it reached yours.} other{{radios} radios passed it on before it reached yours.}}",
+  "@wayInPassed": {
+    "placeholders": {
+      "radios": {
+        "type": "int"
+      }
+    }
+  },
+  "wayOutSending": "Your radio is sending it.",
+  "wayOutSent": "Your radio has sent it. The other radio has not answered so far.",
+  "wayOutGroupWaiting": "Your radio has sent it. So far no other radio was heard passing it on.",
+  "wayOutPassedOn": "Another radio nearby was heard passing it on. That does not say who has got it.",
+  "wayOutDelivered": "The other person's radio answered: it has the message.",
+  "wayOutTwice": "Your radio sent it twice.",
+  "wayToStraight": "Your radio reaches the other radio straight, with no radio between them.",
+  "wayToVia": "{radios, plural, one{The way there goes through {radios} other radio.} other{The way there goes through {radios} other radios.}}",
+  "@wayToVia": {
+    "placeholders": {
+      "radios": {
+        "type": "int"
+      }
+    }
+  },
+  "wayToNone": "Your radio knows no set way there, so it asks every radio nearby to pass the message on.",
   "@@x-part-welcome": "The welcome: the first screen while there is no radio and no chat.",
   "welcome": "Chat with people nearby through small radios, with no mobile coverage and no internet.",
   "welcomeReady": "Have your radio switched on and next to the phone.",
@@ -253,9 +296,9 @@
   "searching": "Searching",
   "lookingForRadio": "Looking for your radio",
   "whichRadio": "Which radio is yours?",
-  "holdClose": "Switch the radio on and hold it close to the phone.",
+  "holdClose": "Switch the radio on and hold it near your phone.",
   "noRadioTitle": "Your radio did not show up",
-  "noRadioFound": "Check that it is switched on and close to the phone, then search again.",
+  "noRadioFound": "Check that it is switched on and near your phone, then search again.",
   "pinWhereWith": "When the phone asks for a PIN, type the number on the radio's screen. If your radio has no screen, type {pin}.",
   "@pinWhereWith": {
     "placeholders": {
@@ -298,7 +341,7 @@
   "busyConnecting": "Connecting",
   "@@x-part-first-run-fault": "The first run: what went wrong. The title says what happened, the sentence what to do.",
   "faultAwayTitle": "The radio did not answer",
-  "faultAway": "It may be switched off or too far away. Switch it on, hold it close to the phone, and try again.",
+  "faultAway": "It may be switched off or too far away. Switch it on, hold it near your phone, and try again.",
   "faultPinTitle": "The phone and the radio did not connect",
   "faultPinWith": "The PIN may have been wrong, or the phone's question was closed. The PIN is the number on the radio's screen, or {pin} if your radio has no screen.",
   "@faultPinWith": {
@@ -313,7 +356,7 @@
   "faultBluetoothOffTitle": "Bluetooth is off",
   "faultBluetoothOff": "Stafett talks to your radio over Bluetooth. Switch Bluetooth on, then try again.",
   "faultDroppedTitle": "The connection was lost",
-  "faultDropped": "Hold the radio close to the phone and try again.",
+  "faultDropped": "Hold the radio near your phone and try again.",
   "faultOtherTitle": "The radio could not be connected",
   "faultSilentTitle": "The radio connected but did not answer",
   "faultRestart": "Switch the radio off and on, then try again.",
@@ -337,8 +380,8 @@
       }
     }
   },
-  "@@x-part-outside-first-run": "Said outside the first run: by \"My radio\" and by the notification while Stafett stays connected.",
-  "doOutOfRange": "Switch it on and hold it close to the phone.",
+  "@@x-part-outside-first-run": "Said outside the first run: by \"Settings\" and by the notification while Stafett stays connected.",
+  "doOutOfRange": "Switch it on and hold it near your phone.",
   "doBluetoothOn": "Switch Bluetooth on to reach your radio.",
   "@@x-part-first-run-notifications": "The first run: notifications.",
   "notificationsTitle": "Know when a message comes",
@@ -422,8 +465,8 @@
   "tickWordDelivered": "Delivered",
   "tickWordMaybe": "May not have arrived",
   "tickWordNotSent": "Not sent",
-  "@@x-part-my-radio": "My radio: the top, as a chat app's profile, and the rows under it in the order they are needed.",
-  "myRadio": "My radio",
+  "@@x-part-my-radio": "Settings: the top, as a chat app's profile, and the rows under it in the order they are needed.",
+  "myRadio": "Settings",
   "changeName": "The name others see.\nTap to change it.",
   "saveName": "Save the name",
   "cancel": "Cancel",
@@ -450,12 +493,12 @@
   "forgetWhy": "Stafett then forgets this radio and looks for another. Your chats stay on the phone.",
   "forgetRadio": "Forget this radio",
   "keepRadio": "Keep this radio",
-  "@@x-part-my-radio-service": "My radio: staying connected, and notifications.",
+  "@@x-part-my-radio-service": "Settings: staying connected, and notifications.",
   "stayConnected": "Keep connected in the background",
   "stayConnectedOn": "Messages come in while the screen is off, and the phone shows one quiet notification for it.",
   "stayConnectedOff": "Messages come in only while Stafett is open.",
   "notificationsRefused": "Notifications are off, so you see a new message only when you open Stafett.",
-  "@@x-part-about": "My radio: About this radio, shown last and only when asked for. The one place that says \"firmware\" and \"model\".",
+  "@@x-part-about": "Settings: About this radio, shown last and only when asked for. The one place that says \"firmware\" and \"model\".",
   "aboutRadio": "About this radio",
   "aboutModel": "Model",
   "aboutFirmware": "Firmware",
@@ -492,21 +535,21 @@
   },
   "@@x-part-gone-notice": "The \"radio disconnected\" notification: what happened, then what to do.",
   "goneOutOfReach": "Your radio is out of reach",
-  "goneOutOfReachDo": "Switch it on and hold it close to the phone. Stafett then connects by itself.",
+  "goneOutOfReachDo": "Switch it on and hold it near your phone. Stafett then connects by itself.",
   "goneBluetoothOff": "Bluetooth is off",
   "goneBluetoothOffDo": "Stafett cannot reach your radio. Switch Bluetooth on.",
   "gonePairingLost": "Your radio must be connected again",
   "gonePairingLostDo": "Open Stafett to fix it.",
   "goneNotAllowed": "Stafett cannot use Bluetooth",
   "goneNotAllowedDo": "Open Stafett and allow it when the phone asks.",
-  "@@x-part-advanced": "My radio: the Advanced part. The one place that says \"region\".",
+  "@@x-part-advanced": "Settings: the Advanced part. The one place that says \"region\".",
   "advanced": "Advanced",
   "advancedWhat": "Nothing here is needed to chat.",
   "show": "Show",
   "hide": "Hide",
   "region": "Region",
   "regionWhat": "In one area, the radios that pass messages on share a name, the region. A message marked with it stays in that area.",
-  "regionLearned": "In use: {region}, heard from the radios nearby.",
+  "regionLearned": "In use now: {region}, heard from the radios nearby.",
   "@regionLearned": {
     "placeholders": {
       "region": {
@@ -514,7 +557,7 @@
       }
     }
   },
-  "regionCountry": "In use: {region}, the usual one in this country.",
+  "regionCountry": "In use now: {region}, the usual one in this country.",
   "@regionCountry": {
     "placeholders": {
       "region": {
@@ -522,9 +565,9 @@
       }
     }
   },
-  "regionNoneHeard": "In use: none. No radio nearby has said one.",
-  "regionChosenNone": "In use: none, chosen by you.",
-  "regionChosen": "In use: {region}, chosen by you.",
+  "regionNoneHeard": "In use now: none. No radio nearby has said one.",
+  "regionChosenNone": "In use now: none, chosen by you.",
+  "regionChosen": "In use now: {region}, chosen by you.",
   "@regionChosen": {
     "placeholders": {
       "region": {
@@ -541,6 +584,7 @@
       }
     }
   },
+  "regionPick": "Choose how the region is picked",
   "chosen": "Chosen",
   "regionAutomatic": "Decide for me",
   "regionAutomaticWhat": "Stafett listens to the radios nearby and uses their region, or the usual one in this country when they say none.",
@@ -556,7 +600,7 @@
   "regionRadioWhat": "The radio picks the region by itself, also while Stafett is closed.",
   "regionRadioCannot": "This radio cannot pick a region by itself.",
   "publicKey": "Your radio's public address",
-  "publicKeyWhat": "Also called its public key. It is safe to share, and it is how other radios tell yours from the rest.",
+  "publicKeyWhat": "It is safe to share, and it is how other radios tell yours from the rest.",
   "copyKey": "Copy the address",
   "keyCopied": "Copied.",
   "rememberedOf": "People and radios your radio remembers: {count} of {room}",

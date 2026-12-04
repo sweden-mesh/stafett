@@ -29,7 +29,7 @@ abstract final class Shape {
   static const double picture = 32;
   static const double pictureLarge = 40;
 
-  /// The round picture at the top of "My radio", as a chat app's profile has one.
+  /// The round picture at the top of "Settings", as a chat app's profile has one.
   static const double pictureProfile = 72;
 
   /// The switch as this app draws one: a track round at both ends, and a round knob in it.
@@ -41,6 +41,10 @@ abstract final class Shape {
 
   /// The smallest thing a thumb is asked to hit, for a hand that also holds a radio or wears a glove.
   static const double touch = 56;
+
+  /// The height of a thing to do inside an information band: a pill lower than a screen's main
+  /// button. The space around it makes up the touch target.
+  static const double pill = 40;
 
   /// The height of a plain list row: a name line and a second line.
   static const double row = 72;

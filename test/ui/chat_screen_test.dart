@@ -1,7 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/link/link.dart';
+import 'package:stafett/src/radio/contact.dart';
 import 'package:stafett/src/radio/outbox.dart';
 import 'package:stafett/src/store/chat_store.dart';
 import 'package:stafett/src/ui/screens/chat_screen.dart';
@@ -12,7 +15,7 @@ import 'package:stafett/src/ui/widgets/delivery_mark.dart';
 import 'package:stafett/src/ui/widgets/sender_picture.dart';
 
 import '../radio/support.dart';
-import 'screens_test.dart' show really, show;
+import 'screens_test.dart' show really, show, showGroups, showPeople;
 import 'support.dart';
 
 final hillId = ConversationId.contact(hillContact);
@@ -26,6 +29,8 @@ Finder rowOf(String title) => find.ancestor(of: find.text(title), matching: find
 /// Shows the list and opens the conversation called [title].
 Future<void> openChat(WidgetTester tester, Scene scene, String title, {ThemeMode mode = ThemeMode.light}) async {
   await show(tester, scene.bench.app, mode: mode);
+  // A group is under the other tab.
+  if (find.text(title).evaluate().isEmpty) await showGroups(tester);
   await tester.tap(find.text(title));
   await tester.pumpAndSettle();
   expect(find.byType(ChatScreen), findsOneWidget);
@@ -204,12 +209,12 @@ void main() {
       expect(tester.getRect(blockOf('Ok')).width, lessThan(390 * 0.4), reason: 'a short message has a short bubble');
     });
 
-    testWidgets('by night your bubble is a dark tone of the yellow, not the yellow', (tester) async {
+    testWidgets('by night your bubble is the night\'s bronze, as every yellow is', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await scene.wrote(lakeId, lake, 'Ok', DeliveryState.sent, outboxId: 1);
       await openChat(tester, scene, lake, mode: ThemeMode.dark);
       expect(bubbleOf(tester, 'Ok').color, StafettColors.dark.bubbleOwn);
-      expect(StafettColors.dark.bubbleOwn, isNot(StafettColors.dark.accent));
+      expect(StafettColors.dark.bubbleOwn, isNot(StafettColors.light.bubbleOwn));
       expect(tester.widget<Text>(find.text('Ok')).style!.color, StafettColors.dark.onBubbleOwn);
     });
 
@@ -345,11 +350,11 @@ void main() {
       await scene.heardOnChannel(trailSlot, 'no name on this one');
       await openChat(tester, scene, '#vandring');
       expect(find.text('no name on this one'), findsOneWidget);
-      expect(
+      final taps = tester.widgetList<InkWell>(
         find.descendant(of: find.descendant(of: find.byType(ChatScreen), matching: find.byType(ListView)), matching: find.byType(InkWell)),
-        findsNothing,
-        reason: 'nobody to offer a chat with',
       );
+      expect(taps.single.onTap, isNotNull, reason: 'a tap says how it travelled');
+      expect(taps.single.onLongPress, isNull, reason: 'nobody to offer a chat with');
     });
 
     testWidgets('in a direct chat no name stands over a message: the title says who', (tester) async {
@@ -596,6 +601,7 @@ void main() {
       expect(find.text('The message went out twice and no answer came back. The other radio may be off or out of reach.'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
+      await showGroups(tester);
       await tester.tap(find.text('#vandring'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('May not have arrived'));
@@ -767,55 +773,54 @@ void main() {
   });
 
   group('with no radio connected', () {
-    const words =
-        'The radio is not connected, so the message was not sent. Switch the radio on and hold it close to the phone, then send again.';
+    TextField field(WidgetTester tester) => tester.widget<TextField>(find.byKey(const Key('message')));
 
-    testWidgets('sending says what is wrong, keeps the text in the field, and stores nothing', (tester) async {
+    testWidgets('the field is switched off and says why, the send button is off, and nothing is stored or sent', (tester) async {
       final scene = await really(tester, () => Scene.open(connect: false));
       await scene.heardFrom(hillContact, 'Are you there?');
       await openChat(tester, scene, hill);
-      await write(tester, 'Yes, at the cabin');
+      expect(field(tester).enabled, isFalse);
+      expect(field(tester).decoration!.hintText, 'Your radio is not connected');
+      expect(sendButton(tester).onPressed, isNull);
       await pressSend(tester);
-      final said = tester.widget<Text>(find.byKey(const Key('send-refusal')));
-      expect(said.data, words);
-      expect(said.style!.fontWeight, StafettType.bold);
-      expect(said.style!.color, StafettColors.light.warning);
-      expect(tester.widget<DeliveryMark>(find.byType(DeliveryMark)).state, DeliveryState.failed, reason: 'a shape with the colour');
-      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Yes, at the cabin');
+      expect(find.byKey(const Key('send-refusal')), findsNothing, reason: 'nothing was tried, so nothing failed');
       expect(await scene.store.messages(hillId), hasLength(1));
       expect(scene.bench.count(cmdSendDirect), 0);
     });
 
-    testWidgets('nothing goes out when the radio connects later, and the sentence goes away', (tester) async {
+    testWidgets('when the radio connects the field is on again, with its usual hint', (tester) async {
       final scene = await really(tester, () => Scene.open(connect: false));
       await scene.heardFrom(hillContact, 'Are you there?');
       await openChat(tester, scene, hill);
-      await write(tester, 'Yes, at the cabin');
-      await pressSend(tester);
-      expect(find.byKey(const Key('send-refusal')), findsOneWidget);
+      expect(field(tester).enabled, isFalse);
       await really(tester, () async {
         await scene.bench.app.connect();
         await scene.bench.settle();
       });
       await radioAnswers(tester);
-      expect(find.byKey(const Key('send-refusal')), findsNothing);
+      expect(field(tester).enabled, isTrue);
+      expect(field(tester).decoration!.hintText, 'Message');
       expect(scene.bench.count(cmdSendDirect), 0);
+      await write(tester, 'Yes, at the cabin');
       await pressSend(tester);
       expect(scene.bench.count(cmdSendDirect), 1);
-      expect(find.byKey(const Key('send-refusal')), findsNothing);
     });
 
-    testWidgets('a radio that went out of reach while the chat was open refuses the same way', (tester) async {
+    testWidgets('a radio that goes out of reach while the chat is open: what was typed stays, and cannot be sent', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await scene.store.keepConversation(trailId, title: '#vandring');
       await openChat(tester, scene, '#vandring');
+      await write(tester, 'Anyone there?');
+      expect(sendButton(tester).onPressed, isNotNull);
       await really(tester, () async {
         scene.bench.link.drop(LinkFault.outOfRange);
         await scene.bench.settle();
       });
-      await write(tester, 'Anyone there?');
+      await tester.pump();
+      expect(field(tester).enabled, isFalse);
+      expect(field(tester).controller!.text, 'Anyone there?');
+      expect(sendButton(tester).onPressed, isNull);
       await pressSend(tester);
-      expect(find.text(words), findsOneWidget);
       expect(await scene.store.messages(trailId), isEmpty);
     });
 
@@ -970,7 +975,8 @@ void main() {
       await openChat(tester, scene, hill);
       await tester.longPress(find.text('Are you coming up to the mast tomorrow?'));
       await tester.pumpAndSettle();
-      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.text('Message this person'), findsNothing);
+      expect(find.byKey(const Key('sheet-name')), findsNothing, reason: 'the only sheet here says how the message travelled');
     });
   });
 
@@ -1228,6 +1234,101 @@ void main() {
     });
   });
 
+  group('how a message travelled', () {
+    StoredMessage message({bool outgoing = false, int? path, DeliveryState? state, int attempts = 1}) => StoredMessage(
+      id: 1,
+      conversation: hillId,
+      outgoing: outgoing,
+      text: 'x',
+      senderName: null,
+      senderTime: 1,
+      localTime: noon,
+      state: state,
+      attempts: outgoing ? attempts : 0,
+      pathLength: path,
+    );
+    Contact hillVia(int pathLength) =>
+        Contact.parse(Uint8List.fromList(contactFrame(seed: 1, name: hill, pathLength: pathLength, path: List.filled(pathLength == 0xFF ? 0 : pathLength, 7))));
+
+    test('one that came in: the radios that passed it on, a learned way, or not kept', () {
+      expect(wayWords(message(path: 0), channel: true), ["It came straight from the sender's radio to yours. No other radio passed it on."]);
+      expect(wayWords(message(path: 1), channel: true), ['1 radio passed it on before it reached yours.']);
+      expect(wayWords(message(path: 3), channel: true), ['3 radios passed it on before it reached yours.']);
+      expect(wayWords(message(path: 0x42), channel: true), ['2 radios passed it on before it reached yours.'], reason: 'two bytes for each radio: still two radios');
+      expect(wayWords(message(path: 0xFF), channel: false), ['It came from radio to radio along a way the radios had learned.']);
+      expect(wayWords(message(), channel: false), ['Stafett did not keep how this message came.']);
+      expect(wayWords(message(path: 3), channel: false, contact: hillVia(2)), hasLength(1), reason: 'the way out is said under your own messages only');
+    });
+
+    test('one of yours in a group: how far it got', () {
+      List<String> said(DeliveryState state, {int attempts = 1}) => wayWords(message(outgoing: true, state: state, attempts: attempts), channel: true);
+      expect(said(DeliveryState.sending), ['Your radio is sending it.']);
+      expect(said(DeliveryState.sent), ['Your radio has sent it. So far no other radio was heard passing it on.']);
+      expect(said(DeliveryState.repeated), ['Another radio nearby was heard passing it on. That does not say who has got it.']);
+      expect(said(DeliveryState.repeated, attempts: 2), hasLength(2));
+      expect(said(DeliveryState.repeated, attempts: 2).last, 'Your radio sent it twice.');
+      expect(said(DeliveryState.notConfirmed, attempts: 2), ['The message went out twice and no other radio was heard passing it on. There may be none in reach.']);
+      expect(said(DeliveryState.failed), ['Your radio did not send the message. Check that it is connected.']);
+    });
+
+    test('one of yours to a person: how far it got, and the way the radio knows there', () {
+      List<String> said(DeliveryState state, Contact? contact) => wayWords(message(outgoing: true, state: state), channel: false, contact: contact);
+      expect(said(DeliveryState.sent, hillVia(0xFF)), [
+        'Your radio has sent it. The other radio has not answered so far.',
+        'Your radio knows no set way there, so it asks every radio nearby to pass the message on.',
+      ]);
+      expect(said(DeliveryState.delivered, hillVia(0)), [
+        "The other person's radio answered: it has the message.",
+        'Your radio reaches the other radio straight, with no radio between them.',
+      ]);
+      expect(said(DeliveryState.delivered, hillVia(1)).last, 'The way there goes through 1 other radio.');
+      expect(said(DeliveryState.delivered, hillVia(3)).last, 'The way there goes through 3 other radios.');
+      expect(said(DeliveryState.delivered, null), hasLength(1), reason: 'a person the radio no longer holds: no way is known or said');
+      expect(said(DeliveryState.failed, hillVia(3)), hasLength(1), reason: 'it never left: no way to speak of');
+    });
+
+    testWidgets('a tap on a message in a group opens the sheet with how it came, and "Close" closes it', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.heardOnChannel(trailSlot, '$hill: Snow on the north trail', hops: 3);
+      await openChat(tester, scene, '#vandring');
+      expect(find.byKey(const Key('way-title')), findsNothing);
+      await tester.tap(find.text('Snow on the north trail'));
+      await tester.pump();
+      expect(tester.widget<Text>(find.byKey(const Key('way-title'))).data, 'How this message travelled');
+      expect(tester.widget<Text>(find.byKey(const Key('way-0'))).data, '3 radios passed it on before it reached yours.');
+      expect(find.text('Message this person'), findsNothing, reason: 'that is the long press');
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('way-title')), findsNothing);
+    });
+
+    testWidgets('a tap on one of your own, and on a message in a chat with one person, opens it too', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.heardFrom(hillContact, 'Are you there?');
+      await scene.wrote(hillId, hill, 'Yes', DeliveryState.delivered, outboxId: 1);
+      await openChat(tester, scene, hill);
+      await tester.tap(find.text('Yes'));
+      await tester.pump();
+      expect(tester.widget<Text>(find.byKey(const Key('way-0'))).data, "The other person's radio answered: it has the message.");
+      expect(find.byKey(const Key('way-1')), findsOneWidget, reason: 'the way to this person');
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Are you there?'));
+      await tester.pump();
+      expect(tester.widget<Text>(find.byKey(const Key('way-0'))).data, 'It came from radio to radio along a way the radios had learned.');
+    });
+
+    testWidgets('a tap on the mark of a message that did not get through still opens its reason, not the sheet', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.wrote(hillId, hill, 'Hello?', DeliveryState.notConfirmed, outboxId: 1);
+      await openChat(tester, scene, hill);
+      await tester.tap(find.byKey(const Key('problem-mark-1')));
+      await tester.pump();
+      expect(find.byKey(const Key('problem-words')), findsOneWidget);
+      expect(find.byKey(const Key('way-title')), findsNothing);
+    });
+  });
+
   group('how the chat looks', () {
     for (final mode in [ThemeMode.light, ThemeMode.dark]) {
       testWidgets('a direct chat with every state a direct message has, ${mode.name}', (tester) async {
@@ -1289,10 +1390,29 @@ void main() {
           scene.bench.link.drop(LinkFault.outOfRange);
           await scene.bench.settle();
         });
-        await write(tester, 'Are you at the top yet?');
-        await pressSend(tester);
-        expect(find.byKey(const Key('send-refusal')), findsOneWidget);
+        await tester.pump();
+        expect(tester.widget<TextField>(find.byKey(const Key('message'))).enabled, isFalse);
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_no_radio_${mode.name}.png'));
+      });
+
+      testWidgets('how a message travelled: one in a group, and one of your own to a person, ${mode.name}', (tester) async {
+        final scene = await really(tester, () => Scene.open());
+        await threeSenders(scene);
+        await openChat(tester, scene, '#vandring', mode: mode);
+        await tester.tap(find.text('Anyone at the shelter today?'));
+        await tester.pump();
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_way_group_${mode.name}.png'));
+        await tester.tap(find.text('Close'));
+        await tester.pumpAndSettle();
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        await everyState(scene);
+        await showPeople(tester);
+        await tester.tap(find.text(hill));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Yes, around ten'));
+        await tester.pump();
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_way_own_${mode.name}.png'));
       });
     }
   });
