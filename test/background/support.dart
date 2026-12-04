@@ -142,10 +142,10 @@ class Back {
   }
 
   /// [connect] opens the link; [radio] false starts with no radio chosen.
-  static Future<Back> open({bool connect = true, bool radio = true, ChatStore? store}) async {
+  static Future<Back> open({bool connect = true, bool radio = true, ChatStore? store, Radio? answers}) async {
     final timers = FakeTimers();
     final link = ScriptedLink();
-    final answers = Radio();
+    answers ??= Radio();
     link.onSend = answers.answer;
     final chosen = ChosenLink();
     if (radio) await chosen.choose(link);

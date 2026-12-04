@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/app/app_state.dart';
 import 'package:stafett/src/app/chat.dart';
@@ -13,7 +16,8 @@ import 'package:stafett/src/store/chat_store.dart';
 import 'package:stafett/src/store/memory_chat_store.dart';
 import 'package:stafett/src/ui/status_line.dart';
 
-import '../app/app_state_test.dart' show ada, adaId, bo, boId, pratId;
+import 'package:stafett/src/app/alarm.dart';
+import '../app/app_state_test.dart' show Radio, ada, adaId, bo, boId, pratId;
 import '../radio/support.dart';
 import '../scope/scope_controller_test.dart' show announcement;
 import 'support.dart';
@@ -230,6 +234,73 @@ void main() {
       expect(back.notifier.messages[pratId]!.title, '#prat');
       expect(back.notifier.messages[pratId]!.text, 'no name here');
       expect(back.notifier.messages[pratId]!.countWords, '2 new messages');
+    });
+
+    group('an alarm', () {
+      final sosSecret = sha256.convert(utf8.encode('#sos')).bytes.sublist(0, 16);
+      List<int> onSos(String text, {int time = 1700000400}) => channelMessageFrame(channel: 1, text: text, time: time);
+
+      Future<Back> withSos() => Back.open(answers: Radio()..slots[1] = channelFrame(1, '#sos', secret: sosSecret));
+      ConversationId sosId(Back back) => ConversationId.channel(back.app.channels.inUse.firstWhere((c) => c.name == '#sos'));
+
+      test('the rule: always, muted or never opened, except in the chat on the screen', () {
+        for (final muted in [false, true]) {
+          for (final opened in [false, true]) {
+            expect(notifiesFor(channel: true, opened: opened, onScreen: false, muted: muted, alarm: true), isTrue);
+            expect(notifiesFor(channel: true, opened: opened, onScreen: true, muted: muted, alarm: true), isFalse);
+          }
+        }
+      });
+
+      test('is "!SOS" in the group #sos, and only there', () {
+        expect(isAlarm(group: '#sos', text: '!SOS 48.7758,9.1829 bat78%'), isTrue);
+        expect(isAlarm(group: '#sos', text: 'help !SOS no GPS bat5%'), isTrue);
+        expect(isAlarm(group: '#sos', text: 'testing sos'), isFalse);
+        expect(isAlarm(group: '#sos', text: 'is SOS working'), isFalse, reason: 'the mark in front is part of it');
+        expect(isAlarm(group: '#sos', text: '!ALLCLEAR bat78%'), isFalse);
+        expect(isAlarm(group: '#prat', text: '!SOS no GPS bat78%'), isFalse);
+        expect(isAlarm(group: '#sos-test', text: '!SOS no GPS bat78%'), isFalse);
+      });
+
+      test('in #sos notifies as "Alarm from Name", though nobody ever opened that group', () async {
+        final back = await withSos();
+        await back.receive(onSos('Bo: !SOS 57.1235,14.6543 bat41%'));
+        final notice = back.notifier.messages[sosId(back)]!;
+        expect(notice.title, 'Alarm from Bo');
+        expect(notice.text, '!SOS 57.1235,14.6543 bat41%');
+        expect(notice.quiet, isFalse);
+      });
+
+      test('notifies in a muted #sos too, and sounds each time', () async {
+        final back = await withSos();
+        await back.receive(onSos('Bo: hello'));
+        await back.app.store.setMuted(sosId(back), muted: true);
+        await back.receive(onSos('Bo: !SOS no GPS bat41%', time: 1700000401));
+        expect(back.notifier.messages[sosId(back)]!.title, 'Alarm from Bo');
+        await back.receive(onSos('Ada: !SOS no GPS bat80%', time: 1700000402));
+        expect(back.notifier.messages[sosId(back)]!.title, 'Alarm from Ada');
+        expect(back.notifier.messages[sosId(back)]!.quiet, isFalse, reason: 'two alarms within ten seconds are two alarms');
+      });
+
+      test('with no name in front is an "Alarm"', () async {
+        final back = await withSos();
+        await back.receive(onSos('!SOS no GPS bat41%'));
+        expect(back.notifier.messages[sosId(back)]!.title, 'Alarm');
+      });
+
+      test('the same words in another group are an ordinary message: silent until that group was opened', () async {
+        final back = await withSos();
+        await back.receive(onPrat('Bo: !SOS no GPS bat41%'));
+        expect(back.notifier.messages, isEmpty);
+      });
+
+      test('other words in #sos follow the ordinary rule', () async {
+        final back = await withSos();
+        await back.receive(onSos('Bo: is this thing on'));
+        expect(back.notifier.messages, isEmpty, reason: 'nobody opened the group');
+        await back.receive(onSos('Bo: !ALLCLEAR bat41%', time: 1700000401));
+        expect(back.notifier.messages, isEmpty, reason: 'the all-clear is no alarm');
+      });
     });
 
     test('a muted chat is not notified, its messages come in and count all the same, and unmuted it notifies again', () async {

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../app/alarm.dart';
 import '../app/app_state.dart';
 import '../store/chat_store.dart';
 import '../ui/strings.dart';
@@ -13,8 +14,10 @@ import 'notifier.dart';
 /// - A channel message only when the owner has opened that channel's chat at least once. Writing
 ///   in a channel is done from its chat, so a channel written in is an opened one. A channel the
 ///   radio came with and nobody looked at stays silent: its messages wait in the list.
-bool notifiesFor({required bool channel, required bool opened, required bool onScreen, required bool muted}) =>
-    !onScreen && !muted && (!channel || opened);
+/// - An alarm ([isAlarm]) always, also in a group that is muted or was never opened: it is the
+///   one message that must not wait in a list. Only the chat on the screen shows it without one.
+bool notifiesFor({required bool channel, required bool opened, required bool onScreen, required bool muted, bool alarm = false}) =>
+    !onScreen && (alarm || (!muted && (!channel || opened)));
 
 /// Whether a notification only changes its words. The phone makes its sound for a conversation's
 /// first message, and again for one that comes [MessageNotices.soundGap] or more after the last
@@ -75,17 +78,21 @@ class MessageNotices {
     final opened = id.isChannel && await app.store.chatOpened(id);
     // A chat that was deleted in the instant after its message came has nothing to open: silent.
     final muted = (await app.store.conversation(id))?.muted ?? true;
-    if (!notifiesFor(channel: id.isChannel, opened: opened, onScreen: app.attention.onScreen == id, muted: muted)) return;
+    final alarm = id.isChannel && isAlarm(group: arrival.title, text: arrival.text);
+    if (!notifiesFor(channel: id.isChannel, opened: opened, onScreen: app.attention.onScreen == id, muted: muted, alarm: alarm)) return;
     final count = (_counts[id] ?? 0) + 1;
     _counts[id] = count;
     final now = _now();
-    final quiet = staysQuiet(lastSound: _sounded[id], now: now);
+    // An alarm sounds every time: two people in trouble within ten seconds are two alarms.
+    final quiet = !alarm && staysQuiet(lastSound: _sounded[id], now: now);
     if (!quiet) _sounded[id] = now;
     final sender = arrival.senderName;
     await notifier.showMessage(
       MessageNotice(
         conversation: id,
-        title: sender == null ? arrival.title : strings.senderInGroup(sender, arrival.title),
+        title: alarm
+            ? (sender == null ? strings.alarmTitle : strings.alarmFrom(sender))
+            : (sender == null ? arrival.title : strings.senderInGroup(sender, arrival.title)),
         text: arrival.text,
         count: count,
         countWords: count > 1 ? strings.newMessages(count) : null,

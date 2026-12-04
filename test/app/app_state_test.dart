@@ -330,6 +330,22 @@ void main() {
       expect(told, 2);
     });
 
+    test('that can send an alarm has the alarm group joined, once, and one that cannot is left as it is', () async {
+      final radio = Radio(version: 'v1.19.0-lou-22')..console = {'lou': louLine};
+      final b = await bench(radio: radio);
+      expect(b.app.channels.inUse.map((c) => c.name), contains('#sos'));
+      expect(b.count(cmdSetChannel), 1);
+      b.link.drop();
+      await b.settle();
+      await b.link.open();
+      await b.settle();
+      expect(b.count(cmdSetChannel), 1, reason: 'the radio has the group now');
+      final without = Radio(version: 'v1.19.0-lou-22')..console = {'lou': 'lou=1 chip=esp32 has=power power=off held=- region=off lowbatt=0'};
+      final other = await bench(radio: without);
+      expect(other.app.channels.inUse.map((c) => c.name), isNot(contains('#sos')));
+      expect((await bench()).count(cmdSetChannel), 0, reason: 'a stock radio is given no group');
+    });
+
     test('with a lou name in its version but a stock console is a stock radio', () async {
       final radio = Radio(version: 'v1.19.0-lou-22');
       final b = await bench(radio: radio);

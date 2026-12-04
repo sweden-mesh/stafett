@@ -743,6 +743,15 @@
       }
     }
   },
+  "alarmTitle": "Alarm",
+  "alarmFrom": "Alarm from {name}",
+  "@alarmFrom": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "senderInGroup": "{name} in {group}",
   "@senderInGroup": {
     "placeholders": {

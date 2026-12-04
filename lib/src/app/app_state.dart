@@ -10,6 +10,7 @@ import '../radio/contact_book.dart';
 import '../radio/inbox.dart';
 import '../radio/incoming_message.dart';
 import '../radio/lou_radio.dart';
+import 'alarm.dart';
 import 'lou_settings.dart';
 import '../radio/outbox.dart';
 import '../radio/radio_exception.dart';
@@ -368,6 +369,14 @@ class AppState {
     if (status.has.contains('resend')) {
       final set = consoleValue(await runConsole(session, 'set resend $radioResendCount'));
       outbox.radioResends = set == '$radioResendCount';
+    }
+    // A radio that can send an alarm also hears them: the group they are sent in is joined, once.
+    if (status.has.contains('sos')) {
+      try {
+        await channels.joinHashtag(alarmGroup);
+      } on Exception {
+        // No free place for one more group: alarms can still be sent, and are not heard.
+      }
     }
     final settings = LouSettings(session, status);
     await settings.read();
