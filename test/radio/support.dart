@@ -17,11 +17,11 @@ List<int> padded(String text, int size) => [...utf8.encode(text), ...List.filled
 final publicKey = List<int>.generate(32, (i) => 0xA0 + i);
 
 /// Response 13 as companion firmware 1.17.1 writes it: 82 bytes.
-List<int> deviceInfoFrame({int halfContacts = 175, int channels = 40}) => [
+List<int> deviceInfoFrame({int halfContacts = 175, int channels = 40, String version = 'v1.17.1'}) => [
   13, 14, halfContacts, channels, ...u32(123456),
   ...padded('14 Aug 2026', 12),
   ...padded('Heltec V3', 40),
-  ...padded('v1.17.1', 20),
+  ...padded(version, 20),
   1, 2,
 ];
 

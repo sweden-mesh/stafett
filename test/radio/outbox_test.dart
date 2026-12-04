@@ -611,6 +611,160 @@ void main() {
     });
   });
 
+  group('a direct message on a radio that tries again by itself', () {
+    /// The radio's news of a message it tries again: push 0xC8.
+    List<int> news(int kind, int code, {int attempt = 0, int wait = 0}) => [0xC8, kind, ...u32(code), attempt, ...u32(wait)];
+
+    Future<Bench> lou(Iterable<List<int>> Function(Uint8List frame) answer) async {
+      final b = await bench(answer);
+      b.outbox.radioResends = true;
+      return b;
+    }
+
+    test('is sent once from here, and a radio that says nothing more is waited out for its time and 10 seconds', () async {
+      final b = await lou((_) => [sentFrame(code: 7, wait: 4000)]);
+      b.outbox.sendDirect(ada, 'hej');
+      await pumpEventQueue();
+      await b.pass(const Duration(milliseconds: 13999));
+      expect(b.states.last, DeliveryState.sent);
+      expect(b.sentCodes, [cmdSendDirect], reason: 'the radio\'s time is up, and nothing is sent from here');
+      await b.pass(const Duration(milliseconds: 1));
+      expect(b.states.last, DeliveryState.notConfirmed);
+      await b.pass(seconds * 600);
+      expect(b.sentCodes, [cmdSendDirect]);
+      expect(b.timers.pending, 0);
+    });
+
+    test('counts the radio\'s attempts and waits the new time the radio gives', () async {
+      final b = await lou((_) => [sentFrame(code: 7, wait: 4000)]);
+      b.outbox.sendDirect(ada, 'hej');
+      await pumpEventQueue();
+      await b.pass(seconds * 4);
+      await b.hear(news(1, 7, attempt: 1, wait: 9000));
+      expect(b.updates.last.attempts, 2);
+      expect(b.states.last, DeliveryState.sent);
+      await b.pass(const Duration(milliseconds: 18999));
+      expect(b.states.last, DeliveryState.sent, reason: '9 seconds and the 10 of grace, counted from the news');
+      await b.hear(news(1, 7, attempt: 2, wait: 20000));
+      expect(b.updates.last.attempts, 3);
+      await b.pass(const Duration(milliseconds: 29999));
+      expect(b.states.last, DeliveryState.sent);
+      await b.pass(const Duration(milliseconds: 1));
+      expect(b.states.last, DeliveryState.notConfirmed);
+      expect(b.sentCodes, [cmdSendDirect]);
+      expect(b.timers.pending, 0);
+    });
+
+    test('is delivered by the confirmation under the first code, whichever attempt it was for', () async {
+      final b = await lou((_) => [sentFrame(code: 7, wait: 4000)]);
+      b.outbox.sendDirect(ada, 'hej');
+      await pumpEventQueue();
+      await b.hear(news(1, 7, attempt: 1, wait: 9000));
+      await b.hear(confirmedFrame(7));
+      expect(b.states.last, DeliveryState.delivered);
+      await b.pass(seconds * 600);
+      expect(b.states.last, DeliveryState.delivered);
+      expect(b.sentCodes, [cmdSendDirect]);
+      expect(b.timers.pending, 0);
+    });
+
+    test('is not confirmed the moment the radio says it gave up, and is still delivered by a late confirmation', () async {
+      final b = await lou((_) => [sentFrame(code: 7, wait: 4000)]);
+      b.outbox.sendDirect(ada, 'hej');
+      await pumpEventQueue();
+      await b.hear(news(2, 7, attempt: 2));
+      expect(b.states.last, DeliveryState.notConfirmed);
+      expect(b.timers.pending, 0);
+      await b.hear(confirmedFrame(7));
+      expect(b.states.last, DeliveryState.delivered);
+      expect(b.sentCodes, [cmdSendDirect]);
+    });
+
+    test('that the radio did not take gets its one retry from here, when the radio\'s time is up', () async {
+      var sends = 0;
+      final b = await lou((f) => f[0] == cmdResetPath ? [ok] : [sends++ == 0 ? sentFrame(code: 7, wait: 4000) : sentFrame(flood: true, code: 8, wait: 9000)]);
+      b.outbox.sendDirect(ada, 'hej');
+      await pumpEventQueue();
+      await b.hear(news(3, 7));
+      await b.pass(const Duration(milliseconds: 3999));
+      expect(b.sentCodes, [cmdSendDirect]);
+      await b.pass(const Duration(milliseconds: 1));
+      expect(b.sentCodes, [cmdSendDirect, cmdResetPath, cmdSendDirect]);
+      expect(b.sent[2][2], 1, reason: 'attempt 1: the radio leaves that one alone');
+      await b.pass(seconds * 9);
+      expect(b.states.last, DeliveryState.notConfirmed, reason: 'the retry waits the radio\'s time, with no grace');
+      await b.pass(seconds * 6);
+      expect(b.timers.pending, 0, reason: 'the flood\'s window of 15 seconds has closed too');
+    });
+
+    test('that the radio did not take hears no more news: a "gave up" under its code changes nothing', () async {
+      final b = await lou((f) => f[0] == cmdResetPath ? [ok] : [sentFrame(code: 7, wait: 4000)]);
+      b.outbox.sendDirect(ada, 'hej');
+      await pumpEventQueue();
+      await b.hear(news(3, 7));
+      await b.hear(news(2, 7));
+      expect(b.states.last, DeliveryState.sent);
+      await b.pass(seconds * 4);
+      expect(b.sentCodes, [cmdSendDirect, cmdResetPath, cmdSendDirect], reason: 'the retry from here is still made');
+    });
+
+    test('takes a "not taken" that overtakes the answer to the send', () async {
+      var sends = 0;
+      late Bench b;
+      b = await lou((f) {
+        if (f[0] == cmdResetPath) return [ok];
+        if (sends++ > 0) return [sentFrame(flood: true, code: 8, wait: 9000)];
+        return [news(3, 7), sentFrame(code: 7, wait: 4000)];
+      });
+      b.outbox.sendDirect(ada, 'hej');
+      await pumpEventQueue();
+      await b.pass(seconds * 4);
+      expect(b.sentCodes, [cmdSendDirect, cmdResetPath, cmdSendDirect]);
+    });
+
+    test('ignores news under another code, news cut short, and a kind it does not know', () async {
+      final b = await lou((_) => [sentFrame(code: 7, wait: 4000)]);
+      b.outbox.sendDirect(ada, 'hej');
+      await pumpEventQueue();
+      await b.hear(news(2, 8));
+      await b.hear(news(2, 7).sublist(0, 10));
+      expect(b.states.last, DeliveryState.sent);
+      await b.hear(news(9, 7));
+      expect(b.states.last, DeliveryState.sent);
+      await b.pass(seconds * 10);
+      expect(b.states.last, DeliveryState.notConfirmed, reason: 'after an unknown kind the radio is given the grace, no more');
+      expect(b.sentCodes, [cmdSendDirect]);
+    });
+
+    test('for which the radio gives no code is retried from here, as on a stock radio', () async {
+      var sends = 0;
+      final b = await lou((f) => f[0] == cmdResetPath ? [ok] : [sends++ == 0 ? sentFrame(code: 0, wait: 4000) : sentFrame(flood: true, code: 0, wait: 9000)]);
+      b.outbox.sendDirect(ada, 'hej');
+      await pumpEventQueue();
+      await b.pass(seconds * 4);
+      expect(b.sentCodes, [cmdSendDirect, cmdResetPath, cmdSendDirect]);
+    });
+
+    test('leaves a channel message as it is: one retry from here when nobody repeats it', () async {
+      final b = await lou(okToAll);
+      b.outbox.sendChannel(slot, 'hej');
+      await pumpEventQueue();
+      await b.pass(seconds * 15);
+      expect(b.sentCodes, [cmdSendChannel, cmdSendChannel]);
+    });
+
+    test('news from the radio change nothing while the retries are made from here', () async {
+      var sends = 0;
+      final b = await bench((f) => f[0] == cmdResetPath ? [ok] : [sends++ == 0 ? sentFrame(code: 7, wait: 4000) : sentFrame(flood: true, code: 8, wait: 9000)]);
+      b.outbox.sendDirect(ada, 'hej');
+      await pumpEventQueue();
+      await b.hear(news(2, 7));
+      expect(b.states.last, DeliveryState.sent);
+      await b.pass(seconds * 4);
+      expect(b.sentCodes, [cmdSendDirect, cmdResetPath, cmdSendDirect]);
+    });
+  });
+
   test('messages are sent one at a time: the second waits for the radio\'s answer to the first', () async {
     final b = await bench((_) => const []);
     b.outbox.sendDirect(ada, 'ett');

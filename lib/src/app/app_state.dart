@@ -9,6 +9,7 @@ import '../radio/contact.dart';
 import '../radio/contact_book.dart';
 import '../radio/inbox.dart';
 import '../radio/incoming_message.dart';
+import '../radio/lou_radio.dart';
 import '../radio/outbox.dart';
 import '../radio/radio_exception.dart';
 import '../radio/radio_session.dart';
@@ -320,12 +321,39 @@ class AppState {
   Future<bool> _startSession() => _starting ??= _quietly(session.start).whenComplete(() => _starting = null);
 
   void _onStart() {
+    _lou = null;
+    outbox.radioResends = false;
     _tell();
     _lists = () async {
       final read = await _quietly(contacts.refresh);
       await _quietly(channels.read);
+      await _quietly(_askLou);
       if (read) _tidy();
     }();
+  }
+
+  /// What the connected radio says of itself as a lou companion, null for a stock radio and
+  /// before it was asked.
+  LouStatus? get lou => _lou;
+  LouStatus? _lou;
+
+  /// How many times a lou radio is told to try a direct message again by itself.
+  static const int radioResendCount = 2;
+
+  /// Asks a radio whose version says lou what it has. One that tries direct messages again by
+  /// itself is told to, and the outbox stops its own retry: two layers that both try again would
+  /// multiply the transmissions. A stock radio is asked nothing.
+  Future<void> _askLou() async {
+    final version = session.deviceInfo?.version ?? '';
+    if (!isLouVersion(version)) return;
+    final status = LouStatus.tryParse(await runConsole(session, 'lou'));
+    if (status == null) return;
+    _lou = status;
+    if (status.has.contains('resend')) {
+      final set = consoleValue(await runConsole(session, 'set resend $radioResendCount'));
+      outbox.radioResends = set == '$radioResendCount';
+    }
+    _tell();
   }
 
   /// One pass of the tidier, once the waiting messages are in the store.

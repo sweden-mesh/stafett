@@ -52,7 +52,8 @@ class OutgoingMessage {
   final int senderTime;
   final DeliveryState state;
 
-  /// The times the radio sent it: 0, 1, or 2 after the one retry.
+  /// The times the radio sent it: 0, 1, or 2 after the one retry; more on a radio that tries again
+  /// by itself, which says so for each attempt.
   final int attempts;
 
   bool get isChannel => channelIndex != null;
@@ -92,6 +93,15 @@ class _Sending {
   int attempts = 0;
   bool flooded = false;
   Timer? waitForAck;
+
+  /// The radio tries this one again by itself (a lou radio with `resend` set): no retry from here.
+  bool byRadio = false;
+
+  /// The confirmation code the radio gave for the first send: its later news come under it.
+  int? firstCode;
+
+  /// The time the radio gave to wait for the confirmation of the latest send.
+  Duration wait = Duration.zero;
 }
 
 class _Window {
@@ -116,6 +126,12 @@ class _Window {
 ///   heard sending it on within [repeatWindow]. If none is, it is sent ONCE more, and after one more
 ///   window it is `notConfirmed`;
 /// - never more than one retry, and a message that was given up is not sent again;
+/// - with [radioResends] (a lou radio whose `resend` this app has set) a direct message is sent
+///   ONCE from here, and the radio tries it again by itself. The radio says so for each attempt
+///   (push 0xC8, kind 1, with the new time to wait), says when it gives up (kind 2), and says when
+///   it did not take the message (kind 3): only then is the one retry made from here. The
+///   confirmation comes under the first code, whichever attempt was confirmed. A radio that says
+///   nothing for [radioGrace] after the time it gave is taken to have given up;
 /// - the radio remembers only its last 8 confirmation codes (EXPECTED_ACK_TABLE_SIZE), so only
 ///   those are kept here. A late confirmation still makes a given-up message `delivered`;
 /// - every flood send, first or retry, direct or channel, gives one [FloodOutcome] when its window
@@ -131,6 +147,22 @@ class Outbox {
   Outbox(this.session, {this.repeatWindow = const Duration(seconds: 15)}) {
     _pushes = session.pushes.listen(_onPush);
   }
+
+  /// The lou radio's news of a message it tries again: [0xC8][kind][first code, 4][attempt][wait ms, 4].
+  static const int pushRadioResend = 0xC8;
+  static const int resendAgain = 1;
+  static const int resendGaveUp = 2;
+  static const int resendNotTaken = 3;
+
+  /// How long past the radio's own time its silence is waited out, when the radio does the retries.
+  static const Duration radioGrace = Duration(seconds: 10);
+
+  /// True while the connected radio tries direct messages again by itself, and this outbox does
+  /// not. Set by whoever switched the radio's `resend` on; false for every stock radio.
+  bool radioResends = false;
+
+  /// News that came before the answer to the send was read: code -> the frame.
+  final Map<int, Uint8List> _earlyNews = {};
 
   /// The radio's table of confirmation codes holds this many (MyMesh.h).
   static const int confirmationsKept = 8;
@@ -183,6 +215,7 @@ class Outbox {
     final length = _checked(text, mostDirectBytes);
     // On the air: the two hash bytes, 2 bytes of MAC, then time, type and text in blocks of 16.
     final message = _Sending(++_lastId, text, _seconds(), null, to, 4 + _blocks(5 + length));
+    message.byRadio = radioResends;
     _tell(message);
     _sendDirect(message);
     return message.id;
@@ -255,7 +288,17 @@ class Outbox {
     if (message.flooded) _openWindow(message);
     if (message.state == DeliveryState.delivered) return;
     _set(message, DeliveryState.sent);
-    message.waitForAck = _after(wait > 0 ? Duration(milliseconds: wait) : repeatWindow, () => _notConfirmed(message));
+    final span = wait > 0 ? Duration(milliseconds: wait) : repeatWindow;
+    message.wait = span;
+    if (message.byRadio && code != 0) {
+      message.firstCode ??= code;
+      message.waitForAck = _after(span + radioGrace, () => _notConfirmed(message));
+      final early = _earlyNews.remove(code);
+      if (early != null) _onRadioResend(early);
+      return;
+    }
+    message.byRadio = false; // no code to hear news under: the one retry is made from here
+    message.waitForAck = _after(span, () => _notConfirmed(message));
   }
 
   /// The radio refused or did not answer: nothing went out this time.
@@ -267,7 +310,7 @@ class Outbox {
   /// The wait for a confirmation or a repeat is up.
   void _notConfirmed(_Sending message) {
     if (message.state != DeliveryState.sent) return;
-    if (message.attempts >= 2) {
+    if (message.byRadio || message.attempts >= 2) {
       _set(message, DeliveryState.notConfirmed);
     } else if (message.channel != null) {
       _sendChannel(message);
@@ -297,6 +340,10 @@ class Outbox {
       _set(message, DeliveryState.delivered);
       return;
     }
+    if (frame[0] == pushRadioResend) {
+      _onRadioResend(frame);
+      return;
+    }
     final heard = HeardPacket.tryParse(frame);
     if (heard == null || !heard.isRelayed) return;
     _relays.add(heard);
@@ -305,6 +352,44 @@ class Outbox {
       if (window.repeated || !_isRepeatOf(message, heard)) continue;
       window.repeated = true;
       if (message.channel != null && message.state == DeliveryState.sent) _set(message, DeliveryState.repeated);
+    }
+  }
+
+  /// The radio's news of a message it tries again.
+  void _onRadioResend(Uint8List frame) {
+    if (frame.length < 11) return;
+    final data = ByteData.sublistView(frame);
+    final code = data.getUint32(2, Endian.little);
+    final message = _awaited[code];
+    if (message == null) {
+      // The news can overtake the answer to the send; it is kept for the moment the code is known.
+      if (frame[1] == resendNotTaken) {
+        _earlyNews[code] = frame;
+        if (_earlyNews.length > confirmationsKept) _earlyNews.remove(_earlyNews.keys.first);
+      }
+      return;
+    }
+    if (!message.byRadio || message.firstCode != code || message.state != DeliveryState.sent) return;
+    message.waitForAck?.cancel();
+    _timers.remove(message.waitForAck);
+    switch (frame[1]) {
+      case resendAgain:
+        message.attempts = frame[6] + 1;
+        final wait = data.getUint32(7, Endian.little);
+        message.waitForAck = _after(
+          (wait > 0 ? Duration(milliseconds: wait) : repeatWindow) + radioGrace,
+          () => _notConfirmed(message),
+        );
+        _tell(message);
+      case resendGaveUp:
+        _set(message, DeliveryState.notConfirmed);
+      case resendNotTaken:
+        // Sent once and not tried again by the radio: the one retry is made from here, when the
+        // time the radio gave for the send is up, as with a stock radio.
+        message.byRadio = false;
+        message.waitForAck = _after(message.wait, () => _notConfirmed(message));
+      default:
+        message.waitForAck = _after(radioGrace, () => _notConfirmed(message));
     }
   }
 

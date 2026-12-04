@@ -1,0 +1,165 @@
+lib/src/radio/outbox.dart
+----
+    message.byRadio = radioResends;
+----
+    message.byRadio = false;
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+    if (message.byRadio || message.attempts >= 2) {
+----
+    if (message.attempts >= 2) {
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+      message.waitForAck = _after(span + radioGrace, () => _notConfirmed(message));
+----
+      message.waitForAck = _after(span, () => _notConfirmed(message));
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+    if (message.byRadio && code != 0) {
+----
+    if (message.byRadio) {
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+      final early = _earlyNews.remove(code);
+      if (early != null) _onRadioResend(early);
+----
+
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+    if (frame.length < 11) return;
+----
+    if (frame.length < 2) return;
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+    if (!message.byRadio || message.firstCode != code || message.state != DeliveryState.sent) return;
+----
+    if (message.firstCode != code || message.state != DeliveryState.sent) return;
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+        message.attempts = frame[6] + 1;
+----
+        message.attempts = frame[6];
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+          (wait > 0 ? Duration(milliseconds: wait) : repeatWindow) + radioGrace,
+----
+          (wait > 0 ? Duration(milliseconds: wait) : repeatWindow),
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+      case resendGaveUp:
+        _set(message, DeliveryState.notConfirmed);
+----
+      case resendGaveUp:
+        message.waitForAck = _after(radioGrace, () => _notConfirmed(message));
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+        message.byRadio = false;
+        message.waitForAck = _after(message.wait, () => _notConfirmed(message));
+----
+        message.waitForAck = _after(message.wait, () => _notConfirmed(message));
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/outbox.dart
+----
+        message.waitForAck = _after(message.wait, () => _notConfirmed(message));
+----
+        message.waitForAck = _after(message.wait + radioGrace, () => _notConfirmed(message));
+----
+test/radio/outbox_test.dart
+====
+lib/src/radio/lou_radio.dart
+----
+    return words['lou'] == '1' ? LouStatus(words) : null;
+----
+    return words.containsKey('lou') ? LouStatus(words) : null;
+----
+test/radio/lou_radio_test.dart
+====
+lib/src/radio/lou_radio.dart
+----
+    return value == '-' ? const {} : value.split('+')
+----
+    return value.split('+')
+----
+test/radio/lou_radio_test.dart
+====
+lib/src/radio/lou_radio.dart
+----
+bool isLouVersion(String version) => version.contains('-lou-');
+----
+bool isLouVersion(String version) => version.isNotEmpty;
+----
+test/radio/lou_radio_test.dart
+====
+lib/src/radio/lou_radio.dart
+----
+String? consoleValue(String answer) => answer.startsWith('> ') ? answer.substring(2).trim() : null;
+----
+String? consoleValue(String answer) => answer.length > 2 ? answer.substring(2).trim() : null;
+----
+test/radio/lou_radio_test.dart
+====
+lib/src/app/app_state.dart
+----
+    if (!isLouVersion(version)) return;
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+      outbox.radioResends = set == '$radioResendCount';
+----
+      outbox.radioResends = set != null;
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    if (status.has.contains('resend')) {
+----
+    if (true) {
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    _lou = null;
+    outbox.radioResends = false;
+
+----
+
+----
+test/app/app_state_test.dart

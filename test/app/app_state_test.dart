@@ -30,9 +30,16 @@ final boUnknown = ConversationId.unknownSender(key(9).sublist(0, 6));
 
 /// A radio with contacts, channels and a queue of messages.
 class Radio {
-  Radio({int room = 350}) : _start = radio({
-    cmdDeviceQuery: [deviceInfoFrame(halfContacts: room ~/ 2)],
+  Radio({int room = 350, String version = 'v1.17.1'}) : _start = radio({
+    cmdDeviceQuery: [deviceInfoFrame(halfContacts: room ~/ 2, version: version)],
   });
+
+  /// The answers of the radio's console, by the line sent. A line with no answer here gets
+  /// "Unknown command", as a stock console gives.
+  Map<String, String> console = {};
+
+  /// Every line the app sent to the console.
+  final List<String> consoleLines = [];
 
   List<List<int>> contacts = [contactFrame(seed: 1, name: 'Ada')];
   Map<int, List<int>> slots = {0: channelFrame(0, 'Public', secret: otherSecret), 2: channelFrame(2, '#prat', secret: secret)};
@@ -78,6 +85,13 @@ class Radio {
       cmdSendChannel => [ok],
       cmdSendDirect => [sentFrame(code: 7, wait: 20000)],
       cmdResetPath => [ok],
+      66 => () {
+        final line = utf8.decode(f.sublist(1));
+        consoleLines.add(line);
+        return [
+          [29, ...utf8.encode(console[line] ?? 'Unknown command')],
+        ];
+      }(),
       _ => _start(f),
     };
   }
@@ -210,6 +224,63 @@ void main() {
       final app = await AppState.open(link, MemoryChatStore(), now: () => phoneTime, newTimer: FakeTimers().call);
       expect(app.session.isStarted, isTrue);
       expect(app.status.radioName, 'Räven');
+    });
+  });
+
+  group('a lou radio', () {
+    const louLine = 'lou=1 chip=nrf52 has=power,lowbatt,region,block,privacy,sos,quiet,resend,usb power=off held=- region=learning lowbatt=3300';
+
+    test('a stock radio is asked nothing on its console, and the retries stay here', () async {
+      final b = await bench();
+      expect(b.radio.consoleLines, isEmpty);
+      expect(b.app.lou, isNull);
+      expect(b.app.outbox.radioResends, isFalse);
+    });
+
+    test('is asked what it has, told to try again twice, and the outbox stops its own retry', () async {
+      final radio = Radio(version: 'v1.19.0-lou-22')..console = {'lou': louLine, 'set resend 2': '> 2'};
+      final b = await bench(radio: radio);
+      expect(radio.consoleLines, ['lou', 'set resend 2']);
+      expect(b.app.lou!.has, contains('sos'));
+      expect(b.app.lou!.chip, 'nrf52');
+      expect(b.app.outbox.radioResends, isTrue);
+    });
+
+    test('that does not have resends is not told to, and the retries stay here', () async {
+      final radio = Radio(version: 'v1.19.0-lou-22')..console = {'lou': 'lou=1 chip=esp32 has=power,lowbatt power=off held=- region=off lowbatt=0'};
+      final b = await bench(radio: radio);
+      expect(radio.consoleLines, ['lou']);
+      expect(b.app.lou, isNotNull);
+      expect(b.app.outbox.radioResends, isFalse);
+    });
+
+    test('that refuses the setting, or answers another number, keeps the retries here', () async {
+      for (final answer in ['Error, use 0 to 5', '> 0', '> 3']) {
+        final radio = Radio(version: 'v1.19.0-lou-22')..console = {'lou': louLine, 'set resend 2': answer};
+        final b = await bench(radio: radio);
+        expect(b.app.outbox.radioResends, isFalse, reason: answer);
+      }
+    });
+
+    test('after it, a stock radio on the same link gets the retries from here again', () async {
+      final radio = Radio(version: 'v1.19.0-lou-22')..console = {'lou': louLine, 'set resend 2': '> 2'};
+      final b = await bench(radio: radio);
+      expect(b.app.outbox.radioResends, isTrue);
+      b.link.drop();
+      await b.settle();
+      b.link.onSend = Radio().answer;
+      await b.link.open();
+      await b.settle();
+      expect(b.app.lou, isNull);
+      expect(b.app.outbox.radioResends, isFalse);
+    });
+
+    test('with a lou name in its version but a stock console is a stock radio', () async {
+      final radio = Radio(version: 'v1.19.0-lou-22');
+      final b = await bench(radio: radio);
+      expect(radio.consoleLines, ['lou']);
+      expect(b.app.lou, isNull);
+      expect(b.app.outbox.radioResends, isFalse);
     });
   });
 
