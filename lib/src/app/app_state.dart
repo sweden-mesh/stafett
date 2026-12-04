@@ -371,6 +371,12 @@ class AppState {
     }
     final settings = LouSettings(session, status);
     await settings.read();
+    // Quiet hours are local hours: the radio is told the phone's time zone at every start.
+    try {
+      await settings.keepZone(session.now().timeZoneOffset);
+    } on LouRefused {
+      // The hours stay as the radio has them.
+    }
     _louSettings = settings;
     if (!_louChanged.isClosed) _louChanged.add(null);
     _tell();

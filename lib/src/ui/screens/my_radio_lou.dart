@@ -15,7 +15,12 @@ enum LouPart {
 /// control moves when the radio has said so. A change the radio refuses leaves the control where
 /// it was and says so in one line.
 class LouSection extends StatefulWidget {
-  const LouSection({super.key, required this.settings, required this.part, this.nameOfKey});
+  const LouSection({super.key, required this.settings, required this.part, this.nameOfKey, this.zone = _phoneZone});
+
+  static Duration _phoneZone() => DateTime.now().timeZoneOffset;
+
+  /// The phone's time zone now, for the radio's quiet hours.
+  final Duration Function() zone;
 
   final LouSettings settings;
   final LouPart part;
@@ -109,8 +114,37 @@ class _LouSectionState extends State<LouSection> {
           onTap: () => _change(() => _lou.setQuietWhileApp(!quiet.whileApp)),
         ),
         _Words(strings.quietWhileConnectedWhat, style: muted),
+        const SizedBox(height: Space.s),
+        _Switch(
+          name: 'quiet-hours',
+          title: strings.quietHours,
+          on: quiet.from != null,
+          onTap: () => _change(
+            () => quiet.from != null ? _lou.setQuietHours(null, null) : _lou.setQuietHours(_quietFrom, _quietTo, zone: widget.zone()),
+          ),
+        ),
+        _Words(quiet.from != null ? strings.quietHoursOn : strings.quietHoursOff, key: const Key('quiet-hours-what'), style: muted),
+        if (quiet.from != null && quiet.to != null) ...[
+          _Link(strings.quietFrom(quiet.from!), key: const Key('quiet-from'), onTap: () => _pickHour(quiet.from!, (time) => _lou.setQuietHours(time, quiet.to, zone: widget.zone()))),
+          _Link(strings.quietUntil(quiet.to!), key: const Key('quiet-until'), onTap: () => _pickHour(quiet.to!, (time) => _lou.setQuietHours(quiet.from, time, zone: widget.zone()))),
+        ],
       ],
     ];
+  }
+
+  /// The hours the switch sets when it is switched on: a night.
+  static const _quietFrom = '22:00', _quietTo = '07:00';
+
+  /// The phone's own clock face, opened at [now] (`HH:MM`). The time picked is set on the radio.
+  Future<void> _pickHour(String now, Future<void> Function(String time) set) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: int.parse(now.substring(0, 2)), minute: int.parse(now.substring(3, 5))),
+      builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true), child: child!),
+    );
+    if (picked == null) return;
+    final time = '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+    await _change(() => set(time));
   }
 
   /// Why what is switched on saves nothing now, most telling first. A reason a later radio adds

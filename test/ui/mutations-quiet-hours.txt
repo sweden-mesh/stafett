@@ -1,0 +1,91 @@
+lib/src/app/lou_settings.dart
+----
+    if (!off && zone != null) await _setZone(zone);
+----
+
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+    if (!off && zone != null) await _setZone(zone);
+----
+    if (zone != null) await _setZone(zone);
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+    if (quiet?.from == null) return;
+----
+
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+    if (answer != 'OK') throw LouRefused(line, answer);
+----
+
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+    return hours == hours.roundToDouble() ? hours.round().toString() : hours.toString();
+----
+    return hours.round().toString();
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+    return hours == hours.roundToDouble() ? hours.round().toString() : hours.toString();
+----
+    return hours.toString();
+----
+test/app/lou_settings_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+            () => quiet.from != null ? _lou.setQuietHours(null, null) : _lou.setQuietHours(_quietFrom, _quietTo, zone: widget.zone()),
+----
+            () => _lou.setQuietHours(_quietFrom, _quietTo, zone: widget.zone()),
+----
+test/ui/lou_section_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+          on: quiet.from != null,
+          onTap: () => _change(
+            () => quiet.from != null
+----
+          on: true,
+          onTap: () => _change(
+            () => quiet.from != null
+----
+test/ui/lou_section_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+    if (picked == null) return;
+----
+    if (picked == null) return _change(() => set(now));
+----
+test/ui/lou_section_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+(time) => _lou.setQuietHours(time, quiet.to, zone: widget.zone())
+----
+(time) => _lou.setQuietHours(quiet.to, time, zone: widget.zone())
+----
+test/ui/lou_section_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+initialTime: TimeOfDay(hour: int.parse(now.substring(0, 2)), minute: int.parse(now.substring(3, 5))),
+----
+initialTime: TimeOfDay(hour: int.parse(now.substring(0, 2)), minute: 0),
+----
+test/ui/lou_section_test.dart

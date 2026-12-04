@@ -23,7 +23,9 @@ Future<(Console, LouSettings)> show(WidgetTester tester, LouPart part, {void Fun
   await tester.pumpWidget(
     MaterialApp(
       theme: StafettTheme.light,
-      home: Scaffold(body: SingleChildScrollView(child: LouSection(settings: lou, part: part))),
+      home: Scaffold(
+        body: SingleChildScrollView(child: LouSection(settings: lou, part: part, zone: () => const Duration(hours: 3))),
+      ),
     ),
   );
   return (console, lou);
@@ -99,6 +101,41 @@ void main() {
       expect(isOn(tester, 'quiet-app'), isFalse);
     });
 
+    testWidgets('the radio\'s silence at night is a switch that sets a night, with the phone\'s time zone first', (tester) async {
+      final (console, _) = await show(tester, LouPart.plain);
+      expect(find.text('No sound from the radio at night'), findsOneWidget);
+      expect(find.text('The radio sounds at any hour.'), findsOneWidget);
+      expect(find.byKey(const Key('quiet-from')), findsNothing);
+      await tap(tester, 'quiet-hours-switch');
+      expect(console.lines.take(2), ['set tz.offset 3', 'set quiet.hours 22:00-07:00']);
+      expect(isOn(tester, 'quiet-hours'), isTrue);
+      expect(find.text('From 22:00'), findsOneWidget);
+      expect(find.text('Until 07:00'), findsOneWidget);
+      expect(find.text('The radio is silent between these hours, by your phone\'s clock.'), findsOneWidget);
+      await tap(tester, 'quiet-hours-switch');
+      expect(console.lines, contains('set quiet.hours off'));
+      expect(isOn(tester, 'quiet-hours'), isFalse);
+      expect(find.byKey(const Key('quiet-from')), findsNothing);
+    });
+
+    testWidgets('each of the two hours opens the phone\'s clock at the hour it has, and the hour picked is set', (tester) async {
+      final (console, _) = await show(tester, LouPart.plain, setUp: (c) => c.quietHours = '21:30-06:15');
+      expect(find.text('From 21:30'), findsOneWidget);
+      await tester.tap(find.text('From 21:30'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TimePickerDialog>(find.byType(TimePickerDialog)).initialTime, const TimeOfDay(hour: 21, minute: 30));
+      await tester.tap(find.text('OK'));
+      await settle(tester);
+      expect(console.lines, containsAllInOrder(['set tz.offset 3', 'set quiet.hours 21:30-06:15']));
+      console.lines.clear();
+      await tester.tap(find.text('Until 06:15'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TimePickerDialog>(find.byType(TimePickerDialog)).initialTime, const TimeOfDay(hour: 6, minute: 15));
+      await tester.tap(find.text('Cancel'));
+      await settle(tester);
+      expect(console.lines, isEmpty, reason: 'nothing picked, nothing set');
+    });
+
     testWidgets('a radio without a part shows nothing of it', (tester) async {
       await show(tester, LouPart.plain, setUp: (c) => c.has = 'power');
       expect(find.text('Save the radio\'s battery'), findsOneWidget);
@@ -132,9 +169,10 @@ void main() {
           c.profile = 'recommended';
           c.switches = {'cpu': true, 'ble.sleep': true, 'ble.tune': true, 'light': true, 'idle': false, 'gps': false, 'lna.off': false};
           c.quietApp = 'on';
+          c.quietHours = '22:00-07:00';
           c.rounding = 500;
         });
-        tester.view.physicalSize = Size(390, part == LouPart.plain ? 620 : 1560);
+        tester.view.physicalSize = Size(390, part == LouPart.plain ? 780 : 1560);
         await tester.pump();
         await expectLater(find.byType(Scaffold), matchesGoldenFile('goldens/lou-${part.name}.png'));
       });

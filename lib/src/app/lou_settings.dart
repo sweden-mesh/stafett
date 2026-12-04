@@ -220,10 +220,32 @@ class LouSettings {
     await _readQuiet();
   }
 
-  /// [from] and [to] as `HH:MM`; both null switches the quiet hours off.
-  Future<void> setQuietHours(String? from, String? to) async {
-    await _ask('set quiet.hours ${from == null || to == null ? 'off' : '$from-$to'}');
+  /// [from] and [to] as `HH:MM`; both null switches the quiet hours off. The radio counts the
+  /// hours by its own clock and time zone, so with hours it is told the phone's [zone] first.
+  Future<void> setQuietHours(String? from, String? to, {Duration? zone}) async {
+    final off = from == null || to == null;
+    if (!off && zone != null) await _setZone(zone);
+    await _ask('set quiet.hours ${off ? 'off' : '$from-$to'}');
     await _readQuiet();
+  }
+
+  /// Tells the radio the phone's time zone when it has quiet hours: they are local hours, and the
+  /// zone changes with summer time and with travel. Does nothing without quiet hours.
+  Future<void> keepZone(Duration zone) async {
+    if (quiet?.from == null) return;
+    await _setZone(zone);
+  }
+
+  /// `1`, `-3.5`, `5.75`: hours east of UTC, as the radio's `set tz.offset` takes them.
+  static String zoneHours(Duration zone) {
+    final hours = zone.inMinutes / 60;
+    return hours == hours.roundToDouble() ? hours.round().toString() : hours.toString();
+  }
+
+  Future<void> _setZone(Duration zone) async {
+    final line = 'set tz.offset ${zoneHours(zone)}';
+    final answer = await _console(line);
+    if (answer != 'OK') throw LouRefused(line, answer);
   }
 
   /// Blocks the private messages of the contact whose key starts with [hex] (12 to 64 digits).

@@ -624,6 +624,25 @@
   "batteryHeldRepeat": "The radio passes messages on for others, so it listens all the time.",
   "quietWhileConnected": "No sound from the radio while Stafett is connected",
   "quietWhileConnectedWhat": "Your phone already tells you about a new message.",
+  "quietHours": "No sound from the radio at night",
+  "quietHoursOff": "The radio sounds at any hour.",
+  "quietHoursOn": "The radio is silent between these hours, by your phone's clock.",
+  "quietFrom": "From {time}",
+  "@quietFrom": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "quietUntil": "Until {time}",
+  "@quietUntil": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "radioRefused": "The radio did not change that. Try again.",
   "@@x-part-radio-extras-one-by-one": "Settings, behind the same fold as the radio's other details, for a radio with the lou additions: its battery switches one by one, when it switches itself off, and how exactly it says where it is.",
   "batteryOneByOne": "Battery saving, one by one",

@@ -706,7 +706,7 @@ class _Fact extends StatelessWidget {
 
 /// Something to tap that is not the main thing on the screen: underlined words at the margin.
 class _Link extends StatelessWidget {
-  const _Link(this.words, {required this.onTap});
+  const _Link(this.words, {super.key, required this.onTap});
 
   final String words;
   final VoidCallback onTap;

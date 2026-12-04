@@ -19,6 +19,9 @@ class Console {
   int lowBattery = 3300;
   int rounding = 0;
   String quietApp = 'off', quietHours = 'off';
+
+  /// The time zone the radio was last told, as it was written; null while it was told none.
+  String? zone;
   List<String> blocked = [];
   bool silent = false;
 
@@ -75,6 +78,10 @@ class Console {
       final v = line.substring(14);
       rounding = v == 'off' ? 0 : int.parse(v);
       return rounding == 0 ? '> off' : '> $rounding m';
+    }
+    if (line.startsWith('set tz.offset ')) {
+      zone = line.substring(14);
+      return 'OK';
     }
     if (line == 'get quiet') return '> app=$quietApp hours=$quietHours';
     if (line.startsWith('set quiet.app ')) return '> ${quietApp = line.substring(14)}';

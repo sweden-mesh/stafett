@@ -190,6 +190,45 @@ void main() {
       expect(lou.rounding, 500);
     });
 
+    test('quiet hours are set after the radio was told the phone\'s time zone', () async {
+      final (console, lou) = await settings();
+      await lou.setQuietHours('22:00', '07:00', zone: const Duration(hours: 1));
+      expect(console.lines.take(2), ['set tz.offset 1', 'set quiet.hours 22:00-07:00']);
+      expect(lou.quiet!.from, '22:00');
+    });
+
+    test('switching the hours off tells the radio no time zone', () async {
+      final (console, lou) = await settings();
+      await lou.setQuietHours(null, null, zone: const Duration(hours: 1));
+      expect(console.zone, isNull);
+    });
+
+    test('a time zone is written in hours, with halves and quarters, east and west', () {
+      expect(LouSettings.zoneHours(Duration.zero), '0');
+      expect(LouSettings.zoneHours(const Duration(hours: 2)), '2');
+      expect(LouSettings.zoneHours(const Duration(hours: -5)), '-5');
+      expect(LouSettings.zoneHours(const Duration(hours: 5, minutes: 30)), '5.5');
+      expect(LouSettings.zoneHours(const Duration(hours: 5, minutes: 45)), '5.75');
+      expect(LouSettings.zoneHours(const Duration(hours: -3, minutes: -30)), '-3.5');
+    });
+
+    test('a radio that will not take the time zone is not given the hours', () async {
+      final (console, lou) = await settings();
+      console.instead['set tz.offset 1'] = 'Error, must be from -12 to +14';
+      await expectLater(lou.setQuietHours('22:00', '07:00', zone: const Duration(hours: 1)), throwsA(isA<LouRefused>()));
+      expect(console.quietHours, 'off');
+    });
+
+    test('the time zone is kept right at a start only for a radio with quiet hours', () async {
+      final (console, lou) = await settings();
+      await lou.read();
+      await lou.keepZone(const Duration(hours: 2));
+      expect(console.zone, isNull, reason: 'no quiet hours: the radio\'s zone is not this app\'s to set');
+      await lou.setQuietHours('22:00', '07:00');
+      await lou.keepZone(const Duration(hours: 2));
+      expect(console.zone, '2');
+    });
+
     test('quiet hours with only one of the two times are switched off', () async {
       final (console, lou) = await settings();
       await lou.setQuietHours('22:00', null);
