@@ -1,0 +1,168 @@
+lib/src/app/lou_settings.dart
+----
+      if (at <= 0) return null;
+----
+      if (at <= 0) continue;
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+        if (!rxLevels.contains(value)) return null;
+----
+
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+      } else if (value == '0' || value == '1') {
+----
+      } else if (true) {
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+    return profile == null ? null : LouPower(profile: profile, switches: switches, rx: rx);
+----
+    return LouPower(profile: profile ?? 'off', switches: switches, rx: rx);
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+    if ((app != 'on' && app != 'off') || hours == null) return null;
+----
+    if (hours == null) return null;
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+    if (hours == 'off') return LouQuiet(whileApp: app == 'on');
+----
+    if (hours == 'off') return LouQuiet(whileApp: true);
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+    return match == null ? null : LouQuiet(whileApp: app == 'on', from: match.group(1), to: match.group(2));
+----
+    return LouQuiet(whileApp: app == 'on', from: match?.group(1), to: match?.group(2));
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+    if (has('privacy')) await
+----
+    if (true) await
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+  static int _millivolts(String value) => value == 'off' ? 0 : _number(value, ' mV');
+----
+  static int _millivolts(String value) => _number(value, ' mV');
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+    lowBattery = _millivolts(await _ask('set lowbatt ${millivolts == 0 ? 'off' : millivolts}'));
+----
+    lowBattery = _millivolts(await _ask('set lowbatt $millivolts'));
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+    rounding = _metres(await _ask('set pos.round ${metres == 0 ? 'off' : metres}'));
+----
+    await _ask('set pos.round ${metres == 0 ? 'off' : metres}');
+    rounding = metres;
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+    final where = latitude == null || longitude == null ? ''
+----
+    final where = latitude == null ? ''
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+    if (!value.startsWith('sent: ')) throw LouRefused(line, value);
+    return value.substring(6);
+----
+    return value.startsWith('sent: ') ? value.substring(6) : value;
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+    if (read == null) throw LouRefused(line, answer);
+    power = read;
+----
+    power = read ?? power;
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+    power = read;
+    await _quietly(_readStatus);
+----
+    power = read;
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+      final entry = LouBlocked.tryParse(await _ask('block show $n'));
+----
+      final entry = LouBlocked.tryParse('$n name x');
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+    if (value == null) throw LouRefused(line, answer);
+    return value;
+----
+    return value ?? answer;
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+    } on RadioException {
+      throw LouRefused(line, null);
+    }
+----
+    } on RadioException {
+      rethrow;
+    }
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+  Future<void> unblock(LouBlocked entry) => _block('block del ${entry.index}');
+----
+  Future<void> unblock(LouBlocked entry) => _block('block del 0${entry.index}');
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+    await _ask('set quiet.hours ${from == null || to == null ? 'off' : '$from-$to'}');
+----
+    await _ask('set quiet.hours ${from == null ? 'off' : '$from-$to'}');
+----
+test/app/lou_settings_test.dart
