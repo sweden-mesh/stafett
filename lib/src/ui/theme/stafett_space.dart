@@ -18,7 +18,7 @@ abstract final class Shape {
   static const double field = 24;
 
   /// The corner of a message bubble, of the menu behind the three dots, and of the top of the sheet
-  /// that offers "Message this person".
+  /// that offers "Message" and the name.
   static const double bubble = 16;
 
   /// The one corner of a bubble that says whose it is: the lower one on the writer's side, on the

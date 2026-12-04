@@ -210,8 +210,15 @@
   "problemGroupTwice": "The message went out twice and no other radio was heard passing it on. There may be none in reach.",
   "problemPersonOnce": "No answer came back to the message. The other radio may be off or out of reach.",
   "problemPersonTwice": "The message went out twice and no answer came back. The other radio may be off or out of reach.",
-  "@@x-part-message-this-person": "\"Message this person\", from a name in a channel.",
-  "messageThisPerson": "Message this person",
+  "@@x-part-message-this-person": "\"Message <name>\", from a name in a channel.",
+  "messagePerson": "Message {name}",
+  "@messagePerson": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "nobodyNamed": "Nobody named {name} is in the radio's list of people. A direct chat can start when the radio has heard theirs.",
   "@nobodyNamed": {
     "placeholders": {

@@ -237,7 +237,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   Navigator.of(sheet).pop();
                   _openDirect(found.single);
                 },
-                child: Text(strings.messageThisPerson),
+                child: Text(strings.messagePerson(name), maxLines: 1, overflow: TextOverflow.ellipsis),
               )
             else
               Text(
@@ -622,7 +622,7 @@ class _Theirs extends StatelessWidget {
   final bool last;
   final bool channel;
 
-  /// Opens "Message this person". Null where there is nobody to offer: a direct chat, or a channel
+  /// Opens "Message" and the name. Null where there is nobody to offer: a direct chat, or a channel
   /// message that carried no name.
   final VoidCallback? onPerson;
 
@@ -667,7 +667,7 @@ class _Theirs extends StatelessWidget {
     words = onPerson == null
         ? tappable
         : Semantics(
-            customSemanticsActions: {CustomSemanticsAction(label: strings.messageThisPerson): onPerson},
+            customSemanticsActions: {CustomSemanticsAction(label: strings.messagePerson(name ?? '')): onPerson},
             child: tappable,
           );
     return Padding(

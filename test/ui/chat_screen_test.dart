@@ -845,7 +845,7 @@ void main() {
       await tester.longPress(find.text(tall));
       await tester.pumpAndSettle();
       expect(tester.widget<Text>(find.byKey(const Key('sheet-name'))).data, tall, reason: 'the sheet says who it is about');
-      await tester.tap(find.widgetWithText(FilledButton, 'Message this person'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Message $tall'));
       await tester.pumpAndSettle();
       expect(find.descendant(of: find.byType(AppBar), matching: find.text(tall)), findsOneWidget);
       expect((await scene.store.conversation(ConversationId.contact(tallContact)))!.title, tall);
@@ -866,7 +866,7 @@ void main() {
       await tester.tap(picturesInList.at(pictures.indexWhere((p) => p.name == tall)));
       await tester.pumpAndSettle();
       expect(tester.widget<Text>(find.byKey(const Key('sheet-name'))).data, tall);
-      expect(find.widgetWithText(FilledButton, 'Message this person'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Message $tall'), findsOneWidget);
     });
 
     testWidgets('the sheet is a panel: a round top, the chat dimmed behind it, and "Cancel" closes it', (tester) async {
@@ -924,7 +924,7 @@ void main() {
         find.text('Nobody named $bog is in the radio\'s list of people. A direct chat can start when the radio has heard theirs.'),
         findsOneWidget,
       );
-      expect(find.text('Message this person'), findsNothing);
+      expect(find.textContaining('Message '), findsNothing);
       expect(find.widgetWithText(TextButton, 'Cancel'), findsOneWidget, reason: 'a way out is shown');
     });
 
@@ -944,7 +944,7 @@ void main() {
       await tester.longPress(find.text(hill));
       await tester.pumpAndSettle();
       expect(find.text('The radio has heard 2 people named $hill. Stafett cannot tell which of them wrote this.'), findsOneWidget);
-      expect(find.text('Message this person'), findsNothing);
+      expect(find.textContaining('Message '), findsNothing);
       expect(find.widgetWithText(TextButton, 'Cancel'), findsOneWidget, reason: 'a way out is shown');
       expect(await scene.store.conversations(), hasLength(1));
     });
@@ -957,12 +957,12 @@ void main() {
       final message = find.ancestor(of: find.text(tall), matching: find.byType(InkWell));
       expect(
         tester.getSemantics(message),
-        isSemantics(hasLongPressAction: true, customActions: [const CustomSemanticsAction(label: 'Message this person')]),
+        isSemantics(hasLongPressAction: true, customActions: [const CustomSemanticsAction(label: 'Message $tall')]),
       );
       final id = tester.getSemantics(message).id;
       tester.semantics.customAction(
         find.semantics.byPredicate((node) => node.id == id),
-        const CustomSemanticsAction(label: 'Message this person'),
+        const CustomSemanticsAction(label: 'Message $tall'),
       );
       await tester.pumpAndSettle();
       expect(tester.widget<Text>(find.byKey(const Key('sheet-name'))).data, tall);
@@ -975,7 +975,7 @@ void main() {
       await openChat(tester, scene, hill);
       await tester.longPress(find.text('Are you coming up to the mast tomorrow?'));
       await tester.pumpAndSettle();
-      expect(find.text('Message this person'), findsNothing);
+      expect(find.textContaining('Message '), findsNothing);
       expect(find.byKey(const Key('sheet-name')), findsNothing, reason: 'the only sheet here says how the message travelled');
     });
   });
@@ -1296,7 +1296,7 @@ void main() {
       await tester.pump();
       expect(tester.widget<Text>(find.byKey(const Key('way-title'))).data, 'How this message travelled');
       expect(tester.widget<Text>(find.byKey(const Key('way-0'))).data, '3 radios passed it on before it reached yours.');
-      expect(find.text('Message this person'), findsNothing, reason: 'that is the long press');
+      expect(find.textContaining('Message '), findsNothing, reason: 'that is the long press');
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('way-title')), findsNothing);
@@ -1362,7 +1362,7 @@ void main() {
         await openChat(tester, scene, '#vandring', mode: mode);
         await tester.longPress(find.text(lake));
         await tester.pump();
-        expect(find.text('Message this person'), findsOneWidget, reason: 'it is there at once, with no slide');
+        expect(find.text('Message $lake'), findsOneWidget, reason: 'it is there at once, with no slide');
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_message_person_${mode.name}.png'));
       });
 
