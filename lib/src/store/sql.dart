@@ -6,7 +6,7 @@
 library;
 
 /// The schema this code reads and writes.
-const int schemaVersion = 2;
+const int schemaVersion = 3;
 
 /// Asked at every open: without it SQLite does not hold a message to its conversation.
 const String sqlForeignKeysOn = 'PRAGMA foreign_keys = ON';
@@ -54,6 +54,12 @@ CREATE UNIQUE INDEX messages_incoming_once
   1: [
     // muted: 1 when the owner asked for no notifications from the conversation.
     'ALTER TABLE conversations ADD COLUMN muted INTEGER NOT NULL DEFAULT 0',
+  ],
+  2: [
+    // path: for an incoming message, the path length as the radio gave it (255 for a direct route,
+    //   else the hops it was passed on in the low 6 bits). Null for an outgoing message and for one
+    //   kept before this version.
+    'ALTER TABLE messages ADD COLUMN path INTEGER',
   ],
 };
 
@@ -106,17 +112,17 @@ const String sqlDeleteConversation = 'DELETE FROM conversations WHERE id = ?';
 
 // Messages.
 
-const String _messageColumns = 'id, conversation, outgoing, text, sender_name, sender_time, local_time, state, attempts';
+const String _messageColumns = 'id, conversation, outgoing, text, sender_name, sender_time, local_time, state, attempts, path';
 
 /// Args: conversation, sender name, sender time, text. A row when the incoming message is already kept.
 const String sqlFindIncoming =
     'SELECT id FROM messages '
     'WHERE outgoing = 0 AND conversation = ? AND sender_name = ? AND sender_time = ? AND text = ?';
 
-/// Args: conversation, text, sender name, sender time, local time.
+/// Args: conversation, text, sender name, sender time, local time, path length.
 const String sqlInsertIncoming =
-    'INSERT INTO messages (conversation, outgoing, text, sender_name, sender_time, local_time) '
-    'VALUES (?, 0, ?, ?, ?, ?)';
+    'INSERT INTO messages (conversation, outgoing, text, sender_name, sender_time, local_time, path) '
+    'VALUES (?, 0, ?, ?, ?, ?, ?)';
 
 /// Args: outbox id.
 const String sqlFindOutgoing = 'SELECT id FROM messages WHERE outbox_id = ?';

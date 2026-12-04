@@ -107,6 +107,7 @@ class MemoryChatStore implements ChatStore {
         localTime: at,
         state: null,
         attempts: 0,
+        pathLength: message.pathLength,
     );
     kept.lastMessageAt = at.millisecondsSinceEpoch;
     kept.unread++;
@@ -149,6 +150,7 @@ class MemoryChatStore implements ChatStore {
     localTime: old.localTime,
     state: state ?? old.state,
     attempts: attempts ?? old.attempts,
+    pathLength: old.pathLength,
   );
 
   void _restate(int id, DeliveryState state, int attempts) {

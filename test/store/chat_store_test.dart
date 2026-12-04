@@ -156,8 +156,8 @@ void main() {
   });
 
   group('the schema', () {
-    test('is version 2, and a new database gets exactly its tables and indexes', () async {
-      expect(schemaVersion, 2);
+    test('is version 3, and a new database gets exactly its tables and indexes', () async {
+      expect(schemaVersion, 3);
       final db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath, options: OpenDatabaseOptions(singleInstance: false));
       for (final statement in migration(0, schemaVersion)) {
         await db.execute(statement);
@@ -179,13 +179,14 @@ void main() {
       expect(migration(1, 2), schemaSteps[1]);
       expect(migration(0, 2), [...schemaSteps[0]!, ...schemaSteps[1]!]);
       expect(migration(1, 1), isEmpty);
+      expect(migration(2, 3), schemaSteps[2]);
       expect(migration(2, 2), isEmpty);
       expect(migration(0, 0), isEmpty);
     });
 
     test('a step that is not written, and a database newer than the app, are errors', () {
-      expect(() => migration(2, 3), throwsStateError);
-      expect(() => migration(0, 3), throwsStateError);
+      expect(() => migration(3, 4), throwsStateError);
+      expect(() => migration(0, 4), throwsStateError);
       expect(() => migration(2, 1), throwsStateError);
     });
 
@@ -194,6 +195,7 @@ void main() {
       expect(first, isNot(contains('muted')));
       expect(first, contains('unread INTEGER NOT NULL DEFAULT 0\n)'));
       expect(schemaSteps[1], ['ALTER TABLE conversations ADD COLUMN muted INTEGER NOT NULL DEFAULT 0']);
+      expect(schemaSteps[2], ['ALTER TABLE messages ADD COLUMN path INTEGER'], reason: 'a column that may be empty: old messages keep none');
     });
 
     test('the database itself refuses a second copy of an incoming message, and a message without its conversation', () async {
@@ -202,10 +204,10 @@ void main() {
       for (final statement in migration(0, schemaVersion)) {
         await db.execute(statement);
       }
-      await expectLater(db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 2]), throwsA(isA<DatabaseException>()));
+      await expectLater(db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 2, 0]), throwsA(isA<DatabaseException>()));
       await db.execute(sqlUpsertConversation, [adaId.value, 'Ada']);
-      await db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 2]);
-      await expectLater(db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 3]), throwsA(isA<DatabaseException>()));
+      await db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 2, 0]);
+      await expectLater(db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 3, 0]), throwsA(isA<DatabaseException>()));
       await db.rawInsert(sqlInsertOutgoing, [adaId.value, 'hej', 1, 2, 'sent', 1, 1]);
       await db.rawInsert(sqlInsertOutgoing, [adaId.value, 'hej', 1, 2, 'sent', 1, 2]);
       await expectLater(db.rawInsert(sqlInsertOutgoing, [adaId.value, 'hej', 1, 2, 'sent', 1, 2]), throwsA(isA<DatabaseException>()));
@@ -278,7 +280,7 @@ void main() {
       await store.close();
     });
 
-    test('a file from version 1 is taken to version 2 with everything in it, and nothing muted', () async {
+    test('a file from version 1 is taken to this version with everything in it, nothing muted, and no route known', () async {
       final old = await databaseFactoryFfi.openDatabase(
         path,
         options: OpenDatabaseOptions(
@@ -292,7 +294,10 @@ void main() {
         ),
       );
       await old.execute('INSERT INTO conversations (id, title, last_message_at, unread) VALUES (?, ?, ?, ?)', [adaId.value, 'Ada', 5000, 2]);
-      await old.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 5000]);
+      await old.execute(
+        'INSERT INTO messages (conversation, outgoing, text, sender_name, sender_time, local_time) VALUES (?, 0, ?, ?, ?, ?)',
+        [adaId.value, 'hej', '', 1, 5000],
+      );
       await old.execute(sqlPutSetting, ['a', 'b']);
       await old.close();
 
@@ -303,11 +308,12 @@ void main() {
       expect(kept.lastMessageAt, DateTime.fromMillisecondsSinceEpoch(5000));
       expect(kept.muted, isFalse);
       expect((await store.messages(adaId)).single.text, 'hej');
+      expect((await store.messages(adaId)).single.route, isNull, reason: 'kept before the route was');
       expect(await store.setting('a'), 'b');
       await store.setMuted(adaId, muted: true);
       await store.close();
       final db = await databaseFactoryFfi.openDatabase(path, options: OpenDatabaseOptions(singleInstance: false));
-      expect(await db.getVersion(), 2);
+      expect(await db.getVersion(), schemaVersion);
       await db.close();
       final again = await open();
       expect((await again.conversation(adaId))!.muted, isTrue, reason: 'kept across a restart');

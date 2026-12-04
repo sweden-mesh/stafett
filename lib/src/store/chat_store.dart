@@ -112,6 +112,7 @@ class StoredMessage {
     required this.localTime,
     required this.state,
     required this.attempts,
+    this.pathLength,
   });
 
   /// Counts up in the order the messages were stored.
@@ -136,6 +137,18 @@ class StoredMessage {
 
   /// The times the radio sent an outgoing message.
   final int attempts;
+
+  /// How an incoming message came, as the radio gave it: see [route]. Null for an outgoing message
+  /// and for one kept before this was kept.
+  final int? pathLength;
+
+  /// How an incoming message came: -1 along a route the radios had learned, else the number of
+  /// radios that passed it on (0: straight from the sender's radio). Null when it is not known.
+  int? get route => switch (pathLength) {
+    null => null,
+    0xFF => -1,
+    final length => length & 63,
+  };
 
   @override
   String toString() => 'StoredMessage($id, ${outgoing ? 'out, ${state?.name}' : 'in'})';

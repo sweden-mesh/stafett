@@ -116,6 +116,19 @@ void storeRules(String name, Future<ChatStore> Function(DateTime Function() now)
       expect((await store.messages(pratId)).single.senderName, isNull);
     });
 
+    test('how an incoming message came is kept: the radios that passed it on, or a learned route; an outgoing one has none', () async {
+      await store.addIncoming(pratId, onChannel('rakt', pathLength: 0), title: '#prat');
+      await store.addIncoming(pratId, onChannel('via tre', time: 1001, pathLength: 3), title: '#prat');
+      // Two bytes for each hop: the count is in the low six bits.
+      await store.addIncoming(pratId, onChannel('via två', time: 1002, pathLength: 0x42), title: '#prat');
+      await store.addIncoming(adaId, direct('känd väg'), title: 'Ada');
+      await store.addOutgoing(adaId, out(1, 'ut'), title: 'Ada');
+      expect((await store.messages(pratId)).map((m) => m.route), [0, 3, 2]);
+      expect((await store.messages(adaId)).map((m) => m.route), [-1, null]);
+      await store.updateOutgoing(out(1, 'ut', state: DeliveryState.sent, attempts: 1));
+      expect((await store.messages(adaId)).last.route, isNull);
+    });
+
     test('an incoming message that comes again is stored once and counted once', () async {
       expect(await store.addIncoming(pratId, onChannel('hallå'), title: '#prat'), isTrue);
       clock.tick();
