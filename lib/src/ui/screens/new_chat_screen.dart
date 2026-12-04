@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/app_state.dart';
 import '../../firstrun/nearby_hello.dart';
+import '../../radio/group_link.dart';
 import '../../radio/channel_list.dart';
 import '../../radio/contact.dart';
 import '../../radio/radio_exception.dart';
@@ -46,7 +47,12 @@ class NewChatScreen extends StatefulWidget {
 class _NewChatScreenState extends State<NewChatScreen> {
   final TextEditingController _channelName = TextEditingController();
   final TextEditingController _search = TextEditingController();
+  final TextEditingController _privateName = TextEditingController();
+  final TextEditingController _privateKey = TextEditingController();
   String? _joinFault;
+
+  /// Whether [_joinFault] is about the private group's part: it is shown where it belongs.
+  bool _faultIsPrivate = false;
   bool _joining = false;
 
   /// What became of the last "Tell people nearby I am here". Null before any.
@@ -58,6 +64,8 @@ class _NewChatScreenState extends State<NewChatScreen> {
   @override
   void dispose() {
     _channelName.dispose();
+    _privateName.dispose();
+    _privateKey.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -75,15 +83,47 @@ class _NewChatScreenState extends State<NewChatScreen> {
   Future<void> _join() async {
     if (_joining) return;
     if (ChannelList.hashtagName(_channelName.text) == null) {
-      setState(() => _joinFault = strings.channelNameBad);
+      setState(() {
+        _joinFault = strings.channelNameBad;
+        _faultIsPrivate = false;
+      });
       return;
     }
     setState(() {
       _joining = true;
       _joinFault = null;
+      _faultIsPrivate = false;
     });
     try {
       final slot = await _app.channels.joinHashtag(_channelName.text);
+      await _open(ConversationId.channel(slot), slot.name);
+    } on RadioNoRoom {
+      _joinFault = strings.channelsFull;
+    } on RadioException {
+      _joinFault = strings.radioNoAnswer;
+    } finally {
+      if (mounted) setState(() => _joining = false);
+    }
+  }
+
+  /// A private group: from a pasted link in the name field, or from the name and the key.
+  Future<void> _joinPrivate() async {
+    if (_joining) return;
+    final group = GroupLink.tryParse(_privateName.text) ?? GroupLink.fromParts(_privateName.text, _privateKey.text);
+    if (group == null) {
+      setState(() {
+        _joinFault = strings.privateBad;
+        _faultIsPrivate = true;
+      });
+      return;
+    }
+    setState(() {
+      _joining = true;
+      _joinFault = null;
+      _faultIsPrivate = true;
+    });
+    try {
+      final slot = await _app.channels.joinPrivate(group);
       await _open(ConversationId.channel(slot), slot.name);
     } on RadioNoRoom {
       _joinFault = strings.channelsFull;
@@ -236,12 +276,63 @@ class _NewChatScreenState extends State<NewChatScreen> {
               ],
             ),
           ),
-        ],
-        if (fault != null)
-          Padding(
+          if (fault != null && !_faultIsPrivate)
+            Padding(
             padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, 0),
-            child: Text(fault, style: StafettType.metaBold.copyWith(color: colors.warning)),
+            child: Text(fault, key: const Key('join-fault'), style: StafettType.metaBold.copyWith(color: colors.warning)),
           ),
+          _Heading(strings.joinPrivate),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.m, 0, Space.m, Space.s + Space.xs),
+            child: Text(
+              strings.joinPrivateWhat,
+              key: const Key('private-what'),
+              style: StafettType.meta.copyWith(color: colors.inkMuted),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.m),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  label: strings.privateNameLabel,
+                  child: TextField(
+                    key: const Key('private-name'),
+                    controller: _privateName,
+                    autocorrect: false,
+                    textInputAction: TextInputAction.next,
+                    decoration: InputDecoration(hintText: strings.privateNameHint),
+                  ),
+                ),
+                const SizedBox(height: Space.s),
+                Semantics(
+                  label: strings.privateKeyLabel,
+                  child: TextField(
+                    key: const Key('private-key'),
+                    controller: _privateKey,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _joinPrivate(),
+                    decoration: InputDecoration(hintText: strings.privateKeyHint),
+                  ),
+                ),
+                const SizedBox(height: Space.s),
+                OutlinedButton(
+                  key: const Key('private-join'),
+                  onPressed: _joining ? null : _joinPrivate,
+                  child: Text(strings.joinPrivateButton),
+                ),
+              ],
+            ),
+          ),
+          if (fault != null && _faultIsPrivate)
+            Padding(
+            padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, 0),
+            child: Text(fault, key: const Key('join-fault'), style: StafettType.metaBold.copyWith(color: colors.warning)),
+          ),
+        ],
       ],
     );
   }

@@ -1267,6 +1267,78 @@ void main() {
       expect((await scene.store.conversations()).single.title, '#fiske');
     });
 
+    group('a private group', () {
+      // An invented key: no real group's.
+      const hexKey = '000102030405060708090a0b0c0d0e0f';
+      final keyBytes = List<int>.generate(16, (i) => i);
+
+      /// A radio that takes a new group, and the frames that set one.
+      Future<(Scene, List<List<int>>)> taking(WidgetTester tester) async {
+        final scene = await really(tester, () => Scene.open());
+        final sets = <List<int>>[];
+        final answer = scene.bench.link.onSend!;
+        scene.bench.link.onSend = (f) {
+          if (f[0] != cmdSetChannel) return answer(f);
+          sets.add(f);
+          scene.bench.radio.slots[f[1]] = channelFrame(f[1], utf8.decode(f.sublist(2, f.indexOf(0, 2))), secret: f.sublist(34, 50));
+          return [ok];
+        };
+        await opened(tester, scene: scene, people: false);
+        await tester.dragUntilVisible(find.byKey(const Key('private-join')), find.byType(ListView), const Offset(0, -200));
+        await tester.pumpAndSettle();
+        return (scene, sets);
+      }
+
+      Future<void> press(WidgetTester tester) async {
+        await tester.ensureVisible(find.byKey(const Key('private-join')));
+        await tester.tap(find.byKey(const Key('private-join')));
+        for (var i = 0; i < 3; i++) {
+          await really(tester, pumpEventQueue);
+        }
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('its name and key typed by hand set it on the radio with that key, and open it', (tester) async {
+        final (scene, sets) = await taking(tester);
+        await tester.enterText(find.byKey(const Key('private-name')), 'Family');
+        await tester.enterText(find.byKey(const Key('private-key')), hexKey);
+        await press(tester);
+        expect(sets.single.sublist(34), keyBytes, reason: 'the key as typed, not one made from the name');
+        expect(utf8.decode(sets.single.sublist(2, 8)), 'Family');
+        expect(find.descendant(of: find.byType(AppBar), matching: find.text('Family')), findsOneWidget);
+        expect((await scene.store.conversations()).single.title, 'Family');
+      });
+
+      testWidgets('a pasted link is enough: the key field can stay empty', (tester) async {
+        final (_, sets) = await taking(tester);
+        await tester.enterText(find.byKey(const Key('private-name')), 'meshcore://channel/add?name=Cabin%20crew&secret=$hexKey');
+        await press(tester);
+        expect(sets.single.sublist(34), keyBytes);
+        expect(find.descendant(of: find.byType(AppBar), matching: find.text('Cabin crew')), findsOneWidget);
+      });
+
+      testWidgets('what is no name and key is said, and nothing is sent', (tester) async {
+        final (scene, sets) = await taking(tester);
+        final sent = scene.bench.link.sent.length;
+        await tester.enterText(find.byKey(const Key('private-name')), 'Family');
+        await tester.enterText(find.byKey(const Key('private-key')), '1234');
+        await press(tester);
+        expect(find.text('That is not a name and a key. The key is 32 letters and digits (0 to 9 and a to f), and the name is at most 31 letters.'), findsOneWidget);
+        expect(sets, isEmpty);
+        expect(scene.bench.link.sent, hasLength(sent));
+        expect(find.byType(NewChatScreen), findsOneWidget);
+      });
+
+      testWidgets('the part says what a private group is and that a scanned code opens here; people get no such part', (tester) async {
+        await taking(tester);
+        expect(tester.widget<Text>(find.byKey(const Key('private-what'))).data, contains('Only people who have the key can read it.'));
+        expect(tester.widget<Text>(find.byKey(const Key('private-what'))).data, contains('phone\'s camera'));
+        await tester.pumpWidget(const SizedBox());
+        await opened(tester);
+        expect(find.byKey(const Key('private-name')), findsNothing);
+      });
+    });
+
     testWidgets('a name that is no group name is said, and nothing is sent', (tester) async {
       final scene = await opened(tester, people: false);
       final sent = scene.bench.link.sent.length;
@@ -1297,7 +1369,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('channel-name')), 'fiske');
       await pressJoin(tester);
       expect(find.text('The radio did not answer. Check that it is connected, then try again.'), findsOneWidget);
-      expect(tester.widget<OutlinedButton>(find.byType(OutlinedButton)).onPressed, isNotNull);
+      expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Join')).onPressed, isNotNull);
     });
 
     testWidgets('the fault of one try is gone at the next', (tester) async {

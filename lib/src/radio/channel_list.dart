@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 
 import '../../connector/meshcore_protocol.dart';
 import 'device_info.dart';
+import 'group_link.dart';
 import 'radio_exception.dart';
 import 'radio_session.dart';
 
@@ -29,7 +30,9 @@ class ChannelSlot {
     required this.isEmpty,
     required this.hash,
     required this.id,
-  });
+    this.isPrivate = false,
+    Uint8List? secret,
+  }) : _secret = secret;
 
   static const int frameLength = 50;
 
@@ -47,6 +50,24 @@ class ChannelSlot {
   /// secret cannot be worked out from it.
   final String id;
 
+  /// A group that is entered with a key, not by a name anyone can type: its name has no `#`, and
+  /// it is not MeshCore's "Public", whose key everybody has.
+  final bool isPrivate;
+
+  /// The key of MeshCore's public group, the same on every radio.
+  static const List<int> publicGroupSecret = [
+    0x8b, 0x33, 0x87, 0xe9, 0xc5, 0xcd, 0xea, 0x6a, 0xc9, 0xe5, 0xed, 0xba, 0xa1, 0x15, 0xcd, 0x72,
+  ];
+
+  final Uint8List? _secret;
+
+  /// The group as it can be handed to someone else: its name and key. Only for a private group,
+  /// and only for showing its code on the owner's own screen. The key goes nowhere else.
+  GroupLink? get invitation {
+    final secret = _secret;
+    return isPrivate && secret != null ? GroupLink.fromParts(name, base64.encode(secret)) : null;
+  }
+
   /// Throws [RadioBadFrame] when [frame] is too short.
   static ChannelSlot parse(Uint8List frame) {
     if (frame.length < frameLength) throw RadioBadFrame('channel info', frame.length, frameLength);
@@ -57,7 +78,17 @@ class ChannelSlot {
       isEmpty: name.isEmpty && frame.sublist(34, 50).every((b) => b == 0),
       hash: sha256.convert(frame.sublist(34, 50)).bytes[0],
       id: sha256.convert(frame.sublist(34, 50)).toString().substring(0, 16),
+      isPrivate: name.isNotEmpty && !name.startsWith('#') && !_same(frame.sublist(34, 50), publicGroupSecret),
+      secret: Uint8List.fromList(frame.sublist(34, 50)),
     );
+  }
+
+  static bool _same(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   @override
@@ -123,11 +154,18 @@ class ChannelList {
   /// When a slot holds the channel already, that slot is given and nothing is sent. Throws
   /// [ArgumentError] when [typed] is no hashtag name, [RadioNoRoom] when no slot is empty, and a
   /// [RadioException] when the radio fails; [slots] is then as it was.
-  Future<ChannelSlot> joinHashtag(String typed) async {
+  Future<ChannelSlot> joinHashtag(String typed) {
     final name = hashtagName(typed);
     if (name == null) throw ArgumentError.value(typed, 'typed', 'not a hashtag channel name');
+    return _join(name, Uint8List.fromList(sha256.convert(utf8.encode(name)).bytes.sublist(0, 16)));
+  }
+
+  /// Joins a private group from its name and key, in a free slot. One the radio already has (the
+  /// same key) is returned as it is, under the name it has there.
+  Future<ChannelSlot> joinPrivate(GroupLink group) => _join(group.name, group.secret);
+
+  Future<ChannelSlot> _join(String name, Uint8List secret) async {
     if (!session.isStarted) throw const RadioNotStarted();
-    final secret = Uint8List.fromList(sha256.convert(utf8.encode(name)).bytes.sublist(0, 16));
     final id = sha256.convert(secret).toString().substring(0, 16);
     for (final slot in _slots) {
       if (!slot.isEmpty && slot.id == id) return slot;
