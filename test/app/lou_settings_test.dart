@@ -103,6 +103,30 @@ void main() {
       expect(lou.power, isNotNull);
     });
 
+    test('the battery is low from the radio\'s own warning voltage down, and not at it', () async {
+      for (final (battery, low) in [(3900, false), (3500, false), (3499, true), (3301, true)]) {
+        final (_, lou) = await settings(setUp: (c) => c.battery = battery);
+        await lou.read();
+        expect(lou.batteryNow, battery);
+        expect(lou.batteryWarnFrom, 3500);
+        expect(lou.batteryLow, low, reason: '$battery mV');
+      }
+    });
+
+    test('a radio with no battery fitted, or with the power-off off, is not warned about', () async {
+      final (_, none) = await settings(setUp: (c) => c.battery = 0);
+      await none.read();
+      expect(none.batteryLow, isFalse);
+      final (_, off) = await settings(setUp: (c) => c
+        ..lowBattery = 0
+        ..battery = 3100);
+      await off.read();
+      expect(off.batteryNow, isNull);
+      expect(off.batteryLow, isFalse);
+      final (_, unread) = await settings();
+      expect(unread.batteryLow, isFalse);
+    });
+
     test('a low-battery power-off that is off reads as 0', () async {
       final (_, lou) = await settings(setUp: (c) => c.lowBattery = 0);
       await lou.read();

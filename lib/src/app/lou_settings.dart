@@ -142,8 +142,14 @@ class LouSettings {
   /// The voltage under which the radio powers itself off, in millivolts; 0 when that is off.
   int? lowBattery;
 
-  /// The warning starts this far above [lowBattery] (docs/companion-lou.md).
-  static const int lowBatteryWarnAbove = 200;
+  /// What the battery had when the settings were read, and the voltage from which the radio
+  /// counts it as low, both in millivolts; null when the radio said neither (the power-off is off).
+  int? batteryNow;
+  int? batteryWarnFrom;
+
+  /// True when the battery was under the radio's own warning voltage at the last read. A radio
+  /// with no battery fitted reads 0 and is not warned about.
+  bool get batteryLow => batteryNow != null && batteryWarnFrom != null && batteryNow! > 0 && batteryNow! < batteryWarnFrom!;
 
   /// Metres the shared position is rounded to; 0 for exact.
   int? rounding;
@@ -186,7 +192,7 @@ class LouSettings {
   /// Reads every part the radio has. A part the radio does not answer for stays as it was.
   Future<void> read() async {
     if (has('power')) await _quietly(_readPower);
-    if (has('lowbatt')) await _quietly(() async => lowBattery = _millivolts(await _ask('get lowbatt')));
+    if (has('lowbatt')) await _quietly(_readLowBattery);
     if (has('privacy')) await _quietly(() async => rounding = _metres(await _ask('get pos.round')));
     if (has('quiet')) await _quietly(() async => quiet = LouQuiet.tryParse(await _ask('get quiet')) ?? quiet);
     if (has('block')) await _quietly(_readBlocked);
@@ -280,6 +286,16 @@ class LouSettings {
     power = read;
     await _quietly(_readStatus);
     _tell();
+  }
+
+  /// `3300 mV (battery 3900 mV, warn from 3500 mV)`: the power-off voltage, and with it what
+  /// the battery has now and from where the radio counts it as low. `off` says neither.
+  Future<void> _readLowBattery() async {
+    final value = await _ask('get lowbatt');
+    lowBattery = _millivolts(value);
+    final now = RegExp(r'battery (\d+) mV, warn from (\d+) mV').firstMatch(value);
+    batteryNow = now == null ? null : int.parse(now.group(1)!);
+    batteryWarnFrom = now == null ? null : int.parse(now.group(2)!);
   }
 
   Future<void> _readPower() async {

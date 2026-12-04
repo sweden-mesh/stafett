@@ -643,6 +643,16 @@
       }
     }
   },
+  "radioBatteryLow": "The radio's battery is nearly empty. Charge it soon, or the radio switches itself off.",
+  "alarmHeading": "Alarm",
+  "alarmWhat": "For an emergency. Everyone nearby who has the group #sos sees it, with your name. Your position goes with it only if your radio knows it.",
+  "alarmHold": "Hold for 3 seconds to send an alarm",
+  "alarmSent": "The alarm went out.",
+  "alarmAllClear": "Send that all is well again",
+  "alarmAllClearSent": "The all-clear went out.",
+  "alarmTooSoon": "An alarm went out less than a minute ago. Wait a little, then hold again.",
+  "alarmNotSent": "The alarm did not go out. Check that the radio is connected, then hold again.",
+  "alarmTestBuild": "This is a test build of Stafett, so no alarm is sent from it.",
   "radioRefused": "The radio did not change that. Try again.",
   "@@x-part-radio-extras-one-by-one": "Settings, behind the same fold as the radio's other details, for a radio with the lou additions: its battery switches one by one, when it switches itself off, and how exactly it says where it is.",
   "batteryOneByOne": "Battery saving, one by one",

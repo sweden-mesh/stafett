@@ -1,0 +1,31 @@
+lib/src/app/lou_settings.dart
+----
+batteryNow! > 0 && batteryNow! < batteryWarnFrom!;
+----
+batteryNow! < batteryWarnFrom!;
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+batteryNow! > 0 && batteryNow! < batteryWarnFrom!;
+----
+batteryNow! > 0 && batteryNow! <= batteryWarnFrom!;
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+    batteryNow = now == null ? null : int.parse(now.group(1)!);
+----
+    batteryNow = now == null ? null : int.parse(now.group(2)!);
+----
+test/app/lou_settings_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+      if (_lou.batteryLow) ...[
+----
+      if (!_lou.batteryLow) ...[
+----
+test/ui/lou_section_test.dart

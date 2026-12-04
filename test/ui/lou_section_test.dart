@@ -9,7 +9,7 @@ import 'first_run_support.dart' show settle;
 import 'support.dart';
 
 /// The section over a scripted lou radio whose settings were read once, as the app does at a start.
-Future<(Console, LouSettings)> show(WidgetTester tester, LouPart part, {void Function(Console)? setUp}) async {
+Future<(Console, LouSettings)> show(WidgetTester tester, LouPart part, {void Function(Console)? setUp, bool armed = true}) async {
   late Console console;
   late LouSettings lou;
   await tester.runAsync(() async {
@@ -24,7 +24,9 @@ Future<(Console, LouSettings)> show(WidgetTester tester, LouPart part, {void Fun
     MaterialApp(
       theme: StafettTheme.light,
       home: Scaffold(
-        body: SingleChildScrollView(child: LouSection(settings: lou, part: part, zone: () => const Duration(hours: 3))),
+        body: SingleChildScrollView(
+          child: LouSection(settings: lou, part: part, zone: () => const Duration(hours: 3), alarmArmed: armed),
+        ),
       ),
     ),
   );
@@ -136,6 +138,15 @@ void main() {
       expect(console.lines, isEmpty, reason: 'nothing picked, nothing set');
     });
 
+    testWidgets('a battery under the radio\'s warning voltage is said first, and a good one is not mentioned', (tester) async {
+      await show(tester, LouPart.plain, setUp: (c) => c.battery = 3420);
+      final warning = find.text('The radio\'s battery is nearly empty. Charge it soon, or the radio switches itself off.');
+      expect(warning, findsOneWidget);
+      expect(tester.getTopLeft(warning).dy, lessThan(tester.getTopLeft(find.text('Save the radio\'s battery')).dy));
+      await show(tester, LouPart.plain);
+      expect(find.byKey(const Key('battery-low')), findsNothing);
+    });
+
     testWidgets('a radio without a part shows nothing of it', (tester) async {
       await show(tester, LouPart.plain, setUp: (c) => c.has = 'power');
       expect(find.text('Save the radio\'s battery'), findsOneWidget);
@@ -143,7 +154,7 @@ void main() {
     });
 
     testWidgets('a radio with neither shows nothing at all', (tester) async {
-      await show(tester, LouPart.plain, setUp: (c) => c.has = 'sos');
+      await show(tester, LouPart.plain, setUp: (c) => c.has = 'block');
       expect(find.byType(Text), findsNothing);
     });
 
@@ -161,6 +172,98 @@ void main() {
     });
   });
 
+  group('the alarm', () {
+    // The count starts a tenth of a second after the finger lands: until then it could be the
+    // start of a scroll.
+    const heldLongEnough = Duration(milliseconds: 3150);
+
+    /// A finger down on the control for [span], then up.
+    Future<void> hold(WidgetTester tester, Duration span) async {
+      final finger = await tester.startGesture(tester.getCenter(find.byKey(const Key('alarm-hold'))));
+      await tester.pump();
+      await tester.pump(span);
+      await finger.up();
+      await settle(tester);
+    }
+
+    testWidgets('is offered on a radio that can send one, and on no other', (tester) async {
+      await show(tester, LouPart.plain);
+      expect(find.text('Alarm'), findsOneWidget);
+      expect(find.text('Hold for 3 seconds to send an alarm'), findsOneWidget);
+      expect(find.byKey(const Key('alarm-said')), findsNothing);
+      expect(find.byKey(const Key('alarm-all-clear')), findsNothing);
+      await show(tester, LouPart.plain, setUp: (c) => c.has = 'power,quiet');
+      expect(find.byKey(const Key('alarm-hold')), findsNothing);
+    });
+
+    testWidgets('a tap, and a hold that is let go a moment early, send nothing', (tester) async {
+      final (console, _) = await show(tester, LouPart.plain);
+      await tester.tap(find.byKey(const Key('alarm-hold')));
+      await settle(tester);
+      await hold(tester, const Duration(milliseconds: 2900));
+      await tester.pump(const Duration(seconds: 5));
+      await settle(tester);
+      expect(console.lines, isEmpty);
+      expect(find.byKey(const Key('alarm-said')), findsNothing);
+    });
+
+    testWidgets('held for 3 seconds it sends one alarm, says so, and offers the all-clear', (tester) async {
+      final (console, _) = await show(tester, LouPart.plain);
+      await hold(tester, heldLongEnough);
+      expect(console.lines, ['sos'], reason: 'no position: this app has none to give');
+      expect(find.text('The alarm went out.'), findsOneWidget);
+      await tester.tap(find.text('Send that all is well again'));
+      await settle(tester);
+      expect(console.lines, ['sos', 'sos clear']);
+      expect(find.text('The all-clear went out.'), findsOneWidget);
+      expect(find.byKey(const Key('alarm-all-clear')), findsNothing, reason: 'there is no alarm out to clear');
+    });
+
+    testWidgets('a hold that goes on past the 3 seconds still sends once', (tester) async {
+      final (console, _) = await show(tester, LouPart.plain);
+      await hold(tester, const Duration(seconds: 8));
+      expect(console.lines, ['sos']);
+    });
+
+    testWidgets('the radio\'s one alarm a minute is said plainly, and the all-clear is not offered for an alarm that did not go', (tester) async {
+      final (console, _) = await show(tester, LouPart.plain);
+      console.instead['sos'] = 'Error, sent less than a minute ago, wait 42 s';
+      await hold(tester, heldLongEnough);
+      expect(find.text('An alarm went out less than a minute ago. Wait a little, then hold again.'), findsOneWidget);
+      expect(find.byKey(const Key('alarm-all-clear')), findsNothing);
+    });
+
+    testWidgets('an alarm that did not go out for another reason says what to check', (tester) async {
+      final (console, _) = await show(tester, LouPart.plain);
+      console.instead['sos'] = 'Error, not sent';
+      await hold(tester, heldLongEnough);
+      expect(find.text('The alarm did not go out. Check that the radio is connected, then hold again.'), findsOneWidget);
+    });
+
+    testWidgets('an all-clear that did not go leaves the alarm out, to be cleared again', (tester) async {
+      final (console, _) = await show(tester, LouPart.plain);
+      await hold(tester, heldLongEnough);
+      console.instead['sos clear'] = 'Error, not sent';
+      await tester.tap(find.text('Send that all is well again'));
+      await settle(tester);
+      expect(find.byKey(const Key('alarm-all-clear')), findsOneWidget);
+    });
+
+    testWidgets('a build for testing sends nothing and says why', (tester) async {
+      final (console, _) = await show(tester, LouPart.plain, armed: false);
+      await hold(tester, heldLongEnough);
+      expect(console.lines, isEmpty);
+      expect(find.text('This is a test build of Stafett, so no alarm is sent from it.'), findsOneWidget);
+      expect(find.byKey(const Key('alarm-all-clear')), findsNothing);
+    });
+
+    testWidgets('the section is not armed unless it is told to be: the tests run in a build for testing', (tester) async {
+      late LouSettings lou;
+      await tester.runAsync(() async => (_, lou) = await settings());
+      expect(LouSection(settings: lou, part: LouPart.plain).alarmArmed, isFalse);
+    });
+  });
+
   group('as it looks', () {
     for (final part in LouPart.values) {
       testWidgets('${part.name}, with something held back and one switch on', (tester) async {
@@ -172,7 +275,7 @@ void main() {
           c.quietHours = '22:00-07:00';
           c.rounding = 500;
         });
-        tester.view.physicalSize = Size(390, part == LouPart.plain ? 780 : 1560);
+        tester.view.physicalSize = Size(390, part == LouPart.plain ? 1010 : 1560);
         await tester.pump();
         await expectLater(find.byType(Scaffold), matchesGoldenFile('goldens/lou-${part.name}.png'));
       });

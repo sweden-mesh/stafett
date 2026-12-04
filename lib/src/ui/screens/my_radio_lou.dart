@@ -15,7 +15,21 @@ enum LouPart {
 /// control moves when the radio has said so. A change the radio refuses leaves the control where
 /// it was and says so in one line.
 class LouSection extends StatefulWidget {
-  const LouSection({super.key, required this.settings, required this.part, this.nameOfKey, this.zone = _phoneZone});
+  const LouSection({
+    super.key,
+    required this.settings,
+    required this.part,
+    this.nameOfKey,
+    this.zone = _phoneZone,
+    this.alarmArmed = !kDebugMode,
+  });
+
+  /// Whether the alarm control sends. A build for testing never does: an alarm reaches real
+  /// people. A test arms it, against a radio that is none.
+  final bool alarmArmed;
+
+  /// How long the alarm control is held before it sends.
+  static const Duration alarmHold = Duration(seconds: 3);
 
   static Duration _phoneZone() => DateTime.now().timeZoneOffset;
 
@@ -36,6 +50,37 @@ class LouSection extends StatefulWidget {
 class _LouSectionState extends State<LouSection> {
   bool _busy = false;
   bool _refused = false;
+
+  /// What the alarm control last did, as a sentence; null before it did anything.
+  String? _alarmSaid;
+  bool _alarmOut = false;
+
+  /// The control was held to its end: the alarm goes out, once.
+  Future<void> _sendAlarm() async {
+    if (!widget.alarmArmed) return setState(() => _alarmSaid = strings.alarmTestBuild);
+    await _alarm(() => _lou.sendSos(), strings.alarmSent, out: true);
+  }
+
+  Future<void> _alarm(Future<String> Function() send, String sent, {required bool out}) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    String said;
+    var went = _alarmOut;
+    try {
+      await send();
+      said = sent;
+      went = out;
+    } on LouRefused catch (refusal) {
+      // The radio sends one alarm a minute, and says so in its own words.
+      said = (refusal.answer ?? '').contains('less than a minute ago') ? strings.alarmTooSoon : strings.alarmNotSent;
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _alarmSaid = said;
+      _alarmOut = went;
+    });
+  }
 
   LouSettings get _lou => widget.settings;
 
@@ -83,6 +128,10 @@ class _LouSectionState extends State<LouSection> {
     final power = _lou.power;
     final quiet = _lou.quiet;
     return [
+      if (_lou.batteryLow) ...[
+        const SizedBox(height: Space.m),
+        _Words(strings.radioBatteryLow, key: const Key('battery-low'), style: body),
+      ],
       if (power != null) ...[
         _Heading(strings.batterySaving),
         _Words(strings.batterySavingWhat, style: muted),
@@ -129,8 +178,25 @@ class _LouSectionState extends State<LouSection> {
           _Link(strings.quietUntil(quiet.to!), key: const Key('quiet-until'), onTap: () => _pickHour(quiet.to!, (time) => _lou.setQuietHours(quiet.from, time, zone: widget.zone()))),
         ],
       ],
+      if (_lou.has('sos')) ..._alarmParts(body, muted),
     ];
   }
+
+  /// The alarm: what it is, the control that is held, and what it last did.
+  List<Widget> _alarmParts(TextStyle body, TextStyle muted) => [
+    _Heading(strings.alarmHeading),
+    _Words(strings.alarmWhat, style: muted),
+    const SizedBox(height: Space.m),
+    Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Space.m),
+      child: _HoldButton(key: const Key('alarm-hold'), words: strings.alarmHold, hold: LouSection.alarmHold, onHeld: _sendAlarm),
+    ),
+    if (_alarmSaid != null) ...[
+      const SizedBox(height: Space.s),
+      _Words(_alarmSaid!, key: const Key('alarm-said'), style: body),
+    ],
+    if (_alarmOut) _Link(strings.alarmAllClear, key: const Key('alarm-all-clear'), onTap: () => _alarm(_lou.sendAllClear, strings.alarmAllClearSent, out: false)),
+  ];
 
   /// The hours the switch sets when it is switched on: a night.
   static const _quietFrom = '22:00', _quietTo = '07:00';
@@ -267,4 +333,79 @@ class _LouSectionState extends State<LouSection> {
 
   /// What the switch sets when it is switched on again: the radio's own starting value.
   static const int _lowBatteryDefault = 3300;
+}
+
+/// A button that does its work only when it was held for [hold]: a tap, or a finger that slips
+/// off, does nothing. A bar under the words fills while it is held. With animations switched off
+/// on the phone the bar jumps; the time held is the same.
+class _HoldButton extends StatefulWidget {
+  const _HoldButton({super.key, required this.words, required this.hold, required this.onHeld});
+
+  final String words;
+  final Duration hold;
+  final VoidCallback onHeld;
+
+  @override
+  State<_HoldButton> createState() => _HoldButtonState();
+}
+
+class _HoldButtonState extends State<_HoldButton> with SingleTickerProviderStateMixin {
+  late final AnimationController _held = AnimationController(vsync: this, duration: widget.hold)
+    ..addStatusListener((status) {
+      if (status != AnimationStatus.completed) return;
+      _held.value = 0;
+      widget.onHeld();
+    });
+
+  @override
+  void dispose() {
+    _held.dispose();
+    super.dispose();
+  }
+
+  void _let() {
+    if (_held.isAnimating) _held.value = 0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = StafettColors.of(context);
+    return Semantics(
+      button: true,
+      label: widget.words,
+      onLongPress: widget.onHeld,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _held.forward(from: 0),
+        onTapUp: (_) => _let(),
+        onTapCancel: _let,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: Shape.touch),
+          decoration: ShapeDecoration(shape: StadiumBorder(side: BorderSide(color: colors.ink, width: 2))),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Positioned.fill(
+                child: AnimatedBuilder(
+                  animation: _held,
+                  builder: (context, _) => FractionallySizedBox(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: _held.value,
+                    child: ColoredBox(key: const Key('alarm-held'), color: colors.rule),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.s),
+                child: ExcludeSemantics(
+                  child: Text(widget.words, textAlign: TextAlign.center, style: StafettType.bodyBold.copyWith(color: colors.ink)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -17,6 +17,9 @@ class Console {
   String rx = 'off';
   String held = '-';
   int lowBattery = 3300;
+
+  /// What the battery has now, in millivolts.
+  int battery = 3900;
   int rounding = 0;
   String quietApp = 'off', quietHours = 'off';
 
@@ -66,7 +69,7 @@ class Console {
       profile = 'custom';
       return powerLine;
     }
-    if (line == 'get lowbatt') return lowBattery == 0 ? '> off' : '> $lowBattery mV (battery 3900 mV, warn from ${lowBattery + 200} mV)';
+    if (line == 'get lowbatt') return lowBattery == 0 ? '> off' : '> $lowBattery mV (battery $battery mV, warn from ${lowBattery + 200} mV)';
     if (line.startsWith('set lowbatt ')) {
       final v = line.substring(12);
       if (v != 'off' && (int.parse(v) < 3000 || int.parse(v) > 3600)) return 'Error, use off or 3000 to 3600 (mV)';
