@@ -151,6 +151,16 @@
   "joinLinkWhat": "It came from a link or a QR code. Everyone who has the same code can read and write in the group.",
   "joinLinkNoRadio": "Your radio is not connected. Connect it, then press Join again.",
   "joinLinkLater": "Not now",
+  "groupCodeShow": "Show the group's QR code",
+  "groupCodeWhat": "Someone who points their phone's camera at this code can join the group. Everyone who has the code can read and write in it.",
+  "groupCodeRead": "QR code of the private group {name}",
+  "@groupCodeRead": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "joinPrivateWhat": "A private group has a key. Only people who have the key can read it. Paste the group's link, or type its name and key. A QR code for a group opens here when you scan it with the phone's camera.",
   "privateNameHint": "Group name, or the link",
   "privateNameLabel": "The private group's name, or its link",

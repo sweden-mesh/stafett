@@ -13,6 +13,7 @@ import '../../radio/outbox.dart';
 import '../../store/chat_store.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
+import 'group_code_screen.dart';
 import '../widgets/delivery_mark.dart';
 import '../widgets/sender_picture.dart';
 
@@ -424,6 +425,16 @@ class _ChatScreenState extends State<ChatScreen> {
                 height: Shape.touch,
                 child: Text(_muted ? strings.unmute : strings.mute),
               ),
+              // A private group can be handed on: its code is shown plainly, as MeshCore's app does.
+              if (_chat.channel?.invitation case final invitation?)
+                PopupMenuItem<VoidCallback>(
+                  key: const Key('show-group-code'),
+                  value: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => GroupCodeScreen(group: invitation)),
+                  ),
+                  height: Shape.touch,
+                  child: Text(strings.groupCodeShow),
+                ),
               PopupMenuItem<VoidCallback>(value: _askDelete, height: Shape.touch, child: Text(strings.deleteChat)),
             ],
           ),

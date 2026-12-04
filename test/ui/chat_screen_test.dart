@@ -1,13 +1,18 @@
 import 'dart:typed_data';
 
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zxing2/qrcode.dart';
 import 'package:stafett/src/link/link.dart';
 import 'package:stafett/src/radio/contact.dart';
 import 'package:stafett/src/radio/incoming_message.dart';
 import 'package:stafett/src/radio/outbox.dart';
 import 'package:stafett/src/store/chat_store.dart';
+import 'package:stafett/src/radio/group_link.dart';
+import 'package:stafett/src/ui/screens/group_code_screen.dart';
 import 'package:stafett/src/ui/screens/chat_screen.dart';
 import 'package:stafett/src/ui/screens/conversations_screen.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
@@ -1233,6 +1238,90 @@ void main() {
       expect(find.text('$lake: Anyone still up there?'), findsOneWidget);
       expect((await scene.store.messages(trailId)).map((m) => m.text), ['Anyone still up there?'], reason: 'the old messages stay gone');
     });
+  });
+
+  group('a private group\'s QR code', () {
+    // An invented key: no real group's.
+    final keyBytes = List<int>.generate(16, (i) => i);
+
+    Future<Scene> familyChat(WidgetTester tester, {ThemeMode mode = ThemeMode.light}) async {
+      final radio = meshRadio()..slots[1] = channelFrame(1, 'Family', secret: keyBytes);
+      final scene = await really(tester, () => Scene.open(radio: radio));
+      final family = scene.bench.app.channels.inUse.firstWhere((s) => s.name == 'Family');
+      await scene.heardOnChannel(family, '$lake: Dinner at six');
+      await openChat(tester, scene, 'Family', mode: mode);
+      return scene;
+    }
+
+    testWidgets('a private group\'s menu shows its code: the group\'s link, black on white, with what it lets in', (tester) async {
+      await familyChat(tester);
+      await tester.tap(find.byKey(const Key('chat-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show the group\'s QR code'));
+      await tester.pumpAndSettle();
+      expect(find.byType(GroupCodeScreen), findsOneWidget);
+      expect(tester.widget<GroupCodeScreen>(find.byType(GroupCodeScreen)).group.link, 'meshcore://channel/add?name=Family&secret=000102030405060708090a0b0c0d0e0f');
+      expect(find.descendant(of: find.byType(AppBar), matching: find.text('Family')), findsOneWidget);
+      final code = tester.getSize(find.byKey(const Key('group-code')));
+      expect(code.width, code.height);
+      expect(code.width, greaterThanOrEqualTo(240), reason: 'large enough for a camera at arm\'s length');
+      expect(tester.widget<Text>(find.byKey(const Key('group-code-what'))).data, contains('Everyone who has the code can read and write in it.'));
+      expect(find.textContaining('0001020304'), findsNothing, reason: 'the key is in the code, not in letters on the screen');
+    });
+
+    testWidgets('a group anyone can enter by its name, and a chat with a person, have no code to show', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await threeSenders(scene);
+      await scene.heardFrom(lakeContact, 'Hello');
+      for (final title in ['#vandring', lake]) {
+        await openChat(tester, scene, title);
+        await tester.tap(find.byKey(const Key('chat-menu')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('show-group-code')), findsNothing, reason: title);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('a QR reader reads the drawn code back as the group\'s link', (tester) async {
+      final group = GroupLink.fromParts('Sjöstugan nord', '000102030405060708090a0b0c0d0e0f')!;
+      final boundary = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: boundary,
+          child: MaterialApp(theme: StafettTheme.light, home: GroupCodeScreen(group: group)),
+        ),
+      );
+      final read = await tester.runAsync(() async {
+        final image = await (boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage();
+        final bytes = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+        final pixels = Int32List(image.width * image.height);
+        for (var i = 0; i < pixels.length; i++) {
+          pixels[i] = (0xFF << 24) | (bytes.getUint8(i * 4) << 16) | (bytes.getUint8(i * 4 + 1) << 8) | bytes.getUint8(i * 4 + 2);
+        }
+        final bitmap = BinaryBitmap(GlobalHistogramBinarizer(RGBLuminanceSource(image.width, image.height, pixels)));
+        return QRCodeReader().decode(bitmap).text;
+      });
+      expect(read, group.link);
+      expect(GroupLink.tryParse(read!)!.name, 'Sjöstugan nord');
+    });
+
+    testWidgets('the longest name the radio keeps still fits in a code', (tester) async {
+      final group = GroupLink.fromParts('å' * 15, '000102030405060708090a0b0c0d0e0f')!;
+      await tester.pumpWidget(MaterialApp(theme: StafettTheme.light, home: GroupCodeScreen(group: group)));
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('group-code')), findsOneWidget);
+    });
+
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      testWidgets('how the code\'s screen looks, ${mode.name}', (tester) async {
+        await familyChat(tester, mode: mode);
+        await tester.tap(find.byKey(const Key('chat-menu')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Show the group\'s QR code'));
+        await tester.pumpAndSettle();
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/group_code_${mode.name}.png'));
+      });
+    }
   });
 
   group('how a message travelled', () {
