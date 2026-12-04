@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../app/group_links.dart';
 import '../app/app_state.dart';
 import '../app/radio_map.dart';
 import '../background/background.dart';
@@ -11,7 +12,10 @@ import '../firstrun/start_connect.dart';
 import '../link/chosen_link.dart';
 import '../report/outside.dart';
 import '../report/reports.dart';
+import '../radio/channel_list.dart';
+import '../radio/group_link.dart';
 import '../store/chat_store.dart';
+import 'screens/join_group_dialog.dart';
 import 'screens/chat_screen.dart';
 import 'screens/first_run_screen.dart';
 import 'screens/my_radio_screen.dart';
@@ -37,6 +41,7 @@ class StafettShell extends StatefulWidget {
     this.background,
     this.reports,
     this.outside,
+    this.links,
     this.now = DateTime.now,
     this.useInheritedMediaQuery = false,
   });
@@ -53,6 +58,9 @@ class StafettShell extends StatefulWidget {
 
   /// The phone's browser, for "See where radios are". Null where there is none.
   final Outside? outside;
+
+  /// The private-group links the phone opens the app with. Null where there are none.
+  final GroupLinks? links;
   final DateTime Function() now;
   final bool useInheritedMediaQuery;
 
@@ -68,6 +76,7 @@ class _StafettShellState extends State<StafettShell> {
   late final NearbyHello _hello = NearbyHello(enabled: widget.firstRun.advert.enabled, now: widget.now);
   StreamSubscription<ConversationId>? _taps;
   StreamSubscription<AppStatus>? _names;
+  StreamSubscription<GroupLink>? _offers;
   String? _keptName;
   bool _pairing = false;
 
@@ -78,6 +87,12 @@ class _StafettShellState extends State<StafettShell> {
     _taps = widget.background?.opened.listen(_openChat);
     _names = widget.app.statuses.listen(_keepName);
     _keepName(widget.app.status);
+    final links = widget.links;
+    if (links != null) {
+      _offers = links.offers.listen((_) => _offerGroup());
+      // The link the app was started with, once there is a screen to ask on.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _offerGroup());
+    }
   }
 
   @override
@@ -85,6 +100,7 @@ class _StafettShellState extends State<StafettShell> {
     _starter.stop();
     _taps?.cancel();
     _names?.cancel();
+    _offers?.cancel();
     super.dispose();
   }
 
@@ -104,6 +120,26 @@ class _StafettShellState extends State<StafettShell> {
     _navigator.currentState?.push(
       MaterialPageRoute<void>(
         builder: (_) => ChatScreen(app: widget.app, id: id, title: kept.title, now: widget.now),
+      ),
+    );
+  }
+
+  /// Asks whether to join the private group of a link, and opens its chat when it was joined.
+  Future<void> _offerGroup() async {
+    final group = widget.links?.takeWaiting();
+    final navigator = _navigator.currentState;
+    if (group == null || navigator == null || !mounted) return;
+    final slot = await showDialog<ChannelSlot>(
+      context: navigator.context,
+      builder: (_) => JoinGroupDialog(app: widget.app, group: group),
+    );
+    if (slot == null || !mounted) return;
+    final id = ConversationId.channel(slot);
+    await widget.app.store.keepConversation(id, title: slot.name);
+    if (!mounted) return;
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChatScreen(app: widget.app, id: id, title: slot.name, now: widget.now),
       ),
     );
   }

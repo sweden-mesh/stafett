@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../app/app_state.dart';
 import '../../firstrun/nearby_hello.dart';
-import '../../radio/group_link.dart';
 import '../../radio/channel_list.dart';
+import '../../radio/group_link.dart';
 import '../../radio/contact.dart';
 import '../../radio/radio_exception.dart';
 import '../../store/chat_store.dart';

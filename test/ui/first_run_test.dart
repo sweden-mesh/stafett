@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/app/group_links.dart';
 import 'package:stafett/src/firstrun/kept_radio.dart';
 import 'package:stafett/src/firstrun/phone_permissions.dart';
 import 'package:stafett/src/link/ble_faults.dart';
@@ -1176,6 +1177,65 @@ void main() {
       await tester.pageBack();
       await closed(tester);
       expect(statusLine(tester), 'Connected');
+    });
+
+    group('a private group\'s link, from the phone', () {
+      // An invented key: no real group's.
+      const groupLink = 'meshcore://channel/add?name=Family&secret=000102030405060708090a0b0c0d0e0f';
+      final keyBytes = List<int>.generate(16, (i) => i);
+
+      testWidgets('asks before anything is joined; "Join" sets the group on the radio with the link\'s key and opens it', (tester) async {
+        final rig = await openRig(tester, kept: kept);
+        final links = GroupLinks();
+        await showShell(tester, rig, links: links);
+        links.offer(groupLink);
+        await settle(tester);
+        expect(find.text('Join the private group Family?'), findsOneWidget);
+        expect(rig.count(cmdSetChannel), 0, reason: 'a link alone joins nothing');
+        await tester.tap(find.widgetWithText(FilledButton, 'Join'));
+        // The radio's groups are read, the group is set and read back: several turns with the radio.
+        for (var i = 0; i < 4; i++) {
+          await settle(tester);
+        }
+        await tester.pumpAndSettle();
+        final set = rig.sent.singleWhere((f) => f[0] == cmdSetChannel);
+        expect(set.sublist(34, 50), keyBytes);
+        expect(find.byKey(const Key('join-group')), findsNothing);
+        expect(find.descendant(of: find.byType(AppBar), matching: find.text('Family')), findsOneWidget);
+      });
+
+      testWidgets('"Not now" joins nothing', (tester) async {
+        final rig = await openRig(tester, kept: kept);
+        final links = GroupLinks();
+        await showShell(tester, rig, links: links);
+        links.offer(groupLink);
+        await settle(tester);
+        await tester.tap(find.widgetWithText(TextButton, 'Not now'));
+        await settle(tester);
+        expect(find.byKey(const Key('join-group')), findsNothing);
+        expect(rig.count(cmdSetChannel), 0);
+      });
+
+      testWidgets('a link the app was started with is asked about as soon as there is a screen', (tester) async {
+        final rig = await openRig(tester, kept: kept);
+        final links = GroupLinks()..offer(groupLink);
+        await showShell(tester, rig, links: links);
+        await settle(tester);
+        expect(find.text('Join the private group Family?'), findsOneWidget);
+      });
+
+      testWidgets('with no radio connected, "Join" says so and the question stays', (tester) async {
+        final rig = await openRig(tester);
+        final links = GroupLinks();
+        await showShell(tester, rig, links: links);
+        links.offer(groupLink);
+        await settle(tester);
+        await tester.tap(find.widgetWithText(FilledButton, 'Join'));
+        await settle(tester);
+        expect(tester.widget<Text>(find.byKey(const Key('join-group-fault'))).data, 'Your radio is not connected. Connect it, then press Join again.');
+        expect(find.byKey(const Key('join-group')), findsOneWidget);
+        expect(rig.count(cmdSetChannel), 0);
+      });
     });
 
     testWidgets('"Tell people nearby I am here" is behind the setup announcement\'s switch: off, nothing offers it; on, a tap sends one with no hop', (tester) async {

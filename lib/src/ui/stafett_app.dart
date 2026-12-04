@@ -75,6 +75,9 @@ class StafettApp extends StatelessWidget {
       builder: _inTheLanguage,
       debugShowCheckedModeBanner: false,
       navigatorKey: navigatorKey,
+      // The list is always the first page: a link the app is started with is an offer to join a
+      // group (GroupLinks), never a page.
+      initialRoute: Navigator.defaultRouteName,
       // ignore: deprecated_member_use
       useInheritedMediaQuery: useInheritedMediaQuery,
       theme: StafettTheme.light,

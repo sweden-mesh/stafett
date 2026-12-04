@@ -154,7 +154,7 @@ class ChannelList {
   /// When a slot holds the channel already, that slot is given and nothing is sent. Throws
   /// [ArgumentError] when [typed] is no hashtag name, [RadioNoRoom] when no slot is empty, and a
   /// [RadioException] when the radio fails; [slots] is then as it was.
-  Future<ChannelSlot> joinHashtag(String typed) {
+  Future<ChannelSlot> joinHashtag(String typed) async {
     final name = hashtagName(typed);
     if (name == null) throw ArgumentError.value(typed, 'typed', 'not a hashtag channel name');
     return _join(name, Uint8List.fromList(sha256.convert(utf8.encode(name)).bytes.sublist(0, 16)));
@@ -166,6 +166,9 @@ class ChannelList {
 
   Future<ChannelSlot> _join(String name, Uint8List secret) async {
     if (!session.isStarted) throw const RadioNotStarted();
+    // Asked for before the radio's groups were read (a link opened right after connecting): an
+    // unread list is not a full radio.
+    if (_slots.isEmpty) await read();
     final id = sha256.convert(secret).toString().substring(0, 16);
     for (final slot in _slots) {
       if (!slot.isEmpty && slot.id == id) return slot;

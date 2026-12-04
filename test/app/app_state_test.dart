@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -52,6 +53,11 @@ class Radio {
     return switch (f[0]) {
       cmdGetContacts => contactsAnswer ?? contactList(contacts),
       cmdGetChannel => [slots[f[1]] ?? (f[1] < 4 ? channelFrame(f[1], '') : [1, 2])],
+      // A radio takes a group it is given and says so.
+      cmdSetChannel => () {
+        slots[f[1]] = channelFrame(f[1], utf8.decode(f.sublist(2, f.indexOf(0, 2))), secret: f.sublist(34, 50));
+        return [ok];
+      }(),
       cmdNextMessage => [waiting.isEmpty ? noMoreMessages : waiting.removeAt(0)],
       cmdContactByKey => [
         contacts.firstWhere((c) => c[1] == f[1], orElse: () => [1, 2]),

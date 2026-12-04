@@ -67,6 +67,7 @@ const cmdGetContacts = 4;
 const cmdNextMessage = 10;
 const cmdContactByKey = 30;
 const cmdGetChannel = 31;
+const cmdSetChannel = 32;
 
 List<int> key(int seed) => List<int>.generate(32, (i) => (seed + i) & 0xFF);
 

@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter/widgets.dart';
 import 'package:sqflite/sqflite.dart';
 
+import 'src/app/group_links.dart';
 import 'src/app/app_state.dart';
 import 'src/background/background.dart';
 import 'src/background/phone/phone_notifier.dart';
@@ -64,6 +65,11 @@ Future<void> _start() async {
   final country = countryOf(PlatformDispatcher.instance.locale);
   final opened = app = await AppState.open(link, store, countryCode: country, lifecycle: WidgetsLifecycle());
   final background = await Background.start(opened, link, PhoneNotifier());
+  // A private group's link, from a QR code read by the phone's camera or tapped in another app:
+  // heard before the app's own widgets, and the one the app was started with is taken here.
+  final links = GroupLinks();
+  WidgetsBinding.instance.addObserver(PhoneLinks(links));
+  links.offer(PlatformDispatcher.instance.defaultRouteName);
   runApp(
     StafettShell(
       app: opened,
@@ -71,6 +77,7 @@ Future<void> _start() async {
       background: background,
       reports: reports,
       outside: outside,
+      links: links,
       firstRun: FirstRun(
         radios: radios,
         permissions: HandlerPermissions(),
