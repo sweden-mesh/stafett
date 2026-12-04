@@ -2,7 +2,7 @@ import 'dart:async';
 
 import '../link/ble_link.dart';
 import '../link/ble_radio.dart';
-import '../link/fbp_ble_radio.dart';
+import '../link/universal_ble_radio.dart';
 import '../link/link.dart';
 import '../link/usb_link.dart';
 import '../../utils/usb_port_labels.dart';
@@ -19,7 +19,7 @@ class Radios {
     this.scanTime = const Duration(seconds: 10),
   });
 
-  factory Radios.phone() => Radios(bluetooth: FbpBleRadio(), usbPorts: UsbLink.ports, usbLink: (port) => UsbLink(port));
+  factory Radios.phone() => Radios(bluetooth: UniversalBleRadio(), usbPorts: UsbLink.ports, usbLink: (port) => UsbLink(port));
 
   final BleRadio bluetooth;
 

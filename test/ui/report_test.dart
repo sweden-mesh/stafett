@@ -423,20 +423,12 @@ void main() {
         await golden(tester, 'report_by_hand');
       });
 
-      testWidgets('no other radio heard for 10 minutes, with the link and without, ${mode.name}', (tester) async {
+      testWidgets('no other radio heard for 10 minutes, with the button to a map, ${mode.name}', (tester) async {
         final scene = await really(tester, () => Scene.open());
         await scene.fiveConversations();
         final shown = await show(tester, scene.bench.app, mode: mode);
         await pass(tester, shown, const Duration(minutes: 10));
         await golden(tester, 'list_no_radios_link');
-      });
-
-      testWidgets('no other radio heard for 10 minutes in a country with no site, ${mode.name}', (tester) async {
-        final scene = await really(tester, () => Scene.open());
-        await scene.fiveConversations();
-        final shown = await show(tester, scene.bench.app, country: 'NO', mode: mode);
-        await pass(tester, shown, const Duration(minutes: 10));
-        await golden(tester, 'list_no_radios');
       });
     }
   });

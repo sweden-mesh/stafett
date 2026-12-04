@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-/// The phone's Bluetooth as BleLink needs it, and nothing more. The real one is `FbpBleRadio`
+/// The phone's Bluetooth as BleLink needs it, and nothing more. The real one is `UniversalBleRadio`
 /// (the only file that knows the Bluetooth package); the tests have a fake.
 abstract class BleRadio {
   Future<BleAdapter> adapter();
