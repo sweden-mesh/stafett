@@ -269,6 +269,31 @@
   "wayRadioOneOf": "One of these",
   "wayRadioUnknown": "A radio yours has not heard of",
   "wayYou": "To your radio",
+  "wayPlace": "{latitude}, {longitude}",
+  "@wayPlace": {
+    "placeholders": {
+      "latitude": {
+        "type": "String"
+      },
+      "longitude": {
+        "type": "String"
+      }
+    }
+  },
+  "wayPlaceFar": "{latitude}, {longitude} · {km} km from the radio before",
+  "@wayPlaceFar": {
+    "placeholders": {
+      "latitude": {
+        "type": "String"
+      },
+      "longitude": {
+        "type": "String"
+      },
+      "km": {
+        "type": "String"
+      }
+    }
+  },
   "wayStepsRead": "The radios it passed, in order",
   "wayInUnknown": "Stafett did not keep how this message came.",
   "wayInLearned": "It came from radio to radio along a way the radios had learned.",

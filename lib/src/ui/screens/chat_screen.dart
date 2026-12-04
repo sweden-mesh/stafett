@@ -1004,7 +1004,8 @@ class _WaySteps extends StatelessWidget {
       int count,
       String head, {
       String? id,
-      List<String> names = const [],
+      List<WayRadio> radios = const [],
+      String? words,
       bool unsure = false,
     }) {
       return IntrinsicHeight(
@@ -1043,15 +1044,13 @@ class _WaySteps extends StatelessWidget {
                             ),
                         ],
                       ),
-                      style: names.isEmpty ? name : label,
+                      style: radios.isEmpty && words == null ? name : label,
                     ),
-                    for (final one in names)
-                      Text(
-                        one,
-                        style: name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                    if (words != null) Text(words, style: name),
+                    for (final radio in radios) ...[
+                      Text(radio.name, style: name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      if (radio.hasPosition) Text(placeOf(radio), style: label),
+                    ],
                   ],
                 ),
               ),
@@ -1082,31 +1081,33 @@ class _WaySteps extends StatelessWidget {
                 count,
                 strings.wayRadio(i + 1),
                 id: hop.id,
-                names: hop.names,
-              )
+                radios: hop.radios)
             else if (hop.isUnsure)
               stop(
                 i + 1,
                 count,
                 '${strings.wayRadio(i + 1)}: ${strings.wayRadioOneOf}',
                 id: hop.id,
-                names: hop.names,
-                unsure: true,
-              )
+                radios: hop.radios, unsure: true)
             else
               stop(
                 i + 1,
                 count,
                 strings.wayRadio(i + 1),
                 id: hop.id,
-                names: [strings.wayRadioUnknown],
-                unsure: true,
-              ),
+                words: strings.wayRadioUnknown, unsure: true),
           stop(count - 1, count, strings.wayYou),
         ],
       ),
     );
   }
+}
+
+/// Where a radio says it is, and how far that is from the stop before when that is known.
+String placeOf(WayRadio radio) {
+  final latitude = radio.latitude!.toStringAsFixed(4), longitude = radio.longitude!.toStringAsFixed(4);
+  final km = radio.kmFromBefore;
+  return km == null ? strings.wayPlace(latitude, longitude) : strings.wayPlaceFar(latitude, longitude, km.toStringAsFixed(1));
 }
 
 /// A dot on a line that runs from the stop above to the stop below.

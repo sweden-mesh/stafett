@@ -11,7 +11,9 @@ import '../radio/support.dart';
 Uint8List heard({int type = 5, int route = 1, List<int> path = const [0x4C, 0x5A], int? pathLength, List<int> payload = const [0x11, 0x22, 9, 9]}) =>
     Uint8List.fromList(heardFrame(type: type, route: route, path: path, pathLength: pathLength, payload: payload));
 
-Contact radio(int seed, String name, {int type = 2}) => Contact.parse(Uint8List.fromList(contactFrame(seed: seed, name: name, type: type)));
+Contact radio(int seed, String name, {int type = 2, double lat = 0, double lon = 0}) => Contact.parse(
+  Uint8List.fromList(contactFrame(seed: seed, name: name, type: type, lat: (lat * 1e6).round(), lon: (lon * 1e6).round())),
+);
 
 void main() {
   group('a heard packet', () {
@@ -135,6 +137,39 @@ void main() {
       expect(hopsOf(Uint8List.fromList([0x5A, 0x5B]), 2, known).single.names, ['Harbour', 'Hill']);
       expect(hopsOf(Uint8List.fromList([0x5A, 0x5C]), 2, known).single.names, isEmpty);
       expect(hopsOf(Uint8List.fromList([0x4C, 0x4D, 0x73, 0x74]), 2, known).map((h) => h.id), ['4C4D', '7374']);
+    });
+
+    test('a radio that says where it is has its position; one that says nothing has none', () {
+      final here = [radio(0x10, 'With a place', lat: 57.0, lon: 14.0), radio(0x20, 'Without')];
+      final hops = hopsOf(Uint8List.fromList([0x10, 0x20]), 1, here);
+      expect(hops[0].radios.single.hasPosition, isTrue);
+      expect(hops[0].radios.single.latitude, 57.0);
+      expect(hops[0].radios.single.longitude, 14.0);
+      expect(hops[1].radios.single.hasPosition, isFalse);
+    });
+
+    test('the distance is from the stop before, when that is one radio with a position', () {
+      final here = [
+        radio(0x10, 'First', lat: 57.0, lon: 14.0),
+        radio(0x20, 'Near', lat: 57.0, lon: 14.5),
+        radio(0x20, 'Far', lat: 55.0, lon: 14.0),
+        radio(0x30, 'Third', lat: 57.0, lon: 14.6),
+        radio(0x40, 'Fourth', lat: 57.1, lon: 14.6),
+      ];
+      final hops = hopsOf(Uint8List.fromList([0x10, 0x20, 0x30, 0x40]), 1, here);
+      expect(hops[0].radios.single.kmFromBefore, isNull, reason: 'nothing is known of where the sender is');
+      final near = hops[1].radios.firstWhere((r) => r.name == 'Near'), far = hops[1].radios.firstWhere((r) => r.name == 'Far');
+      expect(near.kmFromBefore, closeTo(30.3, 0.1), reason: 'half a degree east at 57 north');
+      expect(far.kmFromBefore, closeTo(222.4, 0.1), reason: 'two degrees south');
+      expect(hops[2].radios.single.kmFromBefore, isNull, reason: 'the stop before is one of two: no place to measure from');
+      expect(hops[3].radios.single.kmFromBefore, closeTo(11.1, 0.1));
+    });
+
+    test('no distance from a stop that gave no position, or to a radio that gave none', () {
+      final here = [radio(0x10, 'No place'), radio(0x20, 'Second', lat: 57.0, lon: 14.0), radio(0x30, 'Third')];
+      final hops = hopsOf(Uint8List.fromList([0x10, 0x20, 0x30]), 1, here);
+      expect(hops[1].radios.single.kmFromBefore, isNull);
+      expect(hops[2].radios.single.kmFromBefore, isNull);
     });
 
     test('bytes that are no whole number of hops are no path', () {

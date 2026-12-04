@@ -1239,9 +1239,14 @@ void main() {
     /// A group message that passed three radios: one the radio knows, one whose byte fits two it
     /// knows, and one it has never heard of.
     Future<Scene> passedThree(WidgetTester tester, {ThemeMode mode = ThemeMode.light}) async {
-      final second = contactFrame(seed: 0x5A, name: 'SE-XXX-Ridge-5A01', type: 2);
-      final third = contactFrame(seed: 0x5A, name: 'SE-XXX-Harbour-5A77', type: 2)..[9] = 0xEE;
-      final scene = await really(tester, () => Scene.open(radio: meshRadio()..contacts.addAll([second, third])));
+      // Invented places: the mast at 57.0 N 14.0 E, the ridge half a degree east, the harbour far south.
+      final first = contactFrame(seed: 120, name: mast, type: 2, lat: 57000000, lon: 14000000);
+      final second = contactFrame(seed: 0x5A, name: 'SE-XXX-Ridge-5A01', type: 2, lat: 57000000, lon: 14500000);
+      final third = contactFrame(seed: 0x5A, name: 'SE-XXX-Harbour-5A77', type: 2, lat: 55000000, lon: 14000000)..[9] = 0xEE;
+      final radio = meshRadio()
+        ..contacts.removeWhere((c) => c[1] == 120)
+        ..contacts.addAll([first, second, third]);
+      final scene = await really(tester, () => Scene.open(radio: radio));
       await really(
         tester,
         () => scene.store.addIncoming(
@@ -1275,6 +1280,9 @@ void main() {
       expect(find.textContaining('Radio 3'), findsOneWidget);
       expect(find.textContaining('0E'), findsOneWidget, reason: 'the bytes are all that is certain of a radio with no name');
       expect(find.text(tall), findsNothing, reason: 'a person\'s radio passes nothing on');
+      expect(find.text('57.0000, 14.0000'), findsOneWidget, reason: 'where the first radio says it is');
+      expect(find.text('57.0000, 14.5000 · 30.3 km from the radio before'), findsOneWidget);
+      expect(find.text('55.0000, 14.0000 · 222.4 km from the radio before'), findsOneWidget, reason: 'the distance tells the two apart');
     });
 
     testWidgets('a message whose path the radio did not report has no list, only the sentence', (tester) async {
