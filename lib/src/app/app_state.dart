@@ -196,6 +196,10 @@ class AppState {
   final HeardWays _ways;
   final Timer Function(Duration, void Function()) _newTimer;
   Timer? _repeaterLeaves;
+  Timer? _batteryCheck;
+
+  /// How often a lou radio's battery is read again while it is connected (a console line, no air).
+  static const louBatteryEvery = Duration(minutes: 5);
 
   final StreamController<AppStatus> _statuses = StreamController<AppStatus>.broadcast();
   final StreamController<Object> _errors = StreamController<Object>.broadcast();
@@ -282,6 +286,7 @@ class AppState {
       await subscription.cancel();
     }
     _repeaterLeaves?.cancel();
+    _batteryCheck?.cancel();
     await _ownerScope.dispose();
     await scope.dispose();
     await outbox.dispose();
@@ -326,6 +331,8 @@ class AppState {
 
   void _onStart() {
     final had = _louSettings != null;
+    _batteryCheck?.cancel();
+    _batteryCheck = null;
     _lou = null;
     _louSettings?.dispose();
     _louSettings = null;
@@ -389,6 +396,22 @@ class AppState {
     _louSettings = settings;
     if (!_louChanged.isClosed) _louChanged.add(null);
     _tell();
+    _checkBatteryLater(settings);
+  }
+
+  /// The battery warning follows the battery: read again every [louBatteryEvery] while the same
+  /// radio's settings are the ones in use (backlog L22-C5b).
+  void _checkBatteryLater(LouSettings settings) {
+    if (!settings.has('lowbatt')) return;
+    _batteryCheck?.cancel();
+    _batteryCheck = _newTimer(louBatteryEvery, () async {
+      _batteryCheck = null;
+      if (!identical(_louSettings, settings)) return;
+      await settings.readBattery();
+      if (!_louChanged.isClosed) _louChanged.add(null);
+      _tell();
+      if (identical(_louSettings, settings)) _checkBatteryLater(settings);
+    });
   }
 
   /// One pass of the tidier, once the waiting messages are in the store.

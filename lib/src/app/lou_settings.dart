@@ -200,6 +200,14 @@ class LouSettings {
     _tell();
   }
 
+  /// The battery again, for a warning that comes when it gets low rather than at the next start.
+  /// Asks nothing of a radio without the power-off; a radio that does not answer changes nothing.
+  Future<void> readBattery() async {
+    if (!has('lowbatt')) return;
+    await _quietly(_readLowBattery);
+    _tell();
+  }
+
   /// `off`, `recommended` or `extreme`.
   Future<void> setProfile(String profile) => _power('power $profile');
 

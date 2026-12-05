@@ -296,6 +296,25 @@ void main() {
       expect(radio.consoleLines, ['lou', 'power', 'get pos.round', 'lou']);
     });
 
+    test('has its battery read again every five minutes, so the warning comes when it gets low', () async {
+      final radio = Radio(version: 'v1.19.0-lou-22')
+        ..console = {
+          'lou': 'lou=1 chip=nrf52 has=lowbatt power=off held=- region=learning lowbatt=3300',
+          'get lowbatt': '> 3300 mV (battery 3900 mV, warn from 3500 mV)',
+        };
+      final b = await bench(radio: radio);
+      expect(b.app.louSettings!.batteryLow, isFalse);
+      radio.console['get lowbatt'] = '> 3300 mV (battery 3450 mV, warn from 3500 mV)';
+      await b.pass(const Duration(minutes: 4, seconds: 59));
+      expect(b.app.louSettings!.batteryLow, isFalse, reason: 'not read again yet');
+      await b.pass(const Duration(seconds: 1));
+      expect(b.app.louSettings!.batteryNow, 3450);
+      expect(b.app.louSettings!.batteryLow, isTrue);
+      radio.console['get lowbatt'] = '> 3300 mV (battery 3950 mV, warn from 3500 mV)';
+      await b.pass(const Duration(minutes: 5));
+      expect(b.app.louSettings!.batteryLow, isFalse, reason: 'charged again: read every five minutes, not once');
+    });
+
     test('a stock radio has no such settings, and a lou radio\'s are gone when a stock one takes its place', () async {
       expect((await bench()).app.louSettings, isNull);
       final radio = Radio(version: 'v1.19.0-lou-22')..console = {'lou': louLine};
