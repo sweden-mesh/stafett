@@ -221,7 +221,10 @@ class ScopeController {
   /// A message whose first flood was not repeated ends without a second flood's outcome when the
   /// receiver confirms it, or when its retry never goes out.
   void _onUpdate(OutgoingMessage message) {
-    if (message.attempts >= 2 || !_open.contains(message.id)) return;
+    if (!_open.contains(message.id)) return;
+    // The app's own retry ends with its flood's outcome; a message the radio tries again by itself
+    // gives none for its later attempts, so its end is counted here (backlog L22-X14).
+    if (message.attempts >= 2 && !message.byRadio) return;
     if (message.state == DeliveryState.delivered) {
       _open.remove(message.id);
       _count(repeated: true);

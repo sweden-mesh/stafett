@@ -371,6 +371,34 @@ void main() {
       expect(b.controller.choice.scope, isNull, reason: 'the second miss in a row');
     });
 
+    test('a message the radio tries again by itself, confirmed on a later attempt, counts as repeated', () async {
+      final b = await learned();
+      b.outbox.radioResends = true;
+      await b.unrepeatedMessage();
+      b.outbox.sendDirect(ada, 'hej');
+      await pumpEventQueue();
+      await b.pass(seconds * 15);
+      await b.hear([0xC8, 1, ...u32(7), 1, ...u32(9000)]);
+      await b.hear(confirmedFrame(7));
+      await b.pass(seconds * 600);
+      await b.hear(relay);
+      await b.unrepeatedMessage();
+      expect(b.controller.choice.scope, 'jkp', reason: 'the confirmation ended the miss streak');
+    });
+
+    test('a message the radio tries again by itself and gives up on is one miss', () async {
+      final b = await learned();
+      b.outbox.radioResends = true;
+      await b.unrepeatedMessage();
+      b.outbox.sendDirect(ada, 'hej');
+      await pumpEventQueue();
+      await b.pass(seconds * 15);
+      await b.hear([0xC8, 1, ...u32(7), 1, ...u32(9000)]);
+      expect(b.controller.choice.scope, 'jkp');
+      await b.hear([0xC8, 2, ...u32(7), 0, ...u32(0)]);
+      expect(b.controller.choice.scope, isNull, reason: 'the second miss in a row');
+    });
+
     test('misses drop nothing while no repeater is heard relaying', () async {
       final b = bench();
       await b.start();

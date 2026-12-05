@@ -39,6 +39,7 @@ class OutgoingMessage {
     required this.senderTime,
     required this.state,
     required this.attempts,
+    this.byRadio = false,
   });
 
   /// Counts up from 1 in one [Outbox].
@@ -55,6 +56,10 @@ class OutgoingMessage {
   /// The times the radio sent it: 0, 1, or 2 after the one retry; more on a radio that tries again
   /// by itself, which says so for each attempt.
   final int attempts;
+
+  /// The radio tries it again by itself (a lou radio with `resend` set): its later attempts give
+  /// no [FloodOutcome] here, only this message's state.
+  final bool byRadio;
 
   bool get isChannel => channelIndex != null;
 
@@ -420,6 +425,7 @@ class Outbox {
         senderTime: message.time,
         state: message.state,
         attempts: message.attempts,
+        byRadio: message.byRadio,
       ),
     );
   }
