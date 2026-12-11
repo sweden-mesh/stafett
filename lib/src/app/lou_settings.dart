@@ -157,6 +157,10 @@ class LouSettings {
 
   LouQuiet? quiet;
 
+  /// Quick start-up (`boot.quick`): the radio answers sooner after a start. Takes effect at the
+  /// radio's next start. Null when the radio has no such setting or did not answer.
+  bool? quickStart;
+
   /// The blocked senders, and how many the radio has room for.
   List<LouBlocked>? blocked;
   int blockedRoom = 8;
@@ -196,6 +200,7 @@ class LouSettings {
     if (has('privacy')) await _quietly(() async => rounding = _metres(await _ask('get pos.round')));
     if (has('quiet')) await _quietly(() async => quiet = LouQuiet.tryParse(await _ask('get quiet')) ?? quiet);
     if (has('block')) await _quietly(_readBlocked);
+    if (has('bootquick')) await _quietly(() async => quickStart = _onOff(await _ask('get boot.quick')) ?? quickStart);
     await _quietly(_readStatus);
     _tell();
   }
@@ -226,6 +231,11 @@ class LouSettings {
   /// 0, 100, 500 or 1000 metres.
   Future<void> setRounding(int metres) async {
     rounding = _metres(await _ask('set pos.round ${metres == 0 ? 'off' : metres}'));
+    _tell();
+  }
+
+  Future<void> setQuickStart(bool on) async {
+    quickStart = _onOff(await _ask('set boot.quick ${on ? 'on' : 'off'}')) ?? quickStart;
     _tell();
   }
 
@@ -344,6 +354,8 @@ class LouSettings {
   /// `off` -> 0, `3300 mV (...)` -> 3300.
   static int _millivolts(String value) => value == 'off' ? 0 : _number(value, ' mV');
   static int _metres(String value) => value == 'off' ? 0 : _number(value, ' m');
+  /// `on` or `off` (anything after a comma is words for a person); null for anything else.
+  static bool? _onOff(String value) => switch (value.split(',').first.trim()) { 'on' => true, 'off' => false, _ => null };
 
   static int _number(String value, String unit) {
     final match = RegExp('^(\\d+)${RegExp.escape(unit)}(\$| )').firstMatch(value);

@@ -78,8 +78,9 @@ void main() {
         LouBlocked(index: 1, isKey: false, value: 'Ada; B'),
       ]);
       expect(lou.blockedRoom, 8);
+      expect(lou.quickStart, isTrue);
       expect(told, 1);
-      expect(console.lines, ['power', 'get lowbatt', 'get pos.round', 'get quiet', 'block', 'block show 0', 'block show 1', 'lou']);
+      expect(console.lines, ['power', 'get lowbatt', 'get pos.round', 'get quiet', 'block', 'block show 0', 'block show 1', 'get boot.quick', 'lou']);
     });
 
     test('leaves out the parts the radio does not have', () async {

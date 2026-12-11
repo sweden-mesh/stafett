@@ -239,6 +239,7 @@ class _LouSectionState extends State<LouSection> {
     final power = _lou.power;
     final lowBattery = _lou.lowBattery;
     final rounding = _lou.rounding;
+    final quickStart = _lou.quickStart;
     final blocked = _lou.blocked;
     final pick = StafettType.bodyBold.copyWith(color: colors.ink);
     return [
@@ -321,6 +322,16 @@ class _LouSectionState extends State<LouSection> {
             onTap: () => _change(() => _lou.setRounding(metres)),
           ),
       ],
+      if (quickStart != null) ...[
+        const SizedBox(height: Space.m),
+        _Switch(
+          name: 'quick-start',
+          title: strings.quickStart,
+          on: quickStart,
+          onTap: () => _change(() => _lou.setQuickStart(!quickStart)),
+        ),
+        _Words(strings.quickStartWhat, style: muted),
+      ],
     ];
   }
 
@@ -367,13 +378,31 @@ class _HoldButtonState extends State<_HoldButton> with SingleTickerProviderState
     if (_held.isAnimating) _held.value = 0;
   }
 
+  Future<void> _confirm() async {
+    final send = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const Key('alarm-confirm'),
+        title: Text(strings.alarmConfirmTitle),
+        content: Text(strings.alarmConfirmWhat),
+        actions: [
+          TextButton(key: const Key('alarm-confirm-cancel'), onPressed: () => Navigator.of(context).pop(false), child: Text(strings.cancel)),
+          FilledButton(key: const Key('alarm-confirm-send'), onPressed: () => Navigator.of(context).pop(true), child: Text(strings.alarmConfirmSend)),
+        ],
+      ),
+    );
+    if (send == true && mounted) widget.onHeld();
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = StafettColors.of(context);
     return Semantics(
       button: true,
       label: widget.words,
-      onLongPress: widget.onHeld,
+      // A screen reader's long press cannot be held for the 3 seconds, so it asks first instead:
+      // one more step, so a slip of the finger sends nothing (L22-X15, operator 2026-12-11).
+      onLongPress: _confirm,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: (_) => _held.forward(from: 0),

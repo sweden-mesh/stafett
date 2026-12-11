@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/app/lou_settings.dart';
 import 'package:stafett/src/ui/screens/my_radio_screen.dart';
@@ -219,6 +220,32 @@ void main() {
       expect(find.byKey(const Key('alarm-all-clear')), findsNothing, reason: 'there is no alarm out to clear');
     });
 
+    /// What a screen reader does on a long press: the control's semantic action, no finger.
+    void longPress(WidgetTester tester) => tester.semantics.performAction(
+          find.semantics.byLabel('Hold for 3 seconds to send an alarm'),
+          SemanticsAction.longPress,
+        );
+
+    testWidgets('a screen reader\'s long press asks first: cancel sends nothing, send sends one alarm', (tester) async {
+      final handle = tester.ensureSemantics();
+      final (console, _) = await show(tester, LouPart.plain);
+      longPress(tester);
+      await settle(tester);
+      expect(find.byKey(const Key('alarm-confirm')), findsOneWidget);
+      expect(console.lines, isEmpty, reason: 'nothing goes before the answer');
+      await tester.tap(find.byKey(const Key('alarm-confirm-cancel')));
+      await settle(tester);
+      expect(find.byKey(const Key('alarm-confirm')), findsNothing);
+      expect(console.lines, isEmpty);
+      longPress(tester);
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('alarm-confirm-send')));
+      await settle(tester);
+      expect(console.lines, ['sos']);
+      expect(find.text('The alarm went out.'), findsOneWidget);
+      handle.dispose();
+    });
+
     testWidgets('a hold that goes on past the 3 seconds still sends once', (tester) async {
       final (console, _) = await show(tester, LouPart.plain);
       await hold(tester, const Duration(seconds: 8));
@@ -348,6 +375,20 @@ void main() {
     testWidgets('a voltage the owner set another way is shown as it is', (tester) async {
       await show(tester, LouPart.advanced, setUp: (c) => c.lowBattery = 3450);
       expect(find.text('The radio switches itself off at 3.45 V. That keeps the battery healthy.'), findsOneWidget);
+    });
+
+    testWidgets('quick start-up is a switch, on as the radio says, and is offered only by a radio that has it', (tester) async {
+      final (console, _) = await show(tester, LouPart.advanced);
+      expect(find.text('Quick start-up'), findsOneWidget);
+      expect(isOn(tester, 'quick-start'), isTrue);
+      await tap(tester, 'quick-start-switch');
+      expect(console.lines, contains('set boot.quick off'));
+      expect(isOn(tester, 'quick-start'), isFalse);
+      await tap(tester, 'quick-start-switch');
+      expect(console.lines.last, 'set boot.quick on');
+      expect(isOn(tester, 'quick-start'), isTrue);
+      await show(tester, LouPart.advanced, setUp: (c) => c.has = 'power,lowbatt,privacy');
+      expect(find.text('Quick start-up'), findsNothing);
     });
 
     testWidgets('how exactly others see the radio is one of four', (tester) async {

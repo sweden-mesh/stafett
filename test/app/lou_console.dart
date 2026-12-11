@@ -7,7 +7,7 @@ import 'package:stafett/src/radio/lou_radio.dart';
 
 import '../radio/support.dart';
 
-const all = 'power,lowbatt,region,block,privacy,sos,quiet,resend,usb';
+const all = 'power,lowbatt,region,block,privacy,sos,quiet,resend,usb,bootquick';
 
 /// A lou radio's console, as far as the settings go: it keeps state and answers as the firmware does.
 class Console {
@@ -21,6 +21,7 @@ class Console {
   /// What the battery has now, in millivolts.
   int battery = 3900;
   int rounding = 0;
+  bool quickStart = true;
   String quietApp = 'off', quietHours = 'off';
 
   /// The time zone the radio was last told, as it was written; null while it was told none.
@@ -81,6 +82,13 @@ class Console {
       final v = line.substring(14);
       rounding = v == 'off' ? 0 : int.parse(v);
       return rounding == 0 ? '> off' : '> $rounding m';
+    }
+    if (line == 'get boot.quick') return quickStart ? '> on' : '> off';
+    if (line.startsWith('set boot.quick ')) {
+      final v = line.substring(15);
+      if (v != 'on' && v != 'off') return 'Error, use on or off';
+      quickStart = v == 'on';
+      return '> $v, from the next start';
     }
     if (line.startsWith('set tz.offset ')) {
       zone = line.substring(14);
