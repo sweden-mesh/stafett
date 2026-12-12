@@ -6,17 +6,18 @@ closed test). Anything marked "check in Play Console" may differ today.
 
 ## 0. Before the first upload
 
-- [ ] Decide the open points: contact email (`listing.md`), Swedish listing now or later, target age
-      (`content-rating.md`), `allowBackup="false"` (`data-safety.md`).
+- [x] Decided 2026-12-12 (operator via PM): contact stafett@telamon.it; Swedish listing only when the
+      app is in Swedish; target age 18+; `allowBackup="false"` (in the manifest); our own key to Play.
 - [ ] Publish the privacy policy (`privacy-policy.md`) at https://telamon-it.github.io/stafett/privacy/.
 - [ ] Screenshots and graphics (`screenshots.md`), and the foreground-service video (`permissions.md`).
 - [x] Release key: `~/.config/stafett/stafett-release.jks` with `key.properties`, backed up in
-      `/srv/share/hosting/stafett/` (2026-12-12). It becomes the **upload key** under Play App Signing.
+      `/srv/share/hosting/stafett/` (2026-12-12). It is the key Play signs with (see below).
       SHA-256 of its certificate: `d5b7ebd1a4fdc8815b0b6923facf35607e0e2659da9f7d442ac727e62b495dc8`.
       The GitHub betas are signed with the same key, so a GitHub install and a Play install are
-      different signatures only after Play re-signs with its own app-signing key: a tester moving from
-      the GitHub APK to Play must uninstall first (loses chats and settings), unless the key is uploaded
-      to Play as the app-signing key (Play Console offers "use my own key"; **Decide**).
+      the same signature on Play only if Play signs with it: decided 2026-12-12 ("3 yes"), upload this key
+      as the **app-signing key** when enrolling in Play App Signing ("Use my own key" / export with the
+      PEPK tool, as the Console instructs), so a tester moves from the GitHub APK to Play without
+      uninstalling. A separate upload key is then optional.
 
 ## 1. Create the app
 

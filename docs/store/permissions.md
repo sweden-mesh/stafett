@@ -51,4 +51,4 @@ The app needs a MeshCore radio to do anything beyond the first-run screens. Text
 Stafett is a chat app for MeshCore LoRa radios (separate hardware). Without a radio the app shows its first-run screens and the search for a radio. A demonstration video of a full session (pairing, sending and receiving a message, the background notification) is linked here: <link>. The app has no login, no server and no internet permission.
 ```
 
-**Decide:** whether to lend Google a radio is not an option; the video is what reviewers get.
+Lending Google a radio is not an option; the video is what reviewers get.

@@ -44,8 +44,7 @@ transmitted off the device by the app.
 
 ## Facts to have at hand
 
-- `allowBackup` is not set in the manifest, so Android's default (true) applies: Auto Backup may copy
-  chats and settings to the user's Google account. **Decide:** set `android:allowBackup="false"` (as
-  GPSim-lo did) before the first Play upload, so the data safety answer "nothing leaves the phone"
-  holds for backups too. Not changed yet.
+- `android:allowBackup="false"` (operator 2026-12-12, "2 yes", as GPSim-lo): Android Auto Backup does
+  not copy chats or settings to a Google account, so "nothing leaves the phone" holds for backups too.
+  Android 12 and later can still copy app data in a direct phone-to-phone transfer the user starts.
 - After saving, the preview label should read "No data collected" and "No data shared".

@@ -6,7 +6,7 @@ App content > Content rating (IARC questionnaire). Answer from the app as it is.
 
 | Question | Answer | Why |
 |----------|--------|-----|
-| Email address for IARC | **Decide** (the contact address in `listing.md`) | |
+| Email address for IARC | stafett@telamon.it | Contact (operator 2026-12-12). |
 | Category | Communication (not a game) | A messaging app. |
 | Violence, sexual content, profanity, drugs, gambling, horror (made by the developer) | No | The app has no content of its own. |
 | Does the app let users interact or exchange content with other users? | **Yes** | Users write to each other in channels and direct messages over the radio. |
@@ -24,7 +24,7 @@ the interaction question "No" to get a lower rating.
 
 | Field | Answer |
 |-------|--------|
-| Target age groups | 18 and over (or 16+; **Decide**). Not directed at children: unmoderated chat with strangers over radio. |
+| Target age groups | 18 and over (operator 2026-12-12, "9 a"). Not directed at children: unmoderated chat with strangers over radio. |
 | Appeals to children? | No |
 | Designed for families programme | Do not join. |
 

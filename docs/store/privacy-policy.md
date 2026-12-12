@@ -61,4 +61,4 @@ If this policy changes, the new version is published on this page with a new dat
 
 ### Contact
 
-TELAMON, **Decide: contact address**
+TELAMON, stafett@telamon.it

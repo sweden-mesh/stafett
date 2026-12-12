@@ -3,7 +3,7 @@
 Published by TELAMON, as GPSim-lo is (same developer account). Paste each block into Play Console >
 Grow > Store presence > Main store listing. Character counts are measured; Play counts characters.
 
-Open questions for the owner are marked **Decide**.
+Decisions of 2026-12-12 (operator via PM) are written where they apply.
 
 ## App name (max 30)
 
@@ -93,8 +93,8 @@ Stafett är öppen källkod (MIT), en fork av meshcore-open: https://github.com/
 Integritetspolicy: https://telamon-it.github.io/stafett/privacy/
 ```
 
-The app itself is in English only today (`lib/l10n/app_en.arb`). **Decide:** list Swedish only when
-the app has Swedish text, or now with a line "Appen är på engelska än så länge".
+The app itself is in English only today (`lib/l10n/app_en.arb`). Decided 2026-12-12 (operator, "8 b"):
+the Swedish listing is added only when the app has Swedish text; until then the store lists English only.
 
 ## Other listing fields
 
@@ -107,7 +107,7 @@ the app has Swedish text, or now with a line "Appen är på engelska än så lä
 | Free or paid | Free, no in-app products |
 | Contains ads | No |
 | Developer name | TELAMON |
-| Contact email (public) | **Decide:** for example `stafett@telamon.it` (GPSim-lo uses `gpsim@telamon.it`) |
+| Contact email (public) | stafett@telamon.it (operator 2026-12-12) |
 | Website | https://github.com/sweden-mesh/stafett |
 | Privacy policy URL | https://telamon-it.github.io/stafett/privacy/ (to be published: `privacy-policy.md`) |
 | Application id | se.telamon.stafett (permanent after the first upload) |
