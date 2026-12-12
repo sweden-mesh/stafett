@@ -10,6 +10,7 @@ Source: the release merged manifest of 0.1.0-beta.1 (targetSdk 36, minSdk 24), 2
 | BLUETOOTH_CONNECT | all | Connect to the radio and talk to it. |
 | BLUETOOTH, BLUETOOTH_ADMIN | Android 11 (`maxSdkVersion 30`) | The older names for the two above. |
 | ACCESS_FINE_LOCATION | Android 11 (`maxSdkVersion 30`) | Android 6 to 11 allow a Bluetooth search only with the location permission. The app asks for it only on those versions (`lib/src/firstrun/phone_permissions.dart`, `scanNeedsLocation`) and never reads a location. |
+| ACCESS_COARSE_LOCATION | all | Asked once, and only when the phone has no mobile network country (no SIM, Wi-Fi only): the last known position is looked up in the built-in map (`assets/countries.json`) to find the country, for the right region and radio settings, and is then forgotten. Never stored or sent (`lib/src/firstrun/phone_country.dart`). |
 | FOREGROUND_SERVICE, FOREGROUND_SERVICE_CONNECTED_DEVICE | all | Keep the link to the radio while the app is in the background, so messages arrive. |
 | POST_NOTIFICATIONS | all | New messages, and the notification of the foreground service. |
 
@@ -20,10 +21,10 @@ requests.
 
 ## Location permission declaration
 
-Only on Android 11 and older, only for finding the radio over Bluetooth. Text, if the Console asks:
+Two uses, both in the foreground only. Text, if the Console asks:
 
 ```
-Stafett connects to the user's MeshCore radio over Bluetooth Low Energy. On Android 6 to 11, Android allows a Bluetooth device search only when the app holds the location permission, so Stafett requests ACCESS_FINE_LOCATION on those versions only (maxSdkVersion 30). The app never reads, stores or sends the phone's location. On Android 12 and later it uses BLUETOOTH_SCAN with neverForLocation and does not request location at all.
+Stafett uses location in two narrow ways, never in the background. (1) Country: the app needs the country the phone is in to choose the radio region and settings. It first asks Android for the mobile network's country, which needs no permission. Only on a phone without one (no SIM card, Wi-Fi only) does it ask once for coarse location, read the last position Android already knows, look up the country in a map built into the app, and discard the position. The position is never stored and never sent; the app has no internet permission. (2) Bluetooth on Android 6 to 11: Android allows a Bluetooth device search only with the location permission, so ACCESS_FINE_LOCATION is declared for those versions only (maxSdkVersion 30). On Android 12 and later the search uses BLUETOOTH_SCAN with neverForLocation.
 ```
 
 ## Foreground service declaration (type: connectedDevice)

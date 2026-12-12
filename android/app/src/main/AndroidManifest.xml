@@ -10,6 +10,10 @@
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false"/>
+    <!-- Coarse location, asked once and only on a phone with no mobile network to say which country it is
+         in: the last known position is looked up in the built-in map (assets/countries.json) and
+         forgotten. Never stored, never sent. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <!-- Android 13 and newer ask the owner before the app may show a notification. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- The service that keeps the link to the radio alive with the screen off. Nothing starts the

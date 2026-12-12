@@ -31,8 +31,10 @@ radio as part of how MeshCore works.
 ### Permissions
 
 - Bluetooth (nearby devices): to find and connect to your radio.
-- Location, on Android 11 and older only: Android requires it for a Bluetooth search. The app never reads
-  your location.
+- Location (coarse), only if your phone has no mobile network to tell which country it is in: asked once,
+  to find your country for the right radio region and settings. The last position the phone knows is looked
+  up in a map built into the app and then forgotten: never stored, never sent.
+- Location, on Android 11 and older: Android also requires it for a Bluetooth search.
 - Notifications: to show new messages, and while the app keeps the connection to your radio open.
 
 ### What the app does not do

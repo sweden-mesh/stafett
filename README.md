@@ -19,6 +19,14 @@ Flutter 3.47.9, Java 17, the Android SDK.
     flutter analyze && flutter test
     flutter build apk --debug --target-platform android-arm64
 
+## The country
+
+The region and radio settings follow the country the phone is in (`lib/src/firstrun/country.dart`):
+the mobile network's country first (no permission), then, only on a phone without one, the last known
+position looked up in a built-in map (`assets/countries.json`, Natural Earth 1:50m, public domain,
+made by `scripts/make-country-map.py`) after asking once for coarse location, then the SIM's country,
+then the language setting. The position is never stored or sent.
+
 ## Reports
 
 The app sends nothing. After an error it keeps one readable text (version, phone model, radio model, the

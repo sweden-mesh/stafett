@@ -1,16 +1,36 @@
 package se.telamon.stafett
 
+import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.telephony.TelephonyManager
 import com.meshcore.meshcore_open.MeshcoreUsbFunctions
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private fun lastPosition(): List<Double>? {
+        val allowed = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!allowed) return null
+        val manager = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+        return try {
+            manager.getProviders(true)
+                .mapNotNull { manager.getLastKnownLocation(it) }
+                .maxByOrNull { it.time }
+                ?.let { listOf(it.latitude, it.longitude) }
+        } catch (e: SecurityException) {
+            null
+        }
+    }
+
     // The USB bridge is upstream's file, kept unchanged in its own package.
     private val usbFunctions by lazy { MeshcoreUsbFunctions(this) }
     private var notices: Notices? = null
@@ -36,6 +56,20 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "androidVersion" -> result.success(Build.VERSION.SDK_INT)
+                    // Which country the phone is in: the mobile network's country (where it is now) and
+                    // the SIM's (its home). Neither needs a permission. Empty when the phone has none.
+                    "phoneCountry" -> {
+                        val phone = getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+                        result.success(
+                            mapOf(
+                                "network" to phone?.networkCountryIso.orEmpty(),
+                                "sim" to phone?.simCountryIso.orEmpty(),
+                            )
+                        )
+                    }
+                    // The last position Android knows, for the country only, when coarse location is
+                    // allowed; null otherwise. Nothing is asked of the GPS and nothing is kept.
+                    "lastPosition" -> result.success(lastPosition())
                     // For a problem report: the app's version, the Android version, the phone's model.
                     "about" -> result.success(
                         mapOf(

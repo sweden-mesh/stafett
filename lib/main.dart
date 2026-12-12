@@ -9,9 +9,9 @@ import 'src/app/app_state.dart';
 import 'src/background/background.dart';
 import 'src/background/phone/phone_notifier.dart';
 import 'src/background/phone/widgets_lifecycle.dart';
-import 'src/firstrun/country.dart';
 import 'src/firstrun/handler_permissions.dart';
 import 'src/firstrun/kept_radio.dart';
+import 'src/firstrun/phone_country.dart';
 import 'src/firstrun/radios.dart';
 import 'src/firstrun/setup_advert.dart';
 import 'src/link/chosen_link.dart';
@@ -62,7 +62,7 @@ Future<void> _start() async {
   final link = ChosenLink();
   final kept = await store.loadKeptRadio();
   if (kept != null) await link.choose(radios.linkFor(kept));
-  final country = countryOf(PlatformDispatcher.instance.locale);
+  final country = await PhoneCountry(store).find(PlatformDispatcher.instance.locale);
   final opened = app = await AppState.open(link, store, countryCode: country, lifecycle: WidgetsLifecycle());
   final background = await Background.start(opened, link, PhoneNotifier());
   // A private group's link, from a QR code read by the phone's camera or tapped in another app:

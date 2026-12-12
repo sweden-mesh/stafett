@@ -21,7 +21,7 @@ Chat over your MeshCore radio. No internet, no account, nothing sent to us.
 
 ## Full description (max 4000), English (en-US, the default language)
 
-1724 characters including line breaks.
+1862 characters including line breaks.
 
 ```
 Stafett is a chat app for people who have just got a MeshCore radio. Pair the radio over Bluetooth or plug it in with USB, and write in channels and direct messages that travel radio to radio, with no mobile network or internet.
@@ -34,7 +34,7 @@ Stafett has no server and does not use the internet at all: the app does not eve
 - No analytics or usage statistics
 - No crash reporting upload: after an error the app keeps a short text that you can read and send yourself, if you want to
 - No account or sign-in
-- No location tracking
+- No location tracking: the country comes from the mobile network; only a phone without one is asked once for a coarse position, used on the phone and forgotten
 
 WHAT YOU CAN DO
 - Channels: the public channel, hashtag channels, and private groups you join by code or QR.
@@ -58,7 +58,7 @@ Privacy policy: https://telamon-it.github.io/stafett/privacy/
 
 ## Full description, Swedish (sv-SE, a translation in Play Console)
 
-1746 characters including line breaks.
+1882 characters including line breaks.
 
 ```
 Stafett är en chattapp för dig som just har skaffat en MeshCore-radio. Para ihop radion med Bluetooth eller koppla in den med USB, och skriv i kanaler och direktmeddelanden som går från radio till radio, utan mobilnät eller internet.
@@ -71,7 +71,7 @@ Stafett har ingen server och använder inte internet alls: appen har inte ens An
 - Ingen statistik eller analys
 - Inga automatiska felrapporter: efter ett fel sparar appen en kort text som du själv kan läsa och skicka om du vill
 - Inget konto eller inloggning
-- Ingen platsspårning
+- Ingen platsspårning: landet tas från mobilnätet; bara en telefon utan mobilnät tillfrågas en gång om ungefärlig position, som används i telefonen och glöms
 
 DET HÄR KAN DU GÖRA
 - Kanaler: den publika kanalen, hashtag-kanaler och privata grupper som du går med i via kod eller QR.

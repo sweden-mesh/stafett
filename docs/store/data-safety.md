@@ -34,7 +34,7 @@ transmitted off the device by the app.
 
 | Category | Collected | Shared | Justification |
 |----------|-----------|--------|---------------|
-| Location | No | No | The app does not read the phone's location (no location API in the dependencies). ACCESS_FINE_LOCATION is declared only up to Android 11, where Android requires it for a Bluetooth search. A position the radio itself shares (its own GPS, or one the user enters in the radio) is the radio's, sent by the radio. |
+| Location | No | No | Only on a phone with no mobile network to say its country, the app asks once for coarse location, reads the last position Android knows, looks up the country in its built-in map and forgets the position: never stored, never sent (on-device processing is not collection). ACCESS_FINE_LOCATION is declared only up to Android 11, where Android requires it for a Bluetooth search. A position the radio itself shares (its own GPS, or one the user enters in the radio) is the radio's, sent by the radio. |
 | Personal info | No | No | No accounts. The user's display name is set in the radio and sent with messages by the radio. |
 | Messages | No (see the decision above) | No | Stored on the phone; sent only to the recipients the user writes to, over the radio. |
 | Photos, videos, audio, files, calendar, contacts (phone) | No | No | Not accessed. |
