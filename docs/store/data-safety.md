@@ -1,0 +1,51 @@
+# Play Console: Data safety form
+
+App content > Data safety. Answers for Stafett 0.1.0, from the release merged manifest and the code
+(2026-12-12). Check each against the Console's wording, which changes.
+
+## The one point to decide
+
+Stafett has no server and no internet permission, so nothing reaches the developer or any third
+party. But a message the user writes leaves the phone: over Bluetooth or USB to the user's own
+radio, and from there over the air to other users' radios. Play's form defines "collected" as data
+transmitted off the device by the app.
+
+- **Reading used here:** the transfer is the user's own action, to other people the user chose to
+  write to, through the user's own hardware; neither the developer nor a third-party service ever
+  receives it. Play exempts "user-initiated" transfers the user reasonably expects, and data that
+  never reaches the developer is not "collected" in the sense of the form. So: no data collected,
+  no data shared.
+- **Check in Play Console** (the help text beside the "collected" question). If the Console insists
+  that messages count, declare: Messages > Other in-app messages: collected (not shared, not
+  processed ephemerally, required for the app's function, purpose "App functionality"), and the same
+  for Location > Approximate location if the user shares a position (see below). It does not change
+  anything in the app.
+
+## Overview questions
+
+| Question | Answer | Justification |
+|----------|--------|---------------|
+| Does your app collect or share any of the required user data types? | No | See above. Messages, contacts and settings are stored in app-private storage (sqflite) and on the user's radio. |
+| Is all of the user data collected by your app encrypted in transit? | Not applicable | If the form insists: channel and direct messages are encrypted by MeshCore (AES-128 per channel or per contact); the public channel's key is publicly known. |
+| Do you provide a way for users to request that their data is deleted? | Not applicable | Uninstalling deletes the app's data; chats can be deleted in the app. Data in the radio stays in the radio. |
+| Account creation | None | No accounts. |
+
+## Data types
+
+| Category | Collected | Shared | Justification |
+|----------|-----------|--------|---------------|
+| Location | No | No | The app does not read the phone's location (no location API in the dependencies). ACCESS_FINE_LOCATION is declared only up to Android 11, where Android requires it for a Bluetooth search. A position the radio itself shares (its own GPS, or one the user enters in the radio) is the radio's, sent by the radio. |
+| Personal info | No | No | No accounts. The user's display name is set in the radio and sent with messages by the radio. |
+| Messages | No (see the decision above) | No | Stored on the phone; sent only to the recipients the user writes to, over the radio. |
+| Photos, videos, audio, files, calendar, contacts (phone) | No | No | Not accessed. |
+| App activity | No | No | No analytics. |
+| App info and performance | No | No | No crash upload. After an error the app keeps one readable text, offered at the next start; the user decides whether to send it through the share sheet. |
+| Device or other ids | No | No | No advertising id. |
+
+## Facts to have at hand
+
+- `allowBackup` is not set in the manifest, so Android's default (true) applies: Auto Backup may copy
+  chats and settings to the user's Google account. **Decide:** set `android:allowBackup="false"` (as
+  GPSim-lo did) before the first Play upload, so the data safety answer "nothing leaves the phone"
+  holds for backups too. Not changed yet.
+- After saving, the preview label should read "No data collected" and "No data shared".
