@@ -1,7 +1,8 @@
 # Privacy policy draft for https://telamon-it.github.io/stafett/privacy/
 
-To publish beside GPSim-lo's page in the TELAMON-IT/TELAMON-IT.github.io repository (the owner pushes
-it, with the TELAMON key). Plain text below; the page's layout follows the GPSim-lo page.
+The pages are written and committed in the TELAMON-IT/TELAMON-IT.github.io repository
+(`/code/gps_trickster/telamon-pages`, `stafett/privacy/` in English and `stafett/privacy/sv/` in Swedish,
+2026-12-12); the owner pushes it, with the TELAMON key. The text below is the English draft they were made from.
 
 ---
 
