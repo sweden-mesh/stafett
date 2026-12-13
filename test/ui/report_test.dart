@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/app/app_state.dart';
@@ -15,6 +16,29 @@ import '../radio/support.dart';
 import '../report/support.dart';
 import 'first_run_support.dart' show openRig;
 import 'support.dart';
+
+/// For this test only, a golden may differ from the stored image by up to [fraction] of its pixels
+/// (0.001 = 0.1 %), then the comparator before is put back. GitHub's runner draws the typed text of
+/// the report form 61 pixels (0.02 %) differently from the machine the goldens were made on
+/// (operator 2026-12-13: "1 yes").
+void tolerateGoldenPixels(double fraction) {
+  final before = goldenFileComparator as LocalFileComparator;
+  goldenFileComparator = _TolerantComparator(before.basedir.resolve('report_test.dart'), fraction);
+  addTearDown(() => goldenFileComparator = before);
+}
+
+class _TolerantComparator extends LocalFileComparator {
+  _TolerantComparator(super.testFile, this.fraction);
+
+  final double fraction;
+
+  @override
+  Future<bool> compare(Uint8List imageBytes, Uri golden) async {
+    final result = await GoldenFileComparator.compareLists(imageBytes, await getGoldenBytes(golden));
+    if (result.passed || result.diffPercent <= fraction) return true;
+    throw FlutterError(await generateFailureOutput(result, golden, basedir));
+  }
+}
 
 /// Runs what needs the real event loop (the bench waits on it), then lets the screen catch up.
 Future<T> really<T>(WidgetTester tester, Future<T> Function() work) async {
@@ -408,6 +432,7 @@ void main() {
       });
 
       testWidgets('a report by hand, with the two lines written, ${mode.name}', (tester) async {
+        tolerateGoldenPixels(0.001);
         final scene = await really(tester, () => Scene.open());
         await show(tester, scene.bench.app, mode: mode);
         await tester.tap(find.byKey(const Key('menu')));
