@@ -17,4 +17,6 @@ else
 fi
 rc=${PIPESTATUS[0]}
 [ "$rc" -ne 0 ] && exit "$rc"
-grep -q "All tests passed!" "$OUT" || { echo "scripts/test.sh: the run did not end with all tests passed" >&2; exit 1; }
+# The expanded reporter ends "All tests passed!"; the github reporter, which flutter picks on GitHub
+# Actions, ends "🎉 <n> tests passed." only when none failed (else "<n> tests passed, <m> failed.").
+grep -qE 'All tests passed!|🎉 [0-9]+ tests passed\.$' "$OUT" || { echo "scripts/test.sh: the run did not end with all tests passed" >&2; exit 1; }
