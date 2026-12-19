@@ -296,7 +296,7 @@
       }
     }
   },
-  "@@x-part-message-way": "The sheet a tap on any message opens: how the message travelled, in plain sentences.",
+  "@@x-part-message-way": "The sheet that a long press on any message leads to, by its button of the same name: how the message travelled, in plain sentences.",
   "wayTitle": "How this message travelled",
   "wayClose": "Close",
   "waySender": "From {name}",

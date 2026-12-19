@@ -1,0 +1,56 @@
+lib/src/ui/screens/my_radio_screen.dart
+----
+        // The version last, under "Advanced", where chat apps keep theirs.
+        Padding(
+----
+        if (_advanced) Padding(
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+      key: Key('message-${message.id}'),
+      onLongPress: onHold,
+----
+      key: Key('message-${message.id}'),
+      onTap: onHold,
+      onLongPress: onHold,
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+            key: Key('message-${message.id}'),
+            onLongPress: onHold,
+----
+            key: Key('message-${message.id}'),
+            onTap: onHold,
+            onLongPress: onHold,
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+            _copyButton(sheet, message.text),
+            const SizedBox(height: Space.xs),
+            _wayButton(sheet, message),
+            const SizedBox(height: Space.xs),
+            TextButton(
+----
+            _copyButton(sheet, message.text),
+            const SizedBox(height: Space.xs),
+            TextButton(
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+              _copyButton(sheet, message.text),
+              const SizedBox(height: Space.xs),
+              _wayButton(sheet, message),
+            ],
+----
+              _copyButton(sheet, message.text),
+            ],
+----
+test/ui/chat_screen_test.dart

@@ -44,6 +44,14 @@ Future<void> openChat(WidgetTester tester, Scene scene, String title, {ThemeMode
   expect(find.byType(ChatScreen), findsOneWidget);
 }
 
+/// A long press on the message that says [text], then "How this message travelled" in its sheet.
+Future<void> openWay(WidgetTester tester, String text) async {
+  await tester.longPress(find.text(text));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('way-open')));
+  await tester.pump();
+}
+
 /// Lets the radio's answers come, which they do on the real event loop.
 Future<void> radioAnswers(WidgetTester tester) async {
   for (var i = 0; i < 3; i++) {
@@ -361,7 +369,8 @@ void main() {
       final taps = tester.widgetList<InkWell>(
         find.descendant(of: find.descendant(of: find.byType(ChatScreen), matching: find.byType(ListView)), matching: find.byType(InkWell)),
       );
-      expect(taps.single.onTap, isNotNull, reason: 'a tap says how it travelled');
+      expect(taps.single.onTap, isNull, reason: 'a tap on a bubble does nothing, as in chat apps');
+      expect(taps.single.onLongPress, isNotNull);
       await tester.longPress(find.text('no name on this one'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('sheet-name')), findsNothing, reason: 'nobody to offer a chat with');
@@ -1608,7 +1617,7 @@ void main() {
         ),
       );
       await openChat(tester, scene, '#vandring', mode: mode);
-      await tester.tap(find.text('Over three radios'));
+      await openWay(tester, 'Over three radios');
       await tester.pumpAndSettle();
       return scene;
     }
@@ -1640,7 +1649,7 @@ void main() {
       final scene = await really(tester, () => Scene.open());
       await threeSenders(scene);
       await openChat(tester, scene, '#vandring');
-      await tester.tap(find.text('Anyone at the shelter today?'));
+      await openWay(tester, 'Anyone at the shelter today?');
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('way-0')), findsOneWidget);
       expect(find.byKey(const Key('way-steps')), findsNothing);
@@ -1705,35 +1714,70 @@ void main() {
       expect(said(DeliveryState.failed, hillVia(3)), hasLength(1), reason: 'it never left: no way to speak of');
     });
 
-    testWidgets('a tap on a message in a group opens the sheet with how it came, and "Close" closes it', (tester) async {
+    testWidgets('a tap on a message opens nothing, as in chat apps: no sheet, in a group or a direct chat, theirs or your own', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.heardOnChannel(trailSlot, '$hill: Snow on the north trail', hops: 3);
+      await scene.heardFrom(hillContact, 'Are you there?');
+      await scene.wrote(hillId, hill, 'Yes', DeliveryState.delivered, outboxId: 1);
+      await openChat(tester, scene, '#vandring');
+      await tester.tap(find.text('Snow on the north trail'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await openChat(tester, scene, hill);
+      for (final text in ['Yes', 'Are you there?']) {
+        await tester.tap(find.text(text));
+        await tester.pumpAndSettle();
+        expect(find.byType(BottomSheet), findsNothing, reason: text);
+      }
+    });
+
+    testWidgets('a long press on a message in a group offers it beside "Copy the text", and "Close" closes it', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await scene.heardOnChannel(trailSlot, '$hill: Snow on the north trail', hops: 3);
       await openChat(tester, scene, '#vandring');
       expect(find.byKey(const Key('way-title')), findsNothing);
-      await tester.tap(find.text('Snow on the north trail'));
+      await tester.longPress(find.text('Snow on the north trail'));
+      await tester.pumpAndSettle();
+      // Both outlined, one under the other, in the sheet about the writer.
+      final copy = find.widgetWithText(OutlinedButton, 'Copy the text');
+      final way = find.widgetWithText(OutlinedButton, 'How this message travelled');
+      expect(copy, findsOneWidget);
+      expect(way, findsOneWidget);
+      expect(tester.getTopLeft(way).dy, greaterThan(tester.getTopLeft(copy).dy));
+      await tester.tap(way);
       await tester.pump();
       expect(tester.widget<Text>(find.byKey(const Key('way-title'))).data, 'How this message travelled');
       expect(tester.widget<Text>(find.byKey(const Key('way-0'))).data, '3 radios passed it on before it reached yours.');
-      expect(find.textContaining('Message '), findsNothing, reason: 'that is the long press');
+      expect(find.byKey(const Key('copy-text')), findsNothing, reason: 'the long-press sheet has closed');
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('way-title')), findsNothing);
     });
 
-    testWidgets('a tap on one of your own, and on a message in a chat with one person, opens it too', (tester) async {
+    testWidgets('a long press on one of your own, and on a message in a chat with one person, offers it too', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await scene.heardFrom(hillContact, 'Are you there?');
       await scene.wrote(hillId, hill, 'Yes', DeliveryState.delivered, outboxId: 1);
       await openChat(tester, scene, hill);
-      await tester.tap(find.text('Yes'));
-      await tester.pump();
+      await openWay(tester, 'Yes');
       expect(tester.widget<Text>(find.byKey(const Key('way-0'))).data, "The other person's radio answered: it has the message.");
       expect(find.byKey(const Key('way-1')), findsOneWidget, reason: 'the way to this person');
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Are you there?'));
-      await tester.pump();
+      await openWay(tester, 'Are you there?');
       expect(tester.widget<Text>(find.byKey(const Key('way-0'))).data, 'It came from radio to radio along a way the radios had learned.');
+    });
+
+    testWidgets('a tap on a sender\'s picture offers the person, not the message: no way, no copy', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await threeSenders(scene);
+      await openChat(tester, scene, '#vandring');
+      await tester.tap(picturesInList.first);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('sheet-name')), findsOneWidget);
+      expect(find.byKey(const Key('way-open')), findsNothing);
     });
 
     testWidgets('a tap on the mark of a message that did not get through still opens its reason, not the sheet', (tester) async {
@@ -1824,8 +1868,7 @@ void main() {
         final scene = await really(tester, () => Scene.open());
         await threeSenders(scene);
         await openChat(tester, scene, '#vandring', mode: mode);
-        await tester.tap(find.text('Anyone at the shelter today?'));
-        await tester.pump();
+        await openWay(tester, 'Anyone at the shelter today?');
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_way_group_${mode.name}.png'));
         await tester.tap(find.text('Close'));
         await tester.pumpAndSettle();
@@ -1835,8 +1878,7 @@ void main() {
         await showPeople(tester);
         await tester.tap(find.text(hill));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Yes, around ten'));
-        await tester.pump();
+        await openWay(tester, 'Yes, around ten');
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_way_own_${mode.name}.png'));
       });
     }
