@@ -186,6 +186,36 @@
   "sendAgain": "Send again",
   "today": "Today",
   "yesterday": "Yesterday",
+  "lastHeardNow": "Last heard just now",
+  "@lastHeardNow": {
+    "description": "Under a person's name in a direct chat's top bar: Stafett heard from them less than a minute ago."
+  },
+  "lastHeardMinutes": "{minutes, plural, one{Last heard 1 min ago} other{Last heard {minutes} min ago}}",
+  "@lastHeardMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "lastHeardToday": "Last heard today at {time}",
+  "@lastHeardToday": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "lastHeardYesterday": "Last heard yesterday",
+  "lastHeardOn": "Last heard {day}",
+  "@lastHeardOn": {
+    "description": "The day is a weekday (Monday) or a date (3 Dec), as in the list of chats.",
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
   "chatDayPattern": "EEEE d MMMM",
   "chatDayPatternYear": "EEEE d MMMM y",
   "listDayPattern": "d MMM",

@@ -67,6 +67,10 @@ class _ChatScreenState extends State<ChatScreen> {
   late final Chat _chat = Chat(widget.app, widget.id);
   late final StreamSubscription<void> _changes;
   late final StreamSubscription<AppStatus> _statuses;
+
+  /// A new advert changes when a person was last heard; the minutes in the top bar move on.
+  late final StreamSubscription<void> _contacts;
+  Timer? _minute;
   final TextEditingController _text = TextEditingController();
   final ScrollController _scroll = ScrollController();
   List<StoredMessage> _messages = const [];
@@ -95,6 +99,14 @@ class _ChatScreenState extends State<ChatScreen> {
         if (_refusal == SendRefusal.noRadio && widget.app.session.isStarted) _refusal = null;
       });
     });
+    _contacts = widget.app.contacts.changed.listen((_) {
+      if (mounted) setState(() {});
+    });
+    if (!widget.id.isChannel) {
+      _minute = Timer.periodic(const Duration(minutes: 1), (_) {
+        if (mounted) setState(() {});
+      });
+    }
     _scroll.addListener(_nearTop);
     _chat.open();
     _load();
@@ -112,6 +124,8 @@ class _ChatScreenState extends State<ChatScreen> {
     _chat.close();
     _changes.cancel();
     _statuses.cancel();
+    _contacts.cancel();
+    _minute?.cancel();
     _text.dispose();
     _scroll.dispose();
     super.dispose();
@@ -129,6 +143,23 @@ class _ChatScreenState extends State<ChatScreen> {
       _messages = messages;
       _loaded = true;
     });
+  }
+
+  /// When Stafett last heard from the person of a direct chat: their newest message here, or the
+  /// newest advert of theirs in the radio's list, whichever is later. Null in a group, and for a
+  /// person never heard. An advert dated after now is the sender's clock being wrong, and is left out.
+  DateTime? _lastHeard(DateTime now) {
+    if (widget.id.isChannel) return null;
+    DateTime? newest;
+    for (final message in _messages) {
+      if (!message.outgoing && (newest == null || message.localTime.isAfter(newest))) newest = message.localTime;
+    }
+    final advert = _chat.contact?.lastAdvert ?? 0;
+    if (advert > 0) {
+      final at = DateTime.fromMillisecondsSinceEpoch(advert * 1000);
+      if (!at.isAfter(now.add(const Duration(minutes: 1))) && (newest == null || at.isAfter(newest))) newest = at;
+    }
+    return newest;
   }
 
   /// The list is turned over, so "after" is up, toward the older messages.
@@ -475,10 +506,18 @@ class _ChatScreenState extends State<ChatScreen> {
     final colors = StafettColors.of(context);
     final rows = _messages.isEmpty ? const <Widget>[] : _rows(context);
     final title = _title ?? widget.title;
+    final now = widget.now();
+    final heard = _lastHeard(now);
+    // Under the name: "Group" for a group, when a person was last heard for a direct chat.
+    final second = widget.id.isChannel
+        ? strings.group
+        : heard == null
+        ? null
+        : strings.lastHeard(heard.toLocal(), now, use24Hour: MediaQuery.alwaysUse24HourFormatOf(context));
     // The bar's text grows with the phone's text size up to a point, and the bar grows to hold the
-    // name's line and a channel's second line.
+    // name's line and a second line.
     final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: ChatScreen.mostBarTextScale);
-    final lines = scaler.scale(26) + (widget.id.isChannel ? scaler.scale(20) : 0);
+    final lines = scaler.scale(26) + (second != null ? scaler.scale(20) : 0);
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: math.max(kToolbarHeight, lines + Space.s),
@@ -507,10 +546,14 @@ class _ChatScreenState extends State<ChatScreen> {
                         if (_muted) ...[const SizedBox(width: Space.s), const MutedMark()],
                       ],
                     ),
-                    // A direct chat has no second line: the radio knows nothing about the person that
-                    // is true right now.
-                    if (widget.id.isChannel)
-                      Text(strings.group, maxLines: 1, style: StafettType.meta.copyWith(color: colors.inkMuted)),
+                    if (second != null)
+                      Text(
+                        second,
+                        key: const Key('bar-second'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: StafettType.meta.copyWith(color: colors.inkMuted),
+                      ),
                   ],
                 ),
               ),

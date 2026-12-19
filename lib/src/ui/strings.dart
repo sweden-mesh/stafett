@@ -142,4 +142,18 @@ extension Said on AppLocalizations {
     if (daysAgo > 1 && daysAgo < 7) return _written('EEEE').format(at);
     return _written(at.year == now.year ? listDayPattern : listDayPatternYear).format(at);
   }
+
+  /// When Stafett last heard from a person, for the line under their name in a direct chat: "just
+  /// now", minutes for the last hour, the time for the rest of today, then "yesterday", the weekday
+  /// and the date as the list of chats says them. A time after [now] (a clock that was wrong) is
+  /// taken as now.
+  String lastHeard(DateTime at, DateTime now, {required bool use24Hour}) {
+    final minutes = now.difference(at).inMinutes;
+    if (minutes < 1) return lastHeardNow;
+    if (minutes < 60) return lastHeardMinutes(minutes);
+    final daysAgo = DateTime.utc(now.year, now.month, now.day).difference(DateTime.utc(at.year, at.month, at.day)).inDays;
+    if (daysAgo == 0) return lastHeardToday(clock(at, use24Hour: use24Hour));
+    if (daysAgo == 1) return lastHeardYesterday;
+    return lastHeardOn(listTime(at, now, use24Hour: use24Hour));
+  }
 }

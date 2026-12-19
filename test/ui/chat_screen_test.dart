@@ -18,6 +18,7 @@ import 'package:stafett/src/ui/screens/group_code_screen.dart';
 import 'package:stafett/src/ui/screens/chat_screen.dart';
 import 'package:stafett/src/ui/screens/conversations_screen.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
+import 'package:stafett/src/ui/strings.dart';
 import 'package:stafett/src/ui/theme/stafett_theme.dart';
 import 'package:stafett/src/ui/widgets/delivery_mark.dart';
 import 'package:stafett/src/ui/widgets/sender_picture.dart';
@@ -1187,15 +1188,67 @@ void main() {
       expect(find.byType(ChatScreen), findsNothing);
     });
 
-    testWidgets('a person: the picture with their initial and the name, and no line under it', (tester) async {
+    testWidgets('a person: the picture with their initial, the name, and when Stafett last heard from them', (tester) async {
       final scene = await really(tester, () => Scene.open());
+      scene.time = noon.subtract(const Duration(minutes: 5));
       await scene.heardFrom(hillContact, 'Are you there?');
       await openChat(tester, scene, hill);
       final picture = find.descendant(of: find.byType(AppBar), matching: find.byType(SenderPicture));
       expect(tester.widget<SenderPicture>(picture).channel, isFalse);
       expect(find.descendant(of: picture, matching: find.text('K')), findsOneWidget);
-      expect(find.descendant(of: find.byType(AppBar), matching: find.byType(Text)), findsNWidgets(2), reason: 'the initial and the name');
+      expect(find.descendant(of: find.byType(AppBar), matching: find.byType(Text)), findsNWidgets(3), reason: 'the initial, the name and the line under it');
+      final under = find.descendant(of: find.byType(AppBar), matching: find.byKey(const Key('bar-second')));
+      expect(tester.widget<Text>(under).data, 'Last heard 5 min ago', reason: 'their message, newer than the advert the radio holds');
+      expect(tester.getRect(under).top, greaterThanOrEqualTo(tester.getRect(find.descendant(of: find.byType(AppBar), matching: find.text(hill))).bottom));
       expect(find.text('Group'), findsNothing);
+    });
+
+    /// A radio whose list holds [hill] with an advert of [advert], seconds since the epoch.
+    advertAt(int advert) => meshRadio()
+      ..contacts.removeWhere((c) => c[1] == 1)
+      ..contacts.add(contactFrame(seed: 1, name: hill, lastAdvert: advert));
+    int seconds(DateTime at) => at.millisecondsSinceEpoch ~/ 1000;
+    String? under(WidgetTester tester) {
+      final line = find.descendant(of: find.byType(AppBar), matching: find.byKey(const Key('bar-second')));
+      return line.evaluate().isEmpty ? null : tester.widget<Text>(line).data;
+    }
+
+    testWidgets('an advert newer than their last message is when they were last heard', (tester) async {
+      final scene = await really(tester, () => Scene.open(radio: advertAt(seconds(noon.subtract(const Duration(minutes: 2))))));
+      scene.time = DateTime(2026, 12, 2, 17, 31);
+      await scene.heardFrom(hillContact, 'Are you there?');
+      await openChat(tester, scene, hill);
+      expect(under(tester), 'Last heard 2 min ago');
+    });
+
+    testWidgets('an advert dated after now is the sender\'s wrong clock, and is left out', (tester) async {
+      final scene = await really(tester, () => Scene.open(radio: advertAt(seconds(noon.add(const Duration(days: 2))))));
+      scene.time = DateTime(2026, 12, 2, 17, 31);
+      await scene.heardFrom(hillContact, 'Are you there?');
+      await openChat(tester, scene, hill);
+      expect(under(tester), 'Last heard yesterday');
+    });
+
+    testWidgets('a person never heard has no line under the name', (tester) async {
+      final scene = await really(tester, () => Scene.open(radio: advertAt(0)));
+      await scene.store.keepConversation(hillId, title: hill);
+      await openChat(tester, scene, hill);
+      expect(find.text(hill), findsWidgets);
+      expect(under(tester), isNull);
+      expect(find.descendant(of: find.byType(AppBar), matching: find.byType(Text)), findsNWidgets(2), reason: 'the initial and the name');
+    });
+
+    test('"Last heard" in the words of the app\'s other times', () {
+      String said(DateTime at) => strings.lastHeard(at, noon, use24Hour: true);
+      expect(said(noon.subtract(const Duration(seconds: 30))), 'Last heard just now');
+      expect(said(noon.add(const Duration(seconds: 30))), 'Last heard just now', reason: 'a clock a little ahead');
+      expect(said(noon.subtract(const Duration(minutes: 1))), 'Last heard 1 min ago');
+      expect(said(noon.subtract(const Duration(minutes: 59))), 'Last heard 59 min ago');
+      expect(said(DateTime(2026, 12, 3, 9, 5)), 'Last heard today at 09:05');
+      expect(said(DateTime(2026, 12, 2, 23, 50)), 'Last heard yesterday');
+      expect(said(DateTime(2026, 12, 1, 8)), 'Last heard Tuesday');
+      expect(said(DateTime(2023, 11, 14)), 'Last heard ${strings.listTime(DateTime(2023, 11, 14), noon, use24Hour: true)}');
+      expect(said(DateTime(2023, 11, 14)), contains('2023'));
     });
 
     testWidgets('with the phone\'s text set large, the bar grows to hold both lines', (tester) async {

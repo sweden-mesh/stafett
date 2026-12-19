@@ -115,3 +115,46 @@ bool appSaysCopied(int? version) => version != null && version < firstOwnCopyNot
 bool appSaysCopied(int? version) => (version ?? 0) < firstOwnCopyNote;
 ----
 test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+      if (!message.outgoing && (newest == null || message.localTime.isAfter(newest))) newest = message.localTime;
+----
+      if (message.outgoing && (newest == null || message.localTime.isAfter(newest))) newest = message.localTime;
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+      if (!at.isAfter(now.add(const Duration(minutes: 1))) && (newest == null || at.isAfter(newest))) newest = at;
+----
+      if (newest == null || at.isAfter(newest)) newest = at;
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+        : heard == null
+        ? null
+----
+        : heard == null
+        ? strings.lastHeardNow
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/strings.dart
+----
+    if (minutes < 1) return lastHeardNow;
+----
+    if (minutes < 2) return lastHeardNow;
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/strings.dart
+----
+    if (daysAgo == 1) return lastHeardYesterday;
+    return lastHeardOn(listTime(at, now, use24Hour: use24Hour));
+----
+    return lastHeardOn(listTime(at, now, use24Hour: use24Hour));
+----
+test/ui/chat_screen_test.dart
