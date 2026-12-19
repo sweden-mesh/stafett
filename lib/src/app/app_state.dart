@@ -19,6 +19,7 @@ import '../scope/scope_controller.dart';
 import '../scope/scope_engine.dart';
 import '../store/chat_store.dart';
 import '../store/kept_owner_scope.dart';
+import '../store/kept_votes.dart';
 import 'contact_tidier.dart';
 import 'heard_ways.dart';
 import 'repeaters_heard.dart';
@@ -176,6 +177,7 @@ class AppState {
     ];
     await store.settleOutgoing();
     app._ownerScope = await KeptOwnerScope.attach(store, scope);
+    app._votes = await KeptVotes.attach(store, scope);
     app._subscriptions.add(link.states.listen(app._onLink));
     app._tell();
     if (link.state == LinkState.connected) await app._startSession();
@@ -208,6 +210,7 @@ class AppState {
   final StreamController<Arrival> _arrivals = StreamController<Arrival>.broadcast();
   late final List<StreamSubscription<Object?>> _subscriptions;
   late final KeptOwnerScope _ownerScope;
+  late final KeptVotes _votes;
   late AppStatus _last;
 
   /// The conversation and its title, by the outbox's id, of every message sent from here.
@@ -250,6 +253,7 @@ class AppState {
       await work;
     } while (!identical(work, _work));
     await _ownerScope.saved;
+    await _votes.saved;
   }
 
   /// Opens the link and starts the session. True when the radio answered the start. Throws
@@ -290,6 +294,7 @@ class AppState {
     _repeaterLeaves?.cancel();
     _batteryCheck?.cancel();
     await _ownerScope.dispose();
+    await _votes.dispose();
     await scope.dispose();
     await outbox.dispose();
     await inbox.dispose();

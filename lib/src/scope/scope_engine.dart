@@ -81,6 +81,27 @@ class ScopeEngine {
     _elect(now);
   }
 
+  /// The votes that still count at [now]: one per repeater, its latest announcement and when it was
+  /// heard. What [restoreVotes] takes back after a restart.
+  List<HeardVote> heardVotes(int now) {
+    _votes.removeWhere((_, v) => now - v.at > voteWindow);
+    return [for (final e in _votes.entries) HeardVote(e.key, e.value.region, e.value.snr, e.value.at)];
+  }
+
+  /// Takes back votes kept from before a restart (operator 2026-12-19): those younger than
+  /// [voteWindow] count as if just heard at their own times, and the region is elected again. A
+  /// vote from the future (a clock set back) is dropped. A newer vote from the same repeater wins.
+  void restoreVotes(Iterable<HeardVote> votes, int now) {
+    for (final v in votes) {
+      if (v.at > now || now - v.at > voteWindow || !RegionAnnouncement.isRegionName(v.region)) continue;
+      final held = _votes[v.repeater];
+      if (held != null && held.at >= v.at) continue;
+      _votes[v.repeater] = _Vote(v.region, v.snr, v.at);
+      if (_lastAnnouncement == null || v.at > _lastAnnouncement!) _lastAnnouncement = v.at;
+    }
+    _elect(now);
+  }
+
   /// Some repeater was heard relaying any packet. Without this, a missing repeat proves nothing:
   /// there may be no repeater in range at all.
   void heardRelay(int now) => _lastRelayHeard = now;
@@ -166,6 +187,35 @@ class ScopeEngine {
     _learned = ranked.first;
     _misses = 0;
   }
+}
+
+/// One repeater's vote as it is kept across a restart.
+class HeardVote {
+  const HeardVote(this.repeater, this.region, this.snr, this.at);
+
+  final String repeater;
+  final String region;
+  final double snr;
+
+  /// When it was heard, in the engine's milliseconds (the phone's clock).
+  final int at;
+
+  Map<String, Object> toJson() => {'r': repeater, 'g': region, 's': snr, 't': at};
+
+  /// Null for anything that is not a vote written by [toJson].
+  static HeardVote? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final r = json['r'], g = json['g'], s = json['s'], t = json['t'];
+    if (r is! String || g is! String || s is! num || t is! int) return null;
+    return HeardVote(r, g, s.toDouble(), t);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is HeardVote && other.repeater == repeater && other.region == region && other.snr == snr && other.at == at;
+
+  @override
+  int get hashCode => Object.hash(repeater, region, snr, at);
 }
 
 class _Vote {

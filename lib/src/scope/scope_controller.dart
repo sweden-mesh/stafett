@@ -178,6 +178,20 @@ class ScopeController {
   /// Every change of [choice].
   Stream<ScopeChoice> get choices => _choices.stream;
 
+  final StreamController<void> _heard = StreamController<void>.broadcast();
+
+  /// Each region announcement taken into the engine's votes.
+  Stream<void> get heard => _heard.stream;
+
+  /// The votes that still count, to keep across a restart.
+  List<HeardVote> heardVotes() => engine.heardVotes(_now());
+
+  /// Takes back votes kept from before a restart.
+  void restoreVotes(Iterable<HeardVote> votes) {
+    engine.restoreVotes(votes, _now());
+    _evaluate();
+  }
+
   /// The owner chooses a region. A `#` in front, spaces around and capital letters are taken away.
   /// Throws [ArgumentError] when what is left is not a region's name.
   void chooseScope(String name) {
@@ -233,6 +247,7 @@ class ScopeController {
       await subscription.cancel();
     }
     await _choices.close();
+    await _heard.close();
   }
 
   void _nextTick() {
@@ -258,6 +273,7 @@ class ScopeController {
     final announcement = RegionAnnouncement.fromPushFrame(frame);
     if (announcement == null) return;
     engine.heardAnnouncement(announcement, _now());
+    if (!_heard.isClosed) _heard.add(null);
     _evaluate();
     _reread();
   }
