@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zxing2/qrcode.dart';
+import 'package:stafett/src/app/android_version.dart';
 import 'package:stafett/src/link/link.dart';
 import 'package:stafett/src/radio/contact.dart';
 import 'package:stafett/src/radio/incoming_message.dart';
@@ -1028,6 +1029,63 @@ void main() {
       });
       addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
       return copied;
+    }
+
+    /// The phone's Android version, for this test only.
+    void onAndroid(int? version) {
+      androidVersion = () async => version;
+      addTearDown(() => androidVersion = askPhone);
+    }
+
+    /// A long press on [text], then "Copy the text", and time for a note to come up.
+    Future<void> copy(WidgetTester tester, String text) async {
+      await tester.longPress(find.text(text));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('copy-text')));
+      await tester.pumpAndSettle();
+    }
+
+    test('Stafett says "Copied." itself only on Android older than 13, which shows nothing of its own', () {
+      expect(appSaysCopied(32), isTrue, reason: 'Android 12L');
+      expect(appSaysCopied(26), isTrue);
+      expect(appSaysCopied(33), isFalse, reason: 'Android 13 shows its own');
+      expect(appSaysCopied(35), isFalse);
+      expect(appSaysCopied(null), isFalse, reason: 'a phone that does not say is taken for a new one');
+    });
+
+    testWidgets('on Android 12 a copy is followed by Stafett\'s own short "Copied."', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await everyState(scene);
+      await openChat(tester, scene, hill);
+      final copied = clipboard(tester);
+      onAndroid(32);
+      await copy(tester, 'Are you coming up to the mast tomorrow?');
+      expect(copied, ['Are you coming up to the mast tomorrow?']);
+      expect(tester.widget<Text>(find.byKey(const Key('copied'))).data, 'Copied.');
+    });
+
+    testWidgets('on Android 13 and newer Stafett says nothing after a copy: the phone shows its own', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await everyState(scene);
+      await openChat(tester, scene, hill);
+      final copied = clipboard(tester);
+      onAndroid(33);
+      await copy(tester, 'Are you coming up to the mast tomorrow?');
+      expect(copied, ['Are you coming up to the mast tomorrow?']);
+      expect(find.byKey(const Key('copied')), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      testWidgets('how "Copied." looks on Android 12, ${mode.name}', (tester) async {
+        final scene = await really(tester, () => Scene.open());
+        await everyState(scene);
+        await openChat(tester, scene, hill, mode: mode);
+        clipboard(tester);
+        onAndroid(32);
+        await copy(tester, 'Are you coming up to the mast tomorrow?');
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_copied_${mode.name}.png'));
+      });
     }
 
     testWidgets('a long press on somebody\'s message in a direct chat copies its text', (tester) async {

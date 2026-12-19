@@ -212,6 +212,10 @@
   "muted": "Muted",
   "deleteChat": "Delete chat",
   "copyText": "Copy the text",
+  "textCopied": "Copied.",
+  "@textCopied": {
+    "description": "Stafett's own short note after \"Copy the text\", on Android older than 13 only: newer phones show their own."
+  },
   "blockPerson": "Block {name}",
   "@blockPerson": {
     "placeholders": {

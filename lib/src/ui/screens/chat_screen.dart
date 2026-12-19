@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import '../../app/android_version.dart';
 import '../../app/lou_settings.dart';
 import '../../app/message_hops.dart';
 import '../../app/app_state.dart';
@@ -230,12 +231,25 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  /// "Copy the text": the message's text goes to the phone's clipboard, and the sheet closes.
+  /// "Copy the text": the message's text goes to the phone's clipboard, and the sheet closes. Android
+  /// 13 and newer show their own note of what was copied; on older phones, which show nothing,
+  /// Stafett says "Copied." in a short note at the bottom.
   Widget _copyButton(BuildContext sheet, String text) => OutlinedButton(
     key: const Key('copy-text'),
-    onPressed: () {
+    onPressed: () async {
       Navigator.of(sheet).pop();
-      Clipboard.setData(ClipboardData(text: text));
+      final messenger = ScaffoldMessenger.of(context);
+      await Clipboard.setData(ClipboardData(text: text));
+      if (!appSaysCopied(await androidVersion())) return;
+      // Short, flat and floating, as the phone's own note on newer Android is.
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(strings.textCopied, key: const Key('copied')),
+          behavior: SnackBarBehavior.floating,
+          elevation: 0,
+          duration: const Duration(seconds: 2),
+        ),
+      );
     },
     child: Text(strings.copyText),
   );

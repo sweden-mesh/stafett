@@ -91,3 +91,27 @@ lib/src/ui/screens/chat_screen.dart
             Text(radio.name, style: name, maxLines: 1, overflow: TextOverflow.ellipsis),
 ----
 test/ui/chat_screen_test.dart
+====
+lib/src/app/android_version.dart
+----
+bool appSaysCopied(int? version) => version != null && version < firstOwnCopyNote;
+----
+bool appSaysCopied(int? version) => version != null && version <= firstOwnCopyNote;
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+      if (!appSaysCopied(await androidVersion())) return;
+----
+      if (appSaysCopied(await androidVersion())) return;
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/app/android_version.dart
+----
+bool appSaysCopied(int? version) => version != null && version < firstOwnCopyNote;
+----
+bool appSaysCopied(int? version) => (version ?? 0) < firstOwnCopyNote;
+----
+test/ui/chat_screen_test.dart
