@@ -132,6 +132,11 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
   String? _nameProblem;
   String? _settingsProblem;
 
+  /// "Ask the radios now": what the last tap gave, and the 60 seconds the button rests after it.
+  String? _askNote;
+  bool _askResting = false;
+  Timer? _askRest;
+
   AppState get _app => widget.app;
 
   @override
@@ -167,6 +172,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
   @override
   void dispose() {
     _front?.cancel();
+    _askRest?.cancel();
     _name.dispose();
     _region.dispose();
     _regionField.dispose();
@@ -224,6 +230,31 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     if (name == null) return;
     FocusScope.of(context).unfocus();
     _app.scope.chooseScope(name);
+  }
+
+  /// Has the radio ask the radios nearby for their region. The button rests for 60 seconds after a
+  /// tap, as the radio asks at most once a minute.
+  Future<void> _askRadios() async {
+    setState(() {
+      _askResting = true;
+      _askNote = null;
+    });
+    _askRest?.cancel();
+    _askRest = Timer(const Duration(seconds: 60), () {
+      if (mounted) setState(() => _askResting = false);
+    });
+    String note;
+    try {
+      await _app.scope.askRadios();
+      note = strings.askedRadios;
+    } on RadioRefused {
+      note = strings.askRefused;
+    } on RadioException {
+      note = strings.askNoRadio;
+    } on StateError {
+      note = strings.askNoRadio;
+    }
+    if (mounted) setState(() => _askNote = note);
   }
 
   Future<void> _copyKey(List<int> key) async {
@@ -515,6 +546,31 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
           ),
         ),
       ),
+      // Only while the radio's own learning is in use: it is the radio that asks.
+      if (_app.scope.radioLearns) ...[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Space.s, Space.xs, Space.m, 0),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const Key('ask-radios'),
+              // Resting, it reads as resting: the theme gives a text button one colour only.
+              style: ButtonStyle(
+                foregroundColor: WidgetStateProperty.resolveWith(
+                  (states) => states.contains(WidgetState.disabled) ? colors.inkMuted : colors.ink,
+                ),
+              ),
+              onPressed: _askResting ? null : _askRadios,
+              child: Text(strings.askRadios),
+            ),
+          ),
+        ),
+        if (_askNote != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.m, 0, Space.m, 0),
+            child: Text(_askNote!, key: const Key('ask-note'), style: muted),
+          ),
+      ],
       // What can be chosen: one of four, with a ring before each and a dot in the one that holds.
       Padding(
         padding: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, Space.xs),

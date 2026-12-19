@@ -7,6 +7,7 @@ import 'package:stafett/src/link/scripted_link.dart';
 import 'package:stafett/src/radio/channel_list.dart';
 import 'package:stafett/src/radio/contact.dart';
 import 'package:stafett/src/radio/outbox.dart';
+import 'package:stafett/src/radio/radio_exception.dart';
 import 'package:stafett/src/radio/radio_session.dart';
 import 'package:stafett/src/scope/group_region.dart';
 import 'package:stafett/src/scope/scope_controller.dart';
@@ -1150,6 +1151,57 @@ void main() {
       await b.unrepeatedMessage();
       await b.unrepeatedMessage();
       expect(b.controller.choice, const ScopeChoice('jkp', ScopeSource.learned));
+    });
+  });
+
+  group('asking the radios now (operator 2026-12-19)', () {
+    List<int> learning(String? name) => [
+      28, ...padded(name ?? '<auto>', 31), ...(name == null ? List.filled(16, 0) : scopeKey(name)), 1,
+    ];
+    final auto = setScope('<auto>');
+
+    test('sends <auto> once, reads the radio at once, and again 30 and 65 seconds later', () async {
+      final b = bench(country: 'SE', tick: const Duration(hours: 1))..onGet = [learning(null)];
+      await b.start();
+      b.controller.letRadioDecide();
+      await pumpEventQueue();
+      expect(b.controller.radioLearns, isTrue);
+      final before = b.scopeCommands.length;
+      await b.controller.askRadios();
+      await pumpEventQueue();
+      expect(b.scopeCommands.sublist(before), [auto, [cmdGetScope]]);
+      b.onGet = [learning('jkp')];
+      await b.pass(seconds * 29);
+      expect(b.controller.choice, const ScopeChoice(null, ScopeSource.radio));
+      await b.pass(seconds);
+      expect(b.controller.choice, const ScopeChoice('jkp', ScopeSource.radio));
+      await b.pass(seconds * 35);
+      expect(b.scopeCommands.sublist(before), [auto, [cmdGetScope], [cmdGetScope], [cmdGetScope]]);
+    });
+
+    test('a radio that refuses it, or a session that is not started, fails with the radio\'s reason', () async {
+      final b = bench(country: 'SE')..onGet = [learning(null)];
+      await b.start();
+      b.onSet = [[1, 6]];
+      await expectLater(b.controller.askRadios(), throwsA(isA<RadioRefused>()));
+      b.link.drop();
+      await pumpEventQueue();
+      await expectLater(b.controller.askRadios(), throwsA(isA<RadioNotStarted>()));
+    });
+
+    test('not while the app chooses alone: stock firmware or the owner\'s region; nothing is sent', () async {
+      final b = bench(country: 'SE')..onGet = [scopeOnRadio('se')];
+      await b.start();
+      expect(b.controller.radioLearns, isFalse);
+      final sent = b.link.sent.length;
+      await expectLater(b.controller.askRadios(), throwsA(isA<StateError>()));
+      final l = bench(country: 'SE')..onGet = [learning('se')];
+      await l.start();
+      l.controller.chooseScope('ost');
+      await pumpEventQueue();
+      expect(l.controller.radioLearns, isFalse);
+      await expectLater(l.controller.askRadios(), throwsA(isA<StateError>()));
+      expect(b.link.sent.length, sent);
     });
   });
 

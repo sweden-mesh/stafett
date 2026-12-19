@@ -881,6 +881,65 @@ void main() {
       expect(rig.radio.learning, isFalse);
     });
 
+    group('"Ask the radios now" (operator 2026-12-19)', () {
+      Future<Rig> learningRig(WidgetTester tester) async {
+        final rig = await openRig(tester, kept: kept);
+        rig.radio
+          ..learns = true
+          ..learning = true;
+        await openMyRadio(tester, rig);
+        await openAdvanced(tester);
+        return rig;
+      }
+
+      testWidgets('shown only while the radio\'s own learning is in use', (tester) async {
+        final rig = await learningRig(tester);
+        expect(find.byKey(const Key('ask-radios')), findsOneWidget, reason: '"Decide for me" on a radio that learns');
+        await tapKey(tester, 'region-radio');
+        expect(find.byKey(const Key('ask-radios')), findsOneWidget, reason: '"Let the radio decide"');
+        await tapKey(tester, 'region-none');
+        expect(find.byKey(const Key('ask-radios')), findsNothing);
+        expect(rig.radio.learning, isFalse);
+      });
+
+      testWidgets('on stock firmware it is not there', (tester) async {
+        final rig = await openRig(tester, kept: kept);
+        await openMyRadio(tester, rig);
+        await openAdvanced(tester);
+        expect(find.byKey(const Key('ask-radios')), findsNothing);
+      });
+
+      testWidgets('a tap sends <auto> once, rests 60 seconds, and the region shows when the radio learns it', (tester) async {
+        final rig = await learningRig(tester);
+        await tapKey(tester, 'region-radio');
+        final sets = rig.count(cmdSetScope);
+        await tester.tap(find.byKey(const Key('ask-radios')));
+        await settle(tester);
+        expect(rig.count(cmdSetScope), sets + 1);
+        expect(rig.sent.where((f) => f[0] == cmdSetScope).last, setScope('<auto>'));
+        expect(words(tester, 'ask-note'), 'Asked. Answers come within a minute.');
+        expect(enabled(tester, 'Ask the radios now'), isFalse);
+        // The radio hears an answer; the app asks it again 30 seconds after the tap.
+        rig.radio.scope = 'se-xxx';
+        await tester.runAsync(() async => rig.timers.elapse(const Duration(seconds: 30)));
+        await settle(tester);
+        expect(words(tester, 'region-in-use'), 'The radio decides: se-xxx, heard from the radios nearby.');
+        await tester.pump(const Duration(seconds: 59));
+        expect(enabled(tester, 'Ask the radios now'), isFalse);
+        await tester.pump(const Duration(seconds: 1));
+        expect(enabled(tester, 'Ask the radios now'), isTrue);
+        expect(rig.count(cmdSetScope), sets + 1, reason: 'nothing more is sent');
+      });
+
+      testWidgets('a radio that refuses says so in one line', (tester) async {
+        final rig = await learningRig(tester);
+        rig.radio.refuseScope = true;
+        await tester.tap(find.byKey(const Key('ask-radios')));
+        await settle(tester);
+        expect(words(tester, 'ask-note'), 'The radio said no. Try again in a minute.');
+      });
+    });
+
     testWidgets('the public key, and only it, as "the radio\'s public address" that can be copied', (tester) async {
       String? copied;
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
@@ -959,6 +1018,18 @@ void main() {
         await openAdvanced(tester);
         await toTop(tester, find.byKey(const Key('advanced')));
         await golden(tester, 'advanced_learned');
+      });
+
+      testWidgets('"Advanced" open, the radios just asked, ${mode.name}', (tester) async {
+        await heard(tester);
+        await openAdvanced(tester);
+        await toTop(tester, find.byKey(const Key('advanced')));
+        await tester.tap(find.byKey(const Key('ask-radios')));
+        await settle(tester);
+        expect(enabled(tester, 'Ask the radios now'), isFalse);
+        // The button's colour turns to the resting one over a moment.
+        await tester.pump(const Duration(seconds: 1));
+        await golden(tester, 'advanced_asked');
       });
 
       testWidgets('a region name that is not one, ${mode.name}', (tester) async {

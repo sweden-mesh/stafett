@@ -1,0 +1,73 @@
+lib/src/scope/scope_controller.dart
+----
+    if (!radioLearns) return Future.error(StateError('the radio does not learn the region'));
+----
+    // gone
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+        _askedTimers.add(session.newTimer(after, _reread));
+----
+        // gone
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+  static const List<Duration> askedRereads = [Duration(seconds: 30), Duration(seconds: 65)];
+----
+  static const List<Duration> askedRereads = [Duration(seconds: 65)];
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+      if (_app.scope.radioLearns) ...[
+----
+      if (true) ...[
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+    _askRest = Timer(const Duration(seconds: 60), () {
+----
+    _askRest = Timer(const Duration(seconds: 30), () {
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+              onPressed: _askResting ? null : _askRadios,
+----
+              onPressed: _askRadios,
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+    } on RadioRefused {
+      note = strings.askRefused;
+----
+    } on RadioRefused {
+      note = strings.askNoRadio;
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+      note = strings.askedRadios;
+----
+      note = strings.askRefused;
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+                  (states) => states.contains(WidgetState.disabled) ? colors.inkMuted : colors.ink,
+----
+                  (states) => colors.ink,
+----
+test/ui/my_radio_test.dart

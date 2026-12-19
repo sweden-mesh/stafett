@@ -285,6 +285,45 @@ class ScopeController {
   /// The word that turns the radio's own learning on, in the place of a region's name.
   static const String radioDecidesWord = '<auto>';
 
+  /// Whether the radio's own learning is in use now ("Let the radio decide", or "Decide for me" on
+  /// a radio that learns), so that [askRadios] means something.
+  bool get radioLearns => _radioHolds || _radioHelps;
+
+  /// When the radio is asked again after [askRadios], to see what the radios nearby answered.
+  static const List<Duration> askedRereads = [Duration(seconds: 30), Duration(seconds: 65)];
+  final List<Timer> _askedTimers = [];
+
+  /// "Ask the radios now" (operator 2026-12-19): sends `<auto>` once, which has a learning radio ask
+  /// the radios nearby for their region with one transmission that no one passes on (the radio asks
+  /// at most once a minute). The radio keeps what it holds until a better answer comes. What it holds
+  /// is read at once, and again after [askedRereads], so that an answer shows without waiting for
+  /// the regular question. Ends when the radio took the word; throws [RadioException] when it refused
+  /// it or is not connected, and [StateError] when its learning is not in use.
+  Future<void> askRadios() {
+    if (!radioLearns) return Future.error(StateError('the radio does not learn the region'));
+    final done = Completer<void>();
+    _work = _work.then((_) async {
+      try {
+        await session.request(buildSetDefaultFloodScopeFrame(radioDecidesWord), expect: const {respCodeOk});
+        done.complete();
+      } on RadioException catch (error, stack) {
+        done.completeError(error, stack);
+        return;
+      }
+      _askedTimers.removeWhere((timer) => !timer.isActive);
+      for (final after in askedRereads) {
+        _askedTimers.add(session.newTimer(after, _reread));
+      }
+      try {
+        await _read(keepOnFailure: true);
+      } on RadioException {
+        return;
+      }
+      _evaluate();
+    });
+    return done.future;
+  }
+
   /// Ends "let the radio decide". What the radio holds then counts as not known, so that the scope
   /// wanted is sent even when the radio learned the same name: only that turns the learning off.
   void _takeBack() {
@@ -296,6 +335,9 @@ class ScopeController {
   Future<void> dispose() async {
     _ticking?.cancel();
     _ticking = null;
+    for (final timer in _askedTimers) {
+      timer.cancel();
+    }
     for (final subscription in _subscriptions) {
       await subscription.cancel();
     }
