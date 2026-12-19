@@ -58,8 +58,29 @@ import 'scope_engine.dart';
 ///   [ScopeSource.radio]. The radio does not say when it learns another, so it is right at a start;
 /// - any other choice of the owner ends it, and the scope then wanted is always sent: a name pins
 ///   it (learning off), and no scope clears it (learning off).
+///
+/// "Decide for me" ([chooseAutomatic]) takes the best source there is (operator 2026-12-19):
+/// - on a radio that can learn, the radio's own learning, which hears the repeaters' announcements
+///   that a lou-22 companion does not pass on to the app. The app gives the radio a starting
+///   scope, the engine's choice (the country's, or what the app heard announced), and then `<auto>`:
+///   the radio keeps that scope until it hears a better one. A scope the radio holds that is not the
+///   one it was given is the radio's own, from [ScopeSource.learned]. When the radio holds none
+///   again (it drops a learned scope after three hours of silence), it is given the starting scope
+///   again;
+/// - on a radio that cannot, the engine alone, as before.
+///
+/// The radio does not say when it learns another scope, so while its learning is in use it is asked
+/// again ([rereadInFront] while the app is on the screen, [rereadBehind] behind it, and at once at
+/// every announcement it passes on). Asking costs no airtime: it is a question over Bluetooth or USB.
 class ScopeController {
-  ScopeController(this.session, this.outbox, {ScopeEngine? engine, this.tick = const Duration(minutes: 1)})
+  ScopeController(
+    this.session,
+    this.outbox, {
+    ScopeEngine? engine,
+    this.tick = const Duration(minutes: 1),
+    this.rereadInFront = const Duration(minutes: 1),
+    this.rereadBehind = const Duration(minutes: 5),
+  })
     : engine = engine ?? ScopeEngine() {
     _choice = _current();
     _subscriptions = [
@@ -82,6 +103,31 @@ class ScopeController {
   /// How often the choice is worked out again with no event. The timer is the session's.
   final Duration tick;
   Timer? _ticking;
+
+  /// How often the radio is asked which scope it holds while its own learning is in use: with the
+  /// app on the screen, and behind it. Checked at every [tick].
+  final Duration rereadInFront;
+  final Duration rereadBehind;
+
+  /// Whether the app is on the screen. Set by whoever knows; coming to the front asks the radio at
+  /// once when its learning is in use.
+  bool get inFront => _inFront;
+  set inFront(bool value) {
+    if (value == _inFront) return;
+    _inFront = value;
+    if (value) _reread();
+  }
+
+  bool _inFront = true;
+  DateTime? _lastRead;
+
+  /// The scope the app last gave a learning radio to start from. A scope the radio holds that is
+  /// not this one, it learned itself.
+  String? _seeded;
+
+  /// A starting scope the radio did not keep: it is not given again until the choice changes or
+  /// the session starts again, so a radio that refuses it is not asked every minute.
+  String? _seedRefused;
 
   final StreamController<ScopeChoice> _choices = StreamController<ScopeChoice>.broadcast();
   late final List<StreamSubscription<Object?>> _subscriptions;
@@ -107,6 +153,13 @@ class ScopeController {
 
   /// The radio's own learning has the scope: chosen, and this radio can.
   bool get _radioHolds => _radioDecides && _canLearn;
+
+  /// "Decide for me" on a radio that learns: the radio's learning is the first source.
+  bool get _radioHelps => !_radioDecides && !_noScope && engine.chosen == null && _canLearn;
+
+  /// The scope the radio learned by itself, when it is learning and holds one it was not given.
+  String? get _learnedByRadio =>
+      _handedOver && _radioScope != null && _radioScope != _seeded ? _radioScope : null;
 
   /// Messages whose first flood was not repeated and whose end is not known yet.
   final Set<int> _open = {};
@@ -168,7 +221,7 @@ class ScopeController {
   /// Ends "let the radio decide". What the radio holds then counts as not known, so that the scope
   /// wanted is sent even when the radio learned the same name: only that turns the learning off.
   void _takeBack() {
-    if (_radioHolds) _known = false;
+    if (_radioHolds || _radioHelps) _known = false;
     _radioDecides = false;
   }
 
@@ -186,6 +239,9 @@ class ScopeController {
     _ticking = session.newTimer(tick, () {
       _nextTick();
       _evaluate();
+      final every = _inFront ? rereadInFront : rereadBehind;
+      final last = _lastRead;
+      if (last == null || !session.now().isBefore(last.add(every - const Duration(seconds: 1)))) _reread();
     });
   }
 
@@ -193,7 +249,9 @@ class ScopeController {
 
   ScopeChoice _current() {
     if (_radioHolds) return ScopeChoice(_radioScope, ScopeSource.radio);
-    return _noScope ? const ScopeChoice(null, ScopeSource.chosen) : engine.choice(_now());
+    if (_noScope) return const ScopeChoice(null, ScopeSource.chosen);
+    final learned = _radioHelps ? _learnedByRadio : null;
+    return learned != null ? ScopeChoice(learned, ScopeSource.learned) : engine.choice(_now());
   }
 
   void _onPush(Uint8List frame) {
@@ -201,6 +259,7 @@ class ScopeController {
     if (announcement == null) return;
     engine.heardAnnouncement(announcement, _now());
     _evaluate();
+    _reread();
   }
 
   void _onOutcome(FloodOutcome outcome) {
@@ -235,7 +294,7 @@ class ScopeController {
   }
 
   void _count({required bool repeated}) {
-    if (!_noScope && !_radioHolds) engine.floodOutcome(repeated: repeated, now: _now());
+    if (!_noScope && !_radioHolds && _learnedByRadio == null) engine.floodOutcome(repeated: repeated, now: _now());
     _evaluate();
   }
 
@@ -248,6 +307,7 @@ class ScopeController {
   }
 
   void _onStart() {
+    _seedRefused = null;
     _inTurn(() async {
       await _read();
       _evaluate();
@@ -256,10 +316,30 @@ class ScopeController {
     _reconcile();
   }
 
+  /// Asks the radio again which scope it holds, while its learning is in use and the session runs.
+  /// A radio that does not answer keeps what was known.
+  void _reread() {
+    if (!(_radioHolds || _radioHelps) || !session.isStarted) return;
+    _lastRead = session.now();
+    _inTurn(() async {
+      await _read(keepOnFailure: true);
+      _evaluate();
+      _reconcile();
+    });
+  }
+
   /// Asks the radio which scope it holds, and whether it learns it by itself.
-  Future<void> _read() async {
+  Future<void> _read({bool keepOnFailure = false}) async {
+    final wasKnown = _known;
     _known = false;
-    final answer = await session.request(buildGetDefaultFloodScopeFrame(), expect: const {respCodeDefaultFloodScope});
+    final Uint8List answer;
+    try {
+      answer = await session.request(buildGetDefaultFloodScopeFrame(), expect: const {respCodeDefaultFloodScope});
+    } catch (_) {
+      if (keepOnFailure) _known = wasKnown;
+      rethrow;
+    }
+    _lastRead = session.now();
     final held = parseDefaultFloodScopeFrame(answer)?.name;
     _canLearn = answer.length > _learningAt;
     _handedOver = held != null && _canLearn && answer[_learningAt] == 1;
@@ -279,6 +359,10 @@ class ScopeController {
         await _handOver();
         return;
       }
+      if (_radioHelps) {
+        await _seed();
+        return;
+      }
       final wanted = _choice.scope;
       if (!session.isStarted || (_known && _onRadio == wanted)) return;
       _known = true;
@@ -295,6 +379,32 @@ class ScopeController {
   Future<void> _handOver() async {
     if (_known && _handedOver) return;
     await session.request(buildSetDefaultFloodScopeFrame(radioDecidesWord), expect: const {respCodeOk});
+    await _read();
+    _evaluate();
+  }
+
+  /// "Decide for me" on a radio that learns. While the radio holds a scope it learned itself, its
+  /// learning is only kept on. Otherwise it is given the engine's choice to start from, then
+  /// `<auto>`, and asked what it holds. Tried once, like every other change of the radio's scope.
+  Future<void> _seed() async {
+    if (!session.isStarted) return;
+    if (_learnedByRadio != null) {
+      if (_known && _handedOver) return;
+      await session.request(buildSetDefaultFloodScopeFrame(radioDecidesWord), expect: const {respCodeOk});
+    } else {
+      final wanted = _choice.scope;
+      if (_known && _handedOver && _onRadio == (wanted ?? radioDecidesWord)) return;
+      if (_known && _handedOver && wanted != null && _seedRefused == wanted) return;
+      if (wanted != null && !(_known && _onRadio == wanted)) {
+        await session.request(buildSetDefaultFloodScopeFrame(wanted), expect: const {respCodeOk});
+      }
+      _seeded = wanted;
+      await session.request(buildSetDefaultFloodScopeFrame(radioDecidesWord), expect: const {respCodeOk});
+      await _read();
+      _seedRefused = _radioScope == wanted ? null : wanted;
+      _evaluate();
+      return;
+    }
     await _read();
     _evaluate();
   }

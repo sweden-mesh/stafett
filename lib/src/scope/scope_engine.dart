@@ -72,6 +72,7 @@ class ScopeEngine {
 
   /// The owner's own choice under "Advanced"; null hands the decision back to the engine.
   set chosen(String? scope) => _chosen = (scope == null || scope.isEmpty) ? null : scope;
+  String? get chosen => _chosen;
 
   /// A repeater announced its region.
   void heardAnnouncement(RegionAnnouncement a, int now) {

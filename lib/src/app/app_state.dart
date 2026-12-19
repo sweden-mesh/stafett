@@ -156,6 +156,7 @@ class AppState {
     final channels = ChannelList(session);
     final outbox = Outbox(session);
     final scope = ScopeController(session, outbox, engine: ScopeEngine(countryCode: countryCode));
+    scope.inFront = lifecycle.inFront;
     final app = AppState._(link, store, session, contacts, channels, Inbox(session), outbox, scope, now, newTimer, lifecycle);
     app._last = app.status;
     app._subscriptions = [
@@ -166,6 +167,7 @@ class AppState {
       contacts.changed.listen((_) => app._inTurn(app._retitle)),
       channels.changed.listen((_) => app._inTurn(app._retitle)),
       scope.choices.listen((_) => app._tell()),
+      lifecycle.changes.listen((inFront) => scope.inFront = inFront),
       session.pushes.listen((frame) {
         if (frame[0] == pushCodeContactsFull) app._tidy();
         app._ways.take(frame);

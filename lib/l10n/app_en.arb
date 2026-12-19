@@ -828,8 +828,8 @@
       }
     }
   },
-  "regionRadioHadNone": "The radio decides. It had none when Stafett last asked.",
-  "regionRadioHad": "The radio decides. It had {region} when Stafett last asked.",
+  "regionRadioHadNone": "The radio decides. It has not heard a region yet.",
+  "regionRadioHad": "The radio decides: {region}, heard from the radios nearby.",
   "@regionRadioHad": {
     "placeholders": {
       "region": {

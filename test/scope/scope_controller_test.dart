@@ -27,7 +27,7 @@ List<int> scopeKey(String name) => sha256.convert(utf8.encode('#$name')).bytes.s
 List<int> setScope(String name) => [cmdSetScope, ...padded(name, 31), ...scopeKey(name)];
 
 /// Response 28: the radio's default scope, or none.
-List<int> scopeOnRadio(String? name) => name == null ? [28] : [28, ...padded(name, 31), ...scopeKey(name), 1];
+List<int> scopeOnRadio(String? name) => name == null ? [28] : [28, ...padded(name, 31), ...scopeKey(name)];
 
 /// Push 0x8E with a repeater's region announcement.
 List<int> announcement(String region, {int repeater = 1, int snr = 20}) => [
@@ -618,11 +618,12 @@ void main() {
       b.onGet = [pinned('se')];
       await b.start();
       expect(b.controller.radioCanDecide, isTrue);
-      expect(b.scopeCommands, [[cmdGetScope]]);
+      // "Decide for me" leaves it learning, from the country's scope it already holds.
+      expect(b.scopeCommands, [[cmdGetScope], auto, [cmdGetScope]]);
       b.onGet = [learning('se-xxx')];
       b.controller.letRadioDecide();
       await pumpEventQueue();
-      expect(b.scopeCommands.sublist(1), [auto, [cmdGetScope]]);
+      expect(b.scopeCommands.sublist(3), [auto, [cmdGetScope]]);
       expect(auto.sublist(0, 8), [cmdSetScope, ...utf8.encode('<auto>'), 0]);
       expect(b.controller.choice, const ScopeChoice('se-xxx', ScopeSource.radio));
       expect(b.choices.last, const ScopeChoice('se-xxx', ScopeSource.radio));
@@ -642,7 +643,7 @@ void main() {
       expect(b.controller.radioCanDecide, isTrue);
       b.controller.letRadioDecide();
       await pumpEventQueue();
-      expect(b.sets.last, auto);
+      expect(b.sets, isEmpty, reason: 'it learns already');
       expect(b.controller.choice, const ScopeChoice(null, ScopeSource.radio));
     });
 
@@ -752,23 +753,24 @@ void main() {
       b.controller.chooseAutomatic();
       await pumpEventQueue();
       expect(b.controller.radioDecides, isFalse);
-      expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
-      expect(b.sets, [setScope('se')], reason: 'only this pins it: the radio would go on learning');
+      // "Decide for me" takes the radio's learning first: it stays on, and the scope is its own.
+      expect(b.controller.choice, const ScopeChoice('se', ScopeSource.learned));
+      expect(b.sets, [auto]);
 
       b.controller.letRadioDecide();
       await pumpEventQueue();
-      expect(b.sets.last, auto);
+      expect(b.sets, [auto]);
       b.controller.chooseScope('se');
       await pumpEventQueue();
-      expect(b.sets.last, setScope('se'));
-      expect(b.sets.length, 3);
+      expect(b.sets.last, setScope('se'), reason: 'only this pins it: the radio would go on learning');
+      expect(b.sets.length, 2);
 
       b.controller.letRadioDecide();
       await pumpEventQueue();
       expect(b.controller.choice.source, ScopeSource.radio, reason: 'the name chosen before does not stay');
       b.controller.chooseNoScope();
       await pumpEventQueue();
-      expect(b.sets.sublist(3), [auto, [cmdSetScope]]);
+      expect(b.sets.sublist(2), [auto, [cmdSetScope]]);
       expect(b.controller.choice, const ScopeChoice(null, ScopeSource.chosen));
     });
 
@@ -804,8 +806,114 @@ void main() {
       b.link.onSend = (f) => f[0] == cmdGetScope ? [[1, 2]] : b.answer(f);
       b.controller.letRadioDecide();
       await pumpEventQueue();
-      expect(b.sets, [auto]);
+      expect(b.sets, [auto, auto], reason: 'the first from "Decide for me" at the start; the radio said it was pinned');
       expect(b.controller.choice, const ScopeChoice('se', ScopeSource.radio));
+    });
+  });
+
+  group('"Decide for me" on a radio that learns, and asking it again', () {
+    List<int> learning(String? name) => [
+      28, ...padded(name ?? '<auto>', 31), ...(name == null ? List.filled(16, 0) : scopeKey(name)), 1,
+    ];
+    final auto = setScope('<auto>');
+
+    test('a radio with no scope is given the country\'s to start from, then <auto>', () async {
+      final b = bench(country: 'SE')..onGet = [learning(null)];
+      await b.start();
+      expect(b.sets, [setScope('se'), auto]);
+      expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
+    });
+
+    test('a scope the radio learned itself is the choice, from the radios nearby', () async {
+      final b = bench(country: 'SE')..onGet = [learning(null)];
+      await b.start();
+      b.onGet = [learning('test')];
+      await b.pass(const Duration(minutes: 1));
+      expect(b.controller.choice, const ScopeChoice('test', ScopeSource.learned));
+      expect(b.sets, [setScope('se'), auto], reason: 'nothing more is set while the radio learns');
+    });
+
+    test('the radio holding what it was given counts as the country\'s, not as learned', () async {
+      final b = bench(country: 'SE')..onGet = [learning(null)];
+      await b.start();
+      b.onGet = [learning('se')];
+      await b.pass(const Duration(minutes: 1));
+      expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
+    });
+
+    test('a radio that dropped its learned scope is given the country\'s again', () async {
+      final b = bench(country: 'SE')..onGet = [learning('test')];
+      await b.start();
+      expect(b.controller.choice, const ScopeChoice('test', ScopeSource.learned));
+      expect(b.sets, isEmpty);
+      b.onGet = [learning(null)];
+      await b.pass(const Duration(minutes: 1));
+      expect(b.sets, [setScope('se'), auto]);
+      expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
+    });
+
+    test('asked every minute with the app in front, every five minutes behind it', () async {
+      final b = bench(country: 'SE')..onGet = [learning('test')];
+      await b.start();
+      int gets() => b.scopeCommands.where((f) => f[0] == cmdGetScope).length;
+      final first = gets();
+      await b.pass(const Duration(minutes: 1));
+      await b.pass(const Duration(minutes: 1));
+      expect(gets(), first + 2);
+      b.controller.inFront = false;
+      for (var i = 0; i < 4; i++) {
+        await b.pass(const Duration(minutes: 1));
+      }
+      expect(gets(), first + 2, reason: 'not yet five minutes behind');
+      await b.pass(const Duration(minutes: 1));
+      expect(gets(), first + 3);
+      b.controller.inFront = true;
+      await pumpEventQueue();
+      expect(gets(), first + 4, reason: 'coming to the front asks at once');
+    });
+
+    test('an announcement the radio passes on has it asked at once', () async {
+      final b = bench(country: 'SE')..onGet = [learning('test')];
+      await b.start();
+      final before = b.scopeCommands.length;
+      await b.hear(announcement('jkp'));
+      expect(b.scopeCommands.sublist(before), [[cmdGetScope]]);
+    });
+
+    test('a radio that cannot learn is never asked again: stock firmware', () async {
+      final b = bench(country: 'SE')..onGet = [scopeOnRadio('se')];
+      await b.start();
+      final before = b.scopeCommands.length;
+      for (var i = 0; i < 6; i++) {
+        await b.pass(const Duration(minutes: 1));
+      }
+      expect(b.scopeCommands.length, before);
+    });
+
+    test('a name chosen by the owner pins it, and the radio is not asked again', () async {
+      final b = bench(country: 'SE')..onGet = [learning('test')];
+      await b.start();
+      b.controller.chooseScope('ost');
+      await pumpEventQueue();
+      expect(b.sets.last, setScope('ost'));
+      final before = b.scopeCommands.length;
+      for (var i = 0; i < 6; i++) {
+        await b.pass(const Duration(minutes: 1));
+      }
+      expect(b.scopeCommands.length, before);
+    });
+
+    test('a radio that does not answer a later question keeps what was known, and nothing is set', () async {
+      final b = bench(country: 'SE')..onGet = [learning('test')];
+      await b.start();
+      b.link.onSend = (f) => f[0] == cmdGetScope ? [[1, 2]] : b.answer(f);
+      await b.pass(const Duration(minutes: 1));
+      await b.pass(seconds * 30);
+      expect(b.sets, isEmpty);
+      expect(b.controller.choice, const ScopeChoice('test', ScopeSource.learned));
+      b.controller.letRadioDecide();
+      await pumpEventQueue();
+      expect(b.sets, isEmpty, reason: 'still known to learn: nothing to turn on');
     });
   });
 
