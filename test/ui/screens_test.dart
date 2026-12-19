@@ -17,7 +17,6 @@ import 'package:stafett/src/ui/screens/new_chat_screen.dart';
 import 'package:stafett/src/ui/screens/ticks_screen.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
 import 'package:stafett/src/ui/status_line.dart';
-import 'package:stafett/src/ui/theme/stafett_colors.dart';
 import 'package:stafett/src/ui/theme/stafett_theme.dart';
 import 'package:stafett/src/ui/widgets/delivery_mark.dart';
 import 'package:stafett/src/ui/widgets/sender_picture.dart';
