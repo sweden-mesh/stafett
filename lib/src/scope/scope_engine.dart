@@ -163,7 +163,7 @@ class ScopeEngine {
     return const ScopeChoice(null, ScopeSource.none);
   }
 
-  /// The country table (country_scopes.dart); replaceable in tests.
+  /// The country defaults (country_scopes.dart, from the presets file); replaceable in tests.
   String? Function(String? countryCode) scopeFor = scopeForCountry;
 
   bool _blocked(String scope, int now) {

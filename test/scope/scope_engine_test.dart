@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/radio/preset_table.dart';
 import 'package:stafett/src/scope/country_scopes.dart';
 import 'package:stafett/src/scope/region_announcement.dart';
 import 'package:stafett/src/scope/scope_engine.dart';
@@ -53,6 +54,25 @@ void main() {
       expect(scopeForCountry('se'), 'se');
       expect(scopeForCountry('US'), isNull);
       expect(scopeForCountry(null), isNull);
+    });
+
+    test('is read from the presets file: a country with a scope there has it, one without has none', () {
+      final defaults = {
+        for (final code in ['SE', 'NO', 'FI', 'DK', 'NL', 'CH', 'BE', 'CZ', 'SK', 'SI', 'BG', 'IE', 'DE', 'FR', 'GB']) code: scopeForCountry(code),
+      };
+      expect(defaults, {
+        'SE': 'se', 'NO': 'no', 'FI': 'fi', 'DK': 'dk', 'NL': 'nl', 'CH': 'ch', 'BE': 'be', 'CZ': 'cz', 'SK': 'sk', //
+        'SI': 'si', 'BG': 'bg', 'IE': 'ioi', 'DE': null, 'FR': null, 'GB': null,
+      });
+      expect(countryScopes(), {'se', 'no', 'fi', 'dk', 'nl', 'ch', 'be', 'cz', 'sk', 'si', 'bg', 'ioi'});
+    });
+
+    test('follows the table it is given, and gives none for an empty one', () {
+      final table = PresetTable({'XY': CountryRecord(presets: [], scope: 'xy', sources: ['https://a.example/x'], checked: '2026-12-19')});
+      expect(scopeForCountry('xy', table: table), 'xy');
+      expect(countryScopes(table: table), {'xy'});
+      expect(scopeForCountry('SE', table: PresetTable.empty), isNull);
+      expect(countryScopes(table: PresetTable.empty), isEmpty);
     });
   });
 

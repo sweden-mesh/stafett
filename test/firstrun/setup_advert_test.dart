@@ -79,8 +79,17 @@ void main() {
       expect(await s.app.store.advertSent(s.radio.key), isTrue);
     });
 
+    test('takes a country\'s scope from the presets file: Norway\'s goes out with no', () async {
+      expect(SetupAdvert.scopeFor('NO'), 'no');
+      final s = await Setup.open(country: 'NO');
+      expect(await on.send(s.app, countryCode: 'NO'), AdvertOutcome.sent);
+      await s.settle();
+      expect(s.onAir.last, [cmdSelfAdvert, 1]);
+      expect(s.onAir.where((f) => f[0] == cmdSetScope).last, setScope('no'));
+    });
+
     test('goes out with no scope where the country table has none', () async {
-      for (final country in [null, 'US', 'NO']) {
+      for (final country in [null, 'US', 'DE']) {
         final s = await Setup.open(country: country, radio: SetupRadio()..scope = 'old');
         expect(SetupAdvert.scopeFor(country), isNull);
         expect(await on.send(s.app, countryCode: country), AdvertOutcome.sent);

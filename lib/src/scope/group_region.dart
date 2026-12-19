@@ -1,11 +1,11 @@
 import 'country_scopes.dart';
 import 'region_announcement.dart';
 
-/// The region names a group's name is read for: the countries' (country_scopes.dart) and the
-/// Swedish counties' (meshcore-se-regioner, data/regioner.csv, 2026-12-19). A name on no list is
-/// never taken from a group's name.
-final Set<String> knownRegions = {
-  ...countryScopes.values,
+/// The region names a group's name is read for: the countries' (country_scopes.dart, from the
+/// presets file) and the Swedish counties' (meshcore-se-regioner, data/regioner.csv, 2026-12-19).
+/// A name on no list is never taken from a group's name.
+Set<String> get knownRegions => {
+  ...countryScopes(),
   'se-sth', 'se-upp', 'se-sor', 'se05', 'se-jkp', 'se-kro', 'se08', 'se-gtl', 'se-blk', 'se12', 'se13',
   'se-vgr', 'se17', 'se18', 'se-vml', 'se20', 'se-gav', 'se-vnl', 'se23', 'se-vbt', 'se-nbt',
 };

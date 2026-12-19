@@ -126,6 +126,17 @@ void main() {
       expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
     });
 
+    test('the country fallback comes from the presets file: Norway sets no, Germany sets none', () async {
+      final norway = bench(country: 'NO');
+      await norway.start();
+      expect(norway.scopeCommands, [[cmdGetScope], setScope('no')]);
+      expect(norway.controller.choice, const ScopeChoice('no', ScopeSource.country));
+      final germany = bench(country: 'DE');
+      await germany.start();
+      expect(germany.scopeCommands, [[cmdGetScope]]);
+      expect(germany.controller.choice, const ScopeChoice(null, ScopeSource.none));
+    });
+
     test('nothing is set when the radio has no scope and none is wanted', () async {
       final b = bench();
       await b.start();
