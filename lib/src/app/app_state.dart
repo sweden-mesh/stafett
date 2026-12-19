@@ -18,6 +18,7 @@ import '../radio/radio_session.dart';
 import '../scope/scope_controller.dart';
 import '../scope/scope_engine.dart';
 import '../store/chat_store.dart';
+import '../store/kept_group_regions.dart';
 import '../store/kept_owner_scope.dart';
 import '../store/kept_votes.dart';
 import 'contact_tidier.dart';
@@ -178,6 +179,8 @@ class AppState {
     await store.settleOutgoing();
     app._ownerScope = await KeptOwnerScope.attach(store, scope);
     app._votes = await KeptVotes.attach(store, scope);
+    app.groupRegions = await KeptGroupRegions.load(store);
+    scope.regionsOfGroups((channel) => app.groupRegions.of(ConversationId.channel(channel)).inUse(channel.name));
     app._subscriptions.add(link.states.listen(app._onLink));
     app._tell();
     if (link.state == LinkState.connected) await app._startSession();
@@ -211,6 +214,9 @@ class AppState {
   late final List<StreamSubscription<Object?>> _subscriptions;
   late final KeptOwnerScope _ownerScope;
   late final KeptVotes _votes;
+
+  /// What the person chose for each group's region, in its menu.
+  late final KeptGroupRegions groupRegions;
   late AppStatus _last;
 
   /// The conversation and its title, by the outbox's id, of every message sent from here.
@@ -254,6 +260,7 @@ class AppState {
     } while (!identical(work, _work));
     await _ownerScope.saved;
     await _votes.saved;
+    await groupRegions.saved;
   }
 
   /// Opens the link and starts the session. True when the radio answered the start. Throws
@@ -295,6 +302,7 @@ class AppState {
     _batteryCheck?.cancel();
     await _ownerScope.dispose();
     await _votes.dispose();
+    await groupRegions.dispose();
     await scope.dispose();
     await outbox.dispose();
     await inbox.dispose();

@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zxing2/qrcode.dart';
 import 'package:stafett/src/app/android_version.dart';
 import 'package:stafett/src/link/link.dart';
+import 'package:stafett/src/radio/channel_list.dart';
 import 'package:stafett/src/radio/contact.dart';
 import 'package:stafett/src/radio/incoming_message.dart';
 import 'package:stafett/src/radio/outbox.dart';
@@ -20,6 +21,7 @@ import 'package:stafett/src/ui/screens/conversations_screen.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
 import 'package:stafett/src/ui/strings.dart';
 import 'package:stafett/src/ui/theme/stafett_theme.dart';
+import 'package:stafett/src/scope/group_region.dart';
 import 'package:stafett/src/ui/widgets/delivery_mark.dart';
 import 'package:stafett/src/ui/widgets/sender_picture.dart';
 
@@ -27,6 +29,7 @@ import '../radio/support.dart';
 import 'screens_test.dart' show really, show, showGroups, showPeople;
 import '../app/lou_console.dart';
 import 'support.dart';
+import '../app/app_state_test.dart' as app_test show Radio;
 
 final hillId = ConversationId.contact(hillContact);
 final lakeId = ConversationId.contact(lakeContact);
@@ -35,6 +38,16 @@ const bog = 'SE-XXX-Bog-A0A1';
 
 /// The row of the conversation named [title] in the list.
 Finder rowOf(String title) => find.ancestor(of: find.text(title), matching: find.byType(InkWell));
+
+/// A group whose name ends with a known region's.
+final regionSecret = List<int>.generate(16, (i) => 0x60 + i);
+final regionSlot = ChannelSlot.parse(Uint8List.fromList(channelFrame(3, '#test-se-jkp', secret: regionSecret)));
+
+/// The radio of [meshRadio] with one more group, [regionSlot].
+app_test.Radio regionRadio() {
+  final radio = meshRadio();
+  return radio..slots = {...radio.slots, 3: channelFrame(3, '#test-se-jkp', secret: regionSecret)};
+}
 
 /// Shows the list and opens the conversation called [title].
 Future<void> openChat(WidgetTester tester, Scene scene, String title, {ThemeMode mode = ThemeMode.light}) async {
@@ -1448,6 +1461,74 @@ void main() {
       }
     });
 
+    testWidgets('in a group, "Region for this group" is between "Mute" and "Delete chat"; not in a chat with a person', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await threeSenders(scene);
+      await openChat(tester, scene, '#vandring');
+      await openMenu(tester);
+      expect(find.byType(PopupMenuItem<VoidCallback>), findsNWidgets(3));
+      final at = tester.getTopLeft(find.text('Region for this group')).dy;
+      expect(tester.getTopLeft(find.text('Mute')).dy, lessThan(at));
+      expect(at, lessThan(tester.getTopLeft(find.text('Delete chat')).dy));
+      expect(tester.getSize(find.widgetWithText(PopupMenuItem<VoidCallback>, 'Region for this group')).height, greaterThanOrEqualTo(Shape.touch));
+    });
+
+    testWidgets('a group with no region in its name: the same as the app, then no region, then one typed, kept for this group only and nothing sent', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await threeSenders(scene);
+      await openChat(tester, scene, '#vandring');
+      final sent = scene.bench.link.sent.length;
+      final app = scene.bench.app;
+      final inUse = find.byKey(const Key('group-region-in-use'));
+      await pick(tester, 'Region for this group');
+      expect(app.status.scope.scope, isNull, reason: 'the bench knows no country');
+      expect(tester.widget<Text>(inUse).data, 'In use now: none, the same as the app.');
+      expect(find.byKey(const Key('group-region-name')), findsNothing, reason: 'the name gives none');
+      expect(find.descendant(of: find.byKey(const Key('group-region-app')), matching: find.byKey(const Key('group-region-dot'))), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('group-region-none')));
+      await tester.pump();
+      expect(app.groupRegions.of(trailId), const GroupRegion.none());
+      expect(tester.widget<Text>(inUse).data, 'In use now: none, chosen by you.');
+
+      await tester.enterText(find.byKey(const Key('group-region-field')), 'Bad Name');
+      await tester.pump();
+      expect(tester.widget<Text>(find.byKey(const Key('group-region-form'))).data, startsWith('That is not a region name.'));
+      expect(tester.widget<OutlinedButton>(find.byKey(const Key('group-region-use'))).onPressed, isNull);
+      await tester.enterText(find.byKey(const Key('group-region-field')), '#SE-JKP');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('group-region-use')));
+      await tester.pump();
+      expect(app.groupRegions.of(trailId), GroupRegion.named('se-jkp'));
+      expect(app.groupRegions.of(ConversationId.channel(publicSlot)), const GroupRegion.automatic());
+      expect(tester.widget<Text>(inUse).data, 'In use now: se-jkp, chosen by you.');
+
+      await tester.ensureVisible(find.byKey(const Key('group-region-app')));
+      await tester.tap(find.byKey(const Key('group-region-app')));
+      await tester.pump();
+      expect(app.groupRegions.of(trailId), const GroupRegion.automatic());
+      await really(tester, () => app.groupRegions.saved);
+      expect(scene.bench.link.sent, hasLength(sent), reason: 'the radio is told nothing until a message is sent');
+    });
+
+    testWidgets('a group whose name ends with a region: from the name, and "Same as the app" holds over it', (tester) async {
+      final scene = await really(tester, () => Scene.open(radio: regionRadio()));
+      await scene.heardOnChannel(regionSlot, '$hill: Test');
+      await openChat(tester, scene, '#test-se-jkp');
+      await pick(tester, 'Region for this group');
+      final inUse = find.byKey(const Key('group-region-in-use'));
+      expect(tester.widget<Text>(inUse).data, 'In use now: se-jkp, from the group\'s name.');
+      expect(find.descendant(of: find.byKey(const Key('group-region-name')), matching: find.byKey(const Key('group-region-dot'))), findsOneWidget);
+      await tester.tap(find.byKey(const Key('group-region-app')));
+      await tester.pump();
+      expect(scene.bench.app.groupRegions.of(ConversationId.channel(regionSlot)), const GroupRegion.app());
+      expect(tester.widget<Text>(inUse).data, startsWith('In use now: '));
+      expect(tester.widget<Text>(inUse).data, endsWith(', the same as the app.'));
+      await tester.tap(find.byKey(const Key('group-region-name')));
+      await tester.pump();
+      expect(scene.bench.app.groupRegions.of(ConversationId.channel(regionSlot)), const GroupRegion.automatic());
+    });
+
     testWidgets('"Mute" is kept for this chat: the bar and the chat\'s row in the list show a small mark, and the menu then says "Unmute"', (tester) async {
       final handle = tester.ensureSemantics();
       final scene = await really(tester, () => Scene.open());
@@ -1998,6 +2079,17 @@ void main() {
         await tester.tap(find.text('Delete chat'));
         await tester.pumpAndSettle();
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_delete_${mode.name}.png'));
+      });
+
+      testWidgets('"Region for this group" in a group whose name ends with a region, ${mode.name}', (tester) async {
+        final scene = await really(tester, () => Scene.open(radio: regionRadio()));
+        await scene.heardOnChannel(regionSlot, '$hill: Test');
+        await openChat(tester, scene, '#test-se-jkp', mode: mode);
+        await tester.tap(find.byKey(const Key('chat-menu')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Region for this group'));
+        await tester.pumpAndSettle();
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_group_region_${mode.name}.png'));
       });
 
       testWidgets('sending with no radio connected, ${mode.name}', (tester) async {

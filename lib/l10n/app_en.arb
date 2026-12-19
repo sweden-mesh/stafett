@@ -302,6 +302,40 @@
   "problemGroupTwice": "The message went out twice and no other radio was heard passing it on. There may be none in reach.",
   "problemPersonOnce": "No answer came back to the message. The other radio may be off or out of reach.",
   "problemPersonTwice": "The message went out twice and no answer came back. The other radio may be off or out of reach.",
+  "@@x-part-group-region": "The chat: \"Region for this group\", behind a group's three dots, and the sheet it opens (operator 2026-12-19). Beside the part on Settings, the one place that says \"region\".",
+  "groupRegion": "Region for this group",
+  "groupRegionWhat": "Messages you send in this group can be marked with a region of their own. Other chats keep the region set in Settings.",
+  "groupRegionFromName": "In use now: {region}, from the group's name.",
+  "@groupRegionFromName": {
+    "placeholders": {
+      "region": {
+        "type": "String"
+      }
+    }
+  },
+  "groupRegionSameAsApp": "In use now: {region}, the same as the app.",
+  "@groupRegionSameAsApp": {
+    "placeholders": {
+      "region": {
+        "type": "String"
+      }
+    }
+  },
+  "groupRegionSameAsAppNone": "In use now: none, the same as the app.",
+  "groupRegionByName": "From the group's name: {region}",
+  "@groupRegionByName": {
+    "placeholders": {
+      "region": {
+        "type": "String"
+      }
+    }
+  },
+  "groupRegionByNameWhat": "The group's name ends or starts with this region's name.",
+  "groupRegionApp": "Same as the app",
+  "groupRegionAppWhat": "The region set in Settings, as for every other chat.",
+  "groupRegionNoneWhat": "Messages you send in this group are not marked.",
+  "groupRegionNamedWhat": "Messages you send in this group are marked with the name you type here.",
+  "groupRegionClose": "Close",
   "@@x-part-message-this-person": "\"Message <name>\", from a name in a channel.",
   "messagePerson": "Message {name}",
   "@messagePerson": {

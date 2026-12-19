@@ -105,11 +105,14 @@ void main() {
     }
   });
 
-  test('"region" is said in the Advanced part only, and "firmware" in About this radio only', () {
+  // A group's own region is chosen in its menu (operator 2026-12-19, NEWCOMER-APP-15): that part says
+  // "region" too.
+  test('"region" is said in the Advanced part and a group\'s region only, and "firmware" in About this radio only', () {
+    expect(parts.where((part) => part.head.contains('Region for this group')), hasLength(1));
     for (final part in parts) {
       for (final sentence in part.sentences) {
         final said = sentence.toLowerCase();
-        if (!part.head.contains('Advanced')) {
+        if (!part.head.contains('Advanced') && !part.head.contains('Region for this group')) {
           expect(said.contains('region'), isFalse, reason: '"region" in "$sentence" (${part.head})');
         }
         if (!part.head.contains('About this radio')) {

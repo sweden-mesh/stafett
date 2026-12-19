@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import '../../connector/meshcore_protocol.dart';
+import '../radio/channel_list.dart';
 import '../radio/outbox.dart';
 import '../radio/radio_exception.dart';
 import '../radio/radio_session.dart';
+import 'group_region.dart';
 import 'region_announcement.dart';
 import 'scope_engine.dart';
 
@@ -205,6 +207,22 @@ class ScopeController {
   void restoreVotes(Iterable<HeardVote> votes) {
     engine.restoreVotes(votes, _now());
     _evaluate();
+  }
+
+  /// A group's own region (backlog NEWCOMER-APP-15): [of] gives it for each channel, and the outbox
+  /// asks at every send of a channel message. A group whose region is not the one in use now gets
+  /// it for that message alone, whoever chose the one in use: the owner, the app, or the radio's
+  /// own learning. Direct messages are not touched.
+  void regionsOfGroups(GroupRegionInUse Function(ChannelSlot channel) of) {
+    outbox.channelScope = (channel) => sendScopeFor(of(channel));
+  }
+
+  /// The scope a group's message carries in the place of the radio's default: null when the group
+  /// follows the app, or its region is the one in use anyway.
+  SendScope? sendScopeFor(GroupRegionInUse group) {
+    final region = group.region;
+    if (group.followsApp || region == _choice.scope) return null;
+    return region == null ? const SendScope.none() : SendScope.region(region);
   }
 
   /// The owner chooses a region. A `#` in front, spaces around and capital letters are taken away.

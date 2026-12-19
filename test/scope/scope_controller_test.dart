@@ -8,6 +8,7 @@ import 'package:stafett/src/radio/channel_list.dart';
 import 'package:stafett/src/radio/contact.dart';
 import 'package:stafett/src/radio/outbox.dart';
 import 'package:stafett/src/radio/radio_session.dart';
+import 'package:stafett/src/scope/group_region.dart';
 import 'package:stafett/src/scope/scope_controller.dart';
 import 'package:stafett/src/scope/scope_engine.dart';
 
@@ -15,6 +16,7 @@ import '../radio/support.dart';
 
 const cmdSetScope = 63;
 const cmdGetScope = 64;
+const cmdSendScope = 54;
 const seconds = Duration(seconds: 1);
 
 final secret = List<int>.generate(16, (i) => 0xC0 + i);
@@ -51,6 +53,9 @@ class Bench {
   List<List<int>> onGet = [scopeOnRadio(null)];
   List<List<int>> onSet = [ok];
 
+  /// What the radio answers to command 54, the scope for the next sends.
+  List<List<int>> onSendScope = [ok];
+
   /// The answers to a message send, by attempt, for the next direct message.
   List<List<int>> Function(Uint8List frame) onDirect = (_) => [sentFrame(flood: true, code: 7, wait: 20000)];
 
@@ -59,6 +64,7 @@ class Bench {
   Iterable<List<int>> answer(Uint8List f) => switch (f[0]) {
     cmdGetScope => onGet,
     cmdSetScope => onSet,
+    cmdSendScope => onSendScope,
     cmdSendChannel => [ok],
     cmdSendDirect => onDirect(f),
     cmdResetPath => [ok],
@@ -995,6 +1001,120 @@ void main() {
       expect(b.sets, [setScope('se')]);
       await b.pass(const Duration(minutes: 1));
       expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
+    });
+  });
+
+  group('a group\'s own region (NEWCOMER-APP-15)', () {
+    /// Command 54 with a region's key, with no key (the default again), and for no scope.
+    List<int> sendScope(String name) => [cmdSendScope, 0, ...scopeKey(name)];
+    const scopeBack = [cmdSendScope, 0];
+    const noScope = [cmdSendScope, 1];
+
+    /// What went to the radio for sending, in order: command 54 as it is, a send by its word.
+    List<Object> sends(Bench b) => [
+      for (final f in b.link.sent)
+        if (f[0] == cmdSendScope) f.toList() else if (f[0] == cmdSendChannel) 'group' else if (f[0] == cmdSendDirect) 'person',
+    ];
+
+    Future<Bench> started(GroupRegionInUse Function() region, {String? country = 'SE'}) async {
+      final b = bench(country: country);
+      b.controller.regionsOfGroups((_) => region());
+      await b.start();
+      return b;
+    }
+
+    Future<void> sendInGroup(Bench b) async {
+      b.outbox.sendChannel(slot, 'hej');
+      await pumpEventQueue();
+    }
+
+    test('a region other than the app\'s: set just before the send, the default back right after', () async {
+      final b = await started(() => const GroupRegionInUse('se-jkp', GroupRegionWhy.name));
+      await sendInGroup(b);
+      expect(sends(b), [sendScope('se-jkp'), 'group', scopeBack]);
+      expect(b.sets, [setScope('se')], reason: 'the radio\'s default is the app\'s all the time');
+    });
+
+    test('the retry of a message nobody repeated carries the group\'s region too', () async {
+      final b = await started(() => const GroupRegionInUse('se-jkp', GroupRegionWhy.chosen));
+      await b.unrepeatedMessage();
+      expect(sends(b), [sendScope('se-jkp'), 'group', scopeBack, sendScope('se-jkp'), 'group', scopeBack]);
+    });
+
+    test('the region the app uses anyway, or the app\'s own: nothing more is sent', () async {
+      for (final region in [const GroupRegionInUse('se', GroupRegionWhy.name), const GroupRegionInUse.app()]) {
+        final b = await started(() => region);
+        await sendInGroup(b);
+        expect(sends(b), ['group'], reason: '$region');
+      }
+    });
+
+    test('no region while the app has one: sent with none, then the default back', () async {
+      final b = await started(() => const GroupRegionInUse(null, GroupRegionWhy.chosen));
+      await sendInGroup(b);
+      expect(sends(b), [noScope, 'group', scopeBack]);
+    });
+
+    test('no region while the app has none either: nothing more is sent', () async {
+      final b = await started(() => const GroupRegionInUse(null, GroupRegionWhy.chosen), country: null);
+      await sendInGroup(b);
+      expect(sends(b), ['group']);
+    });
+
+    test('a radio that refuses the region sends the message with its default, and nothing is taken back', () async {
+      final b = await started(() => const GroupRegionInUse('se-jkp', GroupRegionWhy.name));
+      b.onSendScope = [[1, 6]];
+      final states = <DeliveryState>[];
+      b.outbox.updates.listen((m) => states.add(m.state));
+      await sendInGroup(b);
+      expect(sends(b), [sendScope('se-jkp'), 'group']);
+      expect(states, [DeliveryState.sending, DeliveryState.sent]);
+    });
+
+    test('a default that could not be taken back is taken back before the next send, of any kind', () async {
+      var region = const GroupRegionInUse('se-jkp', GroupRegionWhy.name);
+      final b = await started(() => region);
+      var backs = 0;
+      b.link.onSend = (f) {
+        if (f[0] == cmdSendScope && f.length == 2 && f[1] == 0 && backs++ == 0) return [[1, 6]];
+        return b.answer(f);
+      };
+      await sendInGroup(b);
+      region = const GroupRegionInUse.app();
+      b.outbox.sendDirect(ada, 'hej');
+      await pumpEventQueue();
+      expect(sends(b), [sendScope('se-jkp'), 'group', scopeBack, scopeBack, 'person']);
+    });
+
+    test('a message to a person right after one in the group waits until the default is back', () async {
+      final b = await started(() => const GroupRegionInUse('se-jkp', GroupRegionWhy.name));
+      b.outbox.sendChannel(slot, 'hej');
+      b.outbox.sendDirect(ada, 'hej');
+      await pumpEventQueue();
+      expect(sends(b), [sendScope('se-jkp'), 'group', scopeBack, 'person']);
+    });
+
+    test('two messages in two groups do not mix their regions', () async {
+      final regions = [const GroupRegionInUse('se-jkp', GroupRegionWhy.name), const GroupRegionInUse('ost', GroupRegionWhy.chosen)];
+      var next = 0;
+      final b = bench(country: 'SE');
+      b.controller.regionsOfGroups((_) => regions[next++ % 2]);
+      await b.start();
+      b.outbox.sendChannel(slot, 'hej');
+      b.outbox.sendChannel(slot, 'hopp');
+      await pumpEventQueue();
+      expect(sends(b), [sendScope('se-jkp'), 'group', scopeBack, sendScope('ost'), 'group', scopeBack]);
+    });
+
+    test('when the radio decides, the group\'s region still wins for its messages', () async {
+      final b = bench(country: 'SE');
+      b.controller.regionsOfGroups((_) => const GroupRegionInUse('se-jkp', GroupRegionWhy.name));
+      b.onGet = [[28, ...padded('test', 31), ...scopeKey('test'), 1]];
+      b.controller.letRadioDecide();
+      await b.start();
+      expect(b.controller.choice, const ScopeChoice('test', ScopeSource.radio));
+      await sendInGroup(b);
+      expect(sends(b), [sendScope('se-jkp'), 'group', scopeBack]);
     });
   });
 

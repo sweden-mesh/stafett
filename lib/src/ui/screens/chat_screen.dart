@@ -20,6 +20,7 @@ import 'group_code_screen.dart';
 import '../widgets/delivery_mark.dart';
 import '../widgets/sender_picture.dart';
 import '../widgets/fold.dart';
+import '../widgets/group_region_sheet.dart';
 import '../widgets/sheet.dart';
 
 /// One conversation, a channel's or a person's: its messages with the oldest at the top, opened at
@@ -38,7 +39,8 @@ import '../widgets/sheet.dart';
 /// person by that name.
 ///
 /// The three dots in the top bar hold what every chat app has there and what is possible here:
-/// "Mute" or "Unmute" (no notifications for this chat), and "Delete chat", which asks once, in a
+/// "Mute" or "Unmute" (no notifications for this chat), in a group "Region for this group" (the
+/// region its messages carry, see [GroupRegionSheet]), and "Delete chat", which asks once, in a
 /// sentence that says what goes and what stays, and then takes the chat off this phone only.
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key, required this.app, required this.id, required this.title, this.now = DateTime.now});
@@ -576,6 +578,13 @@ class _ChatScreenState extends State<ChatScreen> {
                 height: Shape.touch,
                 child: Text(_muted ? strings.unmute : strings.mute),
               ),
+              if (widget.id.isChannel)
+                PopupMenuItem<VoidCallback>(
+                  key: const Key('group-region'),
+                  value: () => showGroupRegionSheet(context, app: widget.app, group: widget.id, name: _chat.channel?.name ?? title),
+                  height: Shape.touch,
+                  child: Text(strings.groupRegion),
+                ),
               // A private group can be handed on: its code is shown plainly, as MeshCore's app does.
               if (_chat.channel?.invitation case final invitation?)
                 PopupMenuItem<VoidCallback>(

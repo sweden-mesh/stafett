@@ -83,6 +83,25 @@ class FloodOutcome {
   String toString() => 'FloodOutcome(message $messageId, attempt $attempt, repeated $repeated)';
 }
 
+/// The flood scope one channel message carries in the place of the radio's default: a region, or
+/// none at all.
+class SendScope {
+  const SendScope.region(String this.name);
+  const SendScope.none() : name = null;
+
+  /// The region's name, without `#`; null for none.
+  final String? name;
+
+  @override
+  bool operator ==(Object other) => other is SendScope && other.name == name;
+
+  @override
+  int get hashCode => name.hashCode;
+
+  @override
+  String toString() => 'SendScope(${name ?? 'none'})';
+}
+
 class _Sending {
   _Sending(this.id, this.text, this.time, this.channel, this.to, this.packetLength);
 
@@ -140,7 +159,14 @@ class _Window {
 /// - the radio remembers only its last 8 confirmation codes (EXPECTED_ACK_TABLE_SIZE), so only
 ///   those are kept here. A late confirmation still makes a given-up message `delivered`;
 /// - every flood send, first or retry, direct or channel, gives one [FloodOutcome] when its window
-///   closes.
+///   closes;
+/// - a channel message for which [channelScope] gives a [SendScope] goes out with that scope, on its
+///   retry too: the scope is set for the next sends just before (command 54, kept in the radio's
+///   memory only, so its default and its own learning stay as they are), and the default is back
+///   right after (command 54 with no key). A radio that refuses the scope gets the message all the
+///   same, with its default scope, and nothing more is said. Sends go to the radio one at a time,
+///   with their scope commands, so no other message goes out under a group's scope. A scope that
+///   could not be taken back is taken back before the next send.
 ///
 /// The firmware does not say "this is a repeat of your message": the app sees every packet the radio
 /// hears (push 0x88) and has to know its own. Without the keys the packet cannot be read, so it is
@@ -176,6 +202,16 @@ class Outbox {
 
   /// How long after a flood send a repeat of it counts.
   final Duration repeatWindow;
+
+  /// The scope a channel's messages carry when it is not the radio's default; null, or a function
+  /// that gives null, leaves the default. Asked at every send of a channel message.
+  SendScope? Function(ChannelSlot channel)? channelScope;
+
+  /// Sends and their scope commands, one after the other.
+  Future<void> _turn = Future<void>.value();
+
+  /// A scope set for a send that the radio did not take back yet.
+  bool _scopeLeft = false;
 
   final StreamController<OutgoingMessage> _updates = StreamController<OutgoingMessage>.broadcast();
   final StreamController<FloodOutcome> _outcomes = StreamController<FloodOutcome>.broadcast();
@@ -249,7 +285,39 @@ class Outbox {
     return length;
   }
 
-  Future<void> _sendChannel(_Sending message) async {
+  /// Runs [work] after every send asked for before it.
+  Future<void> _inTurn(Future<void> Function() work) {
+    final done = _turn.then((_) => work());
+    _turn = done.catchError((Object _) {});
+    return done;
+  }
+
+  /// Sets [scope] for the next sends. False when the radio does not take it.
+  Future<bool> _setScope(SendScope scope) async {
+    final name = scope.name;
+    try {
+      await session.request(name == null ? buildSetFloodScopeUnscopedFrame() : buildSetFloodScopeFrame(name), expect: const {respCodeOk});
+      _scopeLeft = true;
+      return true;
+    } on RadioException {
+      return false;
+    }
+  }
+
+  /// Gives the radio its default scope back after a send with another.
+  Future<void> _scopeBack() async {
+    try {
+      await session.request(buildSetFloodScopeFrame(''), expect: const {respCodeOk});
+      _scopeLeft = false;
+    } on RadioException {
+      // Tried again before the next send.
+    }
+  }
+
+  Future<void> _sendChannel(_Sending message) => _inTurn(() async {
+    final scope = channelScope?.call(message.channel!);
+    if (scope != null) await _setScope(scope);
+    if (scope == null && _scopeLeft) await _scopeBack();
     try {
       await session.request(
         buildSendChannelTextMsgFrame(message.channel!.index, message.text, timestamp: message.time),
@@ -258,13 +326,18 @@ class Outbox {
     } on RadioException {
       _notSent(message);
       return;
+    } finally {
+      if (_scopeLeft) await _scopeBack();
     }
     message.attempts++;
     _set(message, DeliveryState.sent);
     _openWindow(message);
-  }
+  });
 
-  Future<void> _sendDirect(_Sending message) async {
+  Future<void> _sendDirect(_Sending message) => _inTurn(() => _sendDirectNow(message));
+
+  Future<void> _sendDirectNow(_Sending message) async {
+    if (_scopeLeft) await _scopeBack();
     final key = message.to!.publicKey;
     final Uint8List answer;
     try {
