@@ -308,7 +308,8 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
             ..._aboutParts(RadioParameters.of(info), device?.model, device?.version, kept),
           ],
         ],
-        if (_advanced) Padding(
+        // The version last, under "Advanced", where chat apps keep theirs.
+        Padding(
           padding: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, 0),
           child: Text(
             strings.runningVersion(stafettVersion),
