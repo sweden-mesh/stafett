@@ -898,7 +898,7 @@ void main() {
       final scene = await really(tester, () => Scene.open());
       await threeSenders(scene);
       await openChat(tester, scene, '#vandring');
-      await tester.longPress(find.text(tall));
+      await tester.longPress(find.text('Thanks. Taking the south side then'));
       await tester.pumpAndSettle();
       expect(tester.widget<Text>(find.byKey(const Key('sheet-name'))).data, tall, reason: 'the sheet says who it is about');
       await tester.tap(find.widgetWithText(FilledButton, 'Message $tall'));
@@ -929,7 +929,7 @@ void main() {
       final scene = await really(tester, () => Scene.open());
       await threeSenders(scene);
       await openChat(tester, scene, '#vandring');
-      await tester.longPress(find.text(tall));
+      await tester.longPress(find.text('Thanks. Taking the south side then'));
       await tester.pumpAndSettle();
       final sheet = tester.widget<BottomSheet>(find.byType(BottomSheet));
       expect(
@@ -955,7 +955,7 @@ void main() {
       expect(tester.getSize(place), const Size(48, 48));
     });
 
-    testWidgets('the press may be on the name, the text or the time', (tester) async {
+    testWidgets('the press may be on the text or the time', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await threeSenders(scene);
       await openChat(tester, scene, '#vandring');
@@ -1046,7 +1046,10 @@ void main() {
       final message = find.ancestor(of: find.text(tall), matching: find.byType(InkWell));
       expect(
         tester.getSemantics(message),
-        isSemantics(hasLongPressAction: true, customActions: [const CustomSemanticsAction(label: 'Message $tall')]),
+        isSemantics(
+          hasLongPressAction: true,
+          customActions: [const CustomSemanticsAction(label: 'Message $tall'), const CustomSemanticsAction(label: 'About $tall')],
+        ),
       );
       final id = tester.getSemantics(message).id;
       tester.semantics.customAction(
@@ -1357,7 +1360,7 @@ void main() {
       final scene = await really(tester, () => Scene.open());
       await threeSenders(scene);
       await openChat(tester, scene, '#vandring');
-      await tester.longPress(find.text(tall));
+      await tester.longPress(find.text('Thanks. Taking the south side then'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('block-name')), findsNothing);
       await tester.tap(find.text('Cancel'));
@@ -1372,7 +1375,7 @@ void main() {
       final scene = await really(tester, () => Scene.open(radio: radio));
       await threeSenders(scene);
       await openChat(tester, scene, '#vandring');
-      await tester.longPress(find.text(tall));
+      await tester.longPress(find.text('Thanks. Taking the south side then'));
       await tester.pumpAndSettle();
       expect(find.text('Block $tall in groups'), findsOneWidget);
       expect(find.textContaining('A name can be changed'), findsOneWidget);
@@ -1381,7 +1384,7 @@ void main() {
       await act(tester);
       expect(console.blocked, ['name $tall']);
       expect(find.byKey(const Key('sheet-name')), findsNothing, reason: 'the sheet closed');
-      await tester.longPress(find.text(tall));
+      await tester.longPress(find.text('Thanks. Taking the south side then'));
       await tester.pumpAndSettle();
       expect(find.text('Unblock $tall'), findsOneWidget);
       expect(find.textContaining('A name can be changed'), findsNothing);
@@ -1456,7 +1459,7 @@ void main() {
       final scene = await really(tester, () => Scene.open(radio: radio));
       await threeSenders(scene);
       await openChat(tester, scene, '#vandring');
-      await tester.longPress(find.text(tall));
+      await tester.longPress(find.text('Thanks. Taking the south side then'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('block-name')));
       await act(tester);
@@ -2107,7 +2110,7 @@ void main() {
         final scene = await really(tester, () => Scene.open());
         await threeSenders(scene);
         await openChat(tester, scene, '#vandring', mode: mode);
-        await tester.longPress(find.text(lake));
+        await tester.longPress(find.text('Anyone at the shelter today?'));
         await tester.pump();
         expect(find.text('Message $lake'), findsOneWidget, reason: 'it is there at once, with no slide');
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_message_person_${mode.name}.png'));

@@ -1,0 +1,165 @@
+lib/src/ui/screens/person_screen.dart
+----
+    if (widget.fromChat) {
+      Navigator.of(context).pop();
+      return;
+    }
+----
+
+----
+test/ui/person_screen_test.dart
+====
+lib/src/ui/screens/person_screen.dart
+----
+person.latitude != 0 || person.longitude != 0
+----
+person.latitude != 0 && person.longitude != 0
+----
+test/ui/person_screen_test.dart
+====
+lib/src/ui/screens/person_screen.dart
+----
+person.latitude.toStringAsFixed(3)
+----
+person.latitude.toStringAsFixed(4)
+----
+test/ui/person_screen_test.dart
+====
+lib/src/ui/screens/person_screen.dart
+----
+if (!_typed) _notes.text = note;
+----
+
+----
+test/ui/person_screen_test.dart
+====
+lib/src/ui/screens/person_screen.dart
+----
+_saving = _saving.then((_) => PersonNotes.write(store, key, note));
+----
+
+----
+test/ui/person_screen_test.dart
+====
+lib/src/ui/screens/person_screen.dart
+----
+bool _advanced = false;
+----
+bool _advanced = true;
+----
+test/ui/person_screen_test.dart
+====
+lib/src/ui/screens/person_screen.dart
+----
+ClipboardData(text: keyHex(key))
+----
+ClipboardData(text: keyInGroups(key))
+----
+test/ui/person_screen_test.dart
+====
+lib/src/ui/screens/person_screen.dart
+----
+Chat.lastHeard(_messages, person, now)
+----
+Chat.lastHeard(const [], null, now)
+----
+test/ui/person_screen_test.dart
+====
+lib/src/ui/screens/person_screen.dart
+----
+builder: (_) => SwipeBack(child: PersonScreen(
+----
+builder: (_) => (PersonScreen(
+----
+test/ui/person_screen_test.dart
+====
+lib/src/ui/screens/person_screen.dart
+----
+if (_copied) ...[
+----
+if (true) ...[
+----
+test/ui/person_screen_test.dart
+====
+lib/src/store/person_notes.dart
+----
+note.trim().isEmpty ? null : note
+----
+note.isEmpty ? null : note
+----
+test/store/person_notes_test.dart
+====
+lib/src/store/person_notes.dart
+----
+note.trim().isEmpty ? null : note
+----
+note.trim()
+----
+test/store/person_notes_test.dart
+====
+lib/src/store/person_notes.dart
+----
+'notes.${
+----
+'notes${
+----
+test/store/person_notes_test.dart
+====
+lib/src/store/person_notes.dart
+----
+'notes.${publicKey.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}'
+----
+'notes'
+----
+test/ui/person_screen_test.dart test/store/person_notes_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+return found.length == 1 ? found.single : null;
+----
+return found.isNotEmpty ? found.first : null;
+----
+test/ui/person_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+            child: GestureDetector(
+              onLongPress: onPage,
+----
+            child: GestureDetector(
+              onLongPress: null,
+----
+test/ui/person_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+              onTap: onPerson,
+              onLongPress: onPage,
+----
+              onTap: onPerson,
+----
+test/ui/person_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+onTap: () => _openPage(person, fromChat: true)
+----
+onTap: () => _openPage(person)
+----
+test/ui/person_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+final person = widget.id.isChannel ? null : _chat.contact;
+----
+final person = _chat.contact ?? _chat.app.contacts.people.first;
+----
+test/ui/person_screen_test.dart
+====
+lib/src/ui/screens/new_chat_screen.dart
+----
+              onLongPress: () => Navigator.of(context).push(PersonScreen.route(_app, person)),
+----
+
+----
+test/ui/person_screen_test.dart
