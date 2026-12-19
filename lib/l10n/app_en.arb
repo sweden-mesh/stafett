@@ -353,6 +353,15 @@
       }
     }
   },
+  "didYouMean": "Nobody in the radio's list of people has exactly this name. Did you mean {name}?",
+  "@didYouMean": {
+    "description": "A group sender's name matched nobody, and one person's name is close: the same after the region part at the start, or one or two letters apart. The button under it opens a chat with that person.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "severalNamed": "The radio has heard {count} people named {name}. Stafett cannot tell which of them wrote this.",
   "@severalNamed": {
     "placeholders": {

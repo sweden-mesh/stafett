@@ -36,7 +36,8 @@ import '../widgets/sheet.dart';
 /// A tap on a bubble does nothing, as in chat apps. A long press on any message offers its text to
 /// copy and "How this message travelled". In a channel, a long press on somebody's message, or a tap
 /// on their picture, also offers a direct chat with the sender, when the radio knows exactly one
-/// person by that name.
+/// person by that name; when it knows nobody by it but one person by a close name, it asks "Did you
+/// mean" that person and offers a chat with them.
 ///
 /// The three dots in the top bar hold what every chat app has there and what is possible here:
 /// "Mute" or "Unmute" (no notifications for this chat), in a group "Region for this group" (the
@@ -302,6 +303,8 @@ class _ChatScreenState extends State<ChatScreen> {
   /// one pressed: its text is offered to copy, and how it travelled.
   void _person(String name, {StoredMessage? message}) {
     final found = _chat.peopleNamed(name);
+    // With nobody by the name, one person whose name is close is offered, never picked.
+    final close = found.isEmpty ? _chat.personCloseTo(name) : null;
     final colors = StafettColors.of(context);
     _sheet<void>(
       (sheet) => SafeArea(
@@ -336,7 +339,18 @@ class _ChatScreenState extends State<ChatScreen> {
                 },
                 child: Text(strings.messagePerson(name), maxLines: 1, overflow: TextOverflow.ellipsis),
               )
-            else
+            else if (close != null) ...[
+              Text(strings.didYouMean(close.name), key: const Key('did-you-mean'), style: StafettType.body.copyWith(color: colors.ink)),
+              const SizedBox(height: Space.s),
+              FilledButton(
+                key: const Key('message-close'),
+                onPressed: () {
+                  Navigator.of(sheet).pop();
+                  _openDirect(close);
+                },
+                child: Text(strings.messagePerson(close.name), maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+            ] else
               Text(
                 found.isEmpty ? strings.nobodyNamed(name) : strings.severalNamed(found.length, name),
                 style: StafettType.body.copyWith(color: colors.ink),

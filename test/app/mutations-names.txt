@@ -1,0 +1,191 @@
+lib/src/app/person_names.dart
+----
+0x200C, 0x200D,
+----
+0x200C,
+----
+test/app/person_names_test.dart test/app/chat_test.dart
+====
+lib/src/app/person_names.dart
+----
+0xFE0E, 0xFE0F,
+----
+0xFE0E,
+----
+test/app/person_names_test.dart test/app/chat_test.dart
+====
+lib/src/app/person_names.dart
+----
+0x2060, 
+----
+
+----
+test/app/person_names_test.dart test/app/chat_test.dart
+====
+lib/src/app/person_names.dart
+----
+0xFEFF}
+----
+0x0000}
+----
+test/app/person_names_test.dart test/app/chat_test.dart
+====
+lib/src/app/person_names.dart
+----
+0x200B, 
+----
+
+----
+test/app/person_names_test.dart test/app/chat_test.dart
+====
+lib/src/app/person_names.dart
+----
+if (mark != null && out.isNotEmpty)
+----
+if (false)
+----
+test/app/person_names_test.dart test/app/chat_test.dart
+====
+lib/src/app/person_names.dart
+----
+0x030A: ('AaUu'
+----
+0x030A: ('aAUu'
+----
+test/app/person_names_test.dart test/app/chat_test.dart
+====
+lib/src/app/person_names.dart
+----
+String.fromCharCodes(out).trim()
+----
+String.fromCharCodes(out)
+----
+test/app/person_names_test.dart test/app/chat_test.dart
+====
+lib/src/app/person_names.dart
+----
+{2,4}
+----
+{2,5}
+----
+test/app/person_names_test.dart test/app/chat_test.dart
+====
+lib/src/app/person_names.dart
+----
+{2,4}
+----
+{1,4}
+----
+test/app/person_names_test.dart test/app/chat_test.dart
+====
+lib/src/app/person_names.dart
+----
+^[A-Za-z]{2}
+----
+^[A-Za-z]{2,3}
+----
+test/app/person_names_test.dart test/app/chat_test.dart
+====
+lib/src/app/person_names.dart
+----
+r'^[A
+----
+r'[A
+----
+test/app/person_names_test.dart test/app/chat_test.dart
+====
+lib/src/app/person_names.dart
+----
+shortA.isNotEmpty && 
+----
+
+----
+test/app/person_names_test.dart test/app/chat_test.dart
+====
+lib/src/app/person_names.dart
+----
+closeFrom = 6
+----
+closeFrom = 5
+----
+test/app/person_names_test.dart test/app/chat_test.dart
+====
+lib/src/app/person_names.dart
+----
+closeFrom = 6
+----
+closeFrom = 7
+----
+test/app/person_names_test.dart test/app/chat_test.dart
+====
+lib/src/app/person_names.dart
+----
+mostApart = 2
+----
+mostApart = 3
+----
+test/app/person_names_test.dart test/app/chat_test.dart
+====
+lib/src/app/person_names.dart
+----
+mostApart = 2
+----
+mostApart = 1
+----
+test/app/person_names_test.dart test/app/chat_test.dart
+====
+lib/src/app/person_names.dart
+----
+if (found != null) return null;
+----
+
+----
+test/app/person_names_test.dart test/app/chat_test.dart
+====
+lib/src/app/person_names.dart
+----
+(x[i - 1] == y[j - 1] ? 0 : 1)
+----
+1
+----
+test/app/person_names_test.dart test/app/chat_test.dart
+====
+lib/src/app/person_names.dart
+----
+final x = a.runes.toList(), y = b.runes.toList();
+----
+final x = a.codeUnits, y = b.codeUnits;
+----
+test/app/person_names_test.dart test/app/chat_test.dart
+====
+lib/src/app/chat.dart
+----
+if (sameName(person.name) == sameName(name)) person
+----
+if (person.name == name) person
+----
+test/app/person_names_test.dart test/app/chat_test.dart
+====
+lib/src/app/chat.dart
+----
+if (peopleNamed(name).isNotEmpty) return null;
+----
+
+----
+test/app/person_names_test.dart test/app/chat_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+found.isEmpty ? _chat.personCloseTo(name) : null
+----
+null
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+_openDirect(close);
+----
+
+----
+test/ui/chat_screen_test.dart

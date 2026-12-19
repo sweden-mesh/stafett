@@ -231,6 +231,46 @@ void main() {
     });
   });
 
+  group('a name that differs slightly (NEWCOMER-APP-20)', () {
+    // LouHome in the field, 2026-12-19: renamed from SE-JKG- to SE-JKP-, and a joiner after the picture.
+    const louHome = 'SE-JKP-LouHome-AA04 \u{1F9D9}\u200D';
+
+    test('the same name written with an invisible character, or a letter and its mark apart, is the name', () async {
+      final b = await bench(
+        radio: Radio()..contacts = [contactFrame(seed: 1, name: louHome), contactFrame(seed: 9, name: 'Gåsen')],
+      );
+      final chat = Chat(b.app, pratId);
+      expect([for (final c in chat.peopleNamed('SE-JKP-LouHome-AA04 \u{1F9D9}')) c.publicKey[0]], [1]);
+      expect([for (final c in chat.peopleNamed('Ga\u030Asen ')) c.publicKey[0]], [9]);
+      expect(chat.personCloseTo('SE-JKP-LouHome-AA04 \u{1F9D9}'), isNull, reason: 'it is the name, not a close one');
+    });
+
+    test('an old name from before a rename suggests the person, and does not count as the name', () async {
+      final b = await bench(radio: Radio()..contacts = [contactFrame(seed: 1, name: louHome), contactFrame(seed: 9, name: 'Bo')]);
+      final chat = Chat(b.app, pratId);
+      expect(chat.peopleNamed('SE-JKG-LouHome-AA04 \u{1F9D9}'), isEmpty);
+      expect(chat.personCloseTo('SE-JKG-LouHome-AA04 \u{1F9D9}')!.publicKey[0], 1);
+    });
+
+    test('two people close to the name: no suggestion; a repeater close to it: none either', () async {
+      final b = await bench(
+        radio: Radio()..contacts = [
+          contactFrame(seed: 1, name: 'SE-JKP-Bo-1A2B'),
+          contactFrame(seed: 9, name: 'SE-SKA-Bo-1A2B'),
+          contactFrame(seed: 50, name: 'SE-JKP-Mast-77AF', type: 2),
+        ],
+      );
+      final chat = Chat(b.app, pratId);
+      expect(chat.personCloseTo('SE-JKG-Bo-1A2B'), isNull);
+      expect(chat.personCloseTo('SE-JKG-Mast-77AF'), isNull, reason: 'a repeater is not a person');
+    });
+
+    test('somebody with the very name: no other is suggested beside them', () async {
+      final b = await bench(radio: Radio()..contacts = [contactFrame(seed: 1, name: 'Karin Lund'), contactFrame(seed: 9, name: 'Karin Lind')]);
+      expect(Chat(b.app, pratId).personCloseTo('Karin Lund'), isNull);
+    });
+  });
+
   group('mute and delete', () {
     test('muting is kept in the store for this conversation, and sends nothing to the radio', () async {
       final b = await bench();
