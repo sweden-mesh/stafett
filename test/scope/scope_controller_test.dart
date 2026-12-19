@@ -746,6 +746,8 @@ void main() {
 
     test('any other choice ends it, and what is then wanted is sent even when the radio learned the same', () async {
       final b = bench(country: 'SE');
+      // A vote the app heard for the radio's scope: believed at the start (NEWCOMER-APP-16).
+      b.controller.restoreVotes([HeardVote('01020304', 'se', 5, phoneTime.millisecondsSinceEpoch)]);
       b.controller.letRadioDecide();
       b.onGet = [learning('se')];
       await b.start();
@@ -817,6 +819,14 @@ void main() {
     ];
     final auto = setScope('<auto>');
 
+    /// The radio's answers to "get scope", one after the other; the last one stays.
+    void gets(Bench b, List<List<int>> answers) {
+      b.link.onSend = (f) {
+        if (f[0] != cmdGetScope) return b.answer(f);
+        return [answers.length > 1 ? answers.removeAt(0) : answers.single];
+      };
+    }
+
     test('a radio with no scope is given the country\'s to start from, then <auto>', () async {
       final b = bench(country: 'SE')..onGet = [learning(null)];
       await b.start();
@@ -842,13 +852,15 @@ void main() {
     });
 
     test('a radio that dropped its learned scope is given the country\'s again', () async {
-      final b = bench(country: 'SE')..onGet = [learning('test')];
+      final b = bench(country: 'SE');
+      gets(b, [learning(null), learning('se'), learning('test')]);
       await b.start();
-      expect(b.controller.choice, const ScopeChoice('test', ScopeSource.learned));
-      expect(b.sets, isEmpty);
-      b.onGet = [learning(null)];
       await b.pass(const Duration(minutes: 1));
+      expect(b.controller.choice, const ScopeChoice('test', ScopeSource.learned));
       expect(b.sets, [setScope('se'), auto]);
+      gets(b, [learning(null), learning('se')]);
+      await b.pass(const Duration(minutes: 1));
+      expect(b.sets, [setScope('se'), auto, setScope('se'), auto]);
       expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
     });
 
@@ -904,16 +916,85 @@ void main() {
     });
 
     test('a radio that does not answer a later question keeps what was known, and nothing is set', () async {
-      final b = bench(country: 'SE')..onGet = [learning('test')];
+      final b = bench(country: 'SE')..onGet = [learning(null)];
       await b.start();
+      b.onGet = [learning('test')];
+      await b.pass(const Duration(minutes: 1));
+      final sets = b.sets.length;
       b.link.onSend = (f) => f[0] == cmdGetScope ? [[1, 2]] : b.answer(f);
       await b.pass(const Duration(minutes: 1));
       await b.pass(seconds * 30);
-      expect(b.sets, isEmpty);
+      expect(b.sets.length, sets);
       expect(b.controller.choice, const ScopeChoice('test', ScopeSource.learned));
       b.controller.letRadioDecide();
       await pumpEventQueue();
-      expect(b.sets, isEmpty, reason: 'still known to learn: nothing to turn on');
+      expect(b.sets.length, sets, reason: 'still known to learn: nothing to turn on');
+    });
+  });
+
+  group('a learned scope the radio says it holds at a start (NEWCOMER-APP-16)', () {
+    List<int> learning(String? name) => [
+      28, ...padded(name ?? '<auto>', 31), ...(name == null ? List.filled(16, 0) : scopeKey(name)), 1,
+    ];
+    final auto = setScope('<auto>');
+
+    void gets(Bench b, List<List<int>> answers) {
+      b.link.onSend = (f) {
+        if (f[0] != cmdGetScope) return b.answer(f);
+        return [answers.length > 1 ? answers.removeAt(0) : answers.single];
+      };
+    }
+
+    test('with no vote for it in the app is not believed: the country\'s is given, then <auto>', () async {
+      final b = bench(country: 'SE');
+      gets(b, [learning('test'), learning('se')]);
+      await b.start();
+      expect(b.sets, [setScope('se'), auto]);
+      expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
+    });
+
+    test('with no vote and no country is cleared before <auto>: <auto> alone would keep it', () async {
+      final b = bench();
+      gets(b, [learning('test'), learning(null)]);
+      await b.start();
+      expect(b.sets, [[cmdSetScope], auto]);
+      expect(b.controller.choice, const ScopeChoice(null, ScopeSource.none));
+    });
+
+    test('with a vote kept from before a restart is believed, and nothing is set', () async {
+      final b = bench(country: 'SE')..onGet = [learning('test')];
+      final now = phoneTime.millisecondsSinceEpoch;
+      b.controller.restoreVotes([HeardVote('01020304', 'test', 5, now - 60 * 1000)]);
+      await b.start();
+      expect(b.controller.choice, const ScopeChoice('test', ScopeSource.learned));
+      expect(b.sets, isEmpty);
+    });
+
+    test('with only a vote older than the vote window is not believed', () async {
+      final b = bench(country: 'SE')..onGet = [learning('test')];
+      final now = phoneTime.millisecondsSinceEpoch;
+      b.controller.restoreVotes([HeardVote('01020304', 'test', 5, now - 31 * 60 * 1000)]);
+      await b.start();
+      expect(b.sets, [setScope('se'), auto]);
+    });
+
+    test('learned again by the radio after it was given the country\'s is believed', () async {
+      final b = bench(country: 'SE');
+      gets(b, [learning('test'), learning('se'), learning('test')]);
+      await b.start();
+      expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
+      await b.pass(const Duration(minutes: 1));
+      expect(b.controller.choice, const ScopeChoice('test', ScopeSource.learned));
+      expect(b.sets, [setScope('se'), auto], reason: 'given once: the radio learning it again is its own');
+    });
+
+    test('a radio that refuses the country\'s keeps the doubt: its scope is still not believed', () async {
+      final b = bench(country: 'SE')..onGet = [learning('test')];
+      b.onSet = [[1, 6]];
+      await b.start();
+      expect(b.sets, [setScope('se')]);
+      await b.pass(const Duration(minutes: 1));
+      expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
     });
   });
 
