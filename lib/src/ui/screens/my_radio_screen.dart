@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../app/app_state.dart';
 import '../../app/lou_settings.dart';
+import '../../app/version.dart';
 import '../../background/link_service.dart';
 import '../../firstrun/factory_name.dart';
 import '../../firstrun/kept_radio.dart';
@@ -250,6 +251,10 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     return ListView(
       padding: const EdgeInsets.only(bottom: Space.l),
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, 0),
+          child: Text(strings.runningVersion(stafettVersion), style: StafettType.small.copyWith(color: colors.inkMuted)),
+        ),
         _Profile(
           name: known,
           // The name is the radio's to keep: it can be changed only while the radio is here.

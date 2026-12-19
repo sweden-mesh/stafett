@@ -577,6 +577,14 @@
   "tickWordNotSent": "Not sent",
   "@@x-part-my-radio": "Settings: the top, as a chat app's profile, and the rows under it in the order they are needed.",
   "myRadio": "Settings",
+  "runningVersion": "Running Stafett v{version}",
+  "@runningVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "changeName": "The name others see.\nTap to change it.",
   "saveName": "Save the name",
   "cancel": "Cancel",
