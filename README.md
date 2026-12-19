@@ -11,6 +11,18 @@ Status: under construction. No release yet.
   kept unchanged and followed (`UPSTREAM`, `scripts/sync-upstream.sh`); the rest is written new.
 - Not affiliated with the MeshCore project.
 
+## Screenshots
+
+<p>
+<img src="docs/screenshots/1-welcome-light.png" width="200" alt="Welcome: connect your radio">
+<img src="docs/screenshots/3-set-for-your-country-light.png" width="200" alt="The radio is set for the country the phone is in">
+<img src="docs/screenshots/4-chats-light.png" width="200" alt="Chats">
+<img src="docs/screenshots/5-chat-dark.png" width="200" alt="A chat with delivery marks, dark theme">
+</p>
+
+More, light and dark, in [docs/screenshots](docs/screenshots/). They are the widget tests' golden images
+(invented names and messages); `scripts/copy-screenshots.py` copies them again after the goldens change.
+
 ## Build
 
 Flutter 3.47.9, Java 17, the Android SDK.
