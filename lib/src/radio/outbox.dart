@@ -69,7 +69,7 @@ class OutgoingMessage {
 
 /// What became of one flood send, said when its repeat window closed.
 class FloodOutcome {
-  const FloodOutcome({required this.messageId, required this.attempt, required this.repeated});
+  const FloodOutcome({required this.messageId, required this.attempt, required this.repeated, this.ownScope = false});
 
   final int messageId;
 
@@ -78,6 +78,9 @@ class FloodOutcome {
 
   /// A repeater was heard sending the packet on, or the receiver confirmed the message.
   final bool repeated;
+
+  /// The message went out with a group's own scope, not the radio's default.
+  final bool ownScope;
 
   @override
   String toString() => 'FloodOutcome(message $messageId, attempt $attempt, repeated $repeated)';
@@ -120,6 +123,9 @@ class _Sending {
 
   /// The radio tries this one again by itself (a lou radio with `resend` set): no retry from here.
   bool byRadio = false;
+
+  /// The latest send carried a group's own scope ([Outbox.channelScope]).
+  bool ownScope = false;
 
   /// The confirmation code the radio gave for the first send: its later news come under it.
   int? firstCode;
@@ -318,6 +324,7 @@ class Outbox {
     final scope = channelScope?.call(message.channel!);
     if (scope != null) await _setScope(scope);
     if (scope == null && _scopeLeft) await _scopeBack();
+    message.ownScope = scope != null;
     try {
       await session.request(
         buildSendChannelTextMsgFrame(message.channel!.index, message.text, timestamp: message.time),
@@ -403,7 +410,7 @@ class Outbox {
     window.timer = _after(repeatWindow, () {
       _windows.remove(window);
       final confirmed = message.state == DeliveryState.delivered;
-      _outcomes.add(FloodOutcome(messageId: message.id, attempt: window.attempt, repeated: window.repeated || confirmed));
+      _outcomes.add(FloodOutcome(messageId: message.id, attempt: window.attempt, repeated: window.repeated || confirmed, ownScope: message.ownScope));
       if (message.channel != null) _notConfirmed(message);
     });
   }

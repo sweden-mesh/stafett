@@ -45,15 +45,18 @@ class ScopeChoice {
 /// - every repeater has one vote, its latest announcement, for [voteWindow];
 /// - a region with more than half of the votes is taken at once; without such a majority the
 ///   region in use is kept while it still has a vote;
-/// - with no announcement for [silenceLimit] the learned region is dropped;
 /// - two flood messages in a row that no repeater repeats, while repeaters are heard relaying, drop
 ///   the scope in use at once and block it for [blockTime]. Nothing is sent again.
 /// Below a learned region comes the country's default, and below that no scope.
+///
+/// One rule differs from the firmware (operator 2026-12-19): a learned region is kept with no time
+/// limit. Silence does not drop it, nor does a restart ([restoreLearned]): only another region's
+/// election or the two misses above do. The firmware's three hours of silence counted from a boot,
+/// and dropping on silence made the region fall back to the country's after every restart.
 class ScopeEngine {
   ScopeEngine({this.countryCode, String? chosen}) : _chosen = chosen;
 
   static const int voteWindow = 30 * 60 * 1000;
-  static const int silenceLimit = 3 * 60 * 60 * 1000;
   static const int blockTime = 30 * 60 * 1000;
   static const int repeatWait = 15 * 1000;
   static const int relayHeardWindow = 10 * 60 * 1000;
@@ -64,7 +67,7 @@ class ScopeEngine {
 
   String? _chosen;
   String? _learned;
-  int? _lastAnnouncement;
+  int? _learnedAt;
   int? _lastRelayHeard;
   int _misses = 0;
   final Map<String, _Vote> _votes = {};
@@ -74,10 +77,34 @@ class ScopeEngine {
   set chosen(String? scope) => _chosen = (scope == null || scope.isEmpty) ? null : scope;
   String? get chosen => _chosen;
 
+  /// The region learned, and when it was last confirmed: elected, announced again, or adopted.
+  /// What is kept across a restart. Null when none is learned.
+  String? get learned => _learned;
+  int? get learnedAt => _learned == null ? null : _learnedAt;
+
+  /// Takes back the region learned before a restart, unless one is learned already. A name that is
+  /// not a region is ignored.
+  void restoreLearned(String region, int at, int now) {
+    if (_learned != null || !RegionAnnouncement.isRegionName(region) || _blocked(region, now)) return;
+    _learned = region;
+    _learnedAt = at;
+  }
+
+  /// A region learned elsewhere (a radio's own learning) is taken as the learned one, unless it is
+  /// blocked.
+  void adopt(String region, int now) {
+    if (_blocked(region, now)) return;
+    if (_learned != region) _misses = 0;
+    _learned = region;
+    _learnedAt = now;
+  }
+
+  /// Whether [scope] was dropped by two misses less than [blockTime] ago.
+  bool isBlocked(String scope, int now) => _blocked(scope, now);
+
   /// A repeater announced its region.
   void heardAnnouncement(RegionAnnouncement a, int now) {
     _votes[a.repeater] = _Vote(a.region, a.snr, now);
-    _lastAnnouncement = now;
     _elect(now);
   }
 
@@ -97,7 +124,6 @@ class ScopeEngine {
       final held = _votes[v.repeater];
       if (held != null && held.at >= v.at) continue;
       _votes[v.repeater] = _Vote(v.region, v.snr, v.at);
-      if (_lastAnnouncement == null || v.at > _lastAnnouncement!) _lastAnnouncement = v.at;
     }
     _elect(now);
   }
@@ -106,22 +132,25 @@ class ScopeEngine {
   /// there may be no repeater in range at all.
   void heardRelay(int now) => _lastRelayHeard = now;
 
-  /// The outcome of one flood message sent with the scope in use: was a repeat of it heard within
-  /// [repeatWait]? Call it once per message, [repeatWait] after sending.
-  void floodOutcome({required bool repeated, required int now}) {
-    final inUse = choice(now).scope;
+  /// The outcome of one flood message sent with the scope in use, or with [scope] when the caller
+  /// knows the scope in use better (a radio's own learning): was a repeat of it heard within
+  /// [repeatWait]? Call it once per message, [repeatWait] after sending. True when it dropped the
+  /// scope.
+  bool floodOutcome({required bool repeated, required int now, String? scope}) {
+    final inUse = _chosen ?? scope ?? choice(now).scope;
     if (repeated || inUse == null) {
       _misses = 0;
-      return;
+      return false;
     }
     final relaying = _lastRelayHeard != null && now - _lastRelayHeard! <= relayHeardWindow;
-    if (!relaying) return;
+    if (!relaying) return false;
     _misses += 1;
-    if (_misses < missesToDrop) return;
+    if (_misses < missesToDrop) return false;
     _misses = 0;
-    if (_chosen != null) return; // the owner's choice is never dropped, only reported by the caller
+    if (_chosen != null) return false; // the owner's choice is never dropped, only reported by the caller
     _blockedUntil[inUse] = now + blockTime;
     if (_learned == inUse) _learned = null;
+    return true;
   }
 
   /// The scope to use now.
@@ -149,9 +178,6 @@ class ScopeEngine {
 
   void _expire(int now) {
     _votes.removeWhere((_, v) => now - v.at > voteWindow);
-    if (_learned != null && _lastAnnouncement != null && now - _lastAnnouncement! > silenceLimit) {
-      _learned = null;
-    }
   }
 
   void _elect(int now) {
@@ -169,9 +195,13 @@ class ScopeEngine {
     if (majority != null) {
       if (majority != _learned) _misses = 0;
       _learned = majority;
+      _learnedAt = now;
       return;
     }
-    if (_learned != null && count.containsKey(_learned)) return; // no majority: keep what is in use
+    if (_learned != null && count.containsKey(_learned)) {
+      _learnedAt = now;
+      return; // no majority: keep what is in use
+    }
     // Nothing in use and no majority: the most votes, then the strongest signal, then the name.
     final snr = <String, double>{};
     for (final v in _votes.values) {
@@ -185,6 +215,7 @@ class ScopeEngine {
         return bySnr != 0 ? bySnr : a.compareTo(b);
       });
     _learned = ranked.first;
+    _learnedAt = now;
     _misses = 0;
   }
 }

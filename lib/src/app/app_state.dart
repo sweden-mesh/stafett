@@ -20,6 +20,7 @@ import '../scope/scope_engine.dart';
 import '../store/chat_store.dart';
 import '../store/kept_group_regions.dart';
 import '../store/kept_owner_scope.dart';
+import '../store/kept_region.dart';
 import '../store/kept_votes.dart';
 import 'contact_tidier.dart';
 import 'heard_ways.dart';
@@ -178,6 +179,7 @@ class AppState {
     ];
     await store.settleOutgoing();
     app._ownerScope = await KeptOwnerScope.attach(store, scope);
+    app._region = await KeptRegion.attach(store, scope);
     app._votes = await KeptVotes.attach(store, scope);
     app.groupRegions = await KeptGroupRegions.load(store);
     scope.regionsOfGroups((channel) => app.groupRegions.of(ConversationId.channel(channel)).inUse(channel.name));
@@ -214,6 +216,7 @@ class AppState {
   late final List<StreamSubscription<Object?>> _subscriptions;
   late final KeptOwnerScope _ownerScope;
   late final KeptVotes _votes;
+  late final KeptRegion _region;
 
   /// What the person chose for each group's region, in its menu.
   late final KeptGroupRegions groupRegions;
@@ -260,6 +263,7 @@ class AppState {
     } while (!identical(work, _work));
     await _ownerScope.saved;
     await _votes.saved;
+    await _region.saved;
     await groupRegions.saved;
   }
 
@@ -302,6 +306,7 @@ class AppState {
     _batteryCheck?.cancel();
     await _ownerScope.dispose();
     await _votes.dispose();
+    await _region.dispose();
     await groupRegions.dispose();
     await scope.dispose();
     await outbox.dispose();

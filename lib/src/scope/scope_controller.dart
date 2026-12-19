@@ -71,13 +71,21 @@ import 'scope_engine.dart';
 ///   again;
 /// - on a radio that cannot, the engine alone, as before.
 ///
-/// A scope the radio says at a start that it learned is not believed until something confirms it
-/// (backlog NEWCOMER-APP-16): a lou-22 companion keeps a learned scope on flash and counts its three
-/// hours of silence from boot, so a restart or a reflash keeps a region alive that no repeater
-/// announces any more. Unless the app holds a vote for it (heard, or kept from before a restart), it
-/// counts as nothing learned: the radio is given the engine's choice to start from, or has the scope
-/// cleared when there is none, then `<auto>`, which asks the repeaters again. What the radio learns
-/// after that is its own again.
+/// A scope the radio says at a start that it learned is believed only with a vote for it in the app
+/// (backlog NEWCOMER-APP-16): a lou-22 companion keeps a learned scope on flash, so a reflash keeps a
+/// region alive that no repeater announces any more. Otherwise it counts as nothing learned: the
+/// radio is given the engine's choice to start from, or has the scope cleared when there is none,
+/// then `<auto>`, which asks the repeaters again. The engine's choice is first the region the app
+/// keeps across restarts ([ScopeEngine.learned], operator 2026-12-19), with no time limit: a radio
+/// that holds that one already is sent nothing. What the radio learns after that is its own, and
+/// the app keeps it like one it learned.
+///
+/// A learned region, the app's or the radio's, is dropped on evidence only: another region's
+/// election, or two sends with it that no repeater passed on while repeaters were heard relaying.
+/// Such a drop blocks the region for 30 minutes; on a radio that learns, the radio is then given the
+/// engine's choice (or none) and `<auto>`, which asks the repeaters once (the radio asks at most once
+/// a minute). The owner's region and a group's own region are never dropped: a message with a
+/// group's own region is not counted at all.
 ///
 /// The radio does not say when it learns another scope, so while its learning is in use it is asked
 /// again ([rereadInFront] while the app is on the screen, [rereadBehind] behind it, and at once at
@@ -138,6 +146,7 @@ class ScopeController {
   /// A starting scope the radio did not keep: it is not given again until the choice changes or
   /// the session starts again, so a radio that refuses it is not asked every minute.
   String? _seedRefused;
+  bool _seedFailed = false;
 
   /// A scope the radio said it had learned when it was read at a start, with no vote for it in the
   /// engine: not believed until the radio was given another scope.
@@ -173,7 +182,9 @@ class ScopeController {
 
   /// The scope the radio learned by itself, when it is learning and holds one it was not given.
   String? get _learnedByRadio =>
-      _handedOver && _radioScope != null && _radioScope != _seeded && _radioScope != _doubted ? _radioScope : null;
+      _handedOver && _radioScope != null && _radioScope != _seeded && _radioScope != _doubted && !engine.isBlocked(_radioScope!, _now())
+          ? _radioScope
+          : null;
 
   /// Whether the engine holds a vote for [region] that still counts.
   bool _voteFor(String region) => engine.heardVotes(_now()).any((v) => v.region == region);
@@ -206,6 +217,15 @@ class ScopeController {
   /// Takes back votes kept from before a restart.
   void restoreVotes(Iterable<HeardVote> votes) {
     engine.restoreVotes(votes, _now());
+    _evaluate();
+  }
+
+  /// The region learned and when it was last confirmed, to keep across a restart: null for none.
+  (String?, int?) get learnedRegion => (engine.learned, engine.learnedAt);
+
+  /// Takes back the region learned before a restart ([ScopeEngine.restoreLearned]).
+  void restoreLearned(String region, int at) {
+    engine.restoreLearned(region, at, _now());
     _evaluate();
   }
 
@@ -312,6 +332,8 @@ class ScopeController {
   }
 
   void _onOutcome(FloodOutcome outcome) {
+    // A message with a group's own region does not carry the one in use: it says nothing about it.
+    if (outcome.ownScope) return;
     final id = outcome.messageId;
     if (outcome.attempt >= 2) {
       // The last flood of the message: after it nothing more is said about it.
@@ -343,11 +365,19 @@ class ScopeController {
   }
 
   void _count({required bool repeated}) {
-    if (!_noScope && !_radioHolds && _learnedByRadio == null) engine.floodOutcome(repeated: repeated, now: _now());
+    if (!_noScope && !_radioHolds) {
+      final inUse = _choice.scope;
+      final dropped = engine.floodOutcome(repeated: repeated, now: _now(), scope: inUse);
+      // The radio holds the dropped region: it is replaced, by nothing when nothing is wanted.
+      if (dropped && _radioHelps) _doubted = inUse;
+    }
     _evaluate();
   }
 
   void _evaluate() {
+    // A region the radio learned itself and the app believes is kept like one the app learned.
+    final byRadio = _radioHelps ? _learnedByRadio : null;
+    if (byRadio != null && byRadio != engine.learned) engine.adopt(byRadio, _now());
     final next = _current();
     if (next == _choice) return;
     _choice = next;
@@ -357,6 +387,7 @@ class ScopeController {
 
   void _onStart() {
     _seedRefused = null;
+    _seedFailed = false;
     _inTurn(() async {
       await _read();
       final held = _handedOver ? _radioScope : null;
@@ -445,7 +476,7 @@ class ScopeController {
     } else {
       final wanted = _choice.scope;
       if (_known && _handedOver && _onRadio == (wanted ?? radioDecidesWord)) return;
-      if (_known && _handedOver && wanted != null && _seedRefused == wanted) return;
+      if (_known && _handedOver && _seedFailed && _seedRefused == wanted) return;
       // A doubted scope is replaced, by nothing when nothing is wanted: `<auto>` alone would keep it.
       final start = wanted ?? (_doubted != null ? '' : null);
       if (start != null && !(_known && _onRadio == wanted)) {
@@ -455,7 +486,8 @@ class ScopeController {
       _seeded = wanted;
       await session.request(buildSetDefaultFloodScopeFrame(radioDecidesWord), expect: const {respCodeOk});
       await _read();
-      _seedRefused = _radioScope == wanted ? null : wanted;
+      _seedFailed = _radioScope != wanted;
+      _seedRefused = _seedFailed ? wanted : null;
       _evaluate();
       return;
     }

@@ -254,15 +254,18 @@ void main() {
       expect(b.scopeCommands.map((f) => f[0]), [cmdGetScope, cmdSetScope, cmdGetScope, cmdSetScope]);
     });
 
-    test('that only time brings, a learned scope gone silent for three hours, is seen at the next event', () async {
-      final b = bench();
+    test('that only time brings, the end of a block, is seen at the next event', () async {
+      final b = bench(country: 'SE', tick: const Duration(hours: 1));
       await b.start();
-      await b.hear(announcement('jkp'));
-      await b.pass(const Duration(hours: 3, seconds: 1));
-      expect(b.controller.choice.scope, 'jkp', reason: 'nothing happened yet to look at the clock');
       await b.hear(relay);
+      await b.unrepeatedMessage();
+      await b.unrepeatedMessage();
       expect(b.controller.choice, const ScopeChoice(null, ScopeSource.none));
-      expect(b.sets, [setScope('jkp'), [cmdSetScope]]);
+      await b.pass(const Duration(minutes: 30, seconds: 1));
+      expect(b.controller.choice.scope, isNull, reason: 'nothing happened yet to look at the clock');
+      await b.hear(relay);
+      expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
+      expect(b.sets, [setScope('se'), [cmdSetScope], setScope('se')]);
     });
 
     test('that comes while the last one is on its way to the radio is sent after it', () async {
@@ -519,19 +522,16 @@ void main() {
   group('the tick', () {
     const minutes = Duration(minutes: 1);
 
-    test('a learned region is dropped after three hours of silence, with no event from the radio', () async {
+    test('a learned region is not dropped by silence: three hours, a day (operator 2026-12-19)', () async {
       final b = bench();
       await b.start();
       await b.hear(announcement('jkp'));
       expect(b.sets, [setScope('jkp')]);
-      await b.pass(minutes * 180);
-      expect(b.controller.choice.scope, 'jkp', reason: 'three hours, not more');
-      expect(b.sets.length, 1);
-      await b.pass(minutes);
-      expect(b.controller.choice, const ScopeChoice(null, ScopeSource.none));
-      expect(b.choices.last, const ScopeChoice(null, ScopeSource.none));
-      expect(b.sets.length, 2);
-      expect(b.sets.last, [cmdSetScope], reason: 'the radio is told: no scope');
+      for (var i = 0; i < 24 * 60; i++) {
+        await b.pass(minutes);
+      }
+      expect(b.controller.choice, const ScopeChoice('jkp', ScopeSource.learned));
+      expect(b.sets, [setScope('jkp')]);
     });
 
     test('a blocked scope is taken again when its 30 minutes end, with no event from the radio', () async {
@@ -561,28 +561,36 @@ void main() {
 
     test('comes once a minute unless another time is given', () async {
       expect(bench().controller.tick, minutes);
-      final b = bench(tick: minutes * 10);
+      final b = bench(country: 'SE', tick: minutes * 10);
       await b.start();
-      await b.hear(announcement('jkp'));
-      await b.pass(minutes * 189);
-      expect(b.controller.choice.scope, 'jkp', reason: 'the last tick was at 180 minutes');
-      expect(b.sets.length, 1);
-      await b.pass(minutes);
+      await b.hear(relay);
+      await b.unrepeatedMessage();
+      await b.unrepeatedMessage(); // dropped and blocked at one minute
       expect(b.sets.length, 2);
+      await b.pass(minutes * 38);
+      expect(b.controller.choice.scope, isNull, reason: 'the last tick was at 30 minutes, before the block ended');
+      expect(b.sets.length, 2);
+      await b.pass(minutes);
+      expect(b.sets.length, 3);
     });
 
     test('while the radio is away the choice still follows the time, and the radio gets it at the next start', () async {
-      final b = bench();
+      final b = bench(country: 'SE');
       await b.start();
-      await b.hear(announcement('jkp'));
-      b.link.drop();
-      await b.pass(minutes * 181);
-      expect(b.controller.choice, const ScopeChoice(null, ScopeSource.none));
-      expect(b.sets.length, 1, reason: 'nothing is sent to a radio that is away');
-      b.onGet = [scopeOnRadio('jkp')];
-      await b.start();
-      expect(b.sets.last, [cmdSetScope]);
+      await b.hear(relay);
+      await b.unrepeatedMessage();
+      await b.unrepeatedMessage();
       expect(b.sets.length, 2);
+      b.link.drop();
+      for (var i = 0; i < 31; i++) {
+        await b.pass(minutes);
+      }
+      expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
+      expect(b.sets.length, 2, reason: 'nothing is sent to a radio that is away');
+      b.onGet = [scopeOnRadio(null)];
+      await b.start();
+      expect(b.sets.last, setScope('se'));
+      expect(b.sets.length, 3);
     });
 
     test('stops when the controller is put away', () async {
@@ -857,17 +865,17 @@ void main() {
       expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
     });
 
-    test('a radio that dropped its learned scope is given the country\'s again', () async {
+    test('a radio that dropped its learned scope (its three hours of silence) is given that scope again', () async {
       final b = bench(country: 'SE');
       gets(b, [learning(null), learning('se'), learning('test')]);
       await b.start();
       await b.pass(const Duration(minutes: 1));
       expect(b.controller.choice, const ScopeChoice('test', ScopeSource.learned));
       expect(b.sets, [setScope('se'), auto]);
-      gets(b, [learning(null), learning('se')]);
+      gets(b, [learning(null), learning('test')]);
       await b.pass(const Duration(minutes: 1));
-      expect(b.sets, [setScope('se'), auto, setScope('se'), auto]);
-      expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
+      expect(b.sets, [setScope('se'), auto, setScope('test'), auto]);
+      expect(b.controller.choice, const ScopeChoice('test', ScopeSource.learned));
     });
 
     test('asked every minute with the app in front, every five minutes behind it', () async {
@@ -1001,6 +1009,147 @@ void main() {
       expect(b.sets, [setScope('se')]);
       await b.pass(const Duration(minutes: 1));
       expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
+    });
+  });
+
+  group('the region kept across a restart, dropped on evidence only (operator 2026-12-19)', () {
+    List<int> learning(String? name) => [
+      28, ...padded(name ?? '<auto>', 31), ...(name == null ? List.filled(16, 0) : scopeKey(name)), 1,
+    ];
+    final auto = setScope('<auto>');
+    final now = phoneTime.millisecondsSinceEpoch;
+    const day = 24 * 60 * 60 * 1000;
+
+    void gets(Bench b, List<List<int>> answers) {
+      b.link.onSend = (f) {
+        if (f[0] != cmdGetScope) return b.answer(f);
+        return [answers.length > 1 ? answers.removeAt(0) : answers.single];
+      };
+    }
+
+    test('kept from two days ago it is in use at once, and the radio is given it at the start', () async {
+      final b = bench(country: 'SE');
+      b.controller.restoreLearned('jkp', now - 2 * day);
+      expect(b.controller.choice, const ScopeChoice('jkp', ScopeSource.learned));
+      await b.start();
+      expect(b.sets, [setScope('jkp')]);
+      expect(b.controller.learnedRegion, ('jkp', now - 2 * day));
+    });
+
+    test('a learning radio that holds the kept region is believed, and nothing is set', () async {
+      final b = bench(country: 'SE')..onGet = [learning('jkp')];
+      b.controller.restoreLearned('jkp', now - 2 * day);
+      await b.start();
+      expect(b.controller.choice, const ScopeChoice('jkp', ScopeSource.learned));
+      expect(b.sets, isEmpty);
+    });
+
+    test('a learning radio that holds another region is given the kept one to start from, then <auto>', () async {
+      final b = bench(country: 'SE');
+      gets(b, [learning('test'), learning('jkp')]);
+      b.controller.restoreLearned('jkp', now - 2 * day);
+      await b.start();
+      expect(b.sets, [setScope('jkp'), auto]);
+      expect(b.controller.choice, const ScopeChoice('jkp', ScopeSource.learned));
+    });
+
+    test('a fresh majority for another region replaces it', () async {
+      final b = bench(country: 'SE');
+      b.controller.restoreLearned('jkp', now - 2 * day);
+      await b.start();
+      await b.hear(announcement('ost'));
+      expect(b.controller.choice, const ScopeChoice('ost', ScopeSource.learned));
+      expect(b.controller.learnedRegion.$1, 'ost');
+    });
+
+    test('two sends no repeater passes on, while relays are heard, drop it to the country\'s and block it for 30 minutes', () async {
+      final b = bench(country: 'SE');
+      b.controller.restoreLearned('jkp', now - 2 * day);
+      await b.start();
+      await b.hear(relay);
+      await b.unrepeatedMessage();
+      expect(b.controller.choice.scope, 'jkp', reason: 'one miss');
+      await b.unrepeatedMessage();
+      expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
+      expect(b.controller.learnedRegion, (null, null), reason: 'nothing kept for the next restart');
+      expect(b.sets, [setScope('jkp'), setScope('se')]);
+      await b.hear(announcement('jkp'));
+      expect(b.controller.choice.scope, 'se', reason: 'not taken again within 30 minutes');
+      b.controller.restoreLearned('jkp', now);
+      expect(b.controller.choice.scope, 'se');
+    });
+
+    test('the region a learning radio holds, kept from before (the `test` case), is dropped by two unrepeated sends: the country\'s, then <auto>', () async {
+      final b = bench(country: 'SE');
+      // The radio holds `test` all along: also after it was given the country's, as if it learned it again.
+      b.onGet = [learning('test')];
+      b.controller.restoreLearned('test', now - 2 * day);
+      await b.start();
+      expect(b.controller.choice, const ScopeChoice('test', ScopeSource.learned));
+      expect(b.sets, isEmpty);
+      await b.hear(relay);
+      await b.unrepeatedMessage();
+      await b.unrepeatedMessage();
+      expect(b.sets, [setScope('se'), auto], reason: 'given the country\'s, and asked once');
+      expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country), reason: 'not believed for 30 minutes');
+      await b.pass(const Duration(minutes: 1));
+      expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
+    });
+
+    test('with no country the dropped region is cleared before <auto>', () async {
+      final b = bench()..onGet = [learning('test')];
+      b.controller.restoreLearned('test', now - 2 * day);
+      await b.start();
+      await b.hear(relay);
+      await b.unrepeatedMessage();
+      await b.unrepeatedMessage();
+      expect(b.sets, [[cmdSetScope], auto]);
+      expect(b.controller.choice, const ScopeChoice(null, ScopeSource.none));
+    });
+
+    test('a region the radio learned in this session, dropped with no country, is cleared before <auto>', () async {
+      final b = bench();
+      gets(b, [learning(null), learning('jkp')]);
+      await b.start();
+      await b.pass(const Duration(minutes: 1));
+      expect(b.controller.choice, const ScopeChoice('jkp', ScopeSource.learned));
+      expect(b.sets, isEmpty);
+      await b.hear(relay);
+      await b.unrepeatedMessage();
+      await b.unrepeatedMessage();
+      expect(b.sets, [[cmdSetScope], auto]);
+      expect(b.controller.choice, const ScopeChoice(null, ScopeSource.none));
+    });
+
+    test('a region the radio learned in this session is kept like one the app learned', () async {
+      final b = bench(country: 'SE');
+      gets(b, [learning(null), learning('jkp')]);
+      await b.start();
+      await b.pass(const Duration(minutes: 1));
+      expect(b.controller.choice, const ScopeChoice('jkp', ScopeSource.learned));
+      expect(b.controller.learnedRegion.$1, 'jkp');
+    });
+
+    test('sends no repeater passes on drop nothing while no relay was heard in 10 minutes', () async {
+      final b = bench(country: 'SE');
+      b.controller.restoreLearned('jkp', now - 2 * day);
+      await b.start();
+      await b.hear(relay);
+      await b.pass(const Duration(minutes: 11));
+      await b.unrepeatedMessage();
+      await b.unrepeatedMessage();
+      expect(b.controller.choice, const ScopeChoice('jkp', ScopeSource.learned));
+    });
+
+    test('sends with a group\'s own region say nothing about the region in use', () async {
+      final b = bench(country: 'SE');
+      b.controller.regionsOfGroups((_) => const GroupRegionInUse('ost', GroupRegionWhy.name));
+      b.controller.restoreLearned('jkp', now - 2 * day);
+      await b.start();
+      await b.hear(relay);
+      await b.unrepeatedMessage();
+      await b.unrepeatedMessage();
+      expect(b.controller.choice, const ScopeChoice('jkp', ScopeSource.learned));
     });
   });
 

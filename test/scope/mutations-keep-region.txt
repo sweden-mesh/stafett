@@ -1,0 +1,99 @@
+lib/src/scope/scope_engine.dart
+----
+    _learned = region;
+    _learnedAt = at;
+----
+    _learnedAt = at;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_engine.dart
+----
+    if (_learned == inUse) _learned = null;
+    return true;
+----
+    if (_learned == inUse) _learned = null;
+    return false;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_engine.dart
+----
+      _learned = majority;
+      _learnedAt = now;
+----
+      _learned = majority;
+----
+test/store/kept_region_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+_radioScope != _doubted && !engine.isBlocked(_radioScope!, _now())
+----
+_radioScope != _doubted
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+    if (byRadio != null && byRadio != engine.learned) engine.adopt(byRadio, _now());
+----
+    // gone
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+    if (outcome.ownScope) return;
+----
+    // gone
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+      if (dropped && _radioHelps) _doubted = inUse;
+----
+    // gone
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+      _seedFailed = _radioScope != wanted;
+----
+      _seedFailed = wanted != null && _radioScope != wanted;
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/radio/outbox.dart
+----
+    message.ownScope = scope != null;
+----
+    // gone
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/store/kept_region.dart
+----
+    if (region != null) controller.restoreLearned(region.$1, region.$2);
+----
+    // gone
+----
+test/store/kept_region_test.dart
+====
+lib/src/store/kept_region.dart
+----
+      controller.heard.listen((_) => kept._save()),
+----
+    // gone
+----
+test/store/kept_region_test.dart
+====
+lib/src/store/kept_region.dart
+----
+      controller.choices.listen((_) => kept._save()),
+----
+    // gone
+----
+test/store/kept_region_test.dart

@@ -123,10 +123,12 @@ void main() {
       expect(tied(5, 5).choice(3).scope, 'east');
     });
 
-    test('silence for 3 hours drops the learned region, to the millisecond', () {
+    test('silence does not drop the learned region: kept after a week (operator 2026-12-19)', () {
       final e = ScopeEngine(countryCode: 'SE')..heardAnnouncement(from('a', 'se-jkp'), 0);
-      expect(e.choice(ScopeEngine.silenceLimit).scope, 'se-jkp');
-      expect(e.choice(ScopeEngine.silenceLimit + 1), const ScopeChoice('se', ScopeSource.country));
+      const week = 7 * 24 * 60 * 60 * 1000;
+      expect(e.choice(week), const ScopeChoice('se-jkp', ScopeSource.learned));
+      expect(e.learned, 'se-jkp');
+      expect(e.learnedAt, 0);
     });
 
     test("the owner's choice rules, and handing it back returns to what was learned", () {
