@@ -92,6 +92,14 @@ class PresetUnknownCountry extends PresetCheck {
   const PresetUnknownCountry();
 }
 
+/// Radios nearby are heard with the radio as it is set, so it is on the mesh here, whatever the
+/// country's usual settings are: a city or a state may differ from its country (Hamburg, Southern
+/// California, British Columbia; planning/newcomer-app/presets-by-location-20261219.md). The app
+/// says nothing.
+class PresetHeardNearby extends PresetCheck {
+  const PresetHeardNearby();
+}
+
 /// The radio is set otherwise than is usual in the country: one sentence, and one button that
 /// calls `RadioSession.setRadioParameters` with [suggested].
 class PresetMismatch extends PresetCheck {
@@ -110,9 +118,15 @@ class PresetMismatch extends PresetCheck {
 /// Compares the radio's settings with what is usual in [countryCode] (ISO 3166-1 alpha-2, any
 /// case; the caller takes it from the phone's locale, never from a position). No I/O, and nothing
 /// is changed: the owner's press of the button does that.
-PresetCheck checkPreset(SelfInfo info, String? countryCode) {
+///
+/// [repeatersHeard] is how many radios nearby that pass messages on were heard lately (the status
+/// line's count, which forgets a radio 30 minutes after it was heard). With any heard, no change is
+/// offered: the radio already reaches the mesh where it is (operator 2026-12-19, backlog
+/// NEWCOMER-APP-13).
+PresetCheck checkPreset(SelfInfo info, String? countryCode, {required int repeatersHeard}) {
   final usual = countryPresets[countryCode?.trim().toUpperCase()];
   if (usual == null) return const PresetUnknownCountry();
+  if (repeatersHeard > 0) return const PresetHeardNearby();
   final current = RadioParameters.of(info);
   final differs = {
     if (current.frequencyKhz != usual.frequencyKhz) RadioSetting.frequency,

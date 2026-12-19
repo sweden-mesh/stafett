@@ -447,6 +447,16 @@ void main() {
       return rig;
     }
 
+    testWidgets('not the country\'s, but radios nearby are heard: no change is offered, it is on the mesh here', (tester) async {
+      final rig = await otherSettings(tester);
+      await openMyRadio(tester, rig);
+      expect(find.byKey(const Key('area')), findsOneWidget);
+      await hearRegion(tester, rig, 'se-xxx', repeater: 1);
+      expect(find.byKey(const Key('area')), findsNothing);
+      expect(find.text('Set it for Sweden'), findsNothing);
+      expect(words(tester, 'radios-nearby'), '1 radio nearby passes messages on.');
+    });
+
     testWidgets('not the country\'s: the first run\'s words and its one button, which sets them', (tester) async {
       final rig = await otherSettings(tester);
       await openMyRadio(tester, rig);

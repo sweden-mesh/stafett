@@ -372,7 +372,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
 
   Future<void> _toArea() async {
     final info = _app.session.selfInfo;
-    final check = info == null ? null : checkPreset(info, widget.firstRun.countryCode);
+    final check = info == null ? null : checkPreset(info, widget.firstRun.countryCode, repeatersHeard: _app.status.repeatersHeard);
     if (check is PresetMismatch) {
       _mismatch = check;
       _detailsOpen = false;

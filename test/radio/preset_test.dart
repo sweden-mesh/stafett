@@ -26,7 +26,7 @@ void main() {
     test('leaves out every country that waits for a second source', () {
       for (final code in ['AT', 'BE', 'IT', 'ES', 'PL', 'EE', 'PT', 'SK', 'HU', 'NL', 'CZ', 'US', 'CA', 'AU', 'NO', 'IE', 'NZ']) {
         expect(countryPresets.containsKey(code), isFalse, reason: code);
-        expect(checkPreset(radioWith(khz: 433000), code), isA<PresetUnknownCountry>(), reason: code);
+        expect(checkPreset(radioWith(khz: 433000), code, repeatersHeard: 0), isA<PresetUnknownCountry>(), reason: code);
       }
     });
   });
@@ -34,20 +34,20 @@ void main() {
   group('the check', () {
     test('a radio set as its country is: fine', () {
       for (final code in countryPresets.keys) {
-        expect(checkPreset(radioWith(), code), isA<PresetFine>(), reason: code);
+        expect(checkPreset(radioWith(), code, repeatersHeard: 0), isA<PresetFine>(), reason: code);
       }
     });
 
     test('the country code is read in any case and with spaces around', () {
-      expect(checkPreset(radioWith(), 'se'), isA<PresetFine>());
-      expect(checkPreset(radioWith(), ' Se '), isA<PresetFine>());
-      expect(checkPreset(radioWith(sf: 7), 'gb'), isA<PresetMismatch>());
+      expect(checkPreset(radioWith(), 'se', repeatersHeard: 0), isA<PresetFine>());
+      expect(checkPreset(radioWith(), ' Se ', repeatersHeard: 0), isA<PresetFine>());
+      expect(checkPreset(radioWith(sf: 7), 'gb', repeatersHeard: 0), isA<PresetMismatch>());
     });
 
     test('no country, or one not in the table: unknown, whatever the radio is set to', () {
       for (final code in [null, '', 'XX', 'SWE', 'S']) {
-        expect(checkPreset(radioWith(), code), isA<PresetUnknownCountry>(), reason: '$code');
-        expect(checkPreset(radioWith(khz: 910525, sf: 7, cr: 5), code), isA<PresetUnknownCountry>(), reason: '$code');
+        expect(checkPreset(radioWith(), code, repeatersHeard: 0), isA<PresetUnknownCountry>(), reason: '$code');
+        expect(checkPreset(radioWith(khz: 910525, sf: 7, cr: 5), code, repeatersHeard: 0), isA<PresetUnknownCountry>(), reason: '$code');
       }
     });
 
@@ -59,7 +59,7 @@ void main() {
         RadioSetting.codingRate: radioWith(cr: 5),
       };
       cases.forEach((setting, info) {
-        final found = checkPreset(info, 'SE');
+        final found = checkPreset(info, 'SE', repeatersHeard: 0);
         expect(found, isA<PresetMismatch>(), reason: setting.name);
         expect((found as PresetMismatch).differs, {setting});
         expect(found.suggested, europeNarrow);
@@ -68,7 +68,7 @@ void main() {
     });
 
     test('a radio on the American settings in Sweden: everything but the bandwidth differs', () {
-      final found = checkPreset(radioWith(khz: 910525, sf: 7, cr: 5), 'SE') as PresetMismatch;
+      final found = checkPreset(radioWith(khz: 910525, sf: 7, cr: 5), 'SE', repeatersHeard: 0) as PresetMismatch;
       expect(found.differs, {RadioSetting.frequency, RadioSetting.spreadingFactor, RadioSetting.codingRate});
       expect(found.current, const RadioParameters(frequencyKhz: 910525, bandwidthHz: 62500, spreadingFactor: 7, codingRate: 5));
       expect(found.suggested, countryPresets['SE']);
@@ -76,9 +76,9 @@ void main() {
     });
 
     test('a frequency one kHz off is a mismatch', () {
-      expect(checkPreset(radioWith(khz: 869617), 'SE'), isA<PresetMismatch>());
-      expect(checkPreset(radioWith(khz: 869619), 'SE'), isA<PresetMismatch>());
-      expect(checkPreset(radioWith(hz: 62501), 'SE'), isA<PresetMismatch>());
+      expect(checkPreset(radioWith(khz: 869617), 'SE', repeatersHeard: 0), isA<PresetMismatch>());
+      expect(checkPreset(radioWith(khz: 869619), 'SE', repeatersHeard: 0), isA<PresetMismatch>());
+      expect(checkPreset(radioWith(hz: 62501), 'SE', repeatersHeard: 0), isA<PresetMismatch>());
     });
   });
 
@@ -132,9 +132,9 @@ void main() {
       await session.setRadioParameters(american);
       expect(RadioParameters.of(session.selfInfo!), american);
       expect(session.selfInfo!.name, 'Räven');
-      final found = checkPreset(session.selfInfo!, 'SE') as PresetMismatch;
+      final found = checkPreset(session.selfInfo!, 'SE', repeatersHeard: 0) as PresetMismatch;
       await session.setRadioParameters(found.suggested);
-      expect(checkPreset(session.selfInfo!, 'SE'), isA<PresetFine>());
+      expect(checkPreset(session.selfInfo!, 'SE', repeatersHeard: 0), isA<PresetFine>());
     });
 
     test('a radio that refuses throws, and the self info stays', () async {
@@ -154,9 +154,20 @@ void main() {
 
     test('the start and the check never send it', () async {
       final (link, session) = await started();
-      checkPreset(session.selfInfo!.withRadio(frequencyKhz: 433000, bandwidthHz: 125000, spreadingFactor: 9, codingRate: 5), 'SE');
+      checkPreset(session.selfInfo!.withRadio(frequencyKhz: 433000, bandwidthHz: 125000, spreadingFactor: 9, codingRate: 5), 'SE', repeatersHeard: 0);
       await pumpEventQueue();
       expect(link.sent.where((f) => f[0] == cmdSetRadio), isEmpty);
+    });
+  });
+
+  group('radios nearby heard', () {
+    test('a radio that hears radios nearby is offered no change, whatever the country usually has', () {
+      expect(checkPreset(radioWith(khz: 910525, sf: 7, cr: 5), 'SE', repeatersHeard: 1), isA<PresetHeardNearby>());
+      expect(checkPreset(radioWith(khz: 910525, sf: 7, cr: 5), 'SE', repeatersHeard: 0), isA<PresetMismatch>());
+    });
+
+    test('an unknown country stays unknown with radios heard', () {
+      expect(checkPreset(radioWith(), 'ZZ', repeatersHeard: 3), isA<PresetUnknownCountry>());
     });
   });
 }

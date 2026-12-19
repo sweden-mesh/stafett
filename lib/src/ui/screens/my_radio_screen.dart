@@ -271,13 +271,13 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
           _Words(strings.radiosNearby(status.repeatersHeard), key: const Key('radios-nearby'), style: body),
           // What the list's short line leaves out: why the number matters. Not over a radio set
           // for another area: that part says why nobody is heard, and has enough to read.
-          if (_areaParts(colors, body, checkPreset(info, widget.countryCode)).isEmpty)
+          if (_areaParts(colors, body, checkPreset(info, widget.countryCode, repeatersHeard: status.repeatersHeard)).isEmpty)
             _Words(
               strings.radiosNearbyWhy(status.repeatersHeard),
               key: const Key('radios-why'),
               style: StafettType.meta.copyWith(color: colors.inkMuted),
             ),
-          ..._areaParts(colors, body, checkPreset(info, widget.countryCode)),
+          ..._areaParts(colors, body, checkPreset(info, widget.countryCode, repeatersHeard: status.repeatersHeard)),
         ],
         if (status.link == LinkState.off && !_forgetting)
           Padding(
@@ -308,8 +308,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
             ..._aboutParts(RadioParameters.of(info), device?.model, device?.version, kept),
           ],
         ],
-        // The version last, under "Advanced", where chat apps keep theirs.
-        Padding(
+        if (_advanced) Padding(
           padding: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, 0),
           child: Text(
             strings.runningVersion(stafettVersion),
