@@ -211,6 +211,7 @@
   "unmute": "Unmute",
   "muted": "Muted",
   "deleteChat": "Delete chat",
+  "copyText": "Copy the text",
   "blockPerson": "Block {name}",
   "@blockPerson": {
     "placeholders": {

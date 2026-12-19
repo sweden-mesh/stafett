@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 
 import '../../app/lou_settings.dart';
 import '../../app/message_hops.dart';
@@ -28,8 +29,9 @@ import '../widgets/sender_picture.dart';
 /// any other, and one short line under it: the two or three words, and "Send again", which sends a
 /// new message with the same text. A tap on the mark or on the words shows what may be the reason.
 ///
-/// In a channel, a long press on somebody's message, or a tap on their picture, offers a direct
-/// chat with the sender, when the radio knows exactly one person by that name.
+/// A long press on any message offers its text to copy. In a channel, a long press on somebody's
+/// message, or a tap on their picture, also offers a direct chat with the sender, when the radio
+/// knows exactly one person by that name.
 ///
 /// The three dots in the top bar hold what every chat app has there and what is possible here:
 /// "Mute" or "Unmute" (no notifications for this chat), and "Delete chat", which asks once, in a
@@ -247,9 +249,42 @@ class _ChatScreenState extends State<ChatScreen> {
     if (mounted) setState(() {});
   }
 
+  /// What a long press on any message offers, as in every chat app: its text to copy. On somebody's
+  /// message in a group the sheet is the one about its writer, with the copy among its answers.
+  void _hold(StoredMessage message) {
+    final name = message.senderName;
+    if (widget.id.isChannel && !message.outgoing && name != null) return _person(name, text: message.text);
+    _sheet<void>(
+      (sheet) => SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, Space.m),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _copyButton(sheet, message.text),
+            const SizedBox(height: Space.xs),
+            TextButton(onPressed: () => Navigator.of(sheet).pop(), child: Text(strings.cancel)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// "Copy the text": the message's text goes to the phone's clipboard, and the sheet closes.
+  Widget _copyButton(BuildContext sheet, String text) => OutlinedButton(
+    key: const Key('copy-text'),
+    onPressed: () {
+      Navigator.of(sheet).pop();
+      Clipboard.setData(ClipboardData(text: text));
+    },
+    child: Text(strings.copyText),
+  );
+
   /// What a long press on a channel message of [name], or a tap on its sender's picture, offers: a direct chat when the radio knows
-  /// one person by that name, else a sentence that says why not.
-  void _person(String name) {
+  /// one person by that name, else a sentence that says why not. From a long press, [text] is the
+  /// message's, offered to copy.
+  void _person(String name, {String? text}) {
     final found = _chat.peopleNamed(name);
     final colors = StafettColors.of(context);
     _sheet<void>(
@@ -290,6 +325,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 found.isEmpty ? strings.nobodyNamed(name) : strings.severalNamed(found.length, name),
                 style: StafettType.body.copyWith(color: colors.ink),
               ),
+            if (text != null) ...[const SizedBox(height: Space.xs), _copyButton(sheet, text)],
             if (_blocker case final lou?) ...[
               const SizedBox(height: Space.xs),
               OutlinedButton(
@@ -410,6 +446,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 }),
                 onSendAgain: () => _sendAgain(message),
                 onWay: () => _way(message),
+                onHold: () => _hold(message),
               )
             : _Theirs(
                 message,
@@ -419,6 +456,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 channel: widget.id.isChannel,
                 onPerson: widget.id.isChannel && name != null ? () => _person(name) : null,
                 onWay: () => _way(message),
+                onHold: () => _hold(message),
               ),
       );
     }
@@ -709,6 +747,7 @@ class _Theirs extends StatelessWidget {
     required this.channel,
     required this.onPerson,
     required this.onWay,
+    required this.onHold,
   });
 
   /// The room at the left of a channel's bubbles: the picture and the space on both sides of it.
@@ -726,6 +765,9 @@ class _Theirs extends StatelessWidget {
 
   /// Opens "How this message travelled".
   final VoidCallback onWay;
+
+  /// A long press: the text to copy, and in a group the writer.
+  final VoidCallback onHold;
 
   @override
   Widget build(BuildContext context) {
@@ -754,11 +796,11 @@ class _Theirs extends StatelessWidget {
         ),
       ],
     );
-    // A tap on the message says how it travelled; a long press on a group's message offers its writer.
+    // A tap on the message says how it travelled; a long press offers its text, and in a group its writer.
     final tappable = InkWell(
       key: Key('message-${message.id}'),
       onTap: onWay,
-      onLongPress: onPerson,
+      onLongPress: onHold,
       borderRadius: BorderRadius.circular(Shape.bubble),
       child: words,
     );
@@ -810,6 +852,7 @@ class _Own extends StatelessWidget {
     required this.onExplain,
     required this.onSendAgain,
     required this.onWay,
+    required this.onHold,
   });
 
   final StoredMessage message;
@@ -825,6 +868,9 @@ class _Own extends StatelessWidget {
 
   /// Opens "How this message travelled".
   final VoidCallback onWay;
+
+  /// A long press: the text to copy.
+  final VoidCallback onHold;
 
   @override
   Widget build(BuildContext context) {
@@ -868,6 +914,7 @@ class _Own extends StatelessWidget {
           GestureDetector(
             key: Key('message-${message.id}'),
             onTap: onWay,
+            onLongPress: onHold,
             child: _Bubble(text: message.text, own: true, tail: last, meta: meta),
           ),
           if (isProblem)

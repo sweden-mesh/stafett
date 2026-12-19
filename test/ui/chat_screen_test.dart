@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zxing2/qrcode.dart';
 import 'package:stafett/src/link/link.dart';
@@ -361,7 +362,10 @@ void main() {
         find.descendant(of: find.descendant(of: find.byType(ChatScreen), matching: find.byType(ListView)), matching: find.byType(InkWell)),
       );
       expect(taps.single.onTap, isNotNull, reason: 'a tap says how it travelled');
-      expect(taps.single.onLongPress, isNull, reason: 'nobody to offer a chat with');
+      await tester.longPress(find.text('no name on this one'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('sheet-name')), findsNothing, reason: 'nobody to offer a chat with');
+      expect(find.byKey(const Key('copy-text')), findsOneWidget, reason: 'its text can still be copied');
     });
 
     testWidgets('in a direct chat no name stands over a message: the title says who', (tester) async {
@@ -976,14 +980,70 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('your own messages and a direct chat\'s offer nothing', (tester) async {
+    testWidgets('your own messages and a direct chat\'s offer no other person', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await everyState(scene);
       await openChat(tester, scene, hill);
       await tester.longPress(find.text('Are you coming up to the mast tomorrow?'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Message '), findsNothing);
-      expect(find.byKey(const Key('sheet-name')), findsNothing, reason: 'the only sheet here says how the message travelled');
+      expect(find.byKey(const Key('sheet-name')), findsNothing, reason: 'the sheet offers the text only');
+    });
+  });
+
+  group('copy a message', () {
+    /// What the app put on the phone's clipboard, in the order it did.
+    List<String> clipboard(WidgetTester tester) {
+      final copied = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copied.add((call.arguments as Map)['text'] as String);
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      return copied;
+    }
+
+    testWidgets('a long press on somebody\'s message in a direct chat copies its text', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await everyState(scene);
+      await openChat(tester, scene, hill);
+      final copied = clipboard(tester);
+      await tester.longPress(find.text('Are you coming up to the mast tomorrow?'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextButton, 'Cancel'), findsOneWidget, reason: 'a way out is shown');
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Copy the text'));
+      await tester.pumpAndSettle();
+      expect(copied, ['Are you coming up to the mast tomorrow?']);
+      expect(find.byType(BottomSheet), findsNothing, reason: 'the sheet closes');
+    });
+
+    testWidgets('your own message, also one that was not sent, can be copied', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await everyState(scene);
+      await openChat(tester, scene, hill);
+      final copied = clipboard(tester);
+      await tester.longPress(find.text('I brought the spare antenna'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('copy-text')));
+      await tester.pumpAndSettle();
+      expect(copied, ['I brought the spare antenna']);
+    });
+
+    testWidgets('in a group the sheet about the writer offers the text too, and the picture does not', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await threeSenders(scene);
+      await openChat(tester, scene, '#vandring');
+      final copied = clipboard(tester);
+      await tester.longPress(find.text('Anyone at the shelter today?'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(find.byKey(const Key('sheet-name'))).data, lake);
+      await tester.tap(find.byKey(const Key('copy-text')));
+      await tester.pumpAndSettle();
+      expect(copied, ['Anyone at the shelter today?'], reason: 'the text alone, without the writer\'s name');
+      await tester.tap(picturesInList.first);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('sheet-name')), findsOneWidget);
+      expect(find.byKey(const Key('copy-text')), findsNothing, reason: 'a picture is a person, not a message');
     });
   });
 
