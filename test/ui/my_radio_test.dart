@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/app/app_state.dart';
+import 'package:stafett/src/app/version.dart';
 import 'package:stafett/src/firstrun/kept_radio.dart';
 import 'package:stafett/src/link/ble_radio.dart';
 import 'package:stafett/src/link/link.dart';
@@ -181,10 +182,26 @@ void main() {
         find.byKey(const Key('radios-nearby')),
         find.text('Use another radio'),
         find.byKey(const Key('advanced')),
+        find.byKey(const Key('version')),
       ];
       for (var i = 1; i < order.length; i++) {
         expect(tester.getTopLeft(order[i]).dy, greaterThan(tester.getTopLeft(order[i - 1]).dy), reason: '$i');
       }
+    });
+
+    testWidgets('the version line is the last thing on the page, under "Advanced" open or closed, as in chat apps', (tester) async {
+      final rig = await openRig(tester, kept: kept);
+      await openMyRadio(tester, rig);
+      expect(words(tester, 'version'), 'Running Stafett v$stafettVersion');
+      double bottomOfAll() => tester
+          .widgetList<Text>(find.descendant(of: find.byType(MyRadioScreen), matching: find.byType(Text)))
+          .map((t) => tester.getTopLeft(find.byWidget(t)).dy)
+          .reduce((a, b) => a > b ? a : b);
+      expect(tester.getTopLeft(find.byKey(const Key('version'))).dy, bottomOfAll(), reason: 'closed');
+      await openAdvanced(tester);
+      expect(find.text('About this radio'), findsOneWidget);
+      expect(tester.getTopLeft(find.byKey(const Key('version'))).dy, bottomOfAll(), reason: 'open');
+      expect(tester.getTopLeft(find.byKey(const Key('version'))).dy, greaterThan(tester.getTopLeft(find.byKey(const Key('about-firmware'))).dy));
     });
 
     testWidgets('a stock radio shows nothing of what a lou radio adds', (tester) async {
@@ -592,6 +609,7 @@ void main() {
       await tapProfile(tester);
       expect(find.byKey(const Key('name')), findsNothing, reason: 'the name is the radio\'s to keep');
       expect(find.text('Use another radio'), findsOneWidget);
+      expect(tester.getTopLeft(find.byKey(const Key('version'))).dy, greaterThan(tester.getTopLeft(find.text('Use another radio')).dy), reason: 'the version stays last');
     });
 
     testWidgets('"Search for radios" opens the pairing and keeps the remembered radio', (tester) async {

@@ -58,11 +58,14 @@ String keyHex(List<int> key) => key.map((b) => b.toRadixString(16).padLeft(2, '0
 /// the switch for staying connected in the background; notifications, only when they are off;
 /// "Use another radio".
 ///
-/// "Advanced" is last, one level, closed until it is opened, and says that nothing in it is needed
+/// "Advanced" comes next, one level, closed until it is opened, and says that nothing in it is needed
 /// to chat: the region in use with the owner's four choices, the radio's public key, how full the
 /// radio's own list is, and at its end "About this radio": the model, the firmware, how it is
 /// connected and the radio settings, for whoever helps and asks. It is there while the radio is
 /// connected; a radio that is away has nothing to show in it.
+///
+/// Last of all, under "Advanced" whether it is open or closed, the version line ("Running Stafett
+/// v…"), where chat apps keep theirs.
 ///
 /// Nothing else belongs here: no position, no telemetry, no administration of other radios, and no
 /// key but the public one.
@@ -255,10 +258,6 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     return ListView(
       padding: const EdgeInsets.only(bottom: Space.l),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, 0),
-          child: Text(strings.runningVersion(stafettVersion), style: StafettType.small.copyWith(color: colors.inkMuted)),
-        ),
         _Profile(
           name: known,
           // The name is the radio's to keep: it can be changed only while the radio is here.
@@ -309,6 +308,15 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
             ..._aboutParts(RadioParameters.of(info), device?.model, device?.version, kept),
           ],
         ],
+        // The version last, under "Advanced", where chat apps keep theirs.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, 0),
+          child: Text(
+            strings.runningVersion(stafettVersion),
+            key: const Key('version'),
+            style: StafettType.small.copyWith(color: colors.inkMuted),
+          ),
+        ),
       ],
     );
   }
