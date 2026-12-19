@@ -1622,12 +1622,13 @@ void main() {
       return scene;
     }
 
-    testWidgets('the sheet lists the radios the message passed, in order, between its sender and this radio', (tester) async {
+    testWidgets('the sheet lists the radios the message passed by name, in order, between its sender and this radio', (tester) async {
       await passedThree(tester);
       expect(find.byKey(const Key('way-steps')), findsOneWidget);
       final order = [
         'From $lake',
         mast,
+        'One of these',
         'SE-XXX-Harbour-5A77',
         'SE-XXX-Ridge-5A01',
         'A radio yours has not heard of',
@@ -1635,14 +1636,51 @@ void main() {
       ];
       final tops = [for (final words in order) tester.getTopLeft(find.text(words)).dy];
       expect(tops, [...tops]..sort(), reason: 'top to bottom is the way it went');
-      expect(find.textContaining('Radio 1'), findsOneWidget);
-      expect(find.textContaining('Radio 2: One of these'), findsOneWidget, reason: 'the byte fits two radios, and both are named');
-      expect(find.textContaining('Radio 3'), findsOneWidget);
-      expect(find.textContaining('0E'), findsOneWidget, reason: 'the bytes are all that is certain of a radio with no name');
       expect(find.text(tall), findsNothing, reason: 'a person\'s radio passes nothing on');
-      expect(find.text('57.0000, 14.0000'), findsOneWidget, reason: 'where the first radio says it is');
-      expect(find.text('57.0000, 14.5000 · 30.3 km from the radio before'), findsOneWidget);
-      expect(find.text('55.0000, 14.0000 · 222.4 km from the radio before'), findsOneWidget, reason: 'the distance tells the two apart');
+      // Names only: the codes, the positions and the distances are under "Advanced", closed.
+      expect(find.byKey(const Key('way-codes')), findsNothing);
+      for (final code in ['Radio 1', '78', '0E', '57.0000', 'km']) {
+        expect(find.textContaining(code, findRichText: true), findsNothing, reason: code);
+      }
+      expect(find.text('Advanced'), findsOneWidget);
+    });
+
+    testWidgets('"Advanced" under the radios holds each one\'s code, position and distance, and closes again', (tester) async {
+      await passedThree(tester);
+      await tester.tap(find.byKey(const Key('way-advanced')));
+      await tester.pumpAndSettle();
+      final codes = find.byKey(const Key('way-codes'));
+      expect(codes, findsOneWidget);
+      String all() => tester.widgetList<RichText>(find.descendant(of: codes, matching: find.byType(RichText))).map((t) => t.text.toPlainText()).join('\n');
+      expect(all(), contains('Radio 1  78'));
+      expect(all(), contains('Radio 2: One of these  5A'), reason: 'the byte fits two radios, and both are named');
+      expect(all(), contains('Radio 3  0E'), reason: 'the bytes are all that is certain of a radio with no name');
+      expect(all(), contains('57.0000, 14.0000'), reason: 'where the first radio says it is');
+      expect(all(), contains('57.0000, 14.5000 · 30.3 km from the radio before'));
+      expect(all(), contains('55.0000, 14.0000 · 222.4 km from the radio before'), reason: 'the distance tells the two apart');
+      expect(tester.getTopLeft(codes).dy, greaterThan(tester.getTopLeft(find.byKey(const Key('way-advanced'))).dy), reason: 'under the fold');
+      await tester.tap(find.byKey(const Key('way-advanced')));
+      await tester.pumpAndSettle();
+      expect(codes, findsNothing);
+    });
+
+    testWidgets('a radio with a default name is shown by that name as it is', (tester) async {
+      final relay = contactFrame(seed: 0x1A, name: 'MeshCore-1A2B', type: 2);
+      final radio = meshRadio()..contacts.add(relay);
+      final scene = await really(tester, () => Scene.open(radio: radio));
+      await really(
+        tester,
+        () => scene.store.addIncoming(
+          trailId,
+          IncomingMessage.parse(Uint8List.fromList(channelMessageFrame(channel: trailSlot.index, text: '$lake: Over one radio', time: 9, pathLength: 1))),
+          title: '#vandring',
+          hops: Uint8List.fromList([0x1A]),
+        ),
+      );
+      await openChat(tester, scene, '#vandring');
+      await openWay(tester, 'Over one radio');
+      expect(find.text('MeshCore-1A2B'), findsOneWidget);
+      expect(find.textContaining('Radio 1A2B'), findsNothing);
     });
 
     testWidgets('a message whose path the radio did not report has no list, only the sentence', (tester) async {
@@ -1656,9 +1694,12 @@ void main() {
     });
 
     for (final mode in [ThemeMode.light, ThemeMode.dark]) {
-      testWidgets('how the list of radios looks, ${mode.name}', (tester) async {
+      testWidgets('how the list of radios looks, and "Advanced" under it open, ${mode.name}', (tester) async {
         await passedThree(tester, mode: mode);
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_way_steps_${mode.name}.png'));
+        await tester.tap(find.byKey(const Key('way-advanced')));
+        await tester.pumpAndSettle();
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_way_codes_${mode.name}.png'));
       });
     }
 

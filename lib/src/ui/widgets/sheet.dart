@@ -3,11 +3,15 @@ import 'package:flutter/material.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
 
-/// The app's one sheet: flat, with a bubble's corner at the top, over the dimmed screen.
-Future<T?> showSheet<T>(BuildContext context, WidgetBuilder builder) {
+/// The app's one sheet: flat, with a bubble's corner at the top, over the dimmed screen. A [tall]
+/// one may grow to the top bar's edge instead of stopping a little over half way; what does not fit
+/// scrolls inside it.
+Future<T?> showSheet<T>(BuildContext context, WidgetBuilder builder, {bool tall = false}) {
   final colors = StafettColors.of(context);
   return showModalBottomSheet<T>(
     context: context,
+    isScrollControlled: tall,
+    useSafeArea: tall,
     // By night the paper is as dark as the dimmed screen, so the sheet takes the tone of a field.
     backgroundColor: Theme.of(context).brightness == Brightness.dark ? colors.surface : colors.paper,
     // The screen behind it is dimmed, as under the sheet of any chat app: it says that the sheet is

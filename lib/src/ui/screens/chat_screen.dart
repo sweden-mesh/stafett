@@ -18,6 +18,7 @@ import '../theme/stafett_theme.dart';
 import 'group_code_screen.dart';
 import '../widgets/delivery_mark.dart';
 import '../widgets/sender_picture.dart';
+import '../widgets/fold.dart';
 import '../widgets/sheet.dart';
 
 /// One conversation, a channel's or a person's: its messages with the oldest at the top, opened at
@@ -150,7 +151,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   /// The app's one sheet ([showSheet]).
-  Future<T?> _sheet<T>(WidgetBuilder builder) => showSheet<T>(context, builder);
+  Future<T?> _sheet<T>(WidgetBuilder builder, {bool tall = false}) => showSheet<T>(context, builder, tall: tall);
 
   /// "Delete chat" ([askDeleteChat]), then the chat goes and its screen closes.
   Future<void> _askDelete() async {
@@ -336,8 +337,10 @@ class _ChatScreenState extends State<ChatScreen> {
         ? const <WayHop>[]
         : hopsOf(path, message.bytesPerHop, widget.app.contacts.contacts);
     final from = widget.id.isChannel ? message.senderName : widget.title;
+    // The radios' codes and positions are under "Advanced", closed each time the sheet opens.
+    var advanced = false;
     _sheet<void>(
-      (sheet) => SafeArea(
+      (sheet) => StatefulBuilder(builder: (sheet, setSheet) => SafeArea(
         top: false,
         minimum: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, Space.m),
         child: Column(
@@ -352,17 +355,35 @@ class _ChatScreenState extends State<ChatScreen> {
               const SizedBox(height: Space.s),
               Text(line, key: Key('way-$i'), style: StafettType.body.copyWith(color: colors.ink)),
             ],
-            // The radios it passed, one under the other, when the radio reported them. A long way
-            // scrolls inside the sheet.
+            // The radios it passed, one under the other by name, when the radio reported them. A
+            // long way scrolls inside the sheet.
             if (steps.isNotEmpty) ...[
               const SizedBox(height: Space.m),
-              Flexible(child: SingleChildScrollView(child: _WaySteps(from: from, steps: steps))),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _WaySteps(from: from, steps: steps),
+                      Fold(
+                        open: advanced,
+                        inset: 0,
+                        tapKey: const Key('way-advanced'),
+                        onTap: () => setSheet(() => advanced = !advanced),
+                      ),
+                      if (advanced) _WayCodes(steps: steps),
+                    ],
+                  ),
+                ),
+              ),
             ],
             const SizedBox(height: Space.s),
             TextButton(onPressed: () => Navigator.of(sheet).pop(), child: Text(strings.wayClose)),
           ],
         ),
-      ),
+      )),
+      // "Advanced" open holds a line or two for each radio: the sheet may grow for them.
+      tall: true,
     );
   }
 
@@ -1112,9 +1133,7 @@ class _WaySteps extends StatelessWidget {
       int i,
       int count,
       String head, {
-      String? id,
       List<WayRadio> radios = const [],
-      String? words,
       bool unsure = false,
     }) {
       return IntrinsicHeight(
@@ -1140,26 +1159,9 @@ class _WaySteps extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text.rich(
-                      TextSpan(
-                        text: head,
-                        children: [
-                          if (id != null)
-                            TextSpan(
-                              text: '  $id',
-                              style: label.copyWith(
-                                fontFamily: StafettType.mono,
-                              ),
-                            ),
-                        ],
-                      ),
-                      style: radios.isEmpty && words == null ? name : label,
-                    ),
-                    if (words != null) Text(words, style: name),
-                    for (final radio in radios) ...[
+                    Text(head, style: radios.isEmpty ? name : label),
+                    for (final radio in radios)
                       Text(radio.name, style: name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      if (radio.hasPosition) Text(placeOf(radio), style: label),
-                    ],
                   ],
                 ),
               ),
@@ -1183,31 +1185,54 @@ class _WaySteps extends StatelessWidget {
                 ? strings.waySenderUnnamed
                 : strings.waySender(sender),
           ),
+          // By name only, as the radio's list calls it: a default name such as "MeshCore-1A2B" is
+          // shown as it is. The codes and positions are under "Advanced" ([_WayCodes]).
           for (final (i, hop) in steps.indexed)
             if (hop.isKnown)
-              stop(
-                i + 1,
-                count,
-                strings.wayRadio(i + 1),
-                id: hop.id,
-                radios: hop.radios)
+              stop(i + 1, count, hop.radios.single.name)
             else if (hop.isUnsure)
-              stop(
-                i + 1,
-                count,
-                '${strings.wayRadio(i + 1)}: ${strings.wayRadioOneOf}',
-                id: hop.id,
-                radios: hop.radios, unsure: true)
+              stop(i + 1, count, strings.wayRadioOneOf, radios: hop.radios, unsure: true)
             else
-              stop(
-                i + 1,
-                count,
-                strings.wayRadio(i + 1),
-                id: hop.id,
-                words: strings.wayRadioUnknown, unsure: true),
+              stop(i + 1, count, strings.wayRadioUnknown, unsure: true),
           stop(count - 1, count, strings.wayYou),
         ],
       ),
+    );
+  }
+}
+
+/// Under "Advanced" in "How this message travelled": each radio the message passed with the bytes
+/// of its key the path carried, and where each radio it may be says it is.
+class _WayCodes extends StatelessWidget {
+  const _WayCodes({required this.steps});
+
+  final List<WayHop> steps;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = StafettColors.of(context);
+    final label = StafettType.meta.copyWith(color: colors.inkMuted);
+    final name = StafettType.body.copyWith(color: colors.ink);
+    return Column(
+      key: const Key('way-codes'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (i, hop) in steps.indexed) ...[
+          const SizedBox(height: Space.s),
+          Text.rich(
+            TextSpan(
+              text: hop.isUnsure ? '${strings.wayRadio(i + 1)}: ${strings.wayRadioOneOf}' : strings.wayRadio(i + 1),
+              children: [TextSpan(text: '  ${hop.id}', style: label.copyWith(fontFamily: StafettType.mono))],
+            ),
+            style: label,
+          ),
+          if (hop.radios.isEmpty) Text(strings.wayRadioUnknown, style: name),
+          for (final radio in hop.radios) ...[
+            Text(radio.name, style: name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            if (radio.hasPosition) Text(placeOf(radio), style: label),
+          ],
+        ],
+      ],
     );
   }
 }

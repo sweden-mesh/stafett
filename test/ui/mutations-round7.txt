@@ -54,3 +54,40 @@ lib/src/ui/screens/chat_screen.dart
             ],
 ----
 test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+              stop(i + 1, count, hop.radios.single.name)
+----
+              stop(i + 1, count, '${strings.wayRadio(i + 1)}  ${hop.id}', radios: hop.radios)
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+    var advanced = false;
+----
+    var advanced = true;
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+              stop(i + 1, count, hop.radios.single.name)
+----
+              stop(i + 1, count, hop.radios.single.name.replaceFirst('MeshCore-', 'Radio '))
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+          if (hop.radios.isEmpty) Text(strings.wayRadioUnknown, style: name),
+          for (final radio in hop.radios) ...[
+            Text(radio.name, style: name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            if (radio.hasPosition) Text(placeOf(radio), style: label),
+----
+          if (hop.radios.isEmpty) Text(strings.wayRadioUnknown, style: name),
+          for (final radio in hop.radios) ...[
+            Text(radio.name, style: name, maxLines: 1, overflow: TextOverflow.ellipsis),
+----
+test/ui/chat_screen_test.dart

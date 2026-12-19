@@ -23,6 +23,7 @@ import '../status_line.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
 import '../widgets/delivery_mark.dart';
+import '../widgets/fold.dart';
 import '../widgets/rebuild_on.dart';
 import '../widgets/sender_picture.dart';
 
@@ -291,7 +292,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
         if (info != null) ...[
           const SizedBox(height: Space.s),
           const Divider(),
-          _Fold(key: _foldKey, open: _advanced, onTap: _toggleAdvanced),
+          Fold(key: _foldKey, open: _advanced, onTap: _toggleAdvanced),
           if (_advanced) ...[
             ..._advancedParts(colors, body, status, info.publicKey, device?.maxContacts ?? 0),
             if (_app.louSettings != null)
@@ -837,51 +838,6 @@ class _Switch extends StatelessWidget {
                     decoration: BoxDecoration(color: on ? colors.paper : colors.rule, shape: BoxShape.circle),
                   ),
                 ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The row that opens and closes "Advanced", with one line that says nobody needs it to chat.
-/// Nothing moves: the part is there or it is not.
-class _Fold extends StatelessWidget {
-  const _Fold({super.key, required this.open, required this.onTap});
-
-  final bool open;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = StafettColors.of(context);
-    return Semantics(
-      button: true,
-      expanded: open,
-      child: InkWell(
-        key: const Key('advanced'),
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: Shape.row),
-          padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.s),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(strings.advanced, style: StafettType.body.copyWith(color: colors.ink)),
-                    Text(strings.advancedWhat, style: StafettType.meta.copyWith(color: colors.inkMuted)),
-                  ],
-                ),
-              ),
-              const SizedBox(width: Space.m),
-              Text(
-                open ? strings.hide : strings.show,
-                style: StafettType.meta.copyWith(color: colors.ink, decoration: TextDecoration.underline),
               ),
             ],
           ),
