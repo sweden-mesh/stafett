@@ -332,6 +332,37 @@ void main() {
       expect(link.sent.length, sent);
     });
 
+    test('gives the radio a person it heard and did not keep (0x8A of a chat radio), and lists them when it says OK', () async {
+      final (link, book, changes) = await bookWith([ada]);
+      final heard = <Contact>[];
+      book.heard.listen(heard.add);
+      final pushed = contactFrame(code: 0x8A, seed: 6, name: 'Vännen', lat: 57782614);
+      link.onSend = (f) => [ok];
+      link.fromRadio(pushed);
+      await pumpEventQueue();
+      expect(link.sent.last, [9, ...pushed.sublist(1)], reason: 'command 9 with the 147 bytes the push held');
+      expect(names(book.contacts), ['Ada', 'Vännen']);
+      expect(names(book.people), ['Ada', 'Vännen']);
+      expect(book.contacts.last.publicKey, key(6));
+      expect(heard.single.name, 'Vännen');
+      expect(changes, [1, 2]);
+    });
+
+    test('keeps a person out of the list when the radio refuses to keep them (no room)', () async {
+      final (link, book, changes) = await bookWith([ada]);
+      link.onSend = (f) => [
+        [1, 3],
+      ];
+      link.fromRadio(contactFrame(code: 0x8A, seed: 6, name: 'Vännen'));
+      await pumpEventQueue();
+      expect(link.sent.last[0], 9);
+      expect(names(book.contacts), ['Ada']);
+      expect(changes, [1]);
+      link.onSend = (_) => contactList([berg]);
+      await book.refresh();
+      expect(names(book.contacts), ['Berget'], reason: 'the refusal does not block what comes after');
+    });
+
     test('ignores pushes too short to hold what they should', () async {
       final (link, book, changes) = await bookWith([ada]);
       final heard = <Contact>[];

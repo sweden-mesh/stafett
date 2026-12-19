@@ -15,9 +15,12 @@ import 'radio_session.dart';
 /// - 0x8F, the radio dropped a contact to make room: it is taken out;
 /// - 0x90, the radio has no room for a new contact: [isFull] is set, the list stays;
 /// - 0x8A, a node was heard and NOT kept (the radio adds by hand, the node is too far, or there is
-///   no room): the frame holds the whole contact. It goes to [heard] and not into the list.
+///   no room): the frame holds the whole contact. It goes to [heard]. When it is a person (a chat
+///   radio) it is also given to the radio to keep (command 9, the same 147 bytes after the code),
+///   and when the radio says OK it is put in the list. A radio that refuses (no room) keeps it out.
 /// Upstream's client names 0x8A "new contact"; in the firmware (BaseChatMesh::onAdvertRecv) it is
-/// only ever sent for a node that was not stored, and the firmware wins.
+/// only ever sent for a node that was not stored, and the firmware wins. Without the step above a
+/// radio set to add by hand never shows a person who advertised: nothing else ever keeps them.
 ///
 /// Everything here happens in the order it was asked for, so a contact dropped while the list is
 /// being read is still gone when the reading ends.
@@ -115,8 +118,19 @@ class ContactBook {
         });
       case pushCodeNewAdvert:
         if (frame.length < Contact.frameLength) return;
-        _heard.add(Contact.parse(frame));
+        final contact = Contact.parse(frame);
+        _heard.add(contact);
+        if (contact.type == ContactType.chat) _quietly(() => _keep(frame));
     }
+  }
+
+  /// Gives the radio a person it heard and did not keep, and puts them in the list when it says OK.
+  Future<void> _keep(Uint8List pushed) async {
+    final command = Uint8List(Contact.frameLength)
+      ..[0] = cmdAddUpdateContact
+      ..setRange(1, Contact.frameLength, pushed, 1);
+    await session.request(command, expect: const {respCodeOk});
+    _put(Contact.parse(pushed));
   }
 
   Future<void> _readOne(Uint8List key) async {
@@ -127,6 +141,10 @@ class ContactBook {
       _remove(key);
       return;
     }
+    _put(fresh);
+  }
+
+  void _put(Contact fresh) {
     final at = _contacts.indexWhere((c) => c.hasKey(fresh.publicKey));
     final next = [..._contacts];
     if (at < 0) {

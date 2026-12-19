@@ -16,6 +16,7 @@ import 'package:stafett/src/store/memory_chat_store.dart';
 import '../radio/support.dart';
 import '../scope/scope_controller_test.dart' show announcement, cmdGetScope, cmdSetScope, setScope;
 
+const cmdAddUpdateContact = 9;
 const cmdRemoveContact = 15;
 
 final secret = List<int>.generate(16, (i) => 0xC0 + i);
@@ -76,6 +77,21 @@ class Radio {
       cmdContactByKey => [
         contacts.firstWhere((c) => c[1] == f[1], orElse: () => [1, 2]),
       ],
+      // A radio keeps a contact it is given (command 9) when it has room, and replaces one it has.
+      cmdAddUpdateContact => () {
+        final kept = [3, ...f.sublist(1)];
+        final at = contacts.indexWhere((c) => c[1] == f[1]);
+        if (at >= 0) {
+          contacts[at] = kept;
+        } else if (contacts.length < room) {
+          contacts.add(kept);
+        } else {
+          return [
+            [1, 3],
+          ];
+        }
+        return [ok];
+      }(),
       cmdRemoveContact => [
         if (!refuseRemove && contacts.any((c) => c[1] == f[1])) ok else [1, 2],
         ...() {
@@ -709,6 +725,56 @@ void main() {
       await b.settle();
       expect(b.count(cmdSendChannel), 0);
       expect(await b.store.conversations(), isEmpty);
+    });
+  });
+
+  group('a person who advertised', () {
+    List<String> people(Bench b) => [for (final c in b.app.contacts.people) c.name];
+
+    Future<void> reconnect(Bench b) async {
+      b.link.drop();
+      await b.settle();
+      await b.link.open();
+      await b.settle();
+    }
+
+    test('on a radio set to add by hand (0x8A), is kept on the radio and listed, and is still there after a reconnect', () async {
+      final radio = Radio();
+      final b = await bench(radio: radio);
+      await b.hear(contactFrame(code: 0x8A, seed: 6, name: 'Vännen'));
+      expect(people(b), ['Ada', 'Vännen']);
+      expect(radio.contacts.map((c) => c[1]), [1, 6]);
+      await reconnect(b);
+      expect(people(b), ['Ada', 'Vännen']);
+      expect(b.errors, isEmpty);
+    });
+
+    test('a repeater heard on a radio set to add by hand is not given to the radio', () async {
+      final radio = Radio();
+      final b = await bench(radio: radio);
+      await b.hear(contactFrame(code: 0x8A, seed: 6, type: 2, name: 'Berget'));
+      expect(b.count(cmdAddUpdateContact), 0);
+      expect(b.app.contacts.contacts.map((c) => c.name), ['Ada']);
+    });
+
+    test('on a radio that adds by itself (0x80 for a new key), is listed, and is still there after a reconnect', () async {
+      final radio = Radio();
+      final b = await bench(radio: radio);
+      radio.contacts.add(contactFrame(seed: 6, name: 'Vännen'));
+      await b.hear([0x80, ...key(6)]);
+      expect(people(b), ['Ada', 'Vännen']);
+      await reconnect(b);
+      expect(people(b), ['Ada', 'Vännen']);
+    });
+
+    test("a known person's new advert (0x80) updates them in the list", () async {
+      final radio = Radio();
+      final b = await bench(radio: radio);
+      radio.contacts[0] = contactFrame(seed: 1, name: 'Ada 2', lastAdvert: 1700000900, pathLength: 1, path: [7]);
+      await b.hear([0x80, ...key(1)]);
+      expect(people(b), ['Ada 2']);
+      expect(b.app.contacts.people.single.lastAdvert, 1700000900);
+      expect(b.app.contacts.people.single.hops, 1);
     });
   });
 
