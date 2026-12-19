@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -15,6 +16,7 @@ import 'src/firstrun/phone_country.dart';
 import 'src/firstrun/radios.dart';
 import 'src/firstrun/setup_advert.dart';
 import 'src/link/chosen_link.dart';
+import 'src/radio/preset_table.dart';
 import 'src/report/catch_errors.dart';
 import 'src/report/phone/phone_outside.dart';
 import 'src/report/reports.dart';
@@ -63,6 +65,8 @@ Future<void> _start() async {
   final kept = await store.loadKeptRadio();
   if (kept != null) await link.choose(radios.linkFor(kept));
   final country = await PhoneCountry(store).find(PlatformDispatcher.instance.locale);
+  // The radio settings usual in each country: a reviewed file in the APK, updated with each release.
+  presetTable = PresetTable.parse(await rootBundle.loadString('assets/presets.json'));
   final opened = app = await AppState.open(link, store, countryCode: country, lifecycle: WidgetsLifecycle());
   final background = await Background.start(opened, link, PhoneNotifier());
   // A private group's link, from a QR code read by the phone's camera or tapped in another app:

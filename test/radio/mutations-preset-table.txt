@@ -1,0 +1,143 @@
+lib/src/radio/preset_table.dart
+----
+sources.where(_isUrl).toSet().length < 2
+----
+sources.where(_isUrl).toSet().length < 1
+----
+test/radio/preset_table_test.dart
+====
+lib/src/radio/preset_table.dart
+----
+sources.where(_isUrl).toSet().length < 2
+----
+sources.where(_isUrl).length < 2
+----
+test/radio/preset_table_test.dart
+====
+lib/src/radio/preset_table.dart
+----
+('freq_khz', 150000, 2500000)
+----
+('freq_khz', 140000, 2500000)
+----
+test/radio/preset_table_test.dart
+====
+lib/src/radio/preset_table.dart
+----
+('bw_hz', 7000, 500000)
+----
+('bw_hz', 7000, 510000)
+----
+test/radio/preset_table_test.dart
+====
+lib/src/radio/preset_table.dart
+----
+('sf', 5, 12)
+----
+('sf', 4, 12)
+----
+test/radio/preset_table_test.dart
+====
+lib/src/radio/preset_table.dart
+----
+('cr', 5, 8)
+----
+('cr', 5, 9)
+----
+test/radio/preset_table_test.dart
+====
+lib/src/radio/preset_table.dart
+----
+if (checked is! String || !_isDate(checked)) problems.add(
+----
+if (checked is! String) problems.add(
+----
+test/radio/preset_table_test.dart
+====
+lib/src/radio/preset_table.dart
+----
+if (checked is! String || !_isDate(checked)) problems.add(
+----
+if (false) problems.add(
+----
+test/radio/preset_table_test.dart
+====
+lib/src/radio/preset_table.dart
+----
+ && DateTime.tryParse(value)?.toIso8601String().startsWith(value) == true
+----
+
+----
+test/radio/preset_table_test.dart
+====
+lib/src/radio/preset_table.dart
+----
+r'^https://[^
+----
+r'^https?://[^
+----
+test/radio/preset_table_test.dart
+====
+lib/src/radio/preset_table.dart
+----
+_presetsProblems('$code/$name', areaPresets, area['sources'])
+----
+_presetsProblems('$code/$name', areaPresets, record['sources'])
+----
+test/radio/preset_table_test.dart
+====
+lib/src/radio/preset_table.dart
+----
+if (code is String && recordProblems(code, record).isEmpty)
+----
+if (code is String && (record as Map)['presets'] is List)
+----
+test/radio/preset_table_test.dart
+====
+lib/src/radio/preset_table.dart
+----
+const _parentScopes = {'eu', 
+----
+const _parentScopes = {
+----
+test/radio/preset_table_test.dart
+====
+lib/src/radio/preset_table.dart
+----
+{int months = 6}
+----
+{int months = 7}
+----
+test/radio/preset_table_test.dart
+====
+lib/src/radio/preset_table.dart
+----
+presets.length == 1 ? presets.single.parameters : null
+----
+presets.isNotEmpty ? presets.first.parameters : null
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset.dart
+----
+if (usual == null) return PresetSeveral(options);
+----
+if (usual == null) return const PresetUnknownCountry();
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset.dart
+----
+if (options.isEmpty) return const PresetUnknownCountry();
+----
+if (record == null) return const PresetUnknownCountry();
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset.dart
+----
+if (repeatersHeard > 0) return const PresetHeardNearby();
+----
+if (repeatersHeard > 1) return const PresetHeardNearby();
+----
+test/radio/preset_test.dart

@@ -1,3 +1,4 @@
+import 'preset_table.dart';
 import 'self_info.dart';
 
 /// The four settings two radios must share to hear each other.
@@ -52,31 +53,6 @@ const RadioParameters europeNarrow = RadioParameters(
   codingRate: 8,
 );
 
-/// The settings usual in a country, by ISO 3166-1 alpha-2 code.
-///
-/// The app offers to change a radio's settings, and a wrong offer takes a working radio off its
-/// mesh. So a country is listed only where two independent sources agree on all four values: here,
-/// the country's own community site and the aggregator meshcore-info.eu, as the groundwork of
-/// 2026-12-03 lists them. Everywhere else the app says nothing.
-///
-/// Not listed, each needs a second source:
-/// - AT, BE, IT, ES, PL, EE, PT: only the aggregator gives a value;
-/// - SK, HU: SF7 and CR5, from the aggregator only;
-/// - NL: SF7 and CR5; the frequency and bandwidth that go with them are not on record;
-/// - CZ: 869.432 MHz; bandwidth, SF and CR are not on record;
-/// - US, CA: 910.525 MHz, 62.5 kHz, SF7, CR5; which of their sites state it is not on record;
-/// - AU: 916.575 MHz in Victoria only, and a country code does not say which state;
-/// - NO, IE, NZ and the rest of the world: nothing found.
-const Map<String, RadioParameters> countryPresets = {
-  'SE': europeNarrow,
-  'FI': europeNarrow,
-  'DK': europeNarrow,
-  'CH': europeNarrow,
-  'FR': europeNarrow,
-  'DE': europeNarrow,
-  'GB': europeNarrow,
-};
-
 /// What the preset check found.
 sealed class PresetCheck {
   const PresetCheck();
@@ -87,9 +63,17 @@ class PresetFine extends PresetCheck {
   const PresetFine();
 }
 
-/// No country was given, or one that is not in [countryPresets]. The app says nothing.
+/// No country was given, or one with no preset in the table. The app says nothing.
 class PresetUnknownCountry extends PresetCheck {
   const PresetUnknownCountry();
+}
+
+/// The country has several presets and none is the whole country's (Portugal's two networks, the
+/// Australian states). No change is offered: a wrong one takes a working radio off its mesh.
+class PresetSeveral extends PresetCheck {
+  const PresetSeveral(this.options);
+
+  final List<NamedPreset> options;
 }
 
 /// Radios nearby are heard with the radio as it is set, so it is on the mesh here, whatever the
@@ -117,16 +101,20 @@ class PresetMismatch extends PresetCheck {
 
 /// Compares the radio's settings with what is usual in [countryCode] (ISO 3166-1 alpha-2, any
 /// case; the caller takes it from the phone's locale, never from a position). No I/O, and nothing
-/// is changed: the owner's press of the button does that.
+/// is changed: the owner's press of the button does that. [table] is the country records, as
+/// assets/presets.json has them ([presetTable] in the app).
 ///
 /// [repeatersHeard] is how many radios nearby that pass messages on were heard lately (the status
 /// line's count, which forgets a radio 30 minutes after it was heard). With any heard, no change is
 /// offered: the radio already reaches the mesh where it is (operator 2026-12-19, backlog
 /// NEWCOMER-APP-13).
-PresetCheck checkPreset(SelfInfo info, String? countryCode, {required int repeatersHeard}) {
-  final usual = countryPresets[countryCode?.trim().toUpperCase()];
-  if (usual == null) return const PresetUnknownCountry();
+PresetCheck checkPreset(SelfInfo info, String? countryCode, {required int repeatersHeard, required PresetTable table}) {
+  final record = table[countryCode];
+  final options = record?.allPresets ?? const <NamedPreset>[];
+  if (options.isEmpty) return const PresetUnknownCountry();
   if (repeatersHeard > 0) return const PresetHeardNearby();
+  final usual = record!.national;
+  if (usual == null) return PresetSeveral(options);
   final current = RadioParameters.of(info);
   final differs = {
     if (current.frequencyKhz != usual.frequencyKhz) RadioSetting.frequency,

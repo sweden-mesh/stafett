@@ -13,6 +13,7 @@ import '../../link/ble_radio.dart';
 import '../../link/chosen_link.dart';
 import '../../link/link.dart';
 import '../../radio/preset.dart';
+import '../../radio/preset_table.dart';
 import '../../radio/radio_exception.dart';
 import '../../radio/radio_session.dart';
 import '../strings.dart';
@@ -372,7 +373,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
 
   Future<void> _toArea() async {
     final info = _app.session.selfInfo;
-    final check = info == null ? null : checkPreset(info, widget.firstRun.countryCode, repeatersHeard: _app.status.repeatersHeard);
+    final check = info == null ? null : checkPreset(info, widget.firstRun.countryCode, repeatersHeard: _app.status.repeatersHeard, table: presetTable);
     if (check is PresetMismatch) {
       _mismatch = check;
       _detailsOpen = false;
