@@ -619,7 +619,7 @@
       }
     }
   },
-  "countryNamed": "{code, select, SE{Sweden} FI{Finland} DK{Denmark} CH{Switzerland} FR{France} DE{Germany} GB{the United Kingdom} other{{code}}}",
+  "countryNamed": "{code, select, SE{Sweden} FI{Finland} DK{Denmark} CH{Switzerland} FR{France} DE{Germany} GB{the United Kingdom} AT{Austria} BE{Belgium} BG{Bulgaria} CZ{Czechia} IE{Ireland} LU{Luxembourg} LV{Latvia} NL{the Netherlands} PL{Poland} SI{Slovenia} SK{Slovakia} BR{Brazil} CA{Canada} CR{Costa Rica} US{the United States} other{{code}}}",
   "@countryNamed": {
     "placeholders": {
       "code": {

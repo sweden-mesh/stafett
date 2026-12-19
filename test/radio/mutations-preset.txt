@@ -38,24 +38,23 @@ lib/src/radio/preset.dart
 ----
 test/radio/preset_test.dart
 ====
-lib/src/radio/preset.dart
+assets/presets.json
 ----
-  'GB': europeNarrow,
+{ "id": "nl", "label": "Netherlands", "freq_khz": 869618, "bw_hz": 62500, "sf": 7, "cr": 5 }
 ----
-  'GB': europeNarrow,
-  'NL': europeNarrow,
-----
-test/radio/preset_test.dart
-====
-lib/src/radio/preset.dart
-----
-  'SE': europeNarrow,
-----
-
+{ "id": "nl", "label": "Netherlands", "freq_khz": 869618, "bw_hz": 62500, "sf": 8, "cr": 8 }
 ----
 test/radio/preset_test.dart
 ====
-lib/src/radio/preset.dart
+assets/presets.json
+----
+"SE": {
+----
+"XS": {
+----
+test/radio/preset_test.dart
+====
+lib/src/radio/preset_table.dart
 ----
 countryCode?.trim().toUpperCase()
 ----
@@ -63,7 +62,7 @@ countryCode?.toUpperCase()
 ----
 test/radio/preset_test.dart
 ====
-lib/src/radio/preset.dart
+lib/src/radio/preset_table.dart
 ----
 countryCode?.trim().toUpperCase()
 ----
@@ -73,9 +72,9 @@ test/radio/preset_test.dart
 ====
 lib/src/radio/preset.dart
 ----
-if (usual == null) return const PresetUnknownCountry();
+if (options.isEmpty) return const PresetUnknownCountry();
 ----
-if (usual == null) return const PresetFine();
+if (options.isEmpty) return const PresetFine();
 ----
 test/radio/preset_test.dart
 ====

@@ -15,6 +15,7 @@ import '../../link/chosen_link.dart';
 import '../../link/link.dart';
 import '../../radio/contact_tidy.dart';
 import '../../radio/preset.dart';
+import '../../radio/preset_table.dart';
 import '../../radio/radio_exception.dart';
 import '../../radio/radio_session.dart';
 import '../../scope/region_announcement.dart';
@@ -272,13 +273,13 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
           _Words(strings.radiosNearby(status.repeatersHeard), key: const Key('radios-nearby'), style: body),
           // What the list's short line leaves out: why the number matters. Not over a radio set
           // for another area: that part says why nobody is heard, and has enough to read.
-          if (_areaParts(colors, body, checkPreset(info, widget.countryCode, repeatersHeard: status.repeatersHeard)).isEmpty)
+          if (_areaParts(colors, body, checkPreset(info, widget.countryCode, repeatersHeard: status.repeatersHeard, table: presetTable)).isEmpty)
             _Words(
               strings.radiosNearbyWhy(status.repeatersHeard),
               key: const Key('radios-why'),
               style: StafettType.meta.copyWith(color: colors.inkMuted),
             ),
-          ..._areaParts(colors, body, checkPreset(info, widget.countryCode, repeatersHeard: status.repeatersHeard)),
+          ..._areaParts(colors, body, checkPreset(info, widget.countryCode, repeatersHeard: status.repeatersHeard, table: presetTable)),
         ],
         if (status.link == LinkState.off && !_forgetting)
           Padding(

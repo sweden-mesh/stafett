@@ -1,0 +1,193 @@
+{
+  "schema": 1,
+  "generated": "2026-12-19",
+  "countries": {
+    "AT": {
+      "presets": [{ "id": "eu-narrow", "label": "EU/UK Narrow", "freq_khz": 869618, "bw_hz": 62500, "sf": 8, "cr": 8 }],
+      "channels": [{ "name": "#austria", "scope": null }],
+      "sources": ["https://meshcore.at/", "https://api.meshcore.nz/api/v1/config"],
+      "checked": "2026-12-19"
+    },
+    "AU": {
+      "presets": [],
+      "sub_areas": [
+        {
+          "name": "New South Wales", "areas": ["AU-NSW"],
+          "presets": [{ "id": "au-mid", "label": "Australia Mid", "freq_khz": 915075, "bw_hz": 125000, "sf": 9, "cr": 5 }],
+          "sources": ["https://nswmesh.au/meshcore/frequency", "https://api.meshcore.nz/api/v1/config"]
+        },
+        {
+          "name": "Western Australia and South Australia", "areas": ["AU-WA", "AU-SA"],
+          "presets": [{ "id": "au-sa-wa", "label": "Australia SA/WA", "freq_khz": 923125, "bw_hz": 62500, "sf": 8, "cr": 8 }],
+          "sources": ["https://perth.meshcore.au/", "https://api.meshcore.nz/api/v1/config"]
+        },
+        { "name": "Victoria", "areas": ["AU-VIC"], "presets": [], "note": "916.575 MHz, 62.5 kHz, SF7; CR8 on three community pages, CR7 in the App list and docs" },
+        { "name": "Queensland", "areas": ["AU-QLD"], "presets": [], "note": "923.125 MHz, SF8, CR5 in the App list only; the Brisbane page did not render" }
+      ],
+      "sources": ["https://nswmesh.au/meshcore/regions", "https://wiki.eastmesh.au/meshcore/repeater-regions/", "https://docs.meshcore.io/radio_presets/"],
+      "checked": "2026-12-19",
+      "note": "No national preset: each state differs, and a country code does not say which state."
+    },
+    "BE": {
+      "presets": [{ "id": "eu-narrow", "label": "EU/UK Narrow", "freq_khz": 869618, "bw_hz": 62500, "sf": 8, "cr": 8 }],
+      "scope": "be",
+      "channels": [{ "name": "#bemesh", "scope": "be" }],
+      "sources": ["https://meshcore.radio-actief.be/meshcore-regio-en-scope/", "https://meshcore.radio-actief.be/meshcore-companion-instellen/", "https://api.meshcore.nz/api/v1/config"],
+      "checked": "2026-12-19"
+    },
+    "BG": {
+      "presets": [{ "id": "eu-narrow", "label": "EU/UK Narrow", "freq_khz": 869618, "bw_hz": 62500, "sf": 8, "cr": 8 }],
+      "scope": "bg",
+      "channels": [{ "name": "#bulgaria", "scope": "bg" }],
+      "sources": ["https://meshcore.bg/", "https://api.meshcore.nz/api/v1/config"],
+      "checked": "2026-12-19"
+    },
+    "BR": {
+      "presets": [{ "id": "br", "label": "Brazil", "freq_khz": 923125, "bw_hz": 62500, "sf": 8, "cr": 8 }],
+      "sources": ["https://meshsorocaba.org/configuracao/", "https://api.meshcore.nz/api/v1/config"],
+      "checked": "2026-12-19"
+    },
+    "CA": {
+      "presets": [{ "id": "us-ca", "label": "USA/Canada", "freq_khz": 910525, "bw_hz": 62500, "sf": 7, "cr": 5 }],
+      "sub_areas": [
+        { "name": "British Columbia", "areas": ["CA-BC"], "presets": [], "note": "BC Mesh uses 909 MHz; the other values are not on record" }
+      ],
+      "sources": ["https://meshcore.ca/", "https://canadamesh.pages.dev/learn", "https://api.meshcore.nz/api/v1/config"],
+      "checked": "2026-12-19"
+    },
+    "CH": {
+      "presets": [{ "id": "eu-narrow", "label": "EU/UK Narrow", "freq_khz": 869618, "bw_hz": 62500, "sf": 8, "cr": 8 }],
+      "scope": "ch",
+      "channels": [{ "name": "#switzerland", "scope": null }],
+      "sources": ["https://meshcore.ch/regions/", "https://meshcore.ch/channels/", "https://api.meshcore.nz/api/v1/config"],
+      "checked": "2026-12-19"
+    },
+    "CR": {
+      "presets": [{ "id": "cr", "label": "Costa Rica", "freq_khz": 910525, "bw_hz": 125000, "sf": 11, "cr": 5 }],
+      "sources": ["https://meshcorecr.info/", "https://api.meshcore.nz/api/v1/config"],
+      "checked": "2026-12-19"
+    },
+    "CZ": {
+      "presets": [{ "id": "cz", "label": "Czechia", "freq_khz": 869432, "bw_hz": 62500, "sf": 7, "cr": 5 }],
+      "scope": "cz",
+      "channels": [{ "name": "#czech", "scope": null }],
+      "sources": ["https://meshcore.cz/reference:radio", "https://meshcore.cz/reference:regiony", "https://api.meshcore.nz/api/v1/config"],
+      "checked": "2026-12-19",
+      "note": "The community calls the default scope optional."
+    },
+    "DE": {
+      "presets": [{ "id": "eu-narrow", "label": "EU/UK Narrow", "freq_khz": 869618, "bw_hz": 62500, "sf": 8, "cr": 8 }],
+      "sub_areas": [
+        { "name": "Hamburg", "areas": ["DE-HH"], "presets": [], "note": "SF7, CR5 since 2026-12-06; frequency and bandwidth not on record. Uses the scopes hansemesh, de-hh, de-nord and blocks de" }
+      ],
+      "channels": [{ "name": "#de", "scope": null }],
+      "sources": ["https://meshrheinland.de/meshcore/companion-setup", "https://meshcore-de.fyi/", "https://api.meshcore.nz/api/v1/config"],
+      "checked": "2026-12-19",
+      "note": "de is the Rheinland companion default, not a national one: Hamburg blocks it."
+    },
+    "DK": {
+      "presets": [{ "id": "eu-narrow", "label": "EU/UK Narrow", "freq_khz": 869618, "bw_hz": 62500, "sf": 8, "cr": 8 }],
+      "scope": "dk",
+      "channels": [{ "name": "#dk", "scope": null }],
+      "sources": ["https://meshguide.dk/", "https://wiki.meshnet.dk/wiki/Regioner", "https://api.meshcore.nz/api/v1/config"],
+      "checked": "2026-12-19"
+    },
+    "FI": {
+      "presets": [{ "id": "eu-narrow", "label": "EU/UK Narrow", "freq_khz": 869618, "bw_hz": 62500, "sf": 8, "cr": 8 }],
+      "scope": "fi",
+      "sources": ["https://meshcore.fi/fi/repeaters/settings/", "https://api.meshcore.nz/api/v1/config"],
+      "checked": "2026-12-19"
+    },
+    "FR": {
+      "presets": [{ "id": "eu-narrow", "label": "EU/UK Narrow", "freq_khz": 869618, "bw_hz": 62500, "sf": 8, "cr": 8 }],
+      "sources": ["https://serveurperso.in/archives/1318", "https://api.meshcore.nz/api/v1/config"],
+      "checked": "2026-12-19"
+    },
+    "GB": {
+      "presets": [{ "id": "eu-narrow", "label": "EU/UK Narrow", "freq_khz": 869618, "bw_hz": 62500, "sf": 8, "cr": 8 }],
+      "sources": ["https://essexham.co.uk/?p=36210", "https://api.meshcore.nz/api/v1/config"],
+      "checked": "2026-12-19"
+    },
+    "IE": {
+      "presets": [{ "id": "eu-narrow", "label": "EU/UK Narrow", "freq_khz": 869618, "bw_hz": 62500, "sf": 8, "cr": 8 }],
+      "scope": "ioi",
+      "channels": [{ "name": "#ireland", "scope": "ioi" }],
+      "sources": ["https://loraproject.ie/regions/", "https://loraproject.ie/repeater/", "https://api.meshcore.nz/api/v1/config"],
+      "checked": "2026-12-19"
+    },
+    "LU": {
+      "presets": [{ "id": "eu-narrow", "label": "EU/UK Narrow", "freq_khz": 869618, "bw_hz": 62500, "sf": 8, "cr": 8 }],
+      "sources": ["https://meshcore.lu/", "https://api.meshcore.nz/api/v1/config"],
+      "checked": "2026-12-19"
+    },
+    "LV": {
+      "presets": [{ "id": "eu-narrow", "label": "EU/UK Narrow", "freq_khz": 869618, "bw_hz": 62500, "sf": 8, "cr": 8 }],
+      "sources": ["https://apraide.lv/join/", "https://api.meshcore.nz/api/v1/config"],
+      "checked": "2026-12-19"
+    },
+    "NL": {
+      "presets": [{ "id": "nl", "label": "Netherlands", "freq_khz": 869618, "bw_hz": 62500, "sf": 7, "cr": 5 }],
+      "sub_areas": [
+        { "name": "Limburg", "areas": ["NL-LI"], "presets": [], "note": "SF8; the CR conflicts: 5 (meshwiki.nl) against 8 (App list)" }
+      ],
+      "scope": "nl",
+      "channels": [{ "name": "#nl-alert", "scope": "nl" }],
+      "sources": ["https://settings.dutchmeshcore.nl/en/", "https://meshwiki.nl/wiki/Regionale_instellingen", "https://api.meshcore.nz/api/v1/config"],
+      "checked": "2026-12-19"
+    },
+    "NO": {
+      "presets": [],
+      "scope": "no",
+      "channels": [{ "name": "#norge", "scope": "no" }],
+      "sources": ["https://meshwiki.no/books/hvorfor-meshcore-trenger-regioner"],
+      "checked": "2026-12-19",
+      "note": "No preset found on the pages read."
+    },
+    "PL": {
+      "presets": [{ "id": "eu-narrow", "label": "EU/UK Narrow", "freq_khz": 869618, "bw_hz": 62500, "sf": 8, "cr": 8 }],
+      "sub_areas": [
+        { "name": "Silesia", "areas": ["PL-SL"], "presets": [], "note": "Silesian cities use other settings; the values are not given" }
+      ],
+      "sources": ["https://lorameshcore.pl/aktualnePresetyPolska/", "https://api.meshcore.nz/api/v1/config"],
+      "checked": "2026-12-19"
+    },
+    "PT": {
+      "presets": [
+        { "id": "pt-433", "label": "Portugal 433", "freq_khz": 433375, "bw_hz": 62500, "sf": 9, "cr": 6 },
+        { "id": "pt-868", "label": "Portugal 868", "freq_khz": 869618, "bw_hz": 62500, "sf": 7, "cr": 6 }
+      ],
+      "sources": ["https://meshcore.pt/", "https://api.meshcore.nz/api/v1/config", "https://docs.meshcore.io/radio_presets/"],
+      "checked": "2026-12-19",
+      "note": "Two networks; the country does not decide which one a newcomer is on."
+    },
+    "SE": {
+      "presets": [{ "id": "eu-narrow", "label": "EU/UK Narrow", "freq_khz": 869618, "bw_hz": 62500, "sf": 8, "cr": 8 }],
+      "scope": "se",
+      "sources": ["https://meshcoresverige.se/en/guides/radio-settings/", "https://meshcoresverige.se/en/guides/regions/", "https://api.meshcore.nz/api/v1/config"],
+      "checked": "2026-12-19"
+    },
+    "SI": {
+      "presets": [{ "id": "eu-narrow", "label": "EU/UK Narrow", "freq_khz": 869618, "bw_hz": 62500, "sf": 8, "cr": 8 }],
+      "scope": "si",
+      "channels": [{ "name": "#slovenija", "scope": "si" }],
+      "sources": ["https://meshcore.si/regije.php", "https://api.meshcore.nz/api/v1/config"],
+      "checked": "2026-12-19"
+    },
+    "SK": {
+      "presets": [{ "id": "sk", "label": "Slovakia", "freq_khz": 869618, "bw_hz": 62500, "sf": 7, "cr": 5 }],
+      "scope": "sk",
+      "channels": [{ "name": "#slovakia", "scope": "sk" }],
+      "sources": ["https://mesh.om3kff.sk/settings.html", "https://mesh.om3kff.sk/channels.html", "https://api.meshcore.nz/api/v1/config"],
+      "checked": "2026-12-19"
+    },
+    "US": {
+      "presets": [{ "id": "us-ca", "label": "USA/Canada", "freq_khz": 910525, "bw_hz": 62500, "sf": 7, "cr": 5 }],
+      "sub_areas": [
+        { "name": "Southern California and High Desert", "areas": [], "presets": [], "note": "927.875 MHz; the other values are not on record" }
+      ],
+      "sources": ["https://pugetmesh.org/meshcore/repeater_setup/", "https://areyoumeshingwith.us/docs/meshcore/regional-settings/", "https://api.meshcore.nz/api/v1/config"],
+      "checked": "2026-12-19",
+      "note": "Several state networks (Bay Area, Georgia, TennMesh, Upstate, Nebraska) are listed at CR8 in a community catalog."
+    }
+  }
+}
