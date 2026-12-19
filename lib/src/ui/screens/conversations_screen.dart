@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../app/app_state.dart';
 import '../../app/nothing_heard.dart';
+import '../../background/message_notices.dart';
 import '../../firstrun/nearby_hello.dart';
 import '../../radio/channel_list.dart';
 import '../../radio/outbox.dart';
@@ -17,6 +18,7 @@ import '../theme/stafett_theme.dart';
 import '../widgets/delivery_mark.dart';
 import '../widgets/rebuild_on.dart';
 import '../widgets/sender_picture.dart';
+import '../widgets/sheet.dart';
 import 'chat_screen.dart';
 import 'new_chat_screen.dart';
 import 'report_screen.dart';
@@ -67,6 +69,9 @@ List<ConversationRow> rowsNamed(List<ConversationRow> rows, String typed) {
 /// line that never wraps: "Connected · 3 radios nearby", "Radio out of reach". The sentence that
 /// explains a state is on "Settings", which a tap on the header opens. Only an app with no radio
 /// and no chat shows the welcome instead of the list.
+///
+/// A long press on a row offers the chat's "Mute" or "Unmute" and "Delete chat", the same two as
+/// under the three dots in the chat.
 ///
 /// The three dots are on the list and on the welcome: "Settings" once a radio is chosen, "What the
 /// ticks mean", "Report a problem" where there are [reports], and "Licences".
@@ -324,7 +329,67 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       // The last row can be scrolled clear of the floating button.
       padding: EdgeInsets.only(bottom: widget.hasRadio ? Shape.floating + Space.xl : 0),
       itemCount: shown.length,
-      itemBuilder: (context, i) => _Row(shown[i], now: widget.now(), onTap: () => _open(shown[i].conversation)),
+      itemBuilder: (context, i) => _Row(
+        shown[i],
+        now: widget.now(),
+        onTap: () => _open(shown[i].conversation),
+        onHold: () => _hold(shown[i].conversation),
+      ),
+    );
+  }
+
+  /// What a long press on a row offers, as in every chat app: the chat's own "Mute" or "Unmute" and
+  /// "Delete chat", the same as under the three dots in the chat. Nothing is said to the radio.
+  void _hold(Conversation conversation) {
+    final colors = StafettColors.of(context);
+    final id = conversation.id;
+    showSheet<void>(
+      context,
+      (sheet) => SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, Space.m),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                SenderPicture(name: conversation.title, size: Shape.pictureLarge, channel: id.isChannel),
+                const SizedBox(width: Space.m),
+                Expanded(
+                  child: Text(
+                    conversation.title,
+                    key: const Key('row-sheet-name'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: StafettType.bodyBold.copyWith(color: colors.ink),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: Space.m),
+            OutlinedButton(
+              key: const Key('row-mute'),
+              onPressed: () {
+                Navigator.of(sheet).pop();
+                widget.app.store.setMuted(id, muted: !conversation.muted);
+              },
+              child: Text(conversation.muted ? strings.unmute : strings.mute),
+            ),
+            const SizedBox(height: Space.xs),
+            OutlinedButton(
+              key: const Key('row-delete'),
+              onPressed: () async {
+                Navigator.of(sheet).pop();
+                if (await askDeleteChat(context, group: id.isChannel)) await widget.app.store.deleteChat(id);
+              },
+              child: Text(strings.deleteChat),
+            ),
+            const SizedBox(height: Space.xs),
+            TextButton(onPressed: () => Navigator.of(sheet).pop(), child: Text(strings.cancel)),
+          ],
+        ),
+      ),
     );
   }
 
@@ -1150,11 +1215,14 @@ class _PlusPainter extends CustomPainter {
 ///
 /// There is no line between rows: the pictures mark where each row starts.
 class _Row extends StatelessWidget {
-  const _Row(this.row, {required this.now, required this.onTap});
+  const _Row(this.row, {required this.now, required this.onTap, required this.onHold});
 
   final ConversationRow row;
   final DateTime now;
   final VoidCallback onTap;
+
+  /// A long press: "Mute" and "Delete chat".
+  final VoidCallback onHold;
 
   @override
   Widget build(BuildContext context) {
@@ -1165,6 +1233,7 @@ class _Row extends StatelessWidget {
     final isUnread = unread > 0;
     return InkWell(
       onTap: onTap,
+      onLongPress: onHold,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: Shape.chatRow),
         child: Padding(

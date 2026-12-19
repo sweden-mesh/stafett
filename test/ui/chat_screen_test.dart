@@ -1446,6 +1446,60 @@ void main() {
       expect(find.text('$lake: Anyone still up there?'), findsOneWidget);
       expect((await scene.store.messages(trailId)).map((m) => m.text), ['Anyone still up there?'], reason: 'the old messages stay gone');
     });
+
+    testWidgets('a long press on a row in the list offers the same: "Mute", then "Unmute", for that chat only, and nothing is sent', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.heardFrom(hillContact, 'Are you there?');
+      await scene.heardFrom(lakeContact, 'Back at the cabin now');
+      await show(tester, scene.bench.app);
+      final sent = scene.bench.link.sent.length;
+      await tester.longPress(rowOf(hill));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(find.byKey(const Key('row-sheet-name'))).data, hill, reason: 'the sheet says which chat');
+      expect(find.widgetWithText(OutlinedButton, 'Delete chat'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Cancel'), findsOneWidget);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Mute'));
+      await really(tester, pumpEventQueue);
+      await tester.pumpAndSettle();
+      expect((await scene.store.conversation(hillId))!.muted, isTrue);
+      expect((await scene.store.conversation(lakeId))!.muted, isFalse);
+      expect(find.descendant(of: rowOf(hill), matching: find.byType(MutedMark)), findsOneWidget);
+      await tester.longPress(rowOf(hill));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Unmute'));
+      await really(tester, pumpEventQueue);
+      await tester.pumpAndSettle();
+      expect((await scene.store.conversation(hillId))!.muted, isFalse);
+      expect(scene.bench.link.sent, hasLength(sent), reason: 'the radio is told nothing');
+      expect(find.byType(ChatScreen), findsNothing, reason: 'the chat was not opened');
+    });
+
+    testWidgets('"Delete chat" from a row asks the same question first, and "Cancel" there keeps the chat', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.heardFrom(hillContact, 'Are you there?');
+      await scene.heardFrom(lakeContact, 'Back at the cabin now');
+      await show(tester, scene.bench.app);
+      final sent = scene.bench.link.sent.length;
+      await tester.longPress(rowOf(hill));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('row-delete')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(find.byKey(const Key('delete-what'))).data, 'The chat and its messages are removed from this phone only.');
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.pumpAndSettle();
+      expect(await scene.store.conversation(hillId), isNotNull, reason: 'Cancel deletes nothing');
+      await tester.longPress(rowOf(hill));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('row-delete')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('delete-yes')));
+      await really(tester, pumpEventQueue);
+      await tester.pumpAndSettle();
+      expect(await scene.store.conversation(hillId), isNull);
+      expect(find.text(hill), findsNothing);
+      expect(find.text(lake), findsOneWidget, reason: 'the other chat is as it was');
+      expect(scene.bench.link.sent, hasLength(sent), reason: 'nothing is said to the radio');
+    });
   });
 
   group('a private group\'s QR code', () {

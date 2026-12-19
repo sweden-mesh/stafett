@@ -18,6 +18,7 @@ import '../theme/stafett_theme.dart';
 import 'group_code_screen.dart';
 import '../widgets/delivery_mark.dart';
 import '../widgets/sender_picture.dart';
+import '../widgets/sheet.dart';
 
 /// One conversation, a channel's or a person's: its messages with the oldest at the top, opened at
 /// the newest, and one field to write in.
@@ -147,64 +148,13 @@ class _ChatScreenState extends State<ChatScreen> {
     setState(() => _refusal = why);
   }
 
-  /// The app's one sheet: flat, with a bubble's corner at the top, over the dimmed chat.
-  Future<T?> _sheet<T>(WidgetBuilder builder) {
-    final colors = StafettColors.of(context);
-    return showModalBottomSheet<T>(
-      context: context,
-      // By night the paper is as dark as the dimmed chat, so the sheet takes the tone of a field.
-      backgroundColor: Theme.of(context).brightness == Brightness.dark ? colors.surface : colors.paper,
-      // The chat behind it is dimmed, as under the sheet of any chat app: it says that the sheet is
-      // on top and that a tap outside closes it. It is there at once; nothing slides.
-      barrierColor: colors.scrim,
-      sheetAnimationStyle: AnimationStyle.noAnimation,
-      elevation: 0,
-      showDragHandle: false,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(Shape.bubble)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      constraints: const BoxConstraints(minWidth: double.infinity),
-      builder: builder,
-    );
-  }
+  /// The app's one sheet ([showSheet]).
+  Future<T?> _sheet<T>(WidgetBuilder builder) => showSheet<T>(context, builder);
 
-  /// "Delete chat": one question, one sentence on what goes and what stays, and the two answers.
-  /// Nothing is said to the radio.
+  /// "Delete chat" ([askDeleteChat]), then the chat goes and its screen closes.
   Future<void> _askDelete() async {
-    final colors = StafettColors.of(context);
-    final yes = await _sheet<bool>(
-      (sheet) => SafeArea(
-        top: false,
-        minimum: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, Space.m),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Semantics(
-              header: true,
-              child: Text(strings.deleteChatAsk, style: StafettType.bodyBold.copyWith(color: colors.ink)),
-            ),
-            const SizedBox(height: Space.s),
-            Text(
-              widget.id.isChannel ? strings.deleteChatGroup : strings.deleteChatPerson,
-              key: const Key('delete-what'),
-              style: StafettType.body.copyWith(color: colors.ink),
-            ),
-            const SizedBox(height: Space.m),
-            // An outline: yellow is for the thing to do next, and this is not one.
-            OutlinedButton(
-              key: const Key('delete-yes'),
-              onPressed: () => Navigator.of(sheet).pop(true),
-              child: Text(strings.deleteChat),
-            ),
-            const SizedBox(height: Space.xs),
-            TextButton(onPressed: () => Navigator.of(sheet).pop(false), child: Text(strings.cancel)),
-          ],
-        ),
-      ),
-    );
-    if (yes != true || !mounted) return;
+    final yes = await askDeleteChat(context, group: widget.id.isChannel);
+    if (!yes || !mounted) return;
     final navigator = Navigator.of(context);
     await _chat.delete();
     if (mounted) navigator.pop();

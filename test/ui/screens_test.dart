@@ -1534,6 +1534,15 @@ void main() {
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/new_group_${mode.name}.png'));
       });
 
+      testWidgets('a long press on a row: "Mute" and "Delete chat", ${mode.name}', (tester) async {
+        final scene = await really(tester, () => Scene.open());
+        await scene.fiveConversations();
+        await show(tester, scene.bench.app, onOpenRadio: () {}, mode: mode);
+        await tester.longPress(rowOf('Karin'));
+        await tester.pumpAndSettle();
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/list_row_sheet_${mode.name}.png'));
+      });
+
       testWidgets('the list with twelve conversations, a long name and a long message, ${mode.name}', (tester) async {
         final scene = await really(tester, () => Scene.open());
         await scene.twelveConversations();
