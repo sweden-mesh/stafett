@@ -590,7 +590,7 @@
   "saveName": "Save the name",
   "cancel": "Cancel",
   "connected": "Connected.",
-  "radiosNearby": "{radios, plural, =0{Waiting to hear other radios.} other{Radios nearby that pass messages on: {radios}}}",
+  "radiosNearby": "{radios, plural, =0{Waiting to hear other radios.} one{{radios} radio nearby passes messages on.} other{{radios} radios nearby pass messages on.}}",
   "@radiosNearby": {
     "placeholders": {
       "radios": {
@@ -598,7 +598,7 @@
       }
     }
   },
-  "radiosNearbyWhy": "{radios, plural, =0{Until one is heard, your messages reach only the radios close to yours.} other{They carry your messages further than your own radio reaches.}}",
+  "radiosNearbyWhy": "{radios, plural, =0{Until one is heard, your messages reach only the radios close to yours.} one{It carries your messages further than your own radio reaches.} other{They carry your messages further than your own radio reaches.}}",
   "@radiosNearbyWhy": {
     "placeholders": {
       "radios": {

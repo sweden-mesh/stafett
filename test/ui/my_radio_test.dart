@@ -97,10 +97,14 @@ void main() {
       expect(strings.radiosNearby(0), 'Waiting to hear other radios.');
       expect(strings.radiosNearby(0), strings.statusConnected(0).substring('Connected. '.length), reason: 'the notification\'s words');
       expect(strings.radiosNearbyWhy(0), 'Until one is heard, your messages reach only the radios close to yours.');
-      expect(strings.radiosNearbyWhy(1), 'They carry your messages further than your own radio reaches.');
-      expect(strings.radiosNearbyWhy(3), strings.radiosNearbyWhy(1));
-      expect(strings.radiosNearby(1), 'Radios nearby that pass messages on: 1');
-      expect(strings.radiosNearby(12), 'Radios nearby that pass messages on: 12');
+      expect(strings.radiosNearbyWhy(1), 'It carries your messages further than your own radio reaches.');
+      expect(strings.radiosNearbyWhy(3), 'They carry your messages further than your own radio reaches.');
+      // A sentence, as the notification says it, not a label and a number.
+      expect(strings.radiosNearby(1), '1 radio nearby passes messages on.');
+      expect(strings.radiosNearby(12), '12 radios nearby pass messages on.');
+      for (final n in [0, 1, 2, 3, 12, 40]) {
+        expect(strings.radiosNearby(n), strings.statusConnected(n).substring('Connected. '.length), reason: 'the notification\'s words, $n');
+      }
     });
 
     test('the radio\'s list, with and without a known room', () {
@@ -258,10 +262,10 @@ void main() {
       final rig = await openRig(tester, kept: kept);
       await openMyRadio(tester, rig);
       await hearRegion(tester, rig, 'se-xxx', repeater: 1);
-      expect(words(tester, 'radios-nearby'), 'Radios nearby that pass messages on: 1');
-      expect(words(tester, 'radios-why'), 'They carry your messages further than your own radio reaches.', reason: 'what the list\'s short line leaves out');
+      expect(words(tester, 'radios-nearby'), '1 radio nearby passes messages on.');
+      expect(words(tester, 'radios-why'), 'It carries your messages further than your own radio reaches.', reason: 'what the list\'s short line leaves out');
       await hearRegion(tester, rig, 'se-xxx', repeater: 2);
-      expect(words(tester, 'radios-nearby'), 'Radios nearby that pass messages on: 2');
+      expect(words(tester, 'radios-nearby'), '2 radios nearby pass messages on.');
     });
 
     testWidgets('no word of the plain part is a radio person\'s: they are in "Advanced" only, also with it open', (tester) async {
