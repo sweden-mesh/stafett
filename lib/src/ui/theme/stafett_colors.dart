@@ -99,6 +99,22 @@ class StafettColors extends ThemeExtension<StafettColors> {
   /// The mark of a message that was not sent.
   Color get markProblem => warning;
 
+  bool get _isLight => paper.computeLuminance() > 0.5;
+
+  /// The header's background while the phone and the radio are not connected: a light tint of the
+  /// warning's red. The words on it say why; the colour only repeats it.
+  Color get headerOff => Color.alphaBlend(warning.withValues(alpha: 0.12), paper);
+
+  /// The header's background while the phone connects to the radio: a light tint of the yellow.
+  Color get headerConnecting =>
+      _isLight ? Color.alphaBlend(accent.withValues(alpha: 0.22), paper) : Color.alphaBlend(accent.withValues(alpha: 0.6), paper);
+
+  /// The header's background while the radio is connected: a light green tint, the one place the
+  /// app uses green (operator 2026-12-19).
+  Color get headerConnected => _isLight
+      ? Color.alphaBlend(const Color(0xFF2E8B57).withValues(alpha: 0.14), paper)
+      : Color.alphaBlend(const Color(0xFF84D3A0).withValues(alpha: 0.22), paper);
+
   static const light = StafettColors(
     paper: Color(0xFFFFFFFF),
     surface: Color(0xFFF1F4F6),

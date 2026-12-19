@@ -408,8 +408,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                       );
                       return _Header(
                         words,
-                        // Nothing can be sent or received: no radio chosen, or the chosen one cannot be reached.
-                        blocked: !widget.hasRadio || words.isFault,
+                        tint: headerTint(widget.app.status, hasRadio: widget.hasRadio),
                         onPairRadio: widget.onPairRadio,
                         onOpenRadio: widget.onOpenRadio,
                         menu: _menu(),
@@ -613,7 +612,7 @@ class _Menu extends StatelessWidget {
 class _Header extends StatelessWidget {
   const _Header(
     this.status, {
-    required this.blocked,
+    required this.tint,
     required this.onPairRadio,
     required this.onOpenRadio,
     required this.menu,
@@ -626,9 +625,9 @@ class _Header extends StatelessWidget {
 
   final HeaderWords status;
 
-  /// The phone and the radio are not connected, and will not be until the person does something:
-  /// the name and the line then stand on a light tint of the warning colour.
-  final bool blocked;
+  /// The state of the link as the colour the name and the line stand on: red not connected, yellow
+  /// connecting, green connected. None while the search is open.
+  final HeaderTint tint;
   final VoidCallback? onPairRadio;
   final VoidCallback? onOpenRadio;
   final Widget menu;
@@ -665,7 +664,13 @@ class _Header extends StatelessWidget {
       key: const Key('header'),
       // The rows scroll under the header: the hairline says where it ends.
       decoration: BoxDecoration(
-        color: blocked && search == null ? Color.alphaBlend(colors.warning.withValues(alpha: 0.12), colors.paper) : null,
+        color: search != null
+            ? null
+            : switch (tint) {
+                HeaderTint.off => colors.headerOff,
+                HeaderTint.connecting => colors.headerConnecting,
+                HeaderTint.connected => colors.headerConnected,
+              },
         border: Border(bottom: BorderSide(color: colors.divider, width: Shape.hairline)),
       ),
       child: SafeArea(

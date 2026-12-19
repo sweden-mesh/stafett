@@ -17,6 +17,7 @@ import 'package:stafett/src/ui/screens/new_chat_screen.dart';
 import 'package:stafett/src/ui/screens/ticks_screen.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
 import 'package:stafett/src/ui/status_line.dart';
+import 'package:stafett/src/ui/theme/stafett_colors.dart';
 import 'package:stafett/src/ui/theme/stafett_theme.dart';
 import 'package:stafett/src/ui/widgets/delivery_mark.dart';
 import 'package:stafett/src/ui/widgets/sender_picture.dart';
@@ -523,6 +524,28 @@ void main() {
         await scene.bench.settle();
       });
       expect(tester.getSize(header).height, high, reason: 'no button was offered to open the search, so no band');
+    });
+
+    testWidgets('the header stands on red while not connected, green once connected, red again when the radio goes', (tester) async {
+      final scene = await really(tester, () => Scene.open(connect: false));
+      await scene.fiveConversations();
+      await show(tester, scene.bench.app, onOpenRadio: () {});
+      Color? tint() => ((tester.widget<DecoratedBox>(find.byKey(const Key('header'))).decoration) as BoxDecoration).color;
+      expect(tint(), StafettColors.light.headerOff);
+      await really(tester, () async {
+        await scene.bench.app.connect();
+        await scene.bench.settle();
+      });
+      await tester.pump();
+      expect(tint(), StafettColors.light.headerConnected);
+      await really(tester, () async {
+        scene.bench.link.drop(LinkFault.bluetoothOff);
+        await scene.bench.settle();
+      });
+      await tester.pump();
+      expect(tint(), StafettColors.light.headerOff);
+      expect({StafettColors.light.headerOff, StafettColors.light.headerConnecting, StafettColors.light.headerConnected}.length, 3);
+      expect({StafettColors.dark.headerOff, StafettColors.dark.headerConnecting, StafettColors.dark.headerConnected}.length, 3);
     });
   });
 

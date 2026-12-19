@@ -14,6 +14,23 @@ AppStatus status(LinkState link, {LinkFault? fault, String? name, int repeaters 
 );
 
 void main() {
+  group('the header\'s tint', () {
+    test('red with no radio chosen, and while the chosen one is not connected, with or without a fault', () {
+      expect(headerTint(status(LinkState.connected), hasRadio: false), HeaderTint.off);
+      expect(headerTint(status(LinkState.off), hasRadio: true), HeaderTint.off);
+      expect(headerTint(status(LinkState.off, fault: LinkFault.bluetoothOff), hasRadio: true), HeaderTint.off);
+    });
+
+    test('yellow while connecting, also once the link is up and the radio has not answered yet', () {
+      expect(headerTint(status(LinkState.connecting), hasRadio: true), HeaderTint.connecting);
+      expect(headerTint(status(LinkState.connected), hasRadio: true), HeaderTint.connecting);
+    });
+
+    test('green once the radio has answered', () {
+      expect(headerTint(status(LinkState.connected, name: 'Kanot-7'), hasRadio: true), HeaderTint.connected);
+    });
+  });
+
   group('the state as a sentence, for "Settings" and the notification', () {
     test('connecting, before the radio has said its name and after', () {
       expect(statusWords(status(LinkState.connecting)), const StatusWords('Connecting…'));

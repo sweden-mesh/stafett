@@ -119,6 +119,10 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
   bool _busy = false;
   bool _forgetting = false;
   bool _advanced = false;
+
+  /// The "Advanced" row: opened, the list jumps so that it is at the top of the screen, with what it
+  /// opened below it (operator 2026-12-19). A jump, not a slide: nothing on this screen moves.
+  final GlobalKey _foldKey = GlobalKey();
   bool _copied = false;
   String? _nameProblem;
   String? _settingsProblem;
@@ -288,7 +292,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
         if (info != null) ...[
           const SizedBox(height: Space.s),
           const Divider(),
-          _Fold(open: _advanced, onTap: () => setState(() => _advanced = !_advanced)),
+          _Fold(key: _foldKey, open: _advanced, onTap: _toggleAdvanced),
           if (_advanced) ...[
             ..._advancedParts(colors, body, status, info.publicKey, device?.maxContacts ?? 0),
             if (_app.louSettings != null)
@@ -443,6 +447,15 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
         ),
       ),
     ];
+  }
+
+  void _toggleAdvanced() {
+    setState(() => _advanced = !_advanced);
+    if (!_advanced) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final fold = _foldKey.currentContext;
+      if (fold != null && fold.mounted) Scrollable.ensureVisible(fold, alignment: 0);
+    });
   }
 
   /// "About this radio", the end of "Advanced": what somebody who helps asks for, as the radio says it.
@@ -828,7 +841,7 @@ class _Switch extends StatelessWidget {
 /// The row that opens and closes "Advanced", with one line that says nobody needs it to chat.
 /// Nothing moves: the part is there or it is not.
 class _Fold extends StatelessWidget {
-  const _Fold({required this.open, required this.onTap});
+  const _Fold({super.key, required this.open, required this.onTap});
 
   final bool open;
   final VoidCallback onTap;

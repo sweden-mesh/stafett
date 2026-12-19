@@ -80,8 +80,8 @@ void main() {
       expect(strings.regionInUse(const ScopeChoice(null, ScopeSource.none)), 'In use now: none. No radio nearby has said one.');
       expect(strings.regionInUse(const ScopeChoice('se-xxx', ScopeSource.chosen)), 'In use now: se-xxx, chosen by you.');
       expect(strings.regionInUse(const ScopeChoice(null, ScopeSource.chosen)), 'In use now: none, chosen by you.');
-      expect(strings.regionInUse(const ScopeChoice('se-xxx', ScopeSource.radio)), 'The radio decides. It had se-xxx when Stafett last asked.');
-      expect(strings.regionInUse(const ScopeChoice(null, ScopeSource.radio)), 'The radio decides. It had none when Stafett last asked.');
+      expect(strings.regionInUse(const ScopeChoice('se-xxx', ScopeSource.radio)), 'The radio decides: se-xxx, heard from the radios nearby.');
+      expect(strings.regionInUse(const ScopeChoice(null, ScopeSource.radio)), 'The radio decides. It has not heard a region yet.');
     });
 
     test('a typed region is taken as the controller takes it, or not at all', () {
@@ -779,7 +779,7 @@ void main() {
       await tapKey(tester, 'region-radio');
       expect(rig.sent.where((f) => f[0] == cmdSetScope).last, setScope('<auto>'));
       expect(rig.radio.learning, isTrue);
-      expect(words(tester, 'region-in-use'), 'The radio decides. It had se when Stafett last asked.');
+      expect(words(tester, 'region-in-use'), 'The radio decides: se, heard from the radios nearby.');
       expect(chosenOf(tester), ['region-radio']);
       await tester.runAsync(() => rig.app.settled);
       expect(await rig.store.loadOwnerScope(), const OwnerScope.radioDecides());
@@ -817,7 +817,22 @@ void main() {
       expect(rig.sent.where((f) => f[0] == cmdSetScope), [setScope('se')]);
     });
 
-    testWidgets('after "Let the radio decide", any other choice has Stafett set the scope again', (tester) async {
+    testWidgets('opening "Advanced" puts it at the top of the screen; closing it moves nothing', (tester) async {
+      final rig = await openRig(tester, kept: kept);
+      await openMyRadio(tester, rig, tall: false);
+      final list = find.byType(Scrollable).first;
+      final top = tester.getTopLeft(list).dy;
+      expect(tester.getTopLeft(find.byKey(const Key('advanced'))).dy, greaterThan(top + 100), reason: 'below the rest at first');
+      expect(tester.getTopLeft(find.byKey(const Key('advanced'))).dy, lessThan(tester.view.physicalSize.height / tester.view.devicePixelRatio), reason: 'on the screen, to be tapped');
+      await openAdvanced(tester);
+      expect(tester.getTopLeft(find.byKey(const Key('advanced'))).dy, moreOrLessEquals(top, epsilon: 1));
+      final at = tester.getTopLeft(find.byKey(const Key('advanced'))).dy;
+      await tester.tap(find.byKey(const Key('advanced')));
+      await settle(tester);
+      expect(tester.getTopLeft(find.byKey(const Key('advanced'))).dy, lessThanOrEqualTo(at + 400));
+    });
+
+    testWidgets('after "Let the radio decide", "Decide for me" keeps the radio learning; "No region" stops it', (tester) async {
       final rig = await openRig(tester, kept: kept);
       rig.radio
         ..learns = true
@@ -827,9 +842,11 @@ void main() {
       await tapKey(tester, 'region-radio');
       expect(rig.radio.learning, isTrue);
       await tapKey(tester, 'region-automatic');
-      expect(rig.radio.learning, isFalse);
+      expect(rig.radio.learning, isTrue, reason: 'the radio\'s own learning is the first source');
       expect(rig.radio.scope, 'se');
       expect(words(tester, 'region-in-use'), 'In use now: se, the usual one in this country.');
+      await tapKey(tester, 'region-none');
+      expect(rig.radio.learning, isFalse);
     });
 
     testWidgets('the public key, and only it, as "the radio\'s public address" that can be copied', (tester) async {

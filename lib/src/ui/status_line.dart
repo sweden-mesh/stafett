@@ -84,6 +84,20 @@ class HeaderWords {
   String toString() => 'HeaderWords($withMore, ${isFault ? 'fault, ' : ''}${tap.name})';
 }
 
+/// The tint the header stands on: the state of the link in one colour, always beside the words that
+/// say it (operator 2026-12-19). Red while no radio is chosen, or the chosen one is not connected;
+/// yellow while it connects, until the radio has answered; green once it is connected.
+enum HeaderTint { off, connecting, connected }
+
+HeaderTint headerTint(AppStatus status, {required bool hasRadio}) {
+  if (!hasRadio) return HeaderTint.off;
+  return switch (status.link) {
+    LinkState.off => HeaderTint.off,
+    LinkState.connecting => HeaderTint.connecting,
+    LinkState.connected => status.isStarted ? HeaderTint.connected : HeaderTint.connecting,
+  };
+}
+
 /// The header's line for [status]. It never says the radio's name, which may be long, and never the
 /// region. The sentence that explains each state is [statusWords], on "Settings".
 ///
