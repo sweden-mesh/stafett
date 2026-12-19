@@ -36,6 +36,9 @@ final lakeId = ConversationId.contact(lakeContact);
 final trailId = ConversationId.channel(trailSlot);
 const bog = 'SE-XXX-Bog-A0A1';
 
+/// A person who changed the region part of their name: group messages from before carry the old one.
+const ridgeOld = 'SE-XXX-Ridge-1A2B', ridgeNew = 'SE-YYY-Ridge-1A2B';
+
 /// The row of the conversation named [title] in the list.
 Finder rowOf(String title) => find.ancestor(of: find.text(title), matching: find.byType(InkWell));
 
@@ -895,7 +898,7 @@ void main() {
       final scene = await really(tester, () => Scene.open());
       await threeSenders(scene);
       await openChat(tester, scene, '#vandring');
-      await tester.longPress(find.text(tall));
+      await tester.longPress(find.text('Thanks. Taking the south side then'));
       await tester.pumpAndSettle();
       expect(tester.widget<Text>(find.byKey(const Key('sheet-name'))).data, tall, reason: 'the sheet says who it is about');
       await tester.tap(find.widgetWithText(FilledButton, 'Message $tall'));
@@ -926,7 +929,7 @@ void main() {
       final scene = await really(tester, () => Scene.open());
       await threeSenders(scene);
       await openChat(tester, scene, '#vandring');
-      await tester.longPress(find.text(tall));
+      await tester.longPress(find.text('Thanks. Taking the south side then'));
       await tester.pumpAndSettle();
       final sheet = tester.widget<BottomSheet>(find.byType(BottomSheet));
       expect(
@@ -952,7 +955,7 @@ void main() {
       expect(tester.getSize(place), const Size(48, 48));
     });
 
-    testWidgets('the press may be on the name, the text or the time', (tester) async {
+    testWidgets('the press may be on the text or the time', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await threeSenders(scene);
       await openChat(tester, scene, '#vandring');
@@ -979,6 +982,39 @@ void main() {
       );
       expect(find.textContaining('Message '), findsNothing);
       expect(find.widgetWithText(TextButton, 'Cancel'), findsOneWidget, reason: 'a way out is shown');
+    });
+
+    testWidgets('a name from before a rename: "Did you mean" the one person, and its button opens that chat', (tester) async {
+      final scene = await really(tester, () => Scene.open(radio: meshRadio()..contacts.add(contactFrame(seed: 200, name: ridgeNew))));
+      await scene.heardOnChannel(trailSlot, '$ridgeOld: Snow on the ridge');
+      await openChat(tester, scene, '#vandring');
+      await tester.tap(picturesInList.first);
+      await tester.pumpAndSettle();
+      expect(find.text('Nobody in the radio\'s list of people has exactly this name. Did you mean $ridgeNew?'), findsOneWidget);
+      expect(find.textContaining('Nobody named'), findsNothing);
+      await tester.tap(find.widgetWithText(FilledButton, 'Message $ridgeNew'));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byType(AppBar), matching: find.text(ridgeNew)), findsOneWidget);
+      final key = contactFrame(seed: 200).sublist(1, 33);
+      expect((await scene.store.conversation(ConversationId.contactKey(key)))!.title, ridgeNew);
+    });
+
+    testWidgets('two people with a close name: no suggestion, "Nobody named" as before', (tester) async {
+      final scene = await really(
+        tester,
+        () => Scene.open(
+          radio: meshRadio()
+            ..contacts.add(contactFrame(seed: 200, name: ridgeNew))
+            ..contacts.add(contactFrame(seed: 210, name: 'SE-SKA-Ridge-1A2B')),
+        ),
+      );
+      await scene.heardOnChannel(trailSlot, '$ridgeOld: Snow on the ridge');
+      await openChat(tester, scene, '#vandring');
+      await tester.tap(picturesInList.first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Nobody named $ridgeOld'), findsOneWidget);
+      expect(find.byKey(const Key('did-you-mean')), findsNothing);
+      expect(find.textContaining('Message '), findsNothing);
     });
 
     testWidgets('a repeater by that name is not a person to write to', (tester) async {
@@ -1010,7 +1046,10 @@ void main() {
       final message = find.ancestor(of: find.text(tall), matching: find.byType(InkWell));
       expect(
         tester.getSemantics(message),
-        isSemantics(hasLongPressAction: true, customActions: [const CustomSemanticsAction(label: 'Message $tall')]),
+        isSemantics(
+          hasLongPressAction: true,
+          customActions: [const CustomSemanticsAction(label: 'Message $tall'), const CustomSemanticsAction(label: 'About $tall')],
+        ),
       );
       final id = tester.getSemantics(message).id;
       tester.semantics.customAction(
@@ -1321,7 +1360,7 @@ void main() {
       final scene = await really(tester, () => Scene.open());
       await threeSenders(scene);
       await openChat(tester, scene, '#vandring');
-      await tester.longPress(find.text(tall));
+      await tester.longPress(find.text('Thanks. Taking the south side then'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('block-name')), findsNothing);
       await tester.tap(find.text('Cancel'));
@@ -1336,7 +1375,7 @@ void main() {
       final scene = await really(tester, () => Scene.open(radio: radio));
       await threeSenders(scene);
       await openChat(tester, scene, '#vandring');
-      await tester.longPress(find.text(tall));
+      await tester.longPress(find.text('Thanks. Taking the south side then'));
       await tester.pumpAndSettle();
       expect(find.text('Block $tall in groups'), findsOneWidget);
       expect(find.textContaining('A name can be changed'), findsOneWidget);
@@ -1345,7 +1384,7 @@ void main() {
       await act(tester);
       expect(console.blocked, ['name $tall']);
       expect(find.byKey(const Key('sheet-name')), findsNothing, reason: 'the sheet closed');
-      await tester.longPress(find.text(tall));
+      await tester.longPress(find.text('Thanks. Taking the south side then'));
       await tester.pumpAndSettle();
       expect(find.text('Unblock $tall'), findsOneWidget);
       expect(find.textContaining('A name can be changed'), findsNothing);
@@ -1420,7 +1459,7 @@ void main() {
       final scene = await really(tester, () => Scene.open(radio: radio));
       await threeSenders(scene);
       await openChat(tester, scene, '#vandring');
-      await tester.longPress(find.text(tall));
+      await tester.longPress(find.text('Thanks. Taking the south side then'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('block-name')));
       await act(tester);
@@ -2058,11 +2097,20 @@ void main() {
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_near_limit_${mode.name}.png'));
       });
 
+      testWidgets('"Did you mean" for a name from before a rename, ${mode.name}', (tester) async {
+        final scene = await really(tester, () => Scene.open(radio: meshRadio()..contacts.add(contactFrame(seed: 200, name: ridgeNew))));
+        await scene.heardOnChannel(trailSlot, '$ridgeOld: Snow on the ridge');
+        await openChat(tester, scene, '#vandring', mode: mode);
+        await tester.tap(picturesInList.first);
+        await tester.pumpAndSettle();
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_did_you_mean_${mode.name}.png'));
+      });
+
       testWidgets('what a long press on a sender offers, ${mode.name}', (tester) async {
         final scene = await really(tester, () => Scene.open());
         await threeSenders(scene);
         await openChat(tester, scene, '#vandring', mode: mode);
-        await tester.longPress(find.text(lake));
+        await tester.longPress(find.text('Anyone at the shelter today?'));
         await tester.pump();
         expect(find.text('Message $lake'), findsOneWidget, reason: 'it is there at once, with no slide');
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_message_person_${mode.name}.png'));

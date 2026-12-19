@@ -17,6 +17,7 @@ import '../../store/chat_store.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
 import 'group_code_screen.dart';
+import 'person_screen.dart';
 import '../widgets/delivery_mark.dart';
 import '../widgets/sender_picture.dart';
 import '../widgets/fold.dart';
@@ -36,7 +37,8 @@ import '../widgets/sheet.dart';
 /// A tap on a bubble does nothing, as in chat apps. A long press on any message offers its text to
 /// copy and "How this message travelled". In a channel, a long press on somebody's message, or a tap
 /// on their picture, also offers a direct chat with the sender, when the radio knows exactly one
-/// person by that name.
+/// person by that name; when it knows nobody by it but one person by a close name, it asks "Did you
+/// mean" that person and offers a chat with them.
 ///
 /// The three dots in the top bar hold what every chat app has there and what is possible here:
 /// "Mute" or "Unmute" (no notifications for this chat), in a group "Region for this group" (the
@@ -147,22 +149,8 @@ class _ChatScreenState extends State<ChatScreen> {
     });
   }
 
-  /// When Stafett last heard from the person of a direct chat: their newest message here, or the
-  /// newest advert of theirs in the radio's list, whichever is later. Null in a group, and for a
-  /// person never heard. An advert dated after now is the sender's clock being wrong, and is left out.
-  DateTime? _lastHeard(DateTime now) {
-    if (widget.id.isChannel) return null;
-    DateTime? newest;
-    for (final message in _messages) {
-      if (!message.outgoing && (newest == null || message.localTime.isAfter(newest))) newest = message.localTime;
-    }
-    final advert = _chat.contact?.lastAdvert ?? 0;
-    if (advert > 0) {
-      final at = DateTime.fromMillisecondsSinceEpoch(advert * 1000);
-      if (!at.isAfter(now.add(const Duration(minutes: 1))) && (newest == null || at.isAfter(newest))) newest = at;
-    }
-    return newest;
-  }
+  /// When Stafett last heard from the person of a direct chat ([Chat.lastHeard]). Null in a group.
+  DateTime? _lastHeard(DateTime now) => widget.id.isChannel ? null : Chat.lastHeard(_messages, _chat.contact, now);
 
   /// The list is turned over, so "after" is up, toward the older messages.
   void _nearTop() {
@@ -302,6 +290,8 @@ class _ChatScreenState extends State<ChatScreen> {
   /// one pressed: its text is offered to copy, and how it travelled.
   void _person(String name, {StoredMessage? message}) {
     final found = _chat.peopleNamed(name);
+    // With nobody by the name, one person whose name is close is offered, never picked.
+    final close = found.isEmpty ? _chat.personCloseTo(name) : null;
     final colors = StafettColors.of(context);
     _sheet<void>(
       (sheet) => SafeArea(
@@ -336,7 +326,18 @@ class _ChatScreenState extends State<ChatScreen> {
                 },
                 child: Text(strings.messagePerson(name), maxLines: 1, overflow: TextOverflow.ellipsis),
               )
-            else
+            else if (close != null) ...[
+              Text(strings.didYouMean(close.name), key: const Key('did-you-mean'), style: StafettType.body.copyWith(color: colors.ink)),
+              const SizedBox(height: Space.s),
+              FilledButton(
+                key: const Key('message-close'),
+                onPressed: () {
+                  Navigator.of(sheet).pop();
+                  _openDirect(close);
+                },
+                child: Text(strings.messagePerson(close.name), maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+            ] else
               Text(
                 found.isEmpty ? strings.nobodyNamed(name) : strings.severalNamed(found.length, name),
                 style: StafettType.body.copyWith(color: colors.ink),
@@ -434,6 +435,10 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  /// The person's page ([PersonScreen]); from a direct chat's top bar, its "Messages" comes back here.
+  void _openPage(Contact person, {bool fromChat = false}) =>
+      Navigator.of(context).push(PersonScreen.route(widget.app, person, fromChat: fromChat, now: widget.now));
+
   Future<void> _openDirect(Contact person) async {
     final id = ConversationId.contact(person);
     await widget.app.store.keepConversation(id, title: person.name);
@@ -442,6 +447,18 @@ class _ChatScreenState extends State<ChatScreen> {
       MaterialPageRoute<void>(
         builder: (_) => ChatScreen(app: widget.app, id: id, title: person.name, now: widget.now),
       ),
+    );
+  }
+
+  /// The top bar's name and picture: in a direct chat with a person the radio knows, a tap on them
+  /// opens the person's page.
+  Widget _toPage(String title, Widget child) {
+    final person = widget.id.isChannel ? null : _chat.contact;
+    if (person == null) return child;
+    return Semantics(
+      button: true,
+      label: strings.personAbout(title),
+      child: InkWell(key: const Key('bar-person'), onTap: () => _openPage(person, fromChat: true), child: child),
     );
   }
 
@@ -462,6 +479,12 @@ class _ChatScreenState extends State<ChatScreen> {
     final now = widget.now();
     final use24Hour = MediaQuery.alwaysUse24HourFormatOf(context);
     final rows = <Widget>[];
+    // Whose page a long press on a sender's name or picture opens: the one person by that name.
+    final pages = <String, Contact?>{};
+    Contact? pageOf(String name) => pages.putIfAbsent(name, () {
+      final found = _chat.peopleNamed(name);
+      return found.length == 1 ? found.single : null;
+    });
     DateTime? day;
     for (var i = 0; i < _messages.length; i++) {
       final message = _messages[i];
@@ -496,6 +519,10 @@ class _ChatScreenState extends State<ChatScreen> {
                 last: last,
                 channel: widget.id.isChannel,
                 onPerson: widget.id.isChannel && name != null ? () => _person(name) : null,
+                onPage: switch (widget.id.isChannel && name != null ? pageOf(name) : null) {
+                  final person? => () => _openPage(person),
+                  null => null,
+                },
                 onHold: () => _hold(message),
               ),
       );
@@ -526,7 +553,7 @@ class _ChatScreenState extends State<ChatScreen> {
         titleSpacing: 0,
         title: MediaQuery.withClampedTextScaling(
           maxScaleFactor: ChatScreen.mostBarTextScale,
-          child: Row(
+          child: _toPage(title, Row(
             children: [
               SenderPicture(name: title, size: Shape.pictureLarge, channel: widget.id.isChannel),
               const SizedBox(width: Space.s),
@@ -560,7 +587,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
               ),
             ],
-          ),
+          )),
         ),
         actions: [
           PopupMenuButton<VoidCallback>(
@@ -818,6 +845,7 @@ class _Theirs extends StatelessWidget {
     required this.last,
     required this.channel,
     required this.onPerson,
+    this.onPage,
     required this.onHold,
   });
 
@@ -834,6 +862,10 @@ class _Theirs extends StatelessWidget {
   /// message that carried no name.
   final VoidCallback? onPerson;
 
+  /// A long press on the sender's name or picture: the person's page. Null unless the radio knows
+  /// exactly one person by the name; a long press on the name is then the message's, as elsewhere.
+  final VoidCallback? onPage;
+
   /// A long press: the text to copy, how it travelled, and in a group the writer.
   final VoidCallback onHold;
 
@@ -841,7 +873,7 @@ class _Theirs extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = StafettColors.of(context);
     final name = message.senderName;
-    final onPerson = this.onPerson;
+    final onPerson = this.onPerson, onPage = this.onPage;
     Widget words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -849,11 +881,14 @@ class _Theirs extends StatelessWidget {
         if (channel && first && name != null)
           Padding(
             padding: const EdgeInsets.only(left: Space.m, right: Space.m, bottom: Space.xs),
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: StafettType.metaBold.copyWith(color: senderColor(context, name)),
+            child: GestureDetector(
+              onLongPress: onPage,
+              child: Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: StafettType.metaBold.copyWith(color: senderColor(context, name)),
+              ),
             ),
           ),
         _Bubble(
@@ -875,7 +910,10 @@ class _Theirs extends StatelessWidget {
     words = onPerson == null
         ? tappable
         : Semantics(
-            customSemanticsActions: {CustomSemanticsAction(label: strings.messagePerson(name ?? '')): onPerson},
+            customSemanticsActions: {
+              CustomSemanticsAction(label: strings.messagePerson(name ?? '')): onPerson,
+              CustomSemanticsAction(label: strings.personAbout(name ?? '')): ?onPage,
+            },
             child: tappable,
           );
     return Padding(
@@ -889,6 +927,7 @@ class _Theirs extends StatelessWidget {
             // The picture is small; the place to tap is the whole room it stands in.
             InkWell(
               onTap: onPerson,
+              onLongPress: onPage,
               customBorder: const CircleBorder(),
               child: SizedBox(
                 width: pictureRoom,

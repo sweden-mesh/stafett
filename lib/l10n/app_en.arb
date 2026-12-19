@@ -353,6 +353,15 @@
       }
     }
   },
+  "didYouMean": "Nobody in the radio's list of people has exactly this name. Did you mean {name}?",
+  "@didYouMean": {
+    "description": "A group sender's name matched nobody, and one person's name is close: the same after the region part at the start, or one or two letters apart. The button under it opens a chat with that person.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "severalNamed": "The radio has heard {count} people named {name}. Stafett cannot tell which of them wrote this.",
   "@severalNamed": {
     "placeholders": {
@@ -364,6 +373,23 @@
       }
     }
   },
+  "@@x-part-person": "A person's page: from a tap on a direct chat's top bar, or a long press on a person's name. The address of their radio is under the fold, as your own is on Settings.",
+  "personAbout": "About {name}",
+  "@personAbout": {
+    "description": "For a screen reader: what a tap on a direct chat's top bar, or a long press on a person's name, opens.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "personMessages": "Messages",
+  "personPlace": "Where they are",
+  "personNoPlace": "No position shared",
+  "personNotes": "Your notes",
+  "personNotesHint": "Anything you want to remember about them",
+  "personNotesWhat": "Kept on this phone only. Nothing here is sent.",
+  "personAddress": "Their radio's address",
   "@@x-part-message-way": "The sheet that a long press on any message leads to, by its button of the same name: how the message travelled, in plain sentences.",
   "wayTitle": "How this message travelled",
   "wayClose": "Close",

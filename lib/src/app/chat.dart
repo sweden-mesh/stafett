@@ -7,6 +7,7 @@ import '../radio/outbox.dart';
 import '../background/message_notices.dart';
 import '../store/chat_store.dart';
 import 'app_state.dart';
+import 'person_names.dart';
 
 /// Why a message was not given to the radio.
 enum SendRefusal {
@@ -36,8 +37,9 @@ enum SendRefusal {
 ///   given to nobody and stored nowhere: nothing is queued for later;
 /// - [sendAgain] sends a NEW message with an old one's text. The old one stays as it is;
 /// - a channel message carries only its sender's name. [peopleNamed] gives every person among the
-///   radio's contacts with exactly that name: none, the one, or several. Nothing here picks among
-///   several;
+///   radio's contacts with that name, compared as [sameName] writes both: none, the one, or several.
+///   Nothing here picks among several. With none, [personCloseTo] may suggest the one person whose
+///   name is close (see `person_names.dart`), and nothing picks that one either;
 /// - while the conversation is on the screen its unread count is kept at 0: at once, and again
 ///   after every message that comes in. It is on the screen between [open] and [close], while no
 ///   other screen covers it ([cover]) and the app is in front: [AppState.attention] holds that
@@ -59,6 +61,22 @@ class Chat {
   bool _shown = false;
   bool _covered = false;
   bool _marked = false;
+
+  /// When Stafett last heard from a person: their newest message among [messages], or the newest
+  /// advert of [contact]'s in the radio's list, whichever is later. Null for a person never heard. An
+  /// advert dated after now is the sender's clock being wrong, and is left out.
+  static DateTime? lastHeard(List<StoredMessage> messages, Contact? contact, DateTime now) {
+    DateTime? newest;
+    for (final message in messages) {
+      if (!message.outgoing && (newest == null || message.localTime.isAfter(newest))) newest = message.localTime;
+    }
+    final advert = contact?.lastAdvert ?? 0;
+    if (advert > 0) {
+      final at = DateTime.fromMillisecondsSinceEpoch(advert * 1000);
+      if (!at.isAfter(now.add(const Duration(minutes: 1))) && (newest == null || at.isAfter(newest))) newest = at;
+    }
+    return newest;
+  }
 
   /// The length of [text] as the radio counts it.
   static int bytesOf(String text) => utf8.encode(text).length;
@@ -121,12 +139,21 @@ class Chat {
   /// Sends a new message with the text of [old], which is left as it is.
   SendRefusal? sendAgain(StoredMessage old) => send(old.text);
 
-  /// The people among the radio's contacts whose name is exactly [name]. Repeaters and rooms are
-  /// not people.
+  /// The people among the radio's contacts whose name is [name], compared as [sameName] writes
+  /// them. Repeaters and rooms are not people.
   List<Contact> peopleNamed(String name) => [
     for (final person in app.contacts.people)
-      if (person.name == name) person,
+      if (sameName(person.name) == sameName(name)) person,
   ];
+
+  /// The one person whose name is close to [name] when nobody has it ([closeOneOf]); null when somebody
+  /// has the name, nobody is close, or several are.
+  Contact? personCloseTo(String name) {
+    if (peopleNamed(name).isNotEmpty) return null;
+    final people = app.contacts.people;
+    final at = closeOneOf(name, [for (final person in people) person.name]);
+    return at == null ? null : people[at];
+  }
 
   /// No notifications for this conversation, or notifications again.
   Future<void> setMuted(bool muted) => app.store.setMuted(id, muted: muted);

@@ -12,10 +12,13 @@ import '../theme/stafett_theme.dart';
 import '../widgets/rebuild_on.dart';
 import '../widgets/sender_picture.dart';
 import 'chat_screen.dart';
+import 'person_screen.dart';
 import '../widgets/swipe_back.dart';
 
 /// Pick who to write to: a person the radio has heard, one of the radio's channels, or a hashtag
 /// channel by its name. A channel is a "group" in every word on the screen.
+///
+/// A tap on a person opens the chat with them; a long press opens their page ([PersonScreen]).
 ///
 /// People come first, always, as in the chat apps people know; then the groups; then joining a
 /// group by name, with what that means said in plain words. With nobody heard yet "People" still
@@ -240,7 +243,11 @@ class _NewChatScreenState extends State<NewChatScreen> {
         if (withPeople && (shownPeople.isNotEmpty || (people.isEmpty && !narrowed))) ...[
           _Heading(strings.people),
           for (final person in shownPeople)
-            _Pick(person.name, onTap: () => _open(ConversationId.contact(person), person.name)),
+            _Pick(
+              person.name,
+              onTap: () => _open(ConversationId.contact(person), person.name),
+              onLongPress: () => Navigator.of(context).push(PersonScreen.route(_app, person)),
+            ),
           if (!narrowed) ..._peopleHow(colors, started: started),
         ],
         if (shownChannels.isNotEmpty) ...[
@@ -374,16 +381,20 @@ class _Words extends StatelessWidget {
 
 /// One person or group to pick: the round picture and the name.
 class _Pick extends StatelessWidget {
-  const _Pick(this.name, {required this.onTap, this.channel = false});
+  const _Pick(this.name, {required this.onTap, this.onLongPress, this.channel = false});
 
   final String name;
   final VoidCallback onTap;
+
+  /// A person's page, for a person; nothing for a group.
+  final VoidCallback? onLongPress;
   final bool channel;
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Container(
         constraints: const BoxConstraints(minHeight: Shape.pickRow),
         padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.s),

@@ -1,0 +1,232 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../app/app_state.dart';
+import '../../app/chat.dart';
+import '../../radio/contact.dart';
+import '../../store/chat_store.dart';
+import '../../store/person_notes.dart';
+import '../strings.dart';
+import '../theme/stafett_theme.dart';
+import '../widgets/fold.dart';
+import '../widgets/sender_picture.dart';
+import '../widgets/swipe_back.dart';
+import 'chat_screen.dart';
+import 'my_radio_screen.dart' show keyHex, keyInGroups;
+
+/// A person's page (backlog NEWCOMER-APP-19): who they are, as far as the radio knows, and what the
+/// person wrote about them on this phone.
+///
+/// It opens from a tap on a direct chat's top bar, from a long press on a person in "New chat", and
+/// from a long press on a sender's name or picture in a group when the radio knows exactly one person
+/// by that name.
+///
+/// From the top: the picture and the name, when they were last heard (the words of a direct chat's
+/// top bar), "Messages", where they are (three decimals, or that they shared no position), the notes,
+/// and under the fold the whole address of their radio, to copy.
+///
+/// The rules:
+/// - the notes are kept on this phone only ([PersonNotes]), saved at every change, and never sent;
+/// - "Messages" opens the direct chat in this page's place; opened from that chat, it goes back to it;
+/// - the person shown is the radio's contact as it was when the page opened.
+class PersonScreen extends StatefulWidget {
+  const PersonScreen({super.key, required this.app, required this.person, this.fromChat = false, this.now = DateTime.now});
+
+  final AppState app;
+  final Contact person;
+
+  /// Opened from the direct chat with [person]: "Messages" goes back to it.
+  final bool fromChat;
+  final DateTime Function() now;
+
+  /// The page as a route, with the same swipe back as a chat.
+  static Route<void> route(AppState app, Contact person, {bool fromChat = false, DateTime Function() now = DateTime.now}) =>
+      MaterialPageRoute<void>(
+        builder: (_) => SwipeBack(child: PersonScreen(app: app, person: person, fromChat: fromChat, now: now)),
+      );
+
+  @override
+  State<PersonScreen> createState() => _PersonScreenState();
+}
+
+class _PersonScreenState extends State<PersonScreen> {
+  final TextEditingController _notes = TextEditingController();
+  late final ConversationId _id = ConversationId.contact(widget.person);
+  List<StoredMessage> _messages = const [];
+  bool _typed = false;
+  bool _advanced = false;
+  bool _copied = false;
+  Future<void> _saving = Future<void>.value();
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _notes.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final note = await PersonNotes.read(widget.app.store, widget.person.publicKey);
+    final messages = await widget.app.store.messages(_id);
+    if (!mounted) return;
+    setState(() {
+      // What was typed before the store answered is not overwritten.
+      if (!_typed) _notes.text = note;
+      _messages = messages;
+    });
+  }
+
+  /// Saves the notes, one save at a time, in the order typed.
+  void _save(String note) {
+    _typed = true;
+    final store = widget.app.store, key = widget.person.publicKey;
+    _saving = _saving.then((_) => PersonNotes.write(store, key, note));
+  }
+
+  Future<void> _messagesTapped() async {
+    if (widget.fromChat) {
+      Navigator.of(context).pop();
+      return;
+    }
+    final person = widget.person;
+    await widget.app.store.keepConversation(_id, title: person.name);
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => SwipeBack(child: ChatScreen(app: widget.app, id: _id, title: person.name, now: widget.now)),
+      ),
+    );
+  }
+
+  Future<void> _copyKey(List<int> key) async {
+    await Clipboard.setData(ClipboardData(text: keyHex(key)));
+    if (mounted) setState(() => _copied = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = StafettColors.of(context);
+    final person = widget.person;
+    final now = widget.now();
+    final heard = Chat.lastHeard(_messages, person, now);
+    final body = StafettType.body.copyWith(color: colors.ink);
+    final muted = StafettType.meta.copyWith(color: colors.inkMuted);
+    final hasPlace = person.latitude != 0 || person.longitude != 0;
+    return Scaffold(
+      appBar: AppBar(shape: Border(bottom: BorderSide(color: colors.divider, width: Shape.hairline))),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: Space.l),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, 0),
+            child: Row(
+              children: [
+                SenderPicture(name: person.name, size: Shape.pictureProfile),
+                const SizedBox(width: Space.m),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: Text(person.name, key: const Key('person-name'), style: StafettType.title.copyWith(color: colors.ink)),
+                      ),
+                      if (heard != null)
+                        Text(
+                          strings.lastHeard(heard.toLocal(), now, use24Hour: MediaQuery.alwaysUse24HourFormatOf(context)),
+                          key: const Key('person-heard'),
+                          style: muted,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, 0),
+            child: FilledButton(key: const Key('person-messages'), onPressed: _messagesTapped, child: Text(strings.personMessages)),
+          ),
+          _Label(strings.personPlace),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.m),
+            child: Text(
+              hasPlace
+                  ? strings.wayPlace(person.latitude.toStringAsFixed(3), person.longitude.toStringAsFixed(3))
+                  : strings.personNoPlace,
+              key: const Key('person-place'),
+              style: body,
+            ),
+          ),
+          _Label(strings.personNotes),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.m),
+            child: TextField(
+              key: const Key('person-notes'),
+              controller: _notes,
+              onChanged: _save,
+              minLines: 3,
+              maxLines: null,
+              keyboardType: TextInputType.multiline,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: InputDecoration(hintText: strings.personNotesHint),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.l, 0),
+            child: Text(strings.personNotesWhat, style: muted),
+          ),
+          const SizedBox(height: Space.m),
+          Fold(open: _advanced, onTap: () => setState(() => _advanced = !_advanced)),
+          if (_advanced) ...[
+            _Label(strings.personAddress),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Space.m, 0, Space.l, 0),
+              // Every character as wide as the next, so that none is taken for another.
+              child: Text(
+                keyInGroups(person.publicKey),
+                key: const Key('person-key'),
+                style: body.copyWith(fontFamily: StafettType.mono),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Space.s, 0, Space.m, 0),
+              child: Row(
+                children: [
+                  TextButton(key: const Key('person-copy-key'), onPressed: () => _copyKey(person.publicKey), child: Text(strings.copyKey)),
+                  if (_copied) ...[
+                    const SizedBox(width: Space.s),
+                    Flexible(child: Text(strings.keyCopied, key: const Key('person-key-copied'), style: muted)),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The name of one part of the page: small, bold and muted, as in "New chat".
+class _Label extends StatelessWidget {
+  const _Label(this.words);
+
+  final String words;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, Space.s),
+      child: Semantics(
+        header: true,
+        child: Text(words, style: StafettType.metaBold.copyWith(color: StafettColors.of(context).inkMuted)),
+      ),
+    );
+  }
+}
