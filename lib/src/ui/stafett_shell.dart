@@ -21,6 +21,7 @@ import 'screens/first_run_screen.dart';
 import 'screens/my_radio_screen.dart';
 import 'stafett_app.dart';
 import 'widgets/rebuild_on.dart';
+import 'widgets/swipe_back.dart';
 
 /// The app with its first run: [StafettApp] on a link that the owner chooses.
 ///
@@ -119,7 +120,7 @@ class _StafettShellState extends State<StafettShell> {
     if (kept == null || !mounted || widget.app.attention.onScreen == id) return;
     _navigator.currentState?.push(
       MaterialPageRoute<void>(
-        builder: (_) => ChatScreen(app: widget.app, id: id, title: kept.title, now: widget.now),
+        builder: (_) => SwipeBack(child: ChatScreen(app: widget.app, id: id, title: kept.title, now: widget.now)),
       ),
     );
   }
@@ -139,7 +140,7 @@ class _StafettShellState extends State<StafettShell> {
     if (!mounted) return;
     navigator.push(
       MaterialPageRoute<void>(
-        builder: (_) => ChatScreen(app: widget.app, id: id, title: slot.name, now: widget.now),
+        builder: (_) => SwipeBack(child: ChatScreen(app: widget.app, id: id, title: slot.name, now: widget.now)),
       ),
     );
   }

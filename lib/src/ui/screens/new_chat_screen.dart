@@ -12,6 +12,7 @@ import '../theme/stafett_theme.dart';
 import '../widgets/rebuild_on.dart';
 import '../widgets/sender_picture.dart';
 import 'chat_screen.dart';
+import '../widgets/swipe_back.dart';
 
 /// Pick who to write to: a person the radio has heard, one of the radio's channels, or a hashtag
 /// channel by its name. A channel is a "group" in every word on the screen.
@@ -76,7 +77,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
     await _app.store.keepConversation(id, title: title);
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(builder: (_) => ChatScreen(app: _app, id: id, title: title)),
+      MaterialPageRoute<void>(builder: (_) => SwipeBack(child: ChatScreen(app: _app, id: id, title: title))),
     );
   }
 

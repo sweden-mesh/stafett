@@ -23,6 +23,7 @@ import 'chat_screen.dart';
 import 'new_chat_screen.dart';
 import 'report_screen.dart';
 import 'ticks_screen.dart';
+import '../widgets/swipe_back.dart';
 
 /// One row of the list: a conversation and its latest message.
 class ConversationRow {
@@ -396,7 +397,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   void _open(Conversation conversation) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ChatScreen(app: widget.app, id: conversation.id, title: conversation.title, now: widget.now),
+        builder: (_) => SwipeBack(child: ChatScreen(app: widget.app, id: conversation.id, title: conversation.title, now: widget.now)),
       ),
     );
   }
@@ -408,7 +409,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     if (!mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ChatScreen(app: widget.app, id: id, title: slot.name, now: widget.now),
+        builder: (_) => SwipeBack(child: ChatScreen(app: widget.app, id: id, title: slot.name, now: widget.now)),
       ),
     );
   }

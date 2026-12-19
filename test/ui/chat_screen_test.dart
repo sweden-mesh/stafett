@@ -2035,4 +2035,28 @@ void main() {
       });
     }
   });
+
+  group('swiping right goes back to the list', () {
+    testWidgets('a swipe right on a message, in the middle of the screen, closes a direct chat', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.heardFrom(hillContact, 'Are you there?');
+      await openChat(tester, scene, hill);
+      await tester.fling(find.text('Are you there?'), const Offset(200, 0), 1500);
+      await tester.pumpAndSettle();
+      expect(find.byType(ChatScreen), findsNothing);
+      expect(find.byType(ConversationsScreen), findsOneWidget);
+    });
+
+    testWidgets('a short slow drag leaves the chat open, and a long press still opens the message\'s sheet', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.heardFrom(hillContact, 'Are you there?');
+      await openChat(tester, scene, hill);
+      await tester.timedDrag(find.text('Are you there?'), const Offset(60, 0), const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.byType(ChatScreen), findsOneWidget);
+      await tester.longPress(find.text('Are you there?'));
+      await tester.pumpAndSettle();
+      expect(find.text('Copy the text'), findsOneWidget);
+    });
+  });
 }
