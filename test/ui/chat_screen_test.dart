@@ -368,6 +368,24 @@ void main() {
       expect(find.byKey(const Key('copy-text')), findsOneWidget, reason: 'its text can still be copied');
     });
 
+    testWidgets('a chat with no message yet says so, and the line goes with the first message', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.store.keepConversation(hillId, title: hill);
+      await openChat(tester, scene, hill);
+      expect(find.text('No messages yet'), findsOneWidget, reason: 'the words of the chat\'s row in the list');
+      await write(tester, 'Hello up there');
+      await pressSend(tester);
+      expect(find.text('Hello up there'), findsOneWidget);
+      expect(find.byKey(const Key('no-messages')), findsNothing);
+    });
+
+    testWidgets('a chat with messages does not say it has none', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await everyState(scene);
+      await openChat(tester, scene, hill);
+      expect(find.byKey(const Key('no-messages')), findsNothing);
+    });
+
     testWidgets('in a direct chat no name stands over a message: the title says who', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await scene.heardFrom(lakeContact, 'Back at the cabin now');
@@ -1689,6 +1707,13 @@ void main() {
         await threeSenders(scene);
         await openChat(tester, scene, '#vandring', mode: mode);
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_channel_${mode.name}.png'));
+      });
+
+      testWidgets('a chat with no message yet, ${mode.name}', (tester) async {
+        final scene = await really(tester, () => Scene.open());
+        await scene.store.keepConversation(hillId, title: hill);
+        await openChat(tester, scene, hill, mode: mode);
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_empty_${mode.name}.png'));
       });
 
       testWidgets('the field near the limit, ${mode.name}', (tester) async {

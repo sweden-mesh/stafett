@@ -66,6 +66,9 @@ class _ChatScreenState extends State<ChatScreen> {
   final TextEditingController _text = TextEditingController();
   final ScrollController _scroll = ScrollController();
   List<StoredMessage> _messages = const [];
+
+  /// Whether the store has answered once: only then can an empty chat say so.
+  bool _loaded = false;
   String? _title;
   bool _muted = false;
   int _limit = ChatScreen.page;
@@ -120,6 +123,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _title = kept?.title;
       _muted = kept?.muted ?? false;
       _messages = messages;
+      _loaded = true;
     });
   }
 
@@ -559,13 +563,26 @@ class _ChatScreenState extends State<ChatScreen> {
       body: Column(
         children: [
           Expanded(
-            child: ListView.builder(
-              controller: _scroll,
-              reverse: true,
-              padding: const EdgeInsets.symmetric(vertical: Space.s),
-              itemCount: rows.length,
-              itemBuilder: (context, i) => rows[i],
-            ),
+            // A chat with nothing in it yet says so, as chat apps do, instead of a blank page.
+            child: _loaded && rows.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(Space.m),
+                      child: Text(
+                        strings.noMessagesYet,
+                        key: const Key('no-messages'),
+                        textAlign: TextAlign.center,
+                        style: StafettType.body.copyWith(color: colors.inkMuted),
+                      ),
+                    ),
+                  )
+                : ListView.builder(
+                    controller: _scroll,
+                    reverse: true,
+                    padding: const EdgeInsets.symmetric(vertical: Space.s),
+                    itemCount: rows.length,
+                    itemBuilder: (context, i) => rows[i],
+                  ),
           ),
           _Input(
             controller: _text,
