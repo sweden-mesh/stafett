@@ -264,6 +264,7 @@ void main() {
     expect(text(tester, 'gl-flood_max_unscoped-mark'), 'Advice. National: 16 hops');
     expect(text(tester, 'gl-radio-mark'), 'Follows the national guidelines');
     expect(find.text('Checked against the national guidelines from 12 Dec 2026 (meshcoresverige.se)'), findsOneWidget);
+    expect(find.byKey(const Key('gl-fix-all')), findsNothing, reason: 'one fault with a fix is fixed on its row');
   });
 
   testWidgets('without the guidelines there is no check, and nothing more is asked', (tester) async {
@@ -284,11 +285,12 @@ void main() {
     expect(card.far.lines.length, sent);
     await tapVisible(tester, find.byKey(const Key('gl-default_region-fix')));
     await tester.tap(find.byKey(const Key('gl-send-it')));
-    for (var round = 0; round < 10 && !card.far.lines.contains('region save'); round++) {
+    for (var round = 0; round < 10 && card.far.lines.length < sent + 3; round++) {
       await changed(tester);
     }
     await changed(tester);
-    expect(card.far.lines.sublist(sent), ['region default se', 'region save']);
+    // The fix, then one read-back of the setting it changed, with the request that first read it.
+    expect(card.far.lines.sublist(sent), ['region default se', 'region save', 'region default']);
     expect(text(tester, 'gl-default_region-mark'), 'Changed at 12:00. Follows the national guidelines');
     expect(find.byKey(const Key('gl-restart-bar')), findsNothing, reason: 'the default region needs no restart');
   });
@@ -299,7 +301,8 @@ void main() {
     expect(find.text('set path.hash.mode 2'), findsOneWidget);
     await tester.tap(find.byKey(const Key('gl-send-it')));
     await changed(tester);
-    expect(card.far.lines.last, 'set path.hash.mode 2');
+    await changed(tester); // the read-back
+    expect(card.far.lines.reversed.take(2), ['get path.hash.mode', 'set path.hash.mode 2']);
     expect(text(tester, 'gl-path_hash_mode-mark'), 'Changed at 12:00. Works after a restart');
     expect(find.byKey(const Key('gl-restart-bar')), findsOneWidget);
     await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/repeater_guidelines_restart_light.png'));
@@ -318,6 +321,7 @@ void main() {
     await tapVisible(tester, find.byKey(const Key('gl-path_hash_mode-fix')));
     await tester.tap(find.byKey(const Key('gl-send-it')));
     await changed(tester);
+    await changed(tester); // the read-back
     await tapVisible(tester, find.byKey(const Key('gl-restart')));
     expect(find.text('Restarted. Tell the whole mesh now?'), findsOneWidget);
     await tester.tap(find.byKey(const Key('gl-advert')));
@@ -340,11 +344,11 @@ void main() {
     expect(find.text('region put eu'), findsOneWidget);
     expect(find.text('region put europe eu'), findsOneWidget);
     await tester.tap(find.byKey(const Key('gl-send-it')));
-    for (var round = 0; round < 10 && !card.far.lines.skip(sent).contains('region save'); round++) {
+    for (var round = 0; round < 10 && card.far.lines.length < sent + 4; round++) {
       await changed(tester);
     }
     await changed(tester);
-    expect(card.far.lines.sublist(sent), ['region put eu', 'region put europe eu', 'region save']);
+    expect(card.far.lines.sublist(sent), ['region put eu', 'region put europe eu', 'region save', 'region']);
     // Nothing is missing now; se-jkp-jkp is no region of the guidelines, which stays advice with no fix.
     expect(text(tester, 'gl-regions-mark'), 'Advice. National: * eu europe se se-jkp');
     expect(find.byKey(const Key('gl-regions-fix')), findsNothing);
@@ -354,7 +358,8 @@ void main() {
     expect(find.text('set name SE-JKP-Hästskon'), findsOneWidget);
     await tester.tap(find.byKey(const Key('gl-send-it')));
     await changed(tester);
-    expect(card.far.lines.last, 'set name SE-JKP-Hästskon');
+    await changed(tester); // the read-back
+    expect(card.far.lines.reversed.take(2), ['get name', 'set name SE-JKP-Hästskon']);
     expect(text(tester, 'gl-name-mark'), 'Changed at 12:00. Follows the national guidelines');
   });
 
@@ -383,12 +388,10 @@ void main() {
       },
     };
     final card = await openChecked(tester, rules: cfg1, until: 'get cmd.pubkey', answers: {
-      'get tx': '> 20',
       'board': 'Heltec V4.3 TFT',
       'get flood.advert.interval': '> 12',
       'get cmd': '> on',
       'get cmd.pubkey': '> (not set)',
-      'set tx 16': 'OK',
     });
     expect(card.far.lines, containsAllInOrder(['get tx', 'board']));
     expect(text(tester, 'gl-tx_power-mark'), 'Advice. National: 16 dBm');
@@ -405,7 +408,8 @@ void main() {
     expect(find.text('set tx 16'), findsOneWidget);
     await tester.tap(find.byKey(const Key('gl-send-it')));
     await changed(tester);
-    expect(card.far.lines.sublist(sent), ['set tx 16']);
+    await changed(tester); // the read-back
+    expect(card.far.lines.sublist(sent), ['set tx 16', 'get tx']);
     expect(text(tester, 'gl-tx_power-mark'), 'Changed at 12:00. Follows the national guidelines');
   });
 
@@ -421,6 +425,114 @@ void main() {
     expect(find.byKey(const Key('gl-flood_advert_interval')), findsNothing);
   });
 
+  group('Fix all faults and the read-back (NEWCOMER-APP-36)', () {
+    // Route marks of 1 byte and 64 hops with no region are faults here; no default region stays advice.
+    final twoFaults = {
+      ...ruleSet,
+      'checks': {...(ruleSet['checks']! as Map), 'flood_max_unscoped': {'differs': 'fault'}},
+    };
+
+    Future<void> settle(WidgetTester tester, CardRig card, int lines) async {
+      for (var round = 0; round < 20 && card.far.lines.length < lines; round++) {
+        await changed(tester);
+      }
+      await changed(tester);
+    }
+
+    testWidgets('one dialog lists every fault\'s lines and no advice; sent in order, then one get per setting', (tester) async {
+      final card = await openChecked(tester, rules: twoFaults);
+      expect(text(tester, 'gl-count'), '2 faults, 1 advice');
+      final sent = card.far.lines.length;
+      await tapVisible(tester, find.byKey(const Key('gl-fix-all')));
+      expect(find.byKey(const Key('gl-fix-all-preview')), findsOneWidget);
+      expect(find.text('Fix 2 faults?'), findsOneWidget);
+      expect(find.text('set path.hash.mode 2'), findsOneWidget);
+      expect(find.text('set flood.max.unscoped 16'), findsOneWidget);
+      expect(find.text('region default se'), findsNothing, reason: 'advice is fixed one at a time');
+      await tester.tap(find.text('Cancel'));
+      await changed(tester);
+      expect(card.far.lines.length, sent, reason: 'Cancel sends nothing');
+
+      await tapVisible(tester, find.byKey(const Key('gl-fix-all')));
+      await tester.tap(find.byKey(const Key('gl-send-it')));
+      await settle(tester, card, sent + 4);
+      expect(card.far.lines.sublist(sent), ['set path.hash.mode 2', 'set flood.max.unscoped 16', 'get path.hash.mode', 'get flood.max.unscoped']);
+      expect(text(tester, 'gl-path_hash_mode-mark'), 'Changed at 12:00. Works after a restart');
+      expect(text(tester, 'gl-flood_max_unscoped-mark'), 'Changed at 12:00. Follows the national guidelines');
+      expect(text(tester, 'gl-default_region-mark'), 'Advice. National: se');
+      expect(find.byKey(const Key('gl-fix-all')), findsNothing);
+    });
+
+    testWidgets('stops at the first refusal, says which setting, and reads back only what was taken', (tester) async {
+      final card = await openChecked(tester, rules: twoFaults, answers: {'set flood.max.unscoped 16': 'Error: not now'});
+      final sent = card.far.lines.length;
+      await tapVisible(tester, find.byKey(const Key('gl-fix-all')));
+      await tester.tap(find.byKey(const Key('gl-send-it')));
+      await settle(tester, card, sent + 3);
+      expect(card.far.lines.sublist(sent), ['set path.hash.mode 2', 'set flood.max.unscoped 16', 'get path.hash.mode']);
+      expect(text(tester, 'gl-problem'), 'Stopped at a message with no region. The repeater said: Error: not now');
+      expect(text(tester, 'gl-path_hash_mode-mark'), 'Changed at 12:00. Works after a restart');
+      expect(text(tester, 'gl-flood_max_unscoped-mark'), 'Fault. National: 16 hops');
+    });
+
+    testWidgets('a set the repeater took but the read-back still fails: shown as not fixed, Fix stays', (tester) async {
+      final card = await openChecked(tester, answers: {'set flood.max.unscoped 16': 'OK'});
+      final sent = card.far.lines.length;
+      await tapVisible(tester, find.byKey(const Key('gl-flood_max_unscoped-fix')));
+      await tester.tap(find.byKey(const Key('gl-send-it')));
+      await settle(tester, card, sent + 2);
+      expect(card.far.lines.sublist(sent), ['set flood.max.unscoped 16', 'get flood.max.unscoped']);
+      expect(text(tester, 'gl-flood_max_unscoped-mark'), 'Advice. National: 16 hops');
+      expect(text(tester, 'gl-flood_max_unscoped-notfixed'), startsWith('Not fixed: the repeater still reports 64.'));
+      expect(find.byKey(const Key('gl-flood_max_unscoped-fix')), findsOneWidget);
+    });
+  });
+
+  test('no fix ever sends a key, a password, a position, Wi-Fi, the role, the radio, remote control or erase', () {
+    final all = Guidelines.parse(utf8.encode(jsonEncode({
+      ...countyRuleSet,
+      'national': {
+        ...(ruleSet['national']! as Map),
+        'tx_power_max': 22,
+        'amplified_boards': {'Heltec V4': 16},
+        'flood_advert_interval': 47,
+        'flood_advert_interval_range': [3, 168],
+      },
+      'checks': {
+        ...(countyRuleSet['checks']! as Map),
+        'tx_power': {'above': 'fault', 'amplified': 'advice'},
+        'flood_advert_interval': {'differs': 'advice', 'outside': 'fault'},
+        'remote_control': {'no_key': 'advice'},
+      },
+    })))!;
+    final lines = [
+      for (final f in check(
+        all,
+        const RepeaterSettings(
+          hasHomeRegion: true,
+          homeRegion: 'se-jkp',
+          allowedRegions: ['se-sth'],
+          name: 'Hästskon',
+          observerIata: 'ARN',
+          pathHashMode: 0,
+          hasDefaultRegion: true,
+          floodMaxUnscoped: 64,
+          radio: RadioParameters(frequencyKhz: 869525, bandwidthHz: 250000, spreadingFactor: 11, codingRate: 5),
+          txPower: 30,
+          floodAdvertInterval: 200,
+          remoteControl: (on: true, key: false),
+        ),
+      ))
+        ...f.fix,
+    ];
+    expect(lines, isNotEmpty);
+    const allowed = ['set path.hash.mode ', 'region default ', 'region save', 'set flood.max.unscoped ', 'region put ', 'region allowf ', 'set name ', 'set tx ', 'set flood.advert.interval '];
+    for (final line in lines) {
+      expect(allowed.any(line.startsWith), isTrue, reason: line);
+      expect(line, isNot(matches(RegExp(r'prv|key|password|lat|lon|wifi|role|erase|radio|freq|cmd|mqtt|reboot|advert$'))));
+    }
+  });
+
   testWidgets('how the county checks look', (tester) async {
     await openChecked(tester, rules: countyRuleSet, until: 'get mqtt.iata', iata: 'ARN');
     await Scrollable.ensureVisible(tester.element(find.byKey(const Key('gl-home_region'))), alignment: 0.02);
@@ -434,6 +546,7 @@ void main() {
       await tapVisible(tester, find.byKey(const Key('gl-path_hash_mode-fix')));
       await tester.tap(find.byKey(const Key('gl-send-it')));
       await changed(tester);
+      await changed(tester); // the read-back
       await tapVisible(tester, find.byKey(const Key('gl-restart')));
       expect(find.byKey(const Key('gl-advert-confirm')), findsOneWidget);
       // The dialog's way in, to its end.

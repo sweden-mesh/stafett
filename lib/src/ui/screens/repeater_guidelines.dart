@@ -37,6 +37,9 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
   /// Fixed settings that wait for a restart.
   final Set<String> _waiting = {};
   final Set<String> _busy = {};
+
+  /// Fixed settings whose read-back still fails the rule.
+  final Set<String> _notFixed = {};
   String? _problem;
 
   @override
@@ -177,24 +180,68 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     _ => s,
   };
 
-  Future<void> _fix(Finding finding) async {
+  /// The request the card read each fixable setting with, asked again to read a fix back.
+  static const Map<String, String> _readLine = {
+    'path_hash_mode': 'get path.hash.mode',
+    'default_region': 'region default',
+    'flood_max_unscoped': 'get flood.max.unscoped',
+    'regions': 'region',
+    'name': 'get name',
+    'tx_power': 'get tx',
+    'flood_advert_interval': 'get flood.advert.interval',
+  };
+
+  static int? _number(String reply) => reply.startsWith('> ') ? int.tryParse(getValue(reply)) : null;
+
+  /// [s] with [setting] as the repeater answered [_readLine]; null when the answer holds no value.
+  static RepeaterSettings? _readInto(RepeaterSettings s, String setting, String reply) {
+    final number = _number(reply);
+    switch (setting) {
+      case 'default_region' when reply.contains(' scope is '):
+        return s.copyWith(defaultRegion: regionIn(reply));
+      case 'regions':
+        final allowed = [for (final line in regionLines(reply)) if (line.flood) line.name];
+        return allowed.isEmpty ? null : s.copyWith(allowedRegions: allowed);
+      case 'name' when reply.startsWith('> ') && getValue(reply).isNotEmpty:
+        return s.copyWith(name: getValue(reply));
+      case 'path_hash_mode' when number != null:
+        return s.copyWith(pathHashMode: number);
+      case 'flood_max_unscoped' when number != null:
+        return s.copyWith(floodMaxUnscoped: number);
+      case 'tx_power' when number != null:
+        return s.copyWith(txPower: number);
+      case 'flood_advert_interval' when number != null:
+        return s.copyWith(floodAdvertInterval: number);
+    }
+    return null;
+  }
+
+  /// Shows every line [findings] will send, grouped per setting; true when the owner says send.
+  Future<bool> _confirm(List<Finding> findings) async {
+    final one = findings.length == 1;
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) {
         final colors = StafettColors.of(context);
         return AlertDialog(
-          key: const Key('gl-fix-preview'),
-          title: Text(strings.glFixTitle(_label(finding.setting).toLowerCase())),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(strings.glFixSends(widget.contact.name)),
-              const SizedBox(height: Space.s),
-              for (final line in finding.fix)
-                Text(line, style: StafettType.body.copyWith(color: colors.ink, fontFamily: StafettType.mono)),
-              if (finding.restart) ...[const SizedBox(height: Space.s), Text(strings.glFixRestart)],
-            ],
+          key: Key(one ? 'gl-fix-preview' : 'gl-fix-all-preview'),
+          title: Text(one ? strings.glFixTitle(_label(findings.single.setting).toLowerCase()) : strings.glFixAllTitle(findings.length)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(strings.glFixSends(widget.contact.name)),
+                for (final finding in findings) ...[
+                  const SizedBox(height: Space.s),
+                  if (!one) Text(_label(finding.setting), style: StafettType.bodyBold.copyWith(color: colors.ink)),
+                  for (final line in finding.fix)
+                    Text(line, style: StafettType.body.copyWith(color: colors.ink, fontFamily: StafettType.mono)),
+                ],
+                if (findings.any((f) => f.restart)) ...[const SizedBox(height: Space.s), Text(strings.glFixRestart)],
+                if (!one) ...[const SizedBox(height: Space.s), Text(strings.glFixAllAdvice)],
+              ],
+            ),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(strings.cancel)),
@@ -203,26 +250,70 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
         );
       },
     );
-    if (sure != true || !mounted) return;
+    return sure == true && mounted;
+  }
+
+  Future<void> _fix(Finding finding) async {
+    if (await _confirm([finding])) await _send([finding]);
+  }
+
+  /// Every fault with a fix, in one confirmation. Advice stays the owner's, one Fix at a time.
+  Future<void> _fixAll(List<Finding> faults) async {
+    if (await _confirm(faults)) await _send(faults);
+  }
+
+  /// Sends [findings]' lines in order and stops at the first refusal or silence. Then reads back
+  /// only the settings whose lines were all taken, each with the one request the card first read it
+  /// with, and shows a setting that still fails the rule as not fixed.
+  ///
+  /// Airtime: over the mesh every line is a transmission, so N fixed settings cost N sets (the
+  /// default region and the regions send a few lines each, the rest one) + N gets, never a re-read
+  /// of the whole card.
+  Future<void> _send(List<Finding> findings) async {
     setState(() {
-      _busy.add(finding.setting);
+      _busy.addAll(findings.map((f) => f.setting));
       _problem = null;
     });
+    final taken = <Finding>[];
     String? reply;
-    for (final line in finding.fix) {
-      reply = await _ask(line);
-      if (reply == null || _refused(reply)) break;
+    Finding? stopped;
+    for (final finding in findings) {
+      for (final line in finding.fix) {
+        reply = await _ask(line);
+        if (reply == null || _refused(reply)) break;
+      }
+      if (!mounted) return;
+      if (reply == null || _refused(reply)) {
+        stopped = finding;
+        break;
+      }
+      taken.add(finding);
     }
-    if (!mounted) return;
-    final ok = reply != null && !_refused(reply);
+    final back = <String, String?>{};
+    for (final finding in taken) {
+      back[finding.setting] = await _ask(_readLine[finding.setting]!);
+      if (!mounted) return;
+    }
     setState(() {
-      _busy.remove(finding.setting);
-      if (ok) {
-        _settings = _fixed(_settings!, _rules!, finding);
-        _changed[finding.setting] = widget.now();
-        if (finding.restart) _waiting.add(finding.setting);
-      } else {
-        _problem = reply == null ? (widget.app.remote.outOfReach ? strings.remoteOutOfReach : strings.ctlNoAnswer) : strings.ctlRefused(reply.trim());
+      _busy.removeAll(findings.map((f) => f.setting));
+      for (final finding in taken) {
+        final answer = back[finding.setting];
+        // No readable answer to the read-back: the lines were taken, so the card shows what they set.
+        final now = (answer == null ? null : _readInto(_settings!, finding.setting, answer)) ?? _fixed(_settings!, _rules!, finding);
+        _settings = now;
+        final after = check(_rules!, now).where((f) => f.setting == finding.setting).firstOrNull;
+        if (after != null && after.weight != null && after.fix.isNotEmpty) {
+          _notFixed.add(finding.setting);
+          _changed.remove(finding.setting);
+        } else {
+          _notFixed.remove(finding.setting);
+          _changed[finding.setting] = widget.now();
+          if (finding.restart) _waiting.add(finding.setting);
+        }
+      }
+      if (stopped != null) {
+        final why = reply == null ? (widget.app.remote.outOfReach ? strings.remoteOutOfReach : strings.ctlNoAnswer) : strings.ctlRefused(reply.trim());
+        _problem = findings.length == 1 ? why : strings.glFixAllStopped(_label(stopped.setting).toLowerCase(), why);
       }
     });
   }
@@ -271,6 +362,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     final findings = check(rules, settings);
     final faults = findings.where((f) => f.weight == Weight.fault).length;
     final advice = findings.where((f) => f.weight == Weight.advice).length;
+    final fixable = [for (final f in findings) if (f.weight == Weight.fault && f.fix.isNotEmpty) f];
     final use24 = MediaQuery.alwaysUse24HourFormatOf(context);
     return Column(
       key: const Key('guidelines'),
@@ -280,10 +372,22 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
           padding: const EdgeInsets.only(top: Space.l),
           child: Semantics(header: true, child: Text(strings.glTitle, style: StafettType.title.copyWith(color: colors.ink))),
         ),
-        Text(
-          faults + advice == 0 ? strings.glAllFollow : strings.glCount(faults > 0 && advice > 0 ? 'yes' : 'no', faults, advice),
-          key: const Key('gl-count'),
-          style: StafettType.bodyBold.copyWith(color: faults > 0 ? colors.warning : colors.ink),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                faults + advice == 0 ? strings.glAllFollow : strings.glCount(faults > 0 && advice > 0 ? 'yes' : 'no', faults, advice),
+                key: const Key('gl-count'),
+                style: StafettType.bodyBold.copyWith(color: faults > 0 ? colors.warning : colors.ink),
+              ),
+            ),
+            if (fixable.length >= 2)
+              TextButton(
+                key: const Key('gl-fix-all'),
+                onPressed: fixable.any((f) => _busy.contains(f.setting)) ? null : () => _fixAll(fixable),
+                child: Text(strings.glFixAll),
+              ),
+          ],
         ),
         Text(strings.glFrom(DateFormat('d MMM y', 'en').format(rules.generated.toLocal())), style: muted),
         for (final finding in findings) _row(finding, settings, rules, use24),
@@ -384,6 +488,12 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
               ],
             ),
           ),
+          if (weight != null && _notFixed.contains(finding.setting))
+            Text(
+              strings.glNotFixed(_value(finding.setting, settings)),
+              key: Key('gl-${finding.setting}-notfixed'),
+              style: StafettType.metaBold.copyWith(color: colors.warning),
+            ),
           if (weight != null && finding.fix.isEmpty)
             Text(
               switch (finding.setting) {

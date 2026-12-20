@@ -48,7 +48,8 @@ void keepSettings(CardRig card, {String name = 'SE-JKG-Hästskon', String home =
       ].join('\n');
     }
     if (line.startsWith('region put ')) {
-      regions[line.substring(11)] = (1, true);
+      // `region put <name> [<parent>]`: the parent is not kept.
+      regions[line.substring(11).split(' ').first] = (1, true);
       return 'OK - (flood allowed)';
     }
     for (final (verb, flood) in [('allowf', true), ('denyf', false)]) {

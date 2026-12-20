@@ -1609,5 +1609,34 @@
     }
   },
   "glRemoteKey": "an owner key when it is on",
-  "glRemoteNoKey": "Give it an owner key over USB (set cmd.pubkey), or turn remote control off: without a key it takes no commands."
+  "glRemoteNoKey": "Give it an owner key over USB (set cmd.pubkey), or turn remote control off: without a key it takes no commands.",
+  "glFixAll": "Fix all faults",
+  "glFixAllTitle": "Fix {count} faults?",
+  "@glFixAllTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "glFixAllAdvice": "Advice is not part of it: fix those one at a time.",
+  "glFixAllStopped": "Stopped at {setting}. {reason}",
+  "@glFixAllStopped": {
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "glNotFixed": "Not fixed: the repeater still reports {value}. Try Fix again, or change it on the repeater itself.",
+  "@glNotFixed": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  }
 }
