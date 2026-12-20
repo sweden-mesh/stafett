@@ -1066,5 +1066,51 @@
     }
   },
   "routeUnknown": "Way not known yet",
-  "emptyRepeaters": "No repeaters yet. Your radio lists each one it hears."
+  "emptyRepeaters": "No repeaters yet. Your radio lists each one it hears.",
+  "kindRepeater": "Repeater",
+  "kindRoom": "Room server",
+  "kindSensor": "Sensor",
+  "cardKindHeard": "{kind} · {heard}",
+  "@cardKindHeard": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      },
+      "heard": {
+        "type": "String"
+      }
+    }
+  },
+  "loginAsOwner": "Log in as owner",
+  "loggingIn": "Logging in",
+  "cardWhere": "Where it is",
+  "cardNoPosition": "No position shared",
+  "cardWay": "The way to it",
+  "cardWayDirect": "Direct: your radio hears it",
+  "cardAddress": "Its address",
+  "cardOwnerOnly": "Only its owner can log in, with the repeater's admin password. Everyone else sees what is on this card.",
+  "cardRoomWhy": "A room server keeps messages for those who log in to it. Reading and writing in a room is not in Stafett yet. Its owner can log in and set it up as for a repeater.",
+  "loginTitle": "Log in to {name}",
+  "@loginTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "loginWhy": "Type the repeater's admin password. It goes to the repeater over the mesh, encrypted, and nobody else can read it.",
+  "loginPassword": "Admin password",
+  "loginShow": "Show the password",
+  "loginHide": "Hide the password",
+  "loginRemember": "Remember it on this phone",
+  "loginRememberWhy": "Kept encrypted on this phone only. Never in backups or reports.",
+  "loginButton": "Log in",
+  "loginWrong": "Wrong password.",
+  "loginWrongTyped": "The repeater refused it. Check the password and try again.",
+  "loginWrongKept": "The repeater refused the password this phone remembers. Someone may have changed it.",
+  "loginForgetWhy": "Forgetting removes it from this phone only. The repeater is not changed.",
+  "loginForget": "Forget it and type the new one",
+  "loginTryAgain": "Try again",
+  "loginNoAnswer": "No answer from the repeater. It may be out of reach: try again in a minute.",
+  "loggedInOwner": "You are logged in as its owner."
 }

@@ -47,6 +47,8 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         usbFunctions.configureFlutterEngine(flutterEngine)
         notices = Notices(this, flutterEngine.dartExecutor.binaryMessenger)
+        // A repeater's admin password, when its owner asks Stafett to remember it: keystore-sealed.
+        Secrets(this, flutterEngine.dartExecutor.binaryMessenger)
         // The phone's Bluetooth settings, where an old pairing is removed, and the Android version,
         // which decides what the search for radios needs permission for. And the two ways out of the
         // app: a text handed to the share sheet, and a link handed to the browser. And a newer beta

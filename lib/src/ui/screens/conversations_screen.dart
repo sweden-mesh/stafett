@@ -26,6 +26,7 @@ import '../widgets/sheet.dart';
 import '../widgets/update_offer.dart';
 import 'chat_screen.dart';
 import 'new_chat_screen.dart';
+import 'repeater_screen.dart';
 import 'repeaters_list.dart';
 import 'report_screen.dart';
 import 'ticks_screen.dart';
@@ -389,7 +390,11 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     ),
   );
 
-  void _openRepeater(Contact contact) {}
+  void _openRepeater(Contact contact) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => SwipeBack(child: RepeaterScreen(app: widget.app, contact: contact, now: widget.now))),
+    );
+  }
 
   /// Whether the person of a chat has a name another person the radio knows has too.
   bool _clash(ConversationId id) {
