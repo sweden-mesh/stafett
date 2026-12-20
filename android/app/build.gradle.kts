@@ -15,6 +15,12 @@ if (keyPropertiesFile.exists()) {
     FileInputStream(keyPropertiesFile).use { keyProperties.load(it) }
 }
 
+// The sideloaded build, the one `flutter build apk` makes, updates itself from GitHub's releases and
+// asks for INTERNET and REQUEST_INSTALL_PACKAGES. A Play build leaves both out: make it with
+// `flutter build appbundle -Pstafett.play=true` (or ORG_GRADLE_PROJECT_stafett.play=true), and its
+// release build takes src/play/AndroidManifest.xml, which removes them.
+val playBuild = providers.gradleProperty("stafett.play").orNull == "true"
+
 android {
     namespace = "se.telamon.stafett"
     compileSdk = flutter.compileSdkVersion
@@ -49,6 +55,10 @@ android {
                 storePassword = keyProperties.getProperty("storePassword")
             }
         }
+    }
+
+    if (playBuild) {
+        sourceSets.getByName("release").manifest.srcFile("src/play/AndroidManifest.xml")
     }
 
     buildTypes {

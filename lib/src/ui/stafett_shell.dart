@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../app/group_links.dart';
 import '../app/app_state.dart';
+import '../app/app_update.dart';
 import '../app/radio_map.dart';
 import '../background/background.dart';
 import '../firstrun/kept_radio.dart';
@@ -44,6 +45,7 @@ class StafettShell extends StatefulWidget {
     this.reports,
     this.outside,
     this.links,
+    this.updates,
     this.now = DateTime.now,
     this.useInheritedMediaQuery = false,
   });
@@ -63,6 +65,10 @@ class StafettShell extends StatefulWidget {
 
   /// The private-group links the phone opens the app with. Null where there are none.
   final GroupLinks? links;
+
+  /// A newer beta: looked for at the start, at most once a day, and every time "Settings" opens.
+  /// Null where there is none.
+  final Updates? updates;
   final DateTime Function() now;
   final bool useInheritedMediaQuery;
 
@@ -89,6 +95,7 @@ class _StafettShellState extends State<StafettShell> {
     _taps = widget.background?.opened.listen(_openChat);
     _names = widget.app.statuses.listen(_keepName);
     _keepName(widget.app.status);
+    widget.updates?.look();
     final links = widget.links;
     if (links != null) {
       _offers = links.offers.listen((_) => _offerGroup());
@@ -174,6 +181,7 @@ class _StafettShellState extends State<StafettShell> {
           permissions: widget.firstRun.permissions,
           onSearch: _searchFromRadio,
           onUseAnother: _useAnother,
+          updates: widget.updates,
         ),
       ),
     );
@@ -211,6 +219,7 @@ class _StafettShellState extends State<StafettShell> {
           widget.firstRun.countryCode,
           languageCode: WidgetsBinding.instance.platformDispatcher.locale.languageCode,
         ),
+        updates: widget.updates,
         navigatorKey: _navigator,
         now: widget.now,
         useInheritedMediaQuery: widget.useInheritedMediaQuery,

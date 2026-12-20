@@ -717,6 +717,27 @@
       }
     }
   },
+  "@@x-part-update": "A newer test version of the app: a band on the list, and a line under the version in Settings. The tap on Update fetches it, checks it, and hands it to the phone, which asks before it installs.",
+  "updateAvailable": "Stafett {version} is available",
+  "@updateAvailable": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateNow": "Update",
+  "updateFetching": "Fetching Stafett {version}. This can take a minute or two.",
+  "@updateFetching": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateDamaged": "The download was damaged, so nothing was installed. Press Update to fetch it again.",
+  "updateFailed": "The update could not be fetched. Check that the phone is online, then press Update again.",
+  "updateAllow": "The phone first asks to let Stafett install apps. Allow it in the screen that opened, then press Update again.",
   "changeName": "The name others see.\nTap to change it.",
   "saveName": "Save the name",
   "cancel": "Cancel",

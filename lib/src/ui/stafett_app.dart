@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
+import '../app/app_update.dart';
 import '../firstrun/nearby_hello.dart';
 import '../report/outside.dart';
 import '../report/reports.dart';
@@ -23,6 +24,7 @@ class StafettApp extends StatelessWidget {
     this.reports,
     this.outside,
     this.mapLink,
+    this.updates,
     this.navigatorKey,
     this.now = DateTime.now,
     this.useInheritedMediaQuery = false,
@@ -40,6 +42,9 @@ class StafettApp extends StatelessWidget {
   final Reports? reports;
   final Outside? outside;
   final Uri? mapLink;
+
+  /// A newer beta: see [ConversationsScreen].
+  final Updates? updates;
   final DateTime Function() now;
 
   /// For whoever opens a screen from outside the app's own screens.
@@ -91,6 +96,7 @@ class StafettApp extends StatelessWidget {
         reports: reports,
         outside: outside,
         mapLink: mapLink,
+        updates: updates,
         now: now,
       ),
     );

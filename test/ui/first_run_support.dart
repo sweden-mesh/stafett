@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/app/app_update.dart';
 import 'package:stafett/src/app/group_links.dart';
 import 'package:stafett/src/background/background.dart';
 import 'package:stafett/src/firstrun/kept_radio.dart';
@@ -36,6 +37,7 @@ Future<void> showShell(
   double textScale = 1,
   Background? background,
   GroupLinks? links,
+  Updates? updates,
 }) async {
   phone(tester);
   await tester.pumpWidget(
@@ -53,6 +55,7 @@ Future<void> showShell(
         firstRun: rig.firstRun,
         background: background,
         links: links,
+        updates: updates,
         now: () => noon,
         useInheritedMediaQuery: true,
       ),

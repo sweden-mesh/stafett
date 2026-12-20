@@ -1,0 +1,207 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/app/app_update.dart';
+import 'package:stafett/src/store/memory_chat_store.dart';
+
+/// GitHub as a map of answers, with no network. A missing answer is what an offline phone gets.
+class FakeWeb implements UpdateWeb {
+  final Map<Uri, List<int>> answers = {};
+  final List<Uri> asked = [];
+
+  @override
+  Future<List<int>?> read(Uri uri) async {
+    asked.add(uri);
+    return answers[uri];
+  }
+
+  @override
+  Future<bool> save(Uri uri, String path) async {
+    asked.add(uri);
+    final body = answers[uri];
+    if (body == null) return false;
+    File(path).writeAsBytesSync(body);
+    return true;
+  }
+}
+
+class FakeInstaller implements Installer {
+  FakeInstaller(this.dir);
+
+  final String? dir;
+  final List<String> installed = [];
+  InstallStart answer = InstallStart.started;
+
+  @override
+  Future<String?> folder() async => dir;
+
+  @override
+  Future<InstallStart> install(String path) async {
+    installed.add(path);
+    return answer;
+  }
+}
+
+final apkBytes = utf8.encode('an APK, as far as this test knows');
+
+Uri apkOf(String version) => Uri.parse('https://github.com/sweden-mesh/stafett/releases/download/v$version/stafett-$version.apk');
+
+Uri sumOf(String version) => Uri.parse('${apkOf(version)}.sha256');
+
+/// A release as GitHub's API lists it.
+Map<String, Object?> release(String version, {bool draft = false, bool prerelease = true, bool withSum = true}) => {
+  'tag_name': 'v$version',
+  'name': 'Stafett $version',
+  'draft': draft,
+  'prerelease': prerelease,
+  'assets': [
+    {'name': 'stafett-$version.apk', 'browser_download_url': '${apkOf(version)}'},
+    if (withSum) {'name': 'stafett-$version.apk.sha256', 'browser_download_url': '${sumOf(version)}'},
+  ],
+};
+
+/// [web] answering the release list with [releases], and each release's files.
+void answer(FakeWeb web, List<Map<String, Object?>> releases, {List<int>? apk, String? sum}) {
+  web.answers[AppUpdate.releasesUri] = utf8.encode(jsonEncode(releases));
+  for (final r in releases) {
+    final version = (r['tag_name']! as String).substring(1);
+    final bytes = apk ?? apkBytes;
+    web.answers[apkOf(version)] = bytes;
+    web.answers[sumOf(version)] = utf8.encode('${sum ?? sha256.convert(bytes)}  stafett-$version.apk\n');
+  }
+}
+
+void main() {
+  group('versions', () {
+    test('compared as semantic versions: numbers as numbers, a pre-release before its release, the build left out', () {
+      expect(compareVersions('0.1.0-beta.9', '0.1.0-beta.8'), greaterThan(0));
+      expect(compareVersions('0.1.0-beta.10', '0.1.0-beta.9'), greaterThan(0), reason: 'not compared as text');
+      expect(compareVersions('0.1.0-beta.8', '0.1.0-beta.8'), 0);
+      expect(compareVersions('0.1.0-beta.8+12', '0.1.0-beta.8+11'), 0);
+      expect(compareVersions('0.1.0', '0.1.0-beta.8'), greaterThan(0));
+      expect(compareVersions('0.1.0-beta.8', '0.1.0'), lessThan(0));
+      expect(compareVersions('0.2.0-beta.1', '0.1.9'), greaterThan(0));
+      expect(compareVersions('0.1.0-beta.7', '0.1.0-beta.8'), lessThan(0));
+      expect(compareVersions('1.0.0-beta', '1.0.0-beta.1'), lessThan(0));
+      expect(compareVersions('soon', '0.1.0'), isNull);
+    });
+  });
+
+  group('the check', () {
+    late FakeWeb web;
+    late MemoryChatStore store;
+    late DateTime now;
+    AppUpdate update() => AppUpdate(web, store, now: () => now, current: '0.1.0-beta.8');
+
+    setUp(() {
+      web = FakeWeb();
+      store = MemoryChatStore();
+      now = DateTime(2026, 12, 20, 9);
+    });
+
+    test('a newer pre-release is offered, the highest one when there are several', () async {
+      answer(web, [release('0.1.0-beta.9'), release('0.1.0-beta.10'), release('0.1.0-beta.8')]);
+      expect(await update().check(), UpdateOffer(version: '0.1.0-beta.10', apk: apkOf('0.1.0-beta.10'), sha256: sumOf('0.1.0-beta.10')));
+    });
+
+    test('the same version or an older one is not offered', () async {
+      answer(web, [release('0.1.0-beta.8'), release('0.1.0-beta.7')]);
+      expect(await update().check(), isNull);
+    });
+
+    test('unreachable, refused, or an answer that is not a list of releases: nothing', () async {
+      expect(await update().check(always: true), isNull, reason: 'offline');
+      web.answers[AppUpdate.releasesUri] = utf8.encode('{"message": "API rate limit exceeded"}');
+      expect(await update().check(always: true), isNull);
+      web.answers[AppUpdate.releasesUri] = utf8.encode('not json');
+      expect(await update().check(always: true), isNull);
+    });
+
+    test('a draft, and a release without its SHA-256, are not offered', () async {
+      answer(web, [release('0.1.0-beta.11', draft: true), release('0.1.0-beta.10', withSum: false), release('0.1.0-beta.9')]);
+      expect((await update().check())?.version, '0.1.0-beta.9');
+    });
+
+    test('at the start at most once a day; from Settings every time', () async {
+      answer(web, [release('0.1.0-beta.9')]);
+      expect(await update().check(), isNotNull);
+      now = now.add(const Duration(hours: 23));
+      expect(await update().check(), isNull);
+      expect(web.asked, hasLength(1), reason: 'GitHub not asked again within the day');
+      expect(await update().check(always: true), isNotNull);
+      now = now.add(const Duration(hours: 24));
+      expect(await update().check(), isNotNull);
+      expect(web.asked, hasLength(3));
+    });
+  });
+
+  group('the update', () {
+    late Directory dir;
+    late FakeWeb web;
+    late FakeInstaller installer;
+    late Updates updates;
+
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync('stafett-update-test');
+      web = FakeWeb();
+      installer = FakeInstaller(dir.path);
+      updates = Updates(AppUpdate(web, MemoryChatStore(), current: '0.1.0-beta.8'), installer);
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    test('an APK that matches its SHA-256 is handed to the installer', () async {
+      answer(web, [release('0.1.0-beta.9')]);
+      await updates.look();
+      expect(updates.offer?.version, '0.1.0-beta.9');
+      await updates.update();
+      expect(installer.installed, ['${dir.path}/stafett-0.1.0-beta.9.apk']);
+      expect(File(installer.installed.single).readAsBytesSync(), apkBytes);
+      expect(updates.state, UpdateState.idle);
+    });
+
+    test('an APK that does not match is refused: deleted, never installed, and said so', () async {
+      answer(web, [release('0.1.0-beta.9')], sum: sha256.convert(utf8.encode('another file')).toString());
+      await updates.look();
+      await updates.update();
+      expect(installer.installed, isEmpty);
+      expect(dir.listSync(), isEmpty);
+      expect(updates.state, UpdateState.damaged);
+    });
+
+    test('no SHA-256, no APK, or no folder: nothing installed, and said so', () async {
+      answer(web, [release('0.1.0-beta.9')]);
+      await updates.look();
+      web.answers.remove(sumOf('0.1.0-beta.9'));
+      await updates.update();
+      expect(updates.state, UpdateState.failed);
+      answer(web, [release('0.1.0-beta.9')]);
+      web.answers.remove(apkOf('0.1.0-beta.9'));
+      await updates.update();
+      expect(updates.state, UpdateState.failed);
+      final nowhere = Updates(updates.check, FakeInstaller(null));
+      answer(web, [release('0.1.0-beta.9')]);
+      await nowhere.look(always: true);
+      await nowhere.update();
+      expect(nowhere.state, UpdateState.failed);
+      expect(installer.installed, isEmpty);
+    });
+
+    test('the first time, Android asks to allow installs from Stafett: that is said', () async {
+      answer(web, [release('0.1.0-beta.9')]);
+      installer.answer = InstallStart.allow;
+      await updates.look();
+      await updates.update();
+      expect(updates.state, UpdateState.allow);
+    });
+
+    test('an offer found once stays when a later look cannot reach GitHub', () async {
+      answer(web, [release('0.1.0-beta.9')]);
+      await updates.look();
+      web.answers.clear();
+      await updates.look(always: true);
+      expect(updates.offer?.version, '0.1.0-beta.9');
+    });
+  });
+}
