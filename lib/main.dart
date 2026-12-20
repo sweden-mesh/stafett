@@ -3,11 +3,13 @@ import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'src/app/group_links.dart';
 import 'src/app/app_state.dart';
 import 'src/app/app_update.dart';
+import 'src/app/map_tiles.dart';
 import 'src/app/national_guidelines.dart';
 import 'src/app/phone/phone_installer.dart';
 import 'src/app/phone/phone_secrets.dart';
@@ -47,8 +49,8 @@ Reports? _reports;
 void _keep(Object error, StackTrace? stack, {String where = ''}) => _reports?.keep(error, stack, where: where);
 
 /// Everything runs in one zone, so that an error nobody caught is kept as a report for the next
-/// start. Nothing is sent: the only use of the network is the sideloaded build's look for a newer
-/// beta (AppUpdate).
+/// start. Nothing is sent: the network is used for the sideloaded build's look for a newer beta
+/// (AppUpdate), the national guidelines, and the map tiles a repeater owner's map shows (MapTiles).
 void main() {
   runZonedGuarded(_start, (error, stack) {
     _keep(error, stack);
@@ -80,6 +82,7 @@ Future<void> _start() async {
     secrets: PhoneSecrets(),
   );
   opened.guidelines = NationalGuidelines(HttpUpdateWeb());
+  opened.mapTiles = MapTiles(HttpTileWeb(), store, '${(await getApplicationSupportDirectory()).path}/map-tiles');
   final background = await Background.start(opened, link, PhoneNotifier());
   // A private group's link, from a QR code read by the phone's camera or tapped in another app:
   // heard before the app's own widgets, and the one the app was started with is taken here.

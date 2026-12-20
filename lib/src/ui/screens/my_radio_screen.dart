@@ -160,6 +160,10 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
   bool _askResting = false;
   Timer? _askRest;
 
+  /// "Keep map tiles for offline use", and the bytes the kept tiles take; null until read.
+  bool? _mapKeep;
+  int _mapBytes = 0;
+
   AppState get _app => widget.app;
 
   @override
@@ -180,6 +184,30 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
       if (inFront) _askNotifications();
     });
     _askNotifications();
+    _readMapTiles();
+  }
+
+  Future<void> _readMapTiles() async {
+    final tiles = _app.mapTiles;
+    if (tiles == null) return;
+    final keep = await tiles.keeping();
+    final bytes = await tiles.size();
+    if (mounted) {
+      setState(() {
+        _mapKeep = keep;
+        _mapBytes = bytes;
+      });
+    }
+  }
+
+  Future<void> _switchMapKeep() async {
+    await _app.mapTiles!.keep(!_mapKeep!);
+    await _readMapTiles();
+  }
+
+  Future<void> _clearMapTiles() async {
+    await _app.mapTiles!.clear();
+    await _readMapTiles();
   }
 
   Future<void> _askNotifications() async {
@@ -385,6 +413,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
             ..._aboutParts(RadioParameters.of(info), device?.model, device?.version, kept),
           ],
         ],
+        ..._mapParts(colors),
         _Link(
           strings.aboutApp,
           key: const Key('about-app'),
@@ -509,6 +538,23 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
         _Words(strings.notificationsRefused, key: const Key('notifications-refused'), style: body),
         _Link(strings.openSettings, onTap: widget.permissions!.openAppSettings),
       ],
+    ];
+  }
+
+  /// The switch for keeping map tiles on the phone, what it means, and "Clear map tiles" while
+  /// some are kept. Nothing where the app has no map.
+  List<Widget> _mapParts(StafettColors colors) {
+    final keep = _mapKeep;
+    if (keep == null) return const [];
+    return [
+      const SizedBox(height: Space.s),
+      _Switch(name: 'map-keep', title: strings.mapKeep, on: keep, onTap: _switchMapKeep),
+      _Words(
+        keep ? strings.mapKeepOn(_app.mapTiles!.cap ~/ 1000000) : strings.mapKeepOff,
+        key: const Key('map-keep-what'),
+        style: StafettType.meta.copyWith(color: colors.inkMuted),
+      ),
+      if (_mapBytes > 0) _Link(strings.mapClear((_mapBytes / 1000000).toStringAsFixed(1)), key: const Key('map-clear'), onTap: _clearMapTiles),
     ];
   }
 

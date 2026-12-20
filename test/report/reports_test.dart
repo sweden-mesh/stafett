@@ -161,15 +161,18 @@ void main() {
     await b.app.dispose();
   });
 
-  test('reports cannot be sent by the app: only the update check uses the network, and the Play build has none', () {
+  test('reports cannot be sent by the app: only the update check and the map tiles use the network', () {
     // The sideload build asks for INTERNET for the anonymous update check (operator 2026-12-20:
-    // "no personal data, anonymous update check is fine"); the Play build removes it.
+    // "no personal data, anonymous update check is fine"). The Play build keeps it for the map
+    // tiles (NEWCOMER-APP-35: "tiles downloaded are OK"), and removes only installing packages.
     final play = File('android/app/src/play/AndroidManifest.xml').readAsStringSync();
-    expect(play, contains('<uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>'));
+    expect(play, isNot(contains('android.permission.INTERNET')));
+    expect(play, contains('<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove"/>'));
     expect(File('android/app/src/main/AndroidManifest.xml').readAsStringSync(), isNot(contains('ACCESS_NETWORK_STATE')));
     final talkers = Directory('lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'))
-        .where((f) => f.readAsStringSync().contains('HttpClient')).map((f) => f.path).toList();
-    expect(talkers, ['lib/src/app/app_update.dart']);
+        .where((f) => ['HttpClient', 'package:http/', 'Socket.connect', 'WebSocket'].any(f.readAsStringSync().contains))
+        .map((f) => f.path).toList()..sort();
+    expect(talkers, ['lib/src/app/app_update.dart', 'lib/src/app/map_tiles.dart']);
     for (final file in Directory('android/app/src/main/kotlin/se').listSync(recursive: true).whereType<File>()) {
       final code = file.readAsStringSync();
       for (final way in ['java.net.', 'HttpURLConnection', 'okhttp', 'Socket(']) {
