@@ -1330,5 +1330,82 @@
       }
     }
   },
-  "ctlDone": "Done."
+  "ctlDone": "Done.",
+  "advWhat": "Radio, flood limits, and a command line.",
+  "advPreset": "Radio preset",
+  "advPresetEuNarrow": "EU/UK (Narrow)",
+  "advPresetOther": "Its own settings",
+  "advPresetWhy": "{radio}. The whole mesh uses the same.",
+  "@advPresetWhy": {
+    "placeholders": {
+      "radio": {
+        "type": "String"
+      }
+    }
+  },
+  "advTx": "Transmit power",
+  "advTxValue": "{dbm} dBm",
+  "@advTxValue": {
+    "placeholders": {
+      "dbm": {
+        "type": "int"
+      }
+    }
+  },
+  "advTxWhy": "Within the legal limit with your antenna: your job.",
+  "advHops": "How far a message travels, in hops",
+  "advFloodMax": "A message",
+  "advFloodMaxAdvert": "An advert",
+  "advFloodMaxUnscoped": "A message with no region",
+  "advPathHash": "Route mark size",
+  "advPathHash1": "2 bytes",
+  "advPathHash2": "3 bytes",
+  "advPathHashOther": "{bytes} byte",
+  "@advPathHashOther": {
+    "placeholders": {
+      "bytes": {
+        "type": "int"
+      }
+    }
+  },
+  "advPathHashDefault": "default",
+  "advRepeat": "Passes messages on",
+  "advRepeatOffTitle": "Stop passing messages on?",
+  "advRepeatOffWhy": "{name} will stop being a repeater: it hears messages but no longer sends them on. People who reach the mesh only through it lose contact, and paths through it break until the mesh finds other ways. It stays reachable for you as owner.",
+  "@advRepeatOffWhy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "advRepeatOffYes": "Stop passing messages on",
+  "advRepeatKeep": "Keep it on",
+  "advLocalAdvert": "Advert to the radios near it",
+  "advLocalEvery": "Every {hours} h",
+  "@advLocalEvery": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "advOpenCommandLine": "Open the command line",
+  "cliTitle": "Command line",
+  "cliWhy": "For settings without a form. Its private key, erasing it and firmware updates are not offered.",
+  "cliHint": "A command, or a word to search for",
+  "cliSend": "Send",
+  "cliMatching": "Commands with “{query}”",
+  "@cliMatching": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "cliNoAnswer": "No answer.",
+  "cliRefusedKey": "Not sent. Its private key stays on the repeater.",
+  "cliRefusedErase": "Not sent. Erasing is not offered here.",
+  "cliRefusedFirmware": "Not sent. Firmware updates are not offered here.",
+  "cliRefusedPathHash": "Not sent. Route marks are 2 or 3 bytes: path.hash.mode 1 or 2 (2 is the default)."
 }

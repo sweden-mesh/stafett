@@ -6,6 +6,7 @@ import '../../radio/contact.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
 import '../widgets/sheet.dart';
+import 'repeater_advanced.dart';
 
 /// What a `get` gives: the value after "> ", or the whole answer when it has no such start.
 String getValue(String reply) => reply.startsWith('> ') ? reply.substring(2).trim() : reply.trim();
@@ -251,6 +252,8 @@ class _OwnerControlsState extends State<OwnerControls> {
           _clock == null ? null : strings.ctlClockWhy(_clock!),
           ['time ${widget.now().millisecondsSinceEpoch ~/ 1000}'],
         ),
+        const SizedBox(height: Space.m),
+        OwnerAdvanced(app: widget.app, contact: widget.contact),
       ],
     );
   }

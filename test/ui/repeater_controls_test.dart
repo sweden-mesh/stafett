@@ -10,7 +10,20 @@ import 'support.dart';
 
 /// A command line that keeps the settings it is told.
 void keepSettings(CardRig card, {String name = 'SE-JKG-Hästskon', String home = 'se-jkp'}) {
-  final kept = <String, String>{'name': name, 'lat': '57.7631', 'lon': '14.1902', 'flood.advert.interval': '47'};
+  final kept = <String, String>{
+    'name': name,
+    'lat': '57.7631',
+    'lon': '14.1902',
+    'flood.advert.interval': '47',
+    'radio': '869.618,62.500,8,8',
+    'tx': '22',
+    'flood.max': '64',
+    'flood.max.advert': '64',
+    'flood.max.unscoped': '16',
+    'path.hash.mode': '2',
+    'repeat': 'on',
+    'advert.interval': '240',
+  };
   var homeRegion = home;
   var password = 'hemligt';
   card.far.answerLine = (line) {
