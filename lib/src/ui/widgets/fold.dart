@@ -7,13 +7,16 @@ import '../theme/stafett_theme.dart';
 /// Nothing moves: the part under it is there or it is not. Settings has one, and so has "How this
 /// message travelled", for the radios' codes and positions.
 class Fold extends StatelessWidget {
-  const Fold({super.key, required this.open, required this.onTap, this.tapKey = const Key('advanced'), this.inset = Space.m});
+  const Fold({super.key, required this.open, required this.onTap, this.tapKey = const Key('advanced'), this.inset = Space.m, this.what});
 
   final bool open;
   final VoidCallback onTap;
 
   /// The room at the left and the right: none inside a sheet, which has its own.
   final double inset;
+
+  /// The line under "Advanced", when it is not that nobody needs it to chat.
+  final String? what;
 
   /// The key of the place to tap, for the tests.
   final Key tapKey;
@@ -38,7 +41,7 @@ class Fold extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(strings.advanced, style: StafettType.body.copyWith(color: colors.ink)),
-                    Text(strings.advancedWhat, style: StafettType.meta.copyWith(color: colors.inkMuted)),
+                    Text(what ?? strings.advancedWhat, style: StafettType.meta.copyWith(color: colors.inkMuted)),
                   ],
                 ),
               ),

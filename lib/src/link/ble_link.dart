@@ -41,7 +41,10 @@ void _requireOn(BleAdapter adapter) {
 /// After a drop it connects again by itself, waiting [reconnectDelays] between tries: see there
 /// for when the tries end and when they start again.
 class BleLink extends LinkBase {
-  BleLink(this.radioId, {required BleRadio radio, TimerFactory timer = Timer.new}) : _radio = radio, _newTimer = timer;
+  BleLink(this.radioId, {required BleRadio radio, TimerFactory timer = Timer.new, Future<void> Function(Duration)? pause})
+    : _radio = radio,
+      _newTimer = timer,
+      _pause = pause ?? Future<void>.delayed;
 
   /// The waits between tries to connect: 1, 2, 5, 10 and 30 seconds, and then 30 seconds again
   /// for as long as it takes. There is no last try. This is the one schedule of the app, and the
@@ -67,6 +70,14 @@ class BleLink extends LinkBase {
   ];
 
   /// What upstream asks for: room for the longest companion frame in one write.
+  /// The wait before [open] tries a second time, after a first try that failed with [retriedCodes].
+  static const Duration openRetryDelay = Duration(seconds: 2);
+
+  /// Android's codes for a connect that timed out (147) or failed for no stated reason (133). Right
+  /// after another app let go of the radio the first try often ends so and the second works: [open]
+  /// tries once more by itself before it gives up.
+  static const Set<int> retriedCodes = {133, 147};
+
   static const int wantedMtu = 185;
   static const Duration connectTimeout = Duration(seconds: 15);
 
@@ -76,6 +87,7 @@ class BleLink extends LinkBase {
   final String radioId;
   final BleRadio _radio;
   final TimerFactory _newTimer;
+  final Future<void> Function(Duration) _pause;
 
   BleDevice? _device;
   StreamSubscription<BleAdapter>? _adapterSubscription;
@@ -110,7 +122,7 @@ class BleLink extends LinkBase {
     _wanted = true;
     _cancelTimer();
     _tries = 0;
-    final fault = await _attempt();
+    final fault = await _attempt(retry: true);
     if (fault == null) return;
     // Stopped from outside while connecting: by close(), or by Bluetooth being switched off.
     if (identical(fault, _closed) && this.fault != null) throw LinkException(this.fault!, _words, _about);
@@ -120,7 +132,9 @@ class BleLink extends LinkBase {
   static const BleFault _closed = BleFault(LinkFault.other, 'closed');
 
   /// One try to connect. Returns null when connected, the fault when not, [_closed] when [close] came first.
-  Future<BleFault?> _attempt() async {
+  /// With [retry], a first try that fails with one of [retriedCodes] is followed by a second after
+  /// [openRetryDelay], and the link shows as connecting all the while.
+  Future<BleFault?> _attempt({bool retry = false}) async {
     final run = ++_run;
     setState(LinkState.connecting);
     _droppedInSetup = false;
@@ -159,10 +173,20 @@ class BleLink extends LinkBase {
       final fault = bleFault(cause, bonded: _bonded, settingUp: true);
       await _letGo();
       if (run != _run) return _closed;
+      if (retry && _retried(cause)) {
+        await _pause(openRetryDelay);
+        if (run != _run) return _closed;
+        return _attempt();
+      }
       _fail(fault);
       return fault;
     }
   }
+
+  static bool _retried(Object cause) =>
+      cause is BleFailure &&
+      (cause.kind == BleFailureKind.link || cause.kind == BleFailureKind.gatt) &&
+      retriedCodes.contains(cause.code);
 
   void _stillWanted(int run) {
     if (run != _run) throw const BleFailure(BleFailureKind.other, text: 'closed');

@@ -25,7 +25,10 @@ import '../store/kept_votes.dart';
 import 'contact_tidier.dart';
 import 'heard_ways.dart';
 import 'name_history.dart';
+import 'repeater_control.dart';
 import 'repeaters_heard.dart';
+import 'national_guidelines.dart';
+import 'secrets.dart';
 
 /// What the status line shows, at one moment.
 class AppStatus {
@@ -35,6 +38,7 @@ class AppStatus {
     required this.radioName,
     required this.scope,
     this.repeatersHeard = 0,
+    this.heldByYou = false,
   });
 
   final LinkState link;
@@ -52,6 +56,10 @@ class AppStatus {
   /// counts as hearing one.
   final int repeatersHeard;
 
+  /// The person disconnected the radio in "Settings", and has not connected it again: nothing tries
+  /// to reconnect. See [AppState.disconnect].
+  final bool heldByYou;
+
   /// The link is up and the radio answered the start.
   bool get isStarted => radioName != null;
 
@@ -62,10 +70,11 @@ class AppStatus {
       other.fault == fault &&
       other.radioName == radioName &&
       other.scope == scope &&
-      other.repeatersHeard == repeatersHeard;
+      other.repeatersHeard == repeatersHeard &&
+      other.heldByYou == heldByYou;
 
   @override
-  int get hashCode => Object.hash(link, fault, radioName, scope, repeatersHeard);
+  int get hashCode => Object.hash(link, fault, radioName, scope, repeatersHeard, heldByYou);
 
   @override
   String toString() => 'AppStatus(${link.name}, ${radioName ?? 'not started'}, $scope)';
@@ -139,6 +148,7 @@ class AppState {
     DateTime Function() now,
     this._newTimer,
     AppLifecycle lifecycle,
+    this.secrets,
   ) : tidier = ContactTidier(contacts, store),
       attention = Attention(lifecycle),
       _repeaters = RepeatersHeard(now: now),
@@ -155,6 +165,7 @@ class AppState {
     Duration timeout = RadioSession.defaultTimeout,
     String? countryCode,
     AppLifecycle lifecycle = const AlwaysInFront(),
+    Secrets? secrets,
   }) async {
     final session = RadioSession(link, now: now, timeout: timeout, newTimer: newTimer);
     final contacts = ContactBook(session);
@@ -162,8 +173,22 @@ class AppState {
     final outbox = Outbox(session);
     final scope = ScopeController(session, outbox, engine: ScopeEngine(countryCode: countryCode));
     scope.inFront = lifecycle.inFront;
-    final app = AppState._(link, store, session, contacts, channels, Inbox(session), outbox, scope, now, newTimer, lifecycle);
+    final app = AppState._(
+      link,
+      store,
+      session,
+      contacts,
+      channels,
+      Inbox(session),
+      outbox,
+      scope,
+      now,
+      newTimer,
+      lifecycle,
+      secrets ?? MemorySecrets(),
+    );
     app.names = await NameHistory.load(store, now: now);
+    app._held = await store.setting(heldKey) != null;
     app._last = app.status;
     app._subscriptions = [
       session.starts.listen((_) => app._onStart()),
@@ -203,6 +228,17 @@ class AppState {
   final ScopeController scope;
   final ContactTidier tidier;
   final Attention attention;
+
+  /// Where a repeater's admin password is kept when its owner asks: the phone's keystore, never the
+  /// [store]. In memory only where the phone has none, and in a test.
+  final Secrets secrets;
+
+  /// The national guidelines a repeater's owner sees it checked against. None until the app gives
+  /// a web reader: main does, a test gives a fake one.
+  NationalGuidelines guidelines = NationalGuidelines(null);
+
+  /// Login, status and commands to a repeater over the mesh (NEWCOMER-APP-27).
+  late final RepeaterControl remote = RepeaterControl(session, inbox, newTimer: _newTimer);
   final RepeatersHeard _repeaters;
 
   /// The paths of the text packets heard lately, for the messages they carried.
@@ -244,6 +280,7 @@ class AppState {
         radioName: session.selfInfo?.name,
         scope: scope.choice,
         repeatersHeard: _repeaters.count,
+        heldByYou: _held,
       );
 
   /// Every change of [status].
@@ -274,9 +311,34 @@ class AppState {
     await groupRegions.saved;
   }
 
+  /// The setting that keeps [heldByYou] across a restart.
+  static const String heldKey = 'link.held';
+  bool _held = false;
+
+  /// The person disconnected the radio, and nothing is to connect it again until they do.
+  bool get heldByYou => _held;
+
+  /// "Disconnect": closes the link on purpose, which ends a Bluetooth link's own tries, and
+  /// remembers it, so that the next start of the app does not open it either. Whoever runs the
+  /// tries from outside (`StartConnect`) stops them first. The radio stays remembered.
+  Future<void> disconnect() async {
+    _held = true;
+    await store.putSetting(heldKey, 'on');
+    await link.close();
+    _tell();
+  }
+
   /// Opens the link and starts the session. True when the radio answered the start. Throws
   /// [LinkException] when the link cannot be opened.
+  ///
+  /// A connect is asked for by the person ("Connect", the first run) or by the tries that run only
+  /// while nothing is held: it ends [heldByYou].
   Future<bool> connect() async {
+    if (_held) {
+      _held = false;
+      await store.putSetting(heldKey, null);
+      _tell();
+    }
     await link.open();
     return _startSession();
   }

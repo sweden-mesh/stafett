@@ -16,9 +16,10 @@ import 'radio_session.dart';
 ///   "no more messages", so nothing is left behind and no two drains run side by side;
 /// - each request goes through the session's one-at-a-time core, so a drain never takes another
 ///   command's answer;
-/// - only plain text goes out on [messages]. Other text types (CLI data, signed, CLI command) are
-///   counted in [dropped]; frames too short to read are counted in [malformed]. Both are gone from
-///   the radio's queue all the same.
+/// - only plain text goes out on [messages]. A direct message of the CLI data type is a repeater's
+///   answer to a command sent to it, and goes out on [cliReplies] instead. Other text types (signed,
+///   CLI command) are counted in [dropped]; frames too short to read are counted in [malformed].
+///   All are gone from the radio's queue all the same.
 class Inbox {
   Inbox(this.session) {
     _pushes = session.pushes.listen((frame) {
@@ -38,6 +39,7 @@ class Inbox {
   final RadioSession session;
 
   final StreamController<IncomingMessage> _messages = StreamController<IncomingMessage>.broadcast();
+  final StreamController<DirectMessage> _cliReplies = StreamController<DirectMessage>.broadcast();
   late final StreamSubscription<Uint8List> _pushes;
   late final StreamSubscription<void> _starts;
   Future<void>? _draining;
@@ -47,6 +49,9 @@ class Inbox {
 
   /// Plain text messages, direct and channel, in the order the radio gave them.
   Stream<IncomingMessage> get messages => _messages.stream;
+
+  /// A repeater's answers to commands sent to it (direct messages of the CLI data type).
+  Stream<DirectMessage> get cliReplies => _cliReplies.stream;
 
   /// Messages taken from the radio and not passed on because they were not plain text.
   int get dropped => _dropped;
@@ -71,6 +76,7 @@ class Inbox {
     await _pushes.cancel();
     await _starts.cancel();
     await _messages.close();
+    await _cliReplies.close();
   }
 
   Future<void> _drain() async {
@@ -86,7 +92,9 @@ class Inbox {
           _malformed++;
           continue;
         }
-        if (!message.isPlain) {
+        if (message is DirectMessage && message.textType == txtTypeCliData) {
+          if (!_cliReplies.isClosed) _cliReplies.add(message);
+        } else if (!message.isPlain) {
           _dropped++;
         } else if (!_messages.isClosed) {
           _messages.add(message);

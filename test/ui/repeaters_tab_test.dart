@@ -1,0 +1,108 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/radio/contact.dart';
+import 'package:stafett/src/store/chat_store.dart';
+import 'package:stafett/src/ui/screens/repeaters_list.dart';
+import 'package:stafett/src/ui/stafett_app.dart';
+
+import '../radio/support.dart';
+import 'first_run_support.dart';
+import 'my_radio_service_test.dart' show changed, kept;
+import 'support.dart';
+
+Contact contact(int seed, String name, {int type = 2, int pathLength = 0xFF, int lastAdvert = 1700000000}) =>
+    Contact.parse(Uint8List.fromList(contactFrame(seed: seed, name: name, type: type, pathLength: pathLength, lastAdvert: lastAdvert)));
+
+/// The third tab (NEWCOMER-APP-27): repeaters, rooms and sensors, the one heard last first.
+void main() {
+  setUpAll(loadFonts);
+
+  group('the rows', () {
+    final person = contact(1, 'Karin', type: 1, lastAdvert: 1700000900);
+    final mast = contact(2, 'SE-JKG-Söder', lastAdvert: 1700000100);
+    final room = contact(3, 'Rabbitwalker BBS', type: 3, pathLength: 2, lastAdvert: 1700000500);
+    final sensor = contact(4, 'Väder Bråneryd', type: 4, lastAdvert: 1700000300);
+    final near = contact(5, 'SE-JKG-Hästskon', pathLength: 0, lastAdvert: 1700000500);
+
+    test('every contact but a person\'s, the one heard last first, ties in the radio\'s order', () {
+      expect(repeatersNamed([person, mast, room, sensor, near], ''), [room, near, sensor, mast]);
+    });
+
+    test('what is typed narrows them by name, in any case', () {
+      expect(repeatersNamed([person, mast, room, sensor, near], ' se-jkg '), [near, mast]);
+      expect(repeatersNamed([person, mast], 'karin'), isEmpty);
+    });
+
+    test('the way: direct, through so many radios, or not known', () {
+      expect(routeWords(near), 'Direct · your radio hears it');
+      expect(routeWords(room), 'Through 2 radios');
+      expect(routeWords(contact(6, 'x', pathLength: 1)), 'Through 1 radio');
+      expect(routeWords(contact(6, 'x', pathLength: 0x41)), 'Through 1 radio', reason: 'two bytes a hop, one hop');
+      expect(routeWords(mast), 'Way not known yet');
+    });
+
+    test('a room and a sensor are labelled, a repeater is not', () {
+      expect(repeaterLabel(ContactType.room), 'room');
+      expect(repeaterLabel(ContactType.sensor), 'sensor');
+      expect(repeaterLabel(ContactType.repeater), isNull);
+    });
+  });
+
+  Future<Rig> openTab(WidgetTester tester, {ThemeMode mode = ThemeMode.light}) async {
+    final rig = (await tester.runAsync(() => Rig.open(kept: kept)))!;
+    final now = noon.millisecondsSinceEpoch ~/ 1000;
+    rig.radio.rest.contacts = [
+      contactFrame(seed: 1, name: hill, lastAdvert: now - 60),
+      contactFrame(seed: 2, name: 'SE-JKG-Hästskon', type: 2, pathLength: 0, lastAdvert: now - 600),
+      contactFrame(seed: 3, name: 'Rabbitwalker BBS', type: 3, pathLength: 2, lastAdvert: now - 9000),
+      contactFrame(seed: 4, name: 'Väder Bråneryd', type: 4, lastAdvert: now - 90000),
+      contactFrame(seed: 5, name: 'SE-JKG-Söder', type: 2, pathLength: 1, lastAdvert: now - 3000),
+    ];
+    await showShell(tester, rig, mode: mode);
+    await tester.tap(find.byKey(const Key('tab-2')));
+    await changed(tester);
+    // The plus button goes with its own short exit.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    return rig;
+  }
+
+  testWidgets('the tab lists the repeaters, the room and the sensor, with no button to add one', (tester) async {
+    await openTab(tester);
+    expect(find.text('Repeaters'), findsOneWidget);
+    for (final name in ['SE-JKG-Hästskon', 'SE-JKG-Söder', 'Rabbitwalker BBS', 'Väder Bråneryd']) {
+      expect(find.byKey(Key('repeater-$name')), findsOneWidget, reason: name);
+    }
+    expect(find.byKey(const Key('repeater-$hill')), findsNothing, reason: 'a person is in People');
+    expect(find.text('room'), findsOneWidget);
+    expect(find.text('sensor'), findsOneWidget);
+    expect(find.text('Direct · your radio hears it'), findsOneWidget);
+    expect(find.byKey(const Key('new-chat')), findsNothing);
+    final top = tester.getTopLeft(find.byKey(const Key('repeater-SE-JKG-Hästskon'))).dy;
+    final next = tester.getTopLeft(find.byKey(const Key('repeater-SE-JKG-Söder'))).dy;
+    expect(top, lessThan(next), reason: 'heard last first');
+  });
+
+  testWidgets('People lists chats with people only: a chat with a room is not there', (tester) async {
+    final rig = await openTab(tester);
+    final room = contact(3, 'Rabbitwalker BBS', type: 3);
+    final person = contact(1, hill, type: 1);
+    await tester.runAsync(() async {
+      await rig.store.keepConversation(ConversationId.contact(room), title: room.name);
+      await rig.store.keepConversation(ConversationId.contact(person), title: person.name);
+    });
+    await tester.tap(find.byKey(const Key('tab-1')));
+    await changed(tester);
+    expect(find.text(hill), findsOneWidget);
+    expect(find.text('Rabbitwalker BBS'), findsNothing);
+  });
+
+  for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+    testWidgets('how it looks, ${mode.name}', (tester) async {
+      await openTab(tester, mode: mode);
+      await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/repeaters_tab_${mode.name}.png'));
+    });
+  }
+}

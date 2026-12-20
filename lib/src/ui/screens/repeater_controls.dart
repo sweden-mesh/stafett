@@ -1,0 +1,434 @@
+import 'package:flutter/material.dart';
+
+import '../../app/app_state.dart';
+import '../../app/secrets.dart';
+import '../../radio/contact.dart';
+import '../strings.dart';
+import '../theme/stafett_theme.dart';
+import '../widgets/sheet.dart';
+import 'repeater_advanced.dart';
+
+/// What a `get` gives: the value after "> ", or the whole answer when it has no such start.
+String getValue(String reply) => reply.startsWith('> ') ? reply.substring(2).trim() : reply.trim();
+
+/// Whether a repeater's name follows the Swedish pattern `SE-<county>-<place>`.
+bool followsNamePattern(String name) => RegExp(r'^SE-[A-Z]{2,4}-\S.*$').hasMatch(name.trim());
+
+/// A name that follows the pattern, for one that does not: the county from the home region
+/// ("se-jkp" gives JKP) and the first word of the name as the place. Null when either is missing.
+String? suggestedName(String name, String? homeRegion) {
+  final county = RegExp(r'^se-([a-z]{2,4})$').firstMatch(homeRegion?.trim().toLowerCase() ?? '')?.group(1);
+  final place = name.trim().split(RegExp(r'\s+')).first.replaceAll(RegExp(r'[^\p{L}\p{N}_]', unicode: true), '');
+  if (county == null || place.isEmpty) return null;
+  return 'SE-${county.toUpperCase()}-$place';
+}
+
+/// What a region command's answer names: " home is se-jkp" and " default scope is se" give the
+/// last word; `*` and `<null>` are none.
+String? regionIn(String reply) {
+  final last = reply.trim().split(' ').last;
+  return last == '*' || last == '<null>' || last.isEmpty ? null : last;
+}
+
+/// The choices for the advert to the whole mesh (operator 2026-12-20): off, every 23 h, every 47 h.
+/// The firmware's `flood.advert.interval`, in hours, 0 for off.
+const List<int> advertHours = [0, 23, 47];
+
+/// The plain controls of a repeater's owner (NEWCOMER-APP-27, answer 2; mockups 09-12): the name,
+/// with a suggestion only when it is off the pattern; the position; the home and default regions;
+/// the advert to the whole mesh as a dropdown; the admin password; and the actions. Each is read
+/// with the firmware's own `get` and changed with its `set` or command (src/helpers/CommonCLI.cpp),
+/// one line at a time, and what the repeater answered is said under it.
+///
+/// Left out against the mockups, for now: the map (a map needs tiles from the network and a
+/// package; the numbers are edited instead) and the allowed-regions list.
+class OwnerControls extends StatefulWidget {
+  const OwnerControls({super.key, required this.app, required this.contact, required this.now});
+
+  final AppState app;
+  final Contact contact;
+  final DateTime Function() now;
+
+  @override
+  State<OwnerControls> createState() => _OwnerControlsState();
+}
+
+class _OwnerControlsState extends State<OwnerControls> {
+  final TextEditingController _name = TextEditingController();
+  final TextEditingController _lat = TextEditingController();
+  final TextEditingController _lon = TextEditingController();
+  final TextEditingController _home = TextEditingController();
+  final TextEditingController _default = TextEditingController();
+  String? _savedName;
+  String? _homeRegion;
+  int? _advert;
+  String? _clock;
+  bool _kept = false;
+
+  /// What the repeater answered last, by the part it was for.
+  final Map<String, String> _notes = {};
+  final Set<String> _busy = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _readAll();
+  }
+
+  @override
+  void dispose() {
+    for (final field in [_name, _lat, _lon, _home, _default]) {
+      field.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<String?> _ask(String line) => widget.app.remote.command(widget.contact, line);
+
+  /// One line at a time, as the repeater answers one at a time.
+  Future<void> _readAll() async {
+    _kept = await widget.app.secrets.read(adminPasswordName(widget.contact)) != null;
+    // Each answer is used only while the card is still open.
+    Future<String?> read(String line) async {
+      final answer = await _ask(line);
+      return mounted ? answer : null;
+    }
+
+    // A `get` answers "> value"; anything else (an older firmware's "Unknown command") is no value.
+    Future<String?> get(String key) async {
+      final answer = await read('get $key');
+      return answer != null && answer.startsWith('> ') ? getValue(answer) : null;
+    }
+
+    final name = await get('name');
+    if (name != null) _name.text = _savedName = name;
+    final lat = await get('lat');
+    if (lat != null) _lat.text = lat;
+    final lon = await get('lon');
+    if (lon != null) _lon.text = lon;
+    final home = await read('region home');
+    if (home != null && home.contains(' home is ')) _home.text = _homeRegion = regionIn(home) ?? '';
+    final fallback = await read('region default');
+    if (fallback != null && fallback.contains(' scope is ')) _default.text = regionIn(fallback) ?? '';
+    final advert = await get('flood.advert.interval');
+    if (advert != null) _advert = int.tryParse(advert);
+    final clock = await read('clock');
+    if (clock != null && clock.contains('UTC')) _clock = clock.trim();
+    if (mounted) setState(() {});
+  }
+
+  /// Sends [lines] in turn and says how the last one went under [part]. True when all were taken.
+  Future<bool> _send(String part, List<String> lines) async {
+    setState(() {
+      _busy.add(part);
+      _notes.remove(part);
+    });
+    String? reply;
+    for (final line in lines) {
+      reply = await _ask(line);
+      if (reply == null || _refused(reply)) break;
+    }
+    if (!mounted) return false;
+    final ok = reply != null && !_refused(reply);
+    setState(() {
+      _busy.remove(part);
+      _notes[part] = reply == null ? strings.ctlNoAnswer : (ok ? strings.ctlSaved : strings.ctlRefused(reply.trim()));
+    });
+    return ok;
+  }
+
+  static bool _refused(String reply) {
+    final r = reply.trim().toLowerCase();
+    return r.startsWith('err') || r.startsWith('(err') || r.startsWith('error') || r.startsWith('unknown');
+  }
+
+  Future<void> _saveName(String name) async {
+    if (await _send('name', ['set name ${name.trim()}'])) setState(() => _name.text = _savedName = name.trim());
+  }
+
+  Future<void> _changePassword() async {
+    final done = await showSheet<bool>(
+      context,
+      (sheet) => PasswordSheet(app: widget.app, contact: widget.contact),
+      tall: true,
+    );
+    if (mounted && done == true) setState(() => _notes['password'] = strings.ctlPasswordDone);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = StafettColors.of(context);
+    final body = StafettType.body.copyWith(color: colors.ink);
+    final muted = StafettType.meta.copyWith(color: colors.inkMuted);
+    final saved = _savedName;
+    final suggestion = saved == null || followsNamePattern(saved) ? null : suggestedName(saved, _homeRegion);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Heading(strings.ctlName),
+        _field('name', _name),
+        if (saved != null && !followsNamePattern(saved)) ...[
+          const SizedBox(height: Space.s),
+          Text(
+            suggestion == null ? strings.ctlNamePattern : '${strings.ctlNamePattern} ${strings.ctlNameSuggest(suggestion)}',
+            key: const Key('ctl-name-pattern'),
+            style: body,
+          ),
+          if (suggestion != null) ...[
+            const SizedBox(height: Space.s),
+            OutlinedButton(
+              key: const Key('ctl-name-use'),
+              onPressed: _busy.contains('name') ? null : () => _saveName(suggestion),
+              child: Text(strings.ctlNameUse(suggestion)),
+            ),
+            Text(strings.ctlNameOnlySuggestion, style: muted),
+          ],
+        ],
+        _saveButton('name', () => _saveName(_name.text), enabled: _name.text.trim().isNotEmpty && _name.text.trim() != saved),
+        _note('name'),
+        _Heading(strings.ctlPosition),
+        Text(strings.ctlPositionWhy, style: muted),
+        const SizedBox(height: Space.s),
+        Row(
+          children: [
+            Expanded(child: _field('lat', _lat, hint: strings.ctlLatitude, number: true)),
+            const SizedBox(width: Space.s),
+            Expanded(child: _field('lon', _lon, hint: strings.ctlLongitude, number: true)),
+          ],
+        ),
+        _saveButton('position', () => _send('position', ['set lat ${_lat.text.trim()}', 'set lon ${_lon.text.trim()}']),
+            enabled: double.tryParse(_lat.text.trim()) != null && double.tryParse(_lon.text.trim()) != null),
+        _note('position'),
+        _Heading(strings.ctlRegions),
+        Text(strings.ctlRegionsWhy, style: muted),
+        const SizedBox(height: Space.s),
+        Text(strings.ctlHome, style: StafettType.metaBold.copyWith(color: colors.inkMuted)),
+        _field('home', _home),
+        const SizedBox(height: Space.s),
+        Text(strings.ctlDefault, style: StafettType.metaBold.copyWith(color: colors.inkMuted)),
+        _field('default', _default),
+        Text(strings.ctlDefaultWhy, style: muted),
+        _saveButton('regions', () async {
+          final home = _home.text.trim().toLowerCase();
+          final fallback = _default.text.trim().toLowerCase();
+          if (await _send('regions', [
+            if (home.isNotEmpty) 'region home $home',
+            'region default ${fallback.isEmpty ? '<null>' : fallback}',
+            'region save',
+          ])) {
+            setState(() => _homeRegion = home);
+          }
+        }),
+        _note('regions'),
+        _Heading(strings.ctlAdvert),
+        DropdownButton<int>(
+          key: const Key('ctl-advert'),
+          isExpanded: true,
+          value: _advert,
+          items: [
+            for (final hours in {...advertHours, ?_advert})
+              DropdownMenuItem(value: hours, child: Text(hours == 0 ? strings.ctlAdvertOff : strings.ctlAdvertEvery(hours), style: body)),
+          ],
+          onChanged: _busy.contains('advert')
+              ? null
+              : (hours) async {
+                  if (hours == null || hours == _advert) return;
+                  if (await _send('advert', ['set flood.advert.interval $hours'])) setState(() => _advert = hours);
+                },
+        ),
+        Text(strings.ctlAdvertWhy, style: muted),
+        _note('advert'),
+        _Heading(strings.ctlPassword),
+        Text(_kept ? strings.ctlPasswordKept : strings.ctlPasswordNotKept, style: muted),
+        const SizedBox(height: Space.s),
+        OutlinedButton(key: const Key('ctl-password'), onPressed: _changePassword, child: Text(strings.ctlPasswordChange)),
+        _note('password'),
+        _Heading(strings.ctlActions),
+        _action('restart', strings.ctlRestart, strings.ctlRestartWhy, ['reboot']),
+        _action('advert-now', strings.ctlAdvertNow, strings.ctlAdvertNowWhy, ['advert.zerohop']),
+        _action(
+          'clock',
+          strings.ctlClock,
+          _clock == null ? null : strings.ctlClockWhy(_clock!),
+          ['time ${widget.now().millisecondsSinceEpoch ~/ 1000}'],
+        ),
+        const SizedBox(height: Space.m),
+        OwnerAdvanced(app: widget.app, contact: widget.contact),
+      ],
+    );
+  }
+
+  Widget _field(String part, TextEditingController controller, {String? hint, bool number = false}) => TextField(
+    key: Key('ctl-$part'),
+    controller: controller,
+    keyboardType: number ? const TextInputType.numberWithOptions(signed: true, decimal: true) : TextInputType.text,
+    style: StafettType.body.copyWith(color: StafettColors.of(context).ink),
+    onChanged: (_) => setState(() {}),
+    decoration: InputDecoration(hintText: hint),
+  );
+
+  Widget _saveButton(String part, VoidCallback onSave, {bool enabled = true}) => Align(
+    alignment: Alignment.centerLeft,
+    child: TextButton(
+      key: Key('ctl-$part-save'),
+      onPressed: enabled && !_busy.contains(part) ? onSave : null,
+      child: Text(strings.ctlSave),
+    ),
+  );
+
+  Widget _note(String part) {
+    final note = _notes[part];
+    if (note == null) return const SizedBox.shrink();
+    final colors = StafettColors.of(context);
+    final good = note == strings.ctlSaved || note == strings.ctlDone || note == strings.ctlPasswordDone;
+    return Text(
+      note,
+      key: Key('ctl-$part-note'),
+      style: (good ? StafettType.meta : StafettType.metaBold).copyWith(color: good ? colors.inkMuted : colors.warning),
+    );
+  }
+
+  Widget _action(String part, String title, String? why, List<String> lines) {
+    final colors = StafettColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Space.s),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          OutlinedButton(
+            key: Key('ctl-$part'),
+            onPressed: _busy.contains(part)
+                ? null
+                : () async {
+                    if (await _send(part, lines)) setState(() => _notes[part] = strings.ctlDone);
+                  },
+            child: Text(title),
+          ),
+          if (why != null) Text(why, style: StafettType.meta.copyWith(color: colors.inkMuted)),
+          _note(part),
+        ],
+      ),
+    );
+  }
+}
+
+class _Heading extends StatelessWidget {
+  const _Heading(this.words);
+
+  final String words;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: Space.l, bottom: Space.s),
+      child: Semantics(header: true, child: Text(words, style: StafettType.title.copyWith(color: StafettColors.of(context).ink))),
+    );
+  }
+}
+
+/// "Change the admin password" (mockup 12): the new one twice, at most 15 characters (the firmware
+/// keeps 16 bytes with the zero). It is sent as `password <new>`; the phone keeps it, in place of a
+/// remembered one, only after the repeater answers "password now: ...". A password the phone did
+/// not remember stays not remembered.
+class PasswordSheet extends StatefulWidget {
+  const PasswordSheet({super.key, required this.app, required this.contact});
+
+  static const int longest = 15;
+
+  final AppState app;
+  final Contact contact;
+
+  @override
+  State<PasswordSheet> createState() => _PasswordSheetState();
+}
+
+class _PasswordSheetState extends State<PasswordSheet> {
+  final TextEditingController _new = TextEditingController();
+  final TextEditingController _again = TextEditingController();
+  bool _busy = false;
+  String? _problem;
+
+  @override
+  void dispose() {
+    _new.dispose();
+    _again.dispose();
+    super.dispose();
+  }
+
+  Future<void> _change() async {
+    final password = _new.text;
+    setState(() {
+      _busy = true;
+      _problem = null;
+    });
+    final reply = await widget.app.remote.command(widget.contact, 'password $password');
+    final took = reply != null && reply.trim().startsWith('password now:');
+    if (took) {
+      final name = adminPasswordName(widget.contact);
+      if (await widget.app.secrets.read(name) != null) await widget.app.secrets.write(name, password);
+    }
+    if (!mounted) return;
+    if (took) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _problem = reply == null ? strings.ctlNoAnswer : strings.ctlRefused(reply.trim());
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = StafettColors.of(context);
+    final body = StafettType.body.copyWith(color: colors.ink);
+    final muted = StafettType.meta.copyWith(color: colors.inkMuted);
+    final differ = _again.text.isNotEmpty && _again.text != _new.text;
+    final ready = _new.text.isNotEmpty && _new.text.length <= PasswordSheet.longest && _again.text == _new.text;
+    return SafeArea(
+      top: false,
+      minimum: EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, Space.m + MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(strings.ctlPasswordChange, style: StafettType.bodyBold.copyWith(color: colors.ink)),
+            const SizedBox(height: Space.s),
+            Text(strings.ctlPasswordWhy(widget.contact.name), style: body),
+            const SizedBox(height: Space.m),
+            TextField(
+              key: const Key('password-new'),
+              controller: _new,
+              obscureText: true,
+              maxLength: PasswordSheet.longest,
+              style: body,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(hintText: strings.ctlPasswordNew, counterText: ''),
+            ),
+            const SizedBox(height: Space.s),
+            TextField(
+              key: const Key('password-again'),
+              controller: _again,
+              obscureText: true,
+              maxLength: PasswordSheet.longest,
+              style: body,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(hintText: strings.ctlPasswordAgain, counterText: ''),
+            ),
+            if (differ) Text(strings.ctlPasswordDiffer, key: const Key('password-differ'), style: StafettType.metaBold.copyWith(color: colors.warning)),
+            const SizedBox(height: Space.s),
+            Text(strings.ctlPasswordKeptAfter, style: muted),
+            if (_problem != null) ...[
+              const SizedBox(height: Space.s),
+              Text(_problem!, key: const Key('password-problem'), style: StafettType.metaBold.copyWith(color: colors.warning)),
+            ],
+            const SizedBox(height: Space.m),
+            FilledButton(key: const Key('password-change'), onPressed: ready && !_busy ? _change : null, child: Text(strings.ctlPasswordButton)),
+            TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(strings.cancel)),
+          ],
+        ),
+      ),
+    );
+  }
+}

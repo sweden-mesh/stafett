@@ -31,6 +31,7 @@ StatusWords statusWords(AppStatus status) {
       return StatusWords(strings.statusConnected(status.repeatersHeard));
     case LinkState.off:
       return switch (status.fault) {
+        null when status.heldByYou => StatusWords(strings.statusHeldByYou),
         null => StatusWords(strings.statusNotConnected),
         LinkFault.bluetoothOff => StatusWords(strings.statusBluetoothOff, isFault: true),
         LinkFault.staleBond || LinkFault.pairingRefused => StatusWords(strings.statusPairingLost, isFault: true),
@@ -122,7 +123,7 @@ HeaderWords headerWords(AppStatus status, {required bool hasRadio, bool canPair 
         LinkFault.permissionMissing => strings.headNotAllowed,
         LinkFault.outOfRange || LinkFault.radioGone || LinkFault.other => '',
       };
-      if (needed == null) return HeaderWords(strings.headNotConnected, tap: tap);
+      if (needed == null) return HeaderWords(status.heldByYou ? strings.headHeldByYou : strings.headNotConnected, tap: tap);
       if (needed.isEmpty) return HeaderWords(strings.headOutOfReach, isFault: true, tap: tap);
       return HeaderWords(needed, more: canOpenRadio ? strings.headTapToFix : null, isFault: true, tap: tap);
   }

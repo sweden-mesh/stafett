@@ -15,6 +15,7 @@ import '../../firstrun/phone_permissions.dart';
 import '../../link/chosen_link.dart';
 import '../../link/link.dart';
 import '../../radio/contact_tidy.dart';
+import '../../report/outside.dart';
 import '../../radio/preset.dart';
 import '../../radio/preset_table.dart';
 import '../../radio/radio_exception.dart';
@@ -28,7 +29,9 @@ import '../widgets/delivery_mark.dart';
 import '../widgets/fold.dart';
 import '../widgets/rebuild_on.dart';
 import '../widgets/sender_picture.dart';
+import '../widgets/swipe_back.dart';
 import '../widgets/update_offer.dart';
+import 'about_screen.dart';
 
 part 'my_radio_lou.dart';
 
@@ -83,6 +86,9 @@ class MyRadioScreen extends StatefulWidget {
     this.permissions,
     required this.onSearch,
     required this.onUseAnother,
+    this.onDisconnect,
+    this.onConnect,
+    this.outside,
     this.updates,
   });
 
@@ -103,6 +109,16 @@ class MyRadioScreen extends StatefulWidget {
 
   /// Disconnects, forgets the remembered radio and opens the pairing.
   final Future<void> Function() onUseAnother;
+
+  /// "Disconnect": lets go of the radio and stops every try to reconnect, until [onConnect]. Null
+  /// where there is none: no button is shown.
+  final Future<void> Function()? onDisconnect;
+
+  /// "Connect", for a radio the person disconnected.
+  final Future<void> Function()? onConnect;
+
+  /// The phone's browser, for the links on "About Stafett". Null where there is none.
+  final Outside? outside;
 
   /// A newer beta, looked for every time this screen opens and offered under the version line. Null
   /// where there is none.
@@ -228,6 +244,18 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     });
   }
 
+  Future<void> _disconnect() async {
+    setState(() => _busy = true);
+    await widget.onDisconnect!();
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _connect() async {
+    setState(() => _busy = true);
+    await widget.onConnect!();
+    if (mounted) setState(() => _busy = false);
+  }
+
   Future<void> _forget() async {
     setState(() => _busy = true);
     await widget.onUseAnother();
@@ -320,7 +348,12 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
             ),
           ..._areaParts(colors, body, checkPreset(info, widget.countryCode, repeatersHeard: status.repeatersHeard, table: presetTable)),
         ],
-        if (status.link == LinkState.off && !_forgetting)
+        if (status.link == LinkState.off && status.heldByYou && widget.onConnect != null && !_forgetting)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, 0),
+            child: FilledButton(key: const Key('connect'), onPressed: _busy ? null : _connect, child: Text(strings.connectRadio)),
+          )
+        else if (status.link == LinkState.off && !_forgetting)
           Padding(
             padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, 0),
             child: OutlinedButton(onPressed: widget.onSearch, child: Text(strings.searchForRadios)),
@@ -328,6 +361,9 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
         if (widget.service != null || _mayNotify == false) ..._backgroundParts(colors, body),
         if (info != null && _app.louSettings != null) LouSection(settings: _app.louSettings!, part: LouPart.plain),
         const SizedBox(height: Space.s),
+        // Beside "Use another radio": both let go of the radio, and this one keeps it remembered.
+        if (status.link != LinkState.off && widget.onDisconnect != null && !_forgetting)
+          _Link(strings.disconnectRadio, key: const Key('disconnect'), onTap: _busy ? null : _disconnect),
         ..._forgetParts(body),
         if (info != null) ...[
           const SizedBox(height: Space.s),
@@ -349,6 +385,13 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
             ..._aboutParts(RadioParameters.of(info), device?.model, device?.version, kept),
           ],
         ],
+        _Link(
+          strings.aboutApp,
+          key: const Key('about-app'),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => SwipeBack(child: AboutScreen(outside: widget.outside))),
+          ),
+        ),
         // The version last, under "Advanced", where chat apps keep theirs.
         Padding(
           padding: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, 0),
@@ -803,7 +846,7 @@ class _Link extends StatelessWidget {
   const _Link(this.words, {super.key, required this.onTap});
 
   final String words;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {

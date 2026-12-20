@@ -8,7 +8,9 @@ import 'package:sqflite/sqflite.dart';
 import 'src/app/group_links.dart';
 import 'src/app/app_state.dart';
 import 'src/app/app_update.dart';
+import 'src/app/national_guidelines.dart';
 import 'src/app/phone/phone_installer.dart';
+import 'src/app/phone/phone_secrets.dart';
 import 'src/background/background.dart';
 import 'src/background/phone/phone_notifier.dart';
 import 'src/background/phone/widgets_lifecycle.dart';
@@ -70,7 +72,14 @@ Future<void> _start() async {
   final country = await PhoneCountry(store).find(PlatformDispatcher.instance.locale);
   // The radio settings usual in each country: a reviewed file in the APK, updated with each release.
   presetTable = PresetTable.parse(await rootBundle.loadString('assets/presets.json'));
-  final opened = app = await AppState.open(link, store, countryCode: country, lifecycle: WidgetsLifecycle());
+  final opened = app = await AppState.open(
+    link,
+    store,
+    countryCode: country,
+    lifecycle: WidgetsLifecycle(),
+    secrets: PhoneSecrets(),
+  );
+  opened.guidelines = NationalGuidelines(HttpUpdateWeb());
   final background = await Background.start(opened, link, PhoneNotifier());
   // A private group's link, from a QR code read by the phone's camera or tapped in another app:
   // heard before the app's own widgets, and the one the app was started with is taken here.

@@ -664,7 +664,10 @@ void main() {
 
   group('the inbox', () {
     /// A radio with [queue] waiting; each "next message" takes one, then "no more messages".
-    Future<(ScriptedLink, Inbox, List<IncomingMessage>, List<List<int>>)> inboxWith(List<List<int>> waiting) async {
+    Future<(ScriptedLink, Inbox, List<IncomingMessage>, List<List<int>>)> inboxWith(
+      List<List<int>> waiting, {
+      void Function(String text)? onCli,
+    }) async {
       final queue = [...waiting];
       final link = ScriptedLink();
       final start = radio();
@@ -674,6 +677,7 @@ void main() {
       final inbox = Inbox(session);
       final got = <IncomingMessage>[];
       inbox.messages.listen(got.add);
+      if (onCli != null) inbox.cliReplies.listen((m) => onCli(m.text));
       await session.start();
       await pumpEventQueue();
       return (link, inbox, got, queue);
@@ -721,8 +725,17 @@ void main() {
         channelMessageFrame(text: 'Ada: sist'),
       ]);
       expect(got.map((m) => m.text), ['vanlig', 'sist']);
-      expect(inbox.dropped, 4);
+      // A direct CLI data message is a repeater's answer: it goes to cliReplies, not counted.
+      expect(inbox.dropped, 3);
       expect(inbox.malformed, 0);
+    });
+
+    test('a direct message of the CLI data type goes out on cliReplies only', () async {
+      final replies = <String>[];
+      final (_, inbox, got, _) = await inboxWith([directFrame(type: 1, text: 'cli svar'), directFrame(text: 'vanlig')], onCli: replies.add);
+      expect(got.map((m) => m.text), ['vanlig']);
+      expect(replies, ['cli svar']);
+      expect(inbox.dropped, 0);
     });
 
     test('counts a message frame too short to read, and goes on to the next', () async {

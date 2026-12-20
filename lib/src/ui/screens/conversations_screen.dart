@@ -10,6 +10,7 @@ import '../../app/nothing_heard.dart';
 import '../../background/message_notices.dart';
 import '../../firstrun/nearby_hello.dart';
 import '../../radio/channel_list.dart';
+import '../../radio/contact.dart';
 import '../../radio/outbox.dart';
 import '../../report/outside.dart';
 import '../../report/reports.dart';
@@ -25,6 +26,8 @@ import '../widgets/sheet.dart';
 import '../widgets/update_offer.dart';
 import 'chat_screen.dart';
 import 'new_chat_screen.dart';
+import 'repeater_screen.dart';
+import 'repeaters_list.dart';
 import 'report_screen.dart';
 import 'ticks_screen.dart';
 import '../widgets/swipe_back.dart';
@@ -148,7 +151,8 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   bool _searching = false;
   final TextEditingController _search = TextEditingController();
 
-  /// The tab in view: 0 the groups, 1 the chats with people. The two are never mixed in one list.
+  /// The tab in view: 0 the groups, 1 the chats with people, 2 the repeaters. They are never mixed
+  /// in one list.
   /// The app always opens on the groups, where a newcomer's first message goes.
   int _tab = 0;
   final PageController _pages = PageController();
@@ -310,7 +314,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     ];
     final shown = [
       for (final row in found)
-        if (row.conversation.id.isChannel == groups) row,
+        if (row.conversation.id.isChannel == groups && (groups || !_notAPerson(row.conversation.id))) row,
     ];
     if (tabRows.isEmpty) {
       if (!groups) {
@@ -363,6 +367,32 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         onTap: () => _open(shown[i].conversation),
         onHold: () => _hold(shown[i].conversation),
       ),
+    );
+  }
+
+  /// A chat with a contact that is no person's chat radio: a room or a repeater. Those are in the
+  /// Repeaters tab, and People lists people only.
+  bool _notAPerson(ConversationId id) {
+    for (final contact in widget.app.contacts.contacts) {
+      if (contact.type != ContactType.chat && ConversationId.contact(contact) == id) return true;
+    }
+    return false;
+  }
+
+  /// The Repeaters tab, which follows the radio's contacts rather than the chats.
+  Widget _repeaters() => RebuildOn(
+    streams: [widget.app.contacts.changed],
+    builder: (context) => RepeatersList(
+      contacts: widget.app.contacts.contacts,
+      typed: _searching ? _search.text : '',
+      now: widget.now(),
+      onTap: _openRepeater,
+    ),
+  );
+
+  void _openRepeater(Contact contact) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => SwipeBack(child: RepeaterScreen(app: widget.app, contact: contact, now: widget.now))),
     );
   }
 
@@ -516,8 +546,10 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                         onOpenRadio: widget.onOpenRadio,
                         menu: _menu(),
                         band: _band(words),
-                        // Nothing to find until there is a chat.
-                        onSearch: rows == null || rows.isEmpty ? null : () => setState(() => _searching = true),
+                        // Nothing to find until there is a chat, or on the Repeaters tab a repeater.
+                        onSearch: rows == null || (_tab == 2 ? widget.app.contacts.contacts.every((c) => !isListedAsRepeater(c)) : rows.isEmpty)
+                            ? null
+                            : () => setState(() => _searching = true),
                         search: _searching ? _search : null,
                         onSearchChanged: () => setState(() {}),
                         onSearchClosed: _closeSearch,
@@ -539,6 +571,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                               children: [
                                 _list(rows, found!, groups: true),
                                 _list(rows, found, groups: false),
+                                _repeaters(),
                               ],
                             ),
                     ),
@@ -552,19 +585,21 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 unread: [
                   for (final groups in [true, false])
                     rows.any((row) => row.conversation.id.isChannel == groups && row.conversation.unread > 0 && !row.conversation.muted),
+                  false,
                 ],
                 onTab: _showTab,
               ),
         // The button is there at once: nothing grows into place.
         floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
-        floatingActionButton: widget.hasRadio ? _NewChatButton(onPressed: _newChat) : null,
+        // A repeater is added by the radio when it hears one: no button on that tab.
+        floatingActionButton: widget.hasRadio && _tab != 2 ? _NewChatButton(onPressed: _newChat) : null,
         ),
       ),
     );
   }
 }
 
-/// The two tabs at the foot of the list: "Groups" and "People". The one in view has its picture on
+/// The three tabs at the foot of the list: "Groups", "People" and "Repeaters". The one in view has its picture on
 /// a pill in the accent and its name in bold. A tab with a new message in a chat that is not muted
 /// has a dot at its picture, so that a message in the other list is not missed.
 class _Tabs extends StatelessWidget {
@@ -581,8 +616,8 @@ class _Tabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = StafettColors.of(context);
-    final names = [strings.tabGroups, strings.tabPeople];
-    const pictures = [Icons.group, Icons.person];
+    final names = [strings.tabGroups, strings.tabPeople, strings.tabRepeaters];
+    const pictures = [Icons.group, Icons.person, Icons.cell_tower];
     return DecoratedBox(
       key: const Key('tabs'),
       decoration: BoxDecoration(
@@ -593,7 +628,7 @@ class _Tabs extends StatelessWidget {
         top: false,
         child: Row(
           children: [
-            for (final i in [0, 1])
+            for (final i in [0, 1, 2])
               Expanded(
                 child: Semantics(
                   container: true,

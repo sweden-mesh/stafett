@@ -223,6 +223,7 @@ class Rig {
     String? country = 'SE',
     bool advert = false,
     KeptRadio? kept,
+    bool heldByYou = false,
     AppLifecycle lifecycle = const AlwaysInFront(),
     void Function(SetupRadio radio)? setUp,
   }) async {
@@ -234,6 +235,7 @@ class Rig {
       await rig.store.saveKeptRadio(kept);
       await rig.link.choose(rig.radios.linkFor(kept));
     }
+    if (heldByYou) await rig.store.putSetting(AppState.heldKey, 'on');
     rig.app = await AppState.open(
       rig.link,
       rig.store,

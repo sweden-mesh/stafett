@@ -62,8 +62,13 @@ class Radio {
   /// The keys' first bytes of the contacts the app took away (command 15).
   final List<int> removed = [];
 
+  /// Answers first, when set and it gives an answer: a repeater out on the mesh, for one.
+  Iterable<List<int>>? Function(Uint8List)? before;
+
   Iterable<List<int>> answer(Uint8List f) {
     if (silent) return const [];
+    final first = before?.call(f);
+    if (first != null) return first;
     return switch (f[0]) {
       cmdDeviceQuery => [deviceInfoFrame(halfContacts: room ~/ 2, version: version)],
       cmdGetContacts => contactsAnswer ?? contactList(contacts),

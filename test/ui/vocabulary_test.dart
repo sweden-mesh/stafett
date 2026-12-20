@@ -75,6 +75,10 @@ String withoutThePhonesWords(String sentence) => sentence
     .replaceAll('Nearby devices', '')
     .replaceAll('Forget or Unpair', '');
 
+/// The Repeaters tab and remote control (NEWCOMER-APP-27): read by a repeater's owner, who knows the
+/// radio words, so the words kept from everyone else are let in there, and there only.
+bool forOwners(Part part) => part.head.contains('Repeaters tab and remote control');
+
 void main() {
   final parts = partsOf(File('lib/l10n/app_en.arb').readAsStringSync());
 
@@ -88,6 +92,11 @@ void main() {
     expect(all, contains('Region'));
   });
 
+  test('the part for repeater owners is there, and is the one part the radio words are let into', () {
+    expect(parts.where(forOwners), hasLength(1));
+    expect(parts.where(forOwners).single.sentences, contains('Repeaters'));
+  });
+
   test('no sentence anywhere has a radio person\'s word, or a second word for the same thing', () {
     // The radio is "radio", a channel is a "group", a repeater is a "radio nearby that passes
     // messages on", a contact is a "person", and what the person does to a radio is "connect".
@@ -96,6 +105,7 @@ void main() {
       'pair', 'device', 'android', 'bond', 'gatt', 'lora', 'packet', 'peer',
     ];
     for (final part in parts) {
+      if (forOwners(part)) continue;
       for (final sentence in part.sentences) {
         final said = withoutThePhonesWords(sentence).toLowerCase();
         for (final word in never) {
@@ -110,6 +120,7 @@ void main() {
   test('"region" is said in the Advanced part and a group\'s region only, and "firmware" in About this radio only', () {
     expect(parts.where((part) => part.head.contains('Region for this group')), hasLength(1));
     for (final part in parts) {
+      if (forOwners(part)) continue;
       for (final sentence in part.sentences) {
         final said = sentence.toLowerCase();
         if (!part.head.contains('Advanced') && !part.head.contains('Region for this group')) {
@@ -126,7 +137,7 @@ void main() {
   // inside "Advanced" now (a widget test holds it there), so its words are off the normal screens.
   test('"model", "radio settings" and the public key are said in About this radio and Advanced only', () {
     for (final part in parts) {
-      if (part.head.contains('About this radio') || part.head.contains('Advanced')) continue;
+      if (part.head.contains('About this radio') || part.head.contains('Advanced') || forOwners(part)) continue;
       for (final sentence in part.sentences) {
         final said = sentence.toLowerCase();
         for (final word in ['model', 'radio settings', 'public key', 'public address']) {

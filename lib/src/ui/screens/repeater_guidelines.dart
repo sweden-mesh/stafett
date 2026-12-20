@@ -1,0 +1,325 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import '../../app/app_state.dart';
+import '../../app/national_guidelines.dart';
+import '../../radio/contact.dart';
+import '../../radio/preset.dart';
+import '../strings.dart';
+import '../theme/stafett_theme.dart';
+import 'repeater_advanced.dart' show radioIn;
+import 'repeater_controls.dart' show getValue, regionIn;
+
+/// The owner's card held against the national guidelines (mockups 16-19): a line that counts the
+/// faults and the advice, the date of the rule set, then per setting its value and a mark, with a
+/// Fix that first shows the exact lines it will send. A fix that works only after a restart shows
+/// "Restart needed" with a Restart button; after the restart, one advert to the whole mesh is
+/// offered, and sent only when the owner says so. Shown only when the guidelines could be fetched.
+class GuidelineCheck extends StatefulWidget {
+  const GuidelineCheck({super.key, required this.app, required this.contact, required this.now});
+
+  final AppState app;
+  final Contact contact;
+  final DateTime Function() now;
+
+  @override
+  State<GuidelineCheck> createState() => _GuidelineCheckState();
+}
+
+class _GuidelineCheckState extends State<GuidelineCheck> {
+  Guidelines? _rules;
+  RepeaterSettings? _settings;
+
+  /// When each setting was fixed, by its guidelines name.
+  final Map<String, DateTime> _changed = {};
+
+  /// Fixed settings that wait for a restart.
+  final Set<String> _waiting = {};
+  final Set<String> _busy = {};
+  String? _problem;
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  Future<String?> _ask(String line) => widget.app.remote.command(widget.contact, line);
+
+  Future<void> _start() async {
+    final rules = await widget.app.guidelines.get();
+    if (!mounted || rules == null) return;
+    _rules = rules;
+    Future<String?> read(String line) async {
+      final answer = await _ask(line);
+      return mounted ? answer : null;
+    }
+
+    final radio = await read('get radio');
+    final mode = await read('get path.hash.mode');
+    final fallback = await read('region default');
+    final hops = await read('get flood.max.unscoped');
+    if (!mounted) return;
+    setState(() {
+      _settings = RepeaterSettings(
+        radio: radio == null ? null : radioIn(radio),
+        pathHashMode: mode != null && mode.startsWith('> ') ? int.tryParse(getValue(mode)) : null,
+        hasDefaultRegion: fallback != null && fallback.contains(' scope is '),
+        defaultRegion: fallback == null ? null : regionIn(fallback),
+        floodMaxUnscoped: hops != null && hops.startsWith('> ') ? int.tryParse(getValue(hops)) : null,
+      );
+    });
+  }
+
+  String _label(String setting) => switch (setting) {
+    'path_hash_mode' => strings.advPathHash,
+    'default_region' => strings.glDefaultRegion,
+    'flood_max_unscoped' => strings.advFloodMaxUnscoped,
+    _ => strings.advPreset,
+  };
+
+  String _key(String setting) => switch (setting) {
+    'path_hash_mode' => 'path.hash.mode',
+    'default_region' => 'region default',
+    'flood_max_unscoped' => 'flood.max.unscoped',
+    _ => 'radio',
+  };
+
+  String _radioWords(RadioParameters radio) => radio == europeNarrow ? strings.advPresetEuNarrow : '$radio';
+
+  String _value(String setting, RepeaterSettings s) => switch (setting) {
+    'path_hash_mode' => strings.glPathHashBytes(s.pathHashMode! + 1),
+    'default_region' => s.defaultRegion ?? strings.glNone,
+    'flood_max_unscoped' => '${s.floodMaxUnscoped}',
+    _ => _radioWords(s.radio!),
+  };
+
+  String _national(String setting, Guidelines rules) => switch (setting) {
+    'path_hash_mode' => strings.glPathHashBytes(rules.pathHashMode + 1),
+    'default_region' => rules.defaultRegion,
+    'flood_max_unscoped' => strings.glHops(rules.floodMaxUnscoped),
+    _ => rules.radioName.isNotEmpty ? rules.radioName : '${rules.radio}',
+  };
+
+  /// The settings as they are after [finding]'s fix was taken.
+  RepeaterSettings _fixed(RepeaterSettings s, Guidelines rules, String setting) => RepeaterSettings(
+    radio: s.radio,
+    pathHashMode: setting == 'path_hash_mode' ? rules.pathHashMode : s.pathHashMode,
+    hasDefaultRegion: s.hasDefaultRegion,
+    defaultRegion: setting == 'default_region' ? rules.defaultRegion : s.defaultRegion,
+    floodMaxUnscoped: setting == 'flood_max_unscoped' ? rules.floodMaxUnscoped : s.floodMaxUnscoped,
+  );
+
+  Future<void> _fix(Finding finding) async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        final colors = StafettColors.of(context);
+        return AlertDialog(
+          key: const Key('gl-fix-preview'),
+          title: Text(strings.glFixTitle(_label(finding.setting).toLowerCase())),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(strings.glFixSends(widget.contact.name)),
+              const SizedBox(height: Space.s),
+              for (final line in finding.fix)
+                Text(line, style: StafettType.body.copyWith(color: colors.ink, fontFamily: StafettType.mono)),
+              if (finding.restart) ...[const SizedBox(height: Space.s), Text(strings.glFixRestart)],
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(strings.cancel)),
+            FilledButton(key: const Key('gl-send-it'), onPressed: () => Navigator.of(context).pop(true), child: Text(strings.glSendIt)),
+          ],
+        );
+      },
+    );
+    if (sure != true || !mounted) return;
+    setState(() {
+      _busy.add(finding.setting);
+      _problem = null;
+    });
+    String? reply;
+    for (final line in finding.fix) {
+      reply = await _ask(line);
+      if (reply == null || _refused(reply)) break;
+    }
+    if (!mounted) return;
+    final ok = reply != null && !_refused(reply);
+    setState(() {
+      _busy.remove(finding.setting);
+      if (ok) {
+        _settings = _fixed(_settings!, _rules!, finding.setting);
+        _changed[finding.setting] = widget.now();
+        if (finding.restart) _waiting.add(finding.setting);
+      } else {
+        _problem = reply == null ? strings.ctlNoAnswer : strings.ctlRefused(reply.trim());
+      }
+    });
+  }
+
+  static bool _refused(String reply) {
+    final r = reply.trim().toLowerCase();
+    return r.startsWith('err') || r.startsWith('(err') || r.startsWith('error') || r.startsWith('unknown');
+  }
+
+  Future<void> _restart() async {
+    setState(() => _busy.add('restart'));
+    final reply = await _ask('reboot');
+    if (!mounted) return;
+    setState(() {
+      _busy.remove('restart');
+      if (reply == null || _refused(reply)) {
+        _problem = reply == null ? strings.ctlNoAnswer : strings.ctlRefused(reply.trim());
+      } else {
+        _waiting.clear();
+      }
+    });
+    if (reply == null || _refused(reply)) return;
+    final send = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const Key('gl-advert-confirm'),
+        title: Text(strings.glRestarted),
+        content: Text(strings.glAdvertWhy),
+        actions: [
+          TextButton(key: const Key('gl-not-now'), onPressed: () => Navigator.of(context).pop(false), child: Text(strings.glNotNow)),
+          FilledButton(key: const Key('gl-advert'), onPressed: () => Navigator.of(context).pop(true), child: Text(strings.glAdvertSend)),
+        ],
+      ),
+    );
+    // Leaving the question without an answer sends nothing.
+    if (send == true && mounted) await _ask('advert');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rules = _rules;
+    final settings = _settings;
+    if (rules == null || settings == null) return const SizedBox.shrink();
+    final colors = StafettColors.of(context);
+    final muted = StafettType.meta.copyWith(color: colors.inkMuted);
+    final findings = check(rules, settings);
+    final faults = findings.where((f) => f.weight == Weight.fault).length;
+    final advice = findings.where((f) => f.weight == Weight.advice).length;
+    final use24 = MediaQuery.alwaysUse24HourFormatOf(context);
+    return Column(
+      key: const Key('guidelines'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: Space.l),
+          child: Semantics(header: true, child: Text(strings.glTitle, style: StafettType.title.copyWith(color: colors.ink))),
+        ),
+        Text(
+          faults + advice == 0 ? strings.glAllFollow : strings.glCount(faults > 0 && advice > 0 ? 'yes' : 'no', faults, advice),
+          key: const Key('gl-count'),
+          style: StafettType.bodyBold.copyWith(color: faults > 0 ? colors.warning : colors.ink),
+        ),
+        Text(strings.glFrom(DateFormat('d MMM y', 'en').format(rules.generated.toLocal())), style: muted),
+        for (final finding in findings) _row(finding, settings, rules, use24),
+        if (_problem != null) Text(_problem!, key: const Key('gl-problem'), style: StafettType.metaBold.copyWith(color: colors.warning)),
+        if (_waiting.isNotEmpty)
+          Container(
+            key: const Key('gl-restart-bar'),
+            margin: const EdgeInsets.only(top: Space.m),
+            padding: const EdgeInsets.all(Space.m),
+            decoration: BoxDecoration(color: colors.surface, borderRadius: BorderRadius.circular(Shape.bubble)),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(strings.glRestartNeeded, style: StafettType.bodyBold.copyWith(color: colors.ink)),
+                      Text(strings.glRestartWhy(_waiting.length), style: muted),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: Space.s),
+                FilledButton(
+                  key: const Key('gl-restart'),
+                  onPressed: _busy.contains('restart') ? null : _restart,
+                  child: Text(strings.ctlRestart),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _row(Finding finding, RepeaterSettings settings, Guidelines rules, bool use24) {
+    final colors = StafettColors.of(context);
+    final weight = finding.weight;
+    final changed = _changed[finding.setting];
+    final mark = weight == null
+        ? [
+            if (changed != null) strings.glChangedAt(strings.clock(changed, use24Hour: use24)),
+            _waiting.contains(finding.setting) ? strings.glAfterRestart : strings.glFollows,
+          ].join(' ')
+        : (weight == Weight.fault ? strings.glFault : strings.glAdvice)(_national(finding.setting, rules));
+    final markColour = switch (weight) {
+      Weight.fault => colors.warning,
+      Weight.advice => colors.ink,
+      null => colors.inkMuted,
+    };
+    return Padding(
+      key: Key('gl-${finding.setting}'),
+      padding: const EdgeInsets.only(top: Space.m),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_label(finding.setting), style: StafettType.body.copyWith(color: colors.ink)),
+                    Text(_key(finding.setting), style: StafettType.meta.copyWith(color: colors.inkMuted, fontFamily: StafettType.mono)),
+                  ],
+                ),
+              ),
+              Text(_value(finding.setting, settings), style: StafettType.body.copyWith(color: colors.ink)),
+            ],
+          ),
+          const SizedBox(height: Space.xs),
+          Container(
+            padding: weight == null ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: Space.s, vertical: Space.xs),
+            decoration: weight == null
+                ? null
+                : BoxDecoration(
+                    color: weight == Weight.fault ? colors.warning.withValues(alpha: 0.1) : colors.accent.withValues(alpha: 0.25),
+                    borderRadius: BorderRadius.circular(Shape.bubble),
+                  ),
+            child: Row(
+              children: [
+                if (weight != null) ...[
+                  Icon(Icons.error, size: 18, color: weight == Weight.fault ? colors.warning : colors.ink),
+                  const SizedBox(width: Space.xs),
+                ],
+                Expanded(
+                  child: Text(
+                    mark,
+                    key: Key('gl-${finding.setting}-mark'),
+                    style: (weight == null ? StafettType.meta : StafettType.metaBold).copyWith(color: markColour),
+                  ),
+                ),
+                if (weight != null && finding.fix.isNotEmpty)
+                  TextButton(
+                    key: Key('gl-${finding.setting}-fix'),
+                    onPressed: _busy.contains(finding.setting) ? null : () => _fix(finding),
+                    child: Text(strings.glFix),
+                  ),
+              ],
+            ),
+          ),
+          if (weight != null && finding.fix.isEmpty) Text(strings.glRadioUsb, style: StafettType.meta.copyWith(color: colors.inkMuted)),
+        ],
+      ),
+    );
+  }
+}

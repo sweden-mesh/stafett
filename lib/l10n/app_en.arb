@@ -12,6 +12,7 @@
     }
   },
   "headNotConnected": "Not connected",
+  "headHeldByYou": "Disconnected by you",
   "headOutOfReach": "Radio out of reach",
   "headBluetoothOff": "Bluetooth is off",
   "headConnectAgain": "Connect the radio again",
@@ -49,6 +50,7 @@
     }
   },
   "statusNotConnected": "Not connected.",
+  "statusHeldByYou": "Disconnected by you. Stafett does not connect again until you tap Connect.",
   "statusOutOfReach": "Radio out of reach. Trying again.",
   "statusBluetoothOff": "Bluetooth is off.",
   "statusPairingLost": "The radio must be connected again.",
@@ -717,6 +719,14 @@
       }
     }
   },
+  "@@x-part-about-app": "About Stafett, from Settings: who makes it, the promise on personal data, the version, the source and its licence, and support.",
+  "aboutApp": "About Stafett",
+  "aboutMaker": "Made by the_louie",
+  "aboutMakerWords": "I fix things that annoy me, and share the fixes. Stafett is free and open source, and runs on evenings, spare parts and curiosity.",
+  "aboutPrivacy": "No ads, no account, no personal data.",
+  "aboutKofi": "Support on Ko-fi",
+  "aboutLicence": "Free and open source under the MIT License.",
+  "aboutSource": "Source code on GitHub",
   "@@x-part-update": "A newer test version of the app: a band on the list, and a line under the version in Settings. The tap on Update fetches it, checks it, and hands it to the phone, which asks before it installs.",
   "updateAvailable": "Stafett {version} is available",
   "@updateAvailable": {
@@ -761,6 +771,8 @@
   "doPairAgain": "Search for radios and connect it again.",
   "doAllowAgain": "Search for radios, and allow it when the phone asks.",
   "useAnotherRadio": "Use another radio",
+  "disconnectRadio": "Disconnect",
+  "connectRadio": "Connect",
   "forgetWhy": "Stafett then forgets this radio and looks for another. Your chats stay on the phone.",
   "forgetRadio": "Forget this radio",
   "keepRadio": "Keep this radio",
@@ -1039,5 +1051,505 @@
         "type": "int"
       }
     }
-  }
+  },
+  "@@x-part-repeaters": "Repeaters tab and remote control (NEWCOMER-APP-27): the third tab, a repeater's card, and what its owner can do over the mesh. Its reader for the controls is a repeater's owner, who knows the radio words: this part alone may say repeater, mesh, advert, flood, node, region, firmware and model (operator 2026-12-20, the reviewed mockups).",
+  "tabRepeaters": "Repeaters",
+  "labelRoom": "room",
+  "labelSensor": "sensor",
+  "routeDirect": "Direct · your radio hears it",
+  "routeThrough": "{count, plural, =1{Through 1 radio} other{Through {count} radios}}",
+  "@routeThrough": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "routeUnknown": "Way not known yet",
+  "emptyRepeaters": "No repeaters yet. Your radio lists each one it hears.",
+  "kindRepeater": "Repeater",
+  "kindRoom": "Room server",
+  "kindSensor": "Sensor",
+  "cardKindHeard": "{kind} · {heard}",
+  "@cardKindHeard": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      },
+      "heard": {
+        "type": "String"
+      }
+    }
+  },
+  "loginAsOwner": "Log in as owner",
+  "loggingIn": "Logging in",
+  "cardWhere": "Where it is",
+  "cardNoPosition": "No position shared",
+  "cardWay": "The way to it",
+  "cardWayDirect": "Direct: your radio hears it",
+  "cardAddress": "Its address",
+  "cardOwnerOnly": "Only its owner can log in, with the repeater's admin password. Everyone else sees what is on this card.",
+  "cardRoomWhy": "A room server keeps messages for those who log in to it. Reading and writing in a room is not in Stafett yet. Its owner can log in and set it up as for a repeater.",
+  "loginTitle": "Log in to {name}",
+  "@loginTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "loginWhy": "Type the repeater's admin password. It goes to the repeater over the mesh, encrypted, and nobody else can read it.",
+  "loginPassword": "Admin password",
+  "loginShow": "Show the password",
+  "loginHide": "Hide the password",
+  "loginRemember": "Remember it on this phone",
+  "loginRememberWhy": "Kept encrypted on this phone only. Never in backups or reports.",
+  "loginButton": "Log in",
+  "loginWrong": "Wrong password.",
+  "loginWrongTyped": "The repeater refused it. Check the password and try again.",
+  "loginWrongKept": "The repeater refused the password this phone remembers. Someone may have changed it.",
+  "loginForgetWhy": "Forgetting removes it from this phone only. The repeater is not changed.",
+  "loginForget": "Forget it and type the new one",
+  "loginTryAgain": "Try again",
+  "loginNoAnswer": "No answer from the repeater. It may be out of reach: try again in a minute.",
+  "ownerLoggedIn": "You are logged in as owner",
+  "ownerFirmware": "Firmware {version}",
+  "@ownerFirmware": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "statusTitle": "Status",
+  "statusRefresh": "Refresh",
+  "statusReading": "Reading",
+  "statusReadAt": "Read at {time}, {ago}",
+  "@statusReadAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "ago": {
+        "type": "String"
+      }
+    }
+  },
+  "statusNoAnswer": "No answer at {time}.",
+  "@statusNoAnswer": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "statusLastAnswer": "The last answer, from {time}",
+  "@statusLastAnswer": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "statusBattery": "Battery",
+  "statusRunning": "Running for",
+  "statusAirSent": "Airtime sent",
+  "statusAirHeard": "Airtime heard",
+  "statusNoise": "Noise floor",
+  "statusSignal": "Last heard signal",
+  "statusPacketsHeard": "Packets heard",
+  "statusPacketsSent": "Packets sent",
+  "statusQueue": "Waiting to be sent",
+  "statusErrors": "Errors",
+  "justNow": "just now",
+  "agoWords": "{span} ago",
+  "@agoWords": {
+    "placeholders": {
+      "span": {
+        "type": "String"
+      }
+    }
+  },
+  "spanDays": "{days, plural, =1{1 day} other{{days} days}} {hours} h",
+  "@spanDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "spanHours": "{hours} h {minutes} min",
+  "@spanHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "spanMinutes": "{minutes} min",
+  "@spanMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "neighboursButton": "Neighbours",
+  "neighboursTitle": "Neighbours",
+  "neighboursWhat": "Repeaters {name} hears directly",
+  "@neighboursWhat": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "neighboursReadAt": "Read at {time}, {ago} · strongest first",
+  "@neighboursReadAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "ago": {
+        "type": "String"
+      }
+    }
+  },
+  "neighboursHeard": "Heard {ago}",
+  "@neighboursHeard": {
+    "placeholders": {
+      "ago": {
+        "type": "String"
+      }
+    }
+  },
+  "neighboursFar": "Heard {ago} · further away",
+  "@neighboursFar": {
+    "placeholders": {
+      "ago": {
+        "type": "String"
+      }
+    }
+  },
+  "neighboursUnknown": "Your radio has not heard it · {ago}",
+  "@neighboursUnknown": {
+    "placeholders": {
+      "ago": {
+        "type": "String"
+      }
+    }
+  },
+  "neighboursNone": "It hears no other repeater directly.",
+  "neighboursWhy": "The number is the signal above the noise (SNR) when the repeater last heard each one. Higher is better; below 0 dB still gets through, just less often.",
+  "neighboursNoAnswer": "No answer from the repeater. Try again in a minute.",
+  "ctlName": "Name",
+  "ctlSave": "Save",
+  "ctlSaved": "Saved.",
+  "ctlRefused": "The repeater said: {reply}",
+  "@ctlRefused": {
+    "placeholders": {
+      "reply": {
+        "type": "String"
+      }
+    }
+  },
+  "ctlNoAnswer": "No answer from the repeater. Nothing was changed on this phone.",
+  "ctlNamePattern": "Repeaters in Sweden are named SE-<county>-<place>.",
+  "ctlNameSuggest": "A name that follows it would be {name}.",
+  "@ctlNameSuggest": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "ctlNameUse": "Use {name}",
+  "@ctlNameUse": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "ctlNameOnlySuggestion": "Only a suggestion. The name stays yours until you pick it.",
+  "ctlPosition": "Position",
+  "ctlPositionWhy": "Others see the repeater here on their maps.",
+  "ctlLatitude": "Latitude",
+  "ctlLongitude": "Longitude",
+  "ctlRegions": "Regions",
+  "ctlRegionsWhy": "Which messages the repeater passes on.",
+  "ctlHome": "Home region",
+  "ctlDefault": "Default region",
+  "ctlDefaultWhy": "Used for a message that names no region.",
+  "ctlAdvert": "Advert to the whole mesh",
+  "ctlAdvertOff": "Off",
+  "ctlAdvertEvery": "Every {hours} h",
+  "@ctlAdvertEvery": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "ctlAdvertWhy": "The repeater tells every radio in the mesh that it exists. Each advert costs the whole mesh airtime.",
+  "ctlPassword": "Admin password",
+  "ctlPasswordKept": "Remembered on this phone.",
+  "ctlPasswordNotKept": "Not remembered on this phone.",
+  "ctlPasswordChange": "Change the admin password",
+  "ctlPasswordWhy": "The new password is sent to {name}, encrypted. Anyone who logs in as owner needs it from now on.",
+  "@ctlPasswordWhy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "ctlPasswordNew": "New password, at most 15 characters",
+  "ctlPasswordAgain": "Type it again",
+  "ctlPasswordDiffer": "The two are not the same.",
+  "ctlPasswordKeptAfter": "This phone keeps the new one only after the repeater says it took it.",
+  "ctlPasswordButton": "Change it",
+  "ctlPasswordDone": "The repeater has the new password.",
+  "ctlActions": "Actions",
+  "ctlRestart": "Restart",
+  "ctlRestartWhy": "Off for about 10 seconds. Some changes need it.",
+  "ctlAdvertNow": "Send an advert now",
+  "ctlAdvertNowWhy": "Once, to the radios near it only.",
+  "ctlClock": "Set its clock from the phone",
+  "ctlClockWhy": "Its clock: {clock}.",
+  "@ctlClockWhy": {
+    "placeholders": {
+      "clock": {
+        "type": "String"
+      }
+    }
+  },
+  "ctlDone": "Done.",
+  "advWhat": "Radio, flood limits, and a command line.",
+  "advPreset": "Radio preset",
+  "advPresetEuNarrow": "EU/UK (Narrow)",
+  "advPresetOther": "Its own settings",
+  "advPresetWhy": "{radio}. The whole mesh uses the same.",
+  "@advPresetWhy": {
+    "placeholders": {
+      "radio": {
+        "type": "String"
+      }
+    }
+  },
+  "advTx": "Transmit power",
+  "advTxValue": "{dbm} dBm",
+  "@advTxValue": {
+    "placeholders": {
+      "dbm": {
+        "type": "int"
+      }
+    }
+  },
+  "advTxWhy": "Within the legal limit with your antenna: your job.",
+  "advHops": "How far a message travels, in hops",
+  "advFloodMax": "A message",
+  "advFloodMaxAdvert": "An advert",
+  "advFloodMaxUnscoped": "A message with no region",
+  "advPathHash": "Route mark size",
+  "advPathHash1": "2 bytes",
+  "advPathHash2": "3 bytes",
+  "advPathHashOther": "{bytes} byte",
+  "@advPathHashOther": {
+    "placeholders": {
+      "bytes": {
+        "type": "int"
+      }
+    }
+  },
+  "advPathHashDefault": "default",
+  "advRepeat": "Passes messages on",
+  "advRepeatOffTitle": "Stop passing messages on?",
+  "advRepeatOffWhy": "{name} will stop being a repeater: it hears messages but no longer sends them on. People who reach the mesh only through it lose contact, and paths through it break until the mesh finds other ways. It stays reachable for you as owner.",
+  "@advRepeatOffWhy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "advRepeatOffYes": "Stop passing messages on",
+  "advRepeatKeep": "Keep it on",
+  "advLocalAdvert": "Advert to the radios near it",
+  "advLocalEvery": "Every {hours} h",
+  "@advLocalEvery": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "advOpenCommandLine": "Open the command line",
+  "cliTitle": "Command line",
+  "cliWhy": "For settings without a form. Its private key, erasing it and firmware updates are not offered.",
+  "cliHint": "A command, or a word to search for",
+  "cliSend": "Send",
+  "cliMatching": "Commands with “{query}”",
+  "@cliMatching": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "cliNoAnswer": "No answer.",
+  "cliRefusedKey": "Not sent. Its private key stays on the repeater.",
+  "cliRefusedErase": "Not sent. Erasing is not offered here.",
+  "cliRefusedFirmware": "Not sent. Firmware updates are not offered here.",
+  "cliRefusedPathHash": "Not sent. Route marks are 2 or 3 bytes: path.hash.mode 1 or 2 (2 is the default).",
+  "louTitle": "lou firmware",
+  "louWhat": "{release}. Settings that only lou firmware has.",
+  "@louWhat": {
+    "placeholders": {
+      "release": {
+        "type": "String"
+      }
+    }
+  },
+  "louAutoReply": "Auto-reply",
+  "louAnswersTests": "Answers test messages",
+  "louRegionCode": "Region code",
+  "louAnswersOn": "Answers on {channels}.",
+  "@louAnswersOn": {
+    "placeholders": {
+      "channels": {
+        "type": "String"
+      }
+    }
+  },
+  "louRemote": "Remote control",
+  "louTakesCommands": "Takes signed commands",
+  "louOwnerKey": "Owner key",
+  "louOwnerKeyNone": "None yet",
+  "louOwnerKeyTitle": "Owner key: read only",
+  "louOwnerKeyWhy": "The repeater does not take a new owner key over the mesh, so a stolen login cannot hand it to someone else. Change it over USB.",
+  "louOk": "OK",
+  "louRelay": "Carries your commands on to your other repeaters",
+  "louRelayOff": "Off",
+  "louRelayOwn": "Own",
+  "louRelayAny": "Anyone's",
+  "louAutoScope": "Auto-scope",
+  "louScopeRegion": "Region it says it is in",
+  "louScopeNone": "None",
+  "louBeacon": "Tells radios near it",
+  "louBeaconEvery": "Every {hours} h",
+  "@louBeaconEvery": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "glTitle": "National guidelines",
+  "glAllFollow": "All follow the national guidelines",
+  "glCount": "{faults, plural, =0{} =1{1 fault} other{{faults} faults}}{both, select, yes{, } other{}}{advice, plural, =0{} other{{advice} advice}}",
+  "@glCount": {
+    "placeholders": {
+      "both": {
+        "type": "String"
+      },
+      "faults": {
+        "type": "int"
+      },
+      "advice": {
+        "type": "int"
+      }
+    }
+  },
+  "glFrom": "Checked against the national guidelines from {date} (meshcoresverige.se)",
+  "@glFrom": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "glFollows": "Follows the national guidelines",
+  "glFault": "Fault. National: {value}",
+  "@glFault": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "glAdvice": "Advice. National: {value}",
+  "@glAdvice": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "glFix": "Fix",
+  "glChangedAt": "Changed at {time}.",
+  "@glChangedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "glAfterRestart": "Works after a restart",
+  "glNone": "none",
+  "glHops": "{hops} hops",
+  "@glHops": {
+    "placeholders": {
+      "hops": {
+        "type": "int"
+      }
+    }
+  },
+  "glPathHashBytes": "{bytes, plural, =1{1 byte} other{{bytes} bytes}}",
+  "@glPathHashBytes": {
+    "placeholders": {
+      "bytes": {
+        "type": "int"
+      }
+    }
+  },
+  "glRadioUsb": "Change it by hand: the phone reaches it on the phone's own radio.",
+  "glFixTitle": "Fix: {setting}?",
+  "@glFixTitle": {
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      }
+    }
+  },
+  "glFixSends": "Stafett sends this to {name}:",
+  "@glFixSends": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "glFixRestart": "Takes effect after a restart.",
+  "glSendIt": "Send it",
+  "glRestartNeeded": "Restart needed.",
+  "glRestartWhy": "{count, plural, =1{1 change works} other{{count} changes work}} only after the repeater restarts. It is off for about 10 seconds.",
+  "@glRestartWhy": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "glRestarted": "Restarted. Tell the whole mesh now?",
+  "glAdvertWhy": "One advert reaches the whole mesh: every repeater passes it on, so it costs everyone airtime. Without it, others learn the new settings at its next advert.",
+  "glAdvertSend": "Send one advert to the whole mesh",
+  "glNotNow": "Not now",
+  "glDefaultRegion": "Default region"
 }
