@@ -1112,5 +1112,140 @@
   "loginForget": "Forget it and type the new one",
   "loginTryAgain": "Try again",
   "loginNoAnswer": "No answer from the repeater. It may be out of reach: try again in a minute.",
-  "loggedInOwner": "You are logged in as its owner."
+  "ownerLoggedIn": "You are logged in as owner",
+  "ownerFirmware": "Firmware {version}",
+  "@ownerFirmware": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "statusTitle": "Status",
+  "statusRefresh": "Refresh",
+  "statusReading": "Reading",
+  "statusReadAt": "Read at {time}, {ago}",
+  "@statusReadAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "ago": {
+        "type": "String"
+      }
+    }
+  },
+  "statusNoAnswer": "No answer at {time}.",
+  "@statusNoAnswer": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "statusLastAnswer": "The last answer, from {time}",
+  "@statusLastAnswer": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "statusBattery": "Battery",
+  "statusRunning": "Running for",
+  "statusAirSent": "Airtime sent",
+  "statusAirHeard": "Airtime heard",
+  "statusNoise": "Noise floor",
+  "statusSignal": "Last heard signal",
+  "statusPacketsHeard": "Packets heard",
+  "statusPacketsSent": "Packets sent",
+  "statusQueue": "Waiting to be sent",
+  "statusErrors": "Errors",
+  "justNow": "just now",
+  "agoWords": "{span} ago",
+  "@agoWords": {
+    "placeholders": {
+      "span": {
+        "type": "String"
+      }
+    }
+  },
+  "spanDays": "{days, plural, =1{1 day} other{{days} days}} {hours} h",
+  "@spanDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "spanHours": "{hours} h {minutes} min",
+  "@spanHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "spanMinutes": "{minutes} min",
+  "@spanMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "neighboursButton": "Neighbours",
+  "neighboursTitle": "Neighbours",
+  "neighboursWhat": "Repeaters {name} hears directly",
+  "@neighboursWhat": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "neighboursReadAt": "Read at {time}, {ago} · strongest first",
+  "@neighboursReadAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "ago": {
+        "type": "String"
+      }
+    }
+  },
+  "neighboursHeard": "Heard {ago}",
+  "@neighboursHeard": {
+    "placeholders": {
+      "ago": {
+        "type": "String"
+      }
+    }
+  },
+  "neighboursFar": "Heard {ago} · further away",
+  "@neighboursFar": {
+    "placeholders": {
+      "ago": {
+        "type": "String"
+      }
+    }
+  },
+  "neighboursUnknown": "Your radio has not heard it · {ago}",
+  "@neighboursUnknown": {
+    "placeholders": {
+      "ago": {
+        "type": "String"
+      }
+    }
+  },
+  "neighboursNone": "It hears no other repeater directly.",
+  "neighboursWhy": "The number is the signal above the noise (SNR) when the repeater last heard each one. Higher is better; below 0 dB still gets through, just less often.",
+  "neighboursNoAnswer": "No answer from the repeater. Try again in a minute."
 }

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import '../../connector/meshcore_protocol.dart';
 import '../radio/contact.dart';
+import '../radio/inbox.dart';
 import '../radio/radio_exception.dart';
 import '../radio/radio_session.dart';
 
@@ -26,17 +27,24 @@ enum LoginResult {
 ///   (response 6: flood flag, tag, its estimate of the round trip in ms, 4 bytes little endian), and
 ///   later pushes 0x85 (login success: is-admin byte, the first 6 bytes of the repeater's key, ...)
 ///   or 0x86 (login failed: a reserved byte, the 6 bytes of the key);
+/// - status: command 27 and the key; "sent"; push 0x87: a reserved byte, the 6 bytes of the key,
+///   then the repeater's RepeaterStats as it keeps them (examples/simple_repeater/MyMesh.h);
+/// - a command line: command 2 of the CLI data type to the first 6 bytes of the key; "sent"; the
+///   answer is a direct message of the same type from the repeater, which the [Inbox] fetches;
+/// - neighbours: the command line's `neighbors`, one `<key 8 hex>:<seconds ago>:<SNR x 4>` a line,
+///   or `-none-` (examples/simple_repeater/MyMesh.cpp, formatNeighborsReply).
 ///
 /// Each wait for a push lasts the radio's estimate and [slack] more, and ends with
 /// [LoginResult.noAnswer]. Nothing here is retried: a person taps again.
 class RepeaterControl {
-  RepeaterControl(this.session, {Timer Function(Duration, void Function()) newTimer = Timer.new, this.slack = defaultSlack})
+  RepeaterControl(this.session, this.inbox, {Timer Function(Duration, void Function()) newTimer = Timer.new, this.slack = defaultSlack})
     : _newTimer = newTimer;
 
   /// Added to the radio's estimate of the round trip.
   static const Duration defaultSlack = Duration(seconds: 10);
 
   final RadioSession session;
+  final Inbox inbox;
   final Duration slack;
   final Timer Function(Duration, void Function()) _newTimer;
 
@@ -57,6 +65,56 @@ class RepeaterControl {
     if (frame == null) return LoginResult.noAnswer;
     if (frame[0] == pushCodeLoginSuccess && frame.length > 1 && frame[1] != 0) return LoginResult.owner;
     return LoginResult.refused;
+  }
+
+  /// Reads [repeater]'s status. Null when no answer came.
+  Future<RepeaterStatus?> status(Contact repeater) async {
+    final prefix = repeater.publicKey.sublist(0, 6);
+    final push = _awaitPush((frame) => frame[0] == pushCodeStatusResponse && _hasPrefix(frame, 2, prefix));
+    try {
+      final sent = await session.request(buildSendStatusRequestFrame(Uint8List.fromList(repeater.publicKey)), expect: {respCodeSent});
+      push.start(_estimate(sent) + slack);
+    } on RadioException {
+      push.cancel();
+      return null;
+    }
+    final frame = await push.future;
+    return frame == null ? null : RepeaterStatus.parse(frame.sublist(8));
+  }
+
+  /// Sends one line to [repeater]'s command line and gives its answer. Null when none came.
+  Future<String?> command(Contact repeater, String line) async {
+    final prefix = repeater.publicKey.sublist(0, 6);
+    final done = Completer<String?>();
+    Timer? timer;
+    final replies = inbox.cliReplies.listen((message) {
+      if (!done.isCompleted && _hasPrefix(Uint8List.fromList(message.senderKeyPrefix), 0, prefix)) done.complete(message.text);
+    });
+    try {
+      final sent = await session.request(
+        // The phone's clock, never 0: a time of 0 is the serial console's privilege on a repeater.
+        // A newer companion radio puts its own clock there anyway.
+        buildSendCliCommandFrame(Uint8List.fromList(repeater.publicKey), line),
+        expect: {respCodeSent},
+      );
+      if (!done.isCompleted) {
+        timer = _newTimer(_estimate(sent) + slack, () {
+          if (!done.isCompleted) done.complete(null);
+        });
+      }
+    } on RadioException {
+      if (!done.isCompleted) done.complete(null);
+    }
+    final answer = await done.future;
+    timer?.cancel();
+    await replies.cancel();
+    return answer;
+  }
+
+  /// The repeaters [repeater] hears directly. Null when no answer came.
+  Future<List<Neighbour>?> neighbours(Contact repeater) async {
+    final answer = await command(repeater, 'neighbors');
+    return answer == null ? null : Neighbour.parseAll(answer);
   }
 
   static Duration _estimate(Uint8List sent) =>
@@ -101,5 +159,90 @@ class _PushWait {
     _timer?.cancel();
     _subscription.cancel();
     _done.complete(frame);
+  }
+}
+
+/// A repeater's status, as its RepeaterStats has it: all little endian.
+/// ```
+///  0  battery mV u16     2  queue u16          4  noise floor i16    6  last RSSI i16
+///  8  packets heard u32 12  packets sent u32  16  airtime sent s u32 20  uptime s u32
+/// 24  sent flood u32    28  sent direct u32   32  heard flood u32   36  heard direct u32
+/// 40  errors u16        42  last SNR x4 i16   44  direct dups u16   46  flood dups u16
+/// 48  airtime heard s u32                     52  receive errors u32
+/// ```
+/// An older repeater sends less: what is missing is null.
+class RepeaterStatus {
+  const RepeaterStatus({
+    required this.batteryMv,
+    required this.queue,
+    required this.noiseFloor,
+    required this.lastRssi,
+    required this.packetsHeard,
+    required this.packetsSent,
+    required this.airtimeSent,
+    required this.uptime,
+    this.errors,
+    this.lastSnr,
+    this.airtimeHeard,
+  });
+
+  final int batteryMv;
+  final int queue;
+  final int noiseFloor;
+  final int lastRssi;
+  final int packetsHeard;
+  final int packetsSent;
+  final Duration airtimeSent;
+  final Duration uptime;
+  final int? errors;
+
+  /// dB.
+  final double? lastSnr;
+  final Duration? airtimeHeard;
+
+  /// Throws [RadioBadFrame] when [data] is shorter than the first 24 bytes.
+  static RepeaterStatus parse(Uint8List data) {
+    if (data.length < 24) throw RadioBadFrame('repeater status', data.length, 24);
+    final d = ByteData.sublistView(data);
+    return RepeaterStatus(
+      batteryMv: d.getUint16(0, Endian.little),
+      queue: d.getUint16(2, Endian.little),
+      noiseFloor: d.getInt16(4, Endian.little),
+      lastRssi: d.getInt16(6, Endian.little),
+      packetsHeard: d.getUint32(8, Endian.little),
+      packetsSent: d.getUint32(12, Endian.little),
+      airtimeSent: Duration(seconds: d.getUint32(16, Endian.little)),
+      uptime: Duration(seconds: d.getUint32(20, Endian.little)),
+      errors: data.length >= 42 ? d.getUint16(40, Endian.little) : null,
+      lastSnr: data.length >= 44 ? d.getInt16(42, Endian.little) / 4 : null,
+      airtimeHeard: data.length >= 52 ? Duration(seconds: d.getUint32(48, Endian.little)) : null,
+    );
+  }
+}
+
+/// A repeater its repeater hears directly.
+class Neighbour {
+  const Neighbour(this.keyStart, this.heardAgo, this.snr);
+
+  /// The first 4 bytes of its key, as 8 hex digits in lower case.
+  final String keyStart;
+  final Duration heardAgo;
+
+  /// dB.
+  final double snr;
+
+  /// The lines of a `neighbors` answer, strongest first. A line that does not read is left out.
+  static List<Neighbour> parseAll(String answer) {
+    final all = <Neighbour>[];
+    for (final line in answer.split('\n')) {
+      final parts = line.trim().split(':');
+      if (parts.length != 3) continue;
+      final ago = int.tryParse(parts[1]);
+      final snr = int.tryParse(parts[2]);
+      if (ago == null || snr == null || !RegExp(r'^[0-9a-fA-F]{8}$').hasMatch(parts[0])) continue;
+      all.add(Neighbour(parts[0].toLowerCase(), Duration(seconds: ago), snr / 4));
+    }
+    all.sort((a, b) => b.snr.compareTo(a.snr));
+    return all;
   }
 }

@@ -11,8 +11,8 @@ import 'repeaters_tab_test.dart' show contact;
 import 'support.dart';
 
 /// A repeater's card and its owner's login (NEWCOMER-APP-27, mockups 03-05, 20).
-class Card {
-  Card(this.rig, this.far);
+class CardRig {
+  CardRig(this.rig, this.far);
 
   final Rig rig;
   final FakeRepeater far;
@@ -21,7 +21,7 @@ class Card {
   String get name => adminPasswordName(contact(2, 'SE-JKG-Hästskon'));
 }
 
-Future<Card> openCard(WidgetTester tester, {ThemeMode mode = ThemeMode.light, String? remembered, String name = 'SE-JKG-Hästskon'}) async {
+Future<CardRig> openCard(WidgetTester tester, {ThemeMode mode = ThemeMode.light, String? remembered, String name = 'SE-JKG-Hästskon'}) async {
   final rig = (await tester.runAsync(() => Rig.open(kept: kept)))!;
   final now = noon.millisecondsSinceEpoch ~/ 1000;
   rig.radio.rest.contacts = [
@@ -30,9 +30,11 @@ Future<Card> openCard(WidgetTester tester, {ThemeMode mode = ThemeMode.light, St
     contactFrame(seed: 3, name: 'Rabbitwalker BBS', type: 3, pathLength: 2, path: [2, 5], lastAdvert: now - 7200),
     contactFrame(seed: 5, name: 'SE-JKP-LOUTEST', type: 2, pathLength: 0, lastAdvert: now - 3000),
   ];
-  final far = FakeRepeater(contact(2, 'x').publicKey);
+  final far = FakeRepeater(contact(2, 'x').publicKey, waiting: rig.radio.rest.waiting)
+    ..console['ver'] = 'lou-23-rc (Build: 18 Dec 2026)'
+    ..console['neighbors'] = '05060708:120:45\n7d75335d:18000:-36\n03040506:1860:-11';
   rig.radio.rest.before = far.answer;
-  final card = Card(rig, far);
+  final card = CardRig(rig, far);
   if (remembered != null) card.secrets.kept[card.name] = remembered;
   await showShell(tester, rig, mode: mode);
   await tester.tap(find.byKey(const Key('tab-2')));

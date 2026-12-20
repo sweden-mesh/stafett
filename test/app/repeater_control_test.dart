@@ -12,6 +12,7 @@ Contact repeaterContact(int seed, {String name = 'SE-JKG-Hästskon'}) =>
     Contact.parse(Uint8List.fromList(contactFrame(seed: seed, name: name, type: 2, pathLength: 0)));
 
 void main() {
+  moreTests();
   group('login', () {
     test('the admin password: owner; the command is 26 with the whole key and the password', () async {
       final b = await bench();
@@ -66,6 +67,85 @@ void main() {
       final mast = repeaterContact(40);
       b.radio.before = (f) => f[0] == 26 ? [[1, 2]] : null;
       expect(await b.app.remote.login(mast, 'hemligt'), LoginResult.noAnswer);
+    });
+  });
+}
+
+void moreTests() {
+  group('status', () {
+    test('command 27 with the key; the push read as RepeaterStats', () async {
+      final b = await bench();
+      final mast = repeaterContact(40);
+      final far = FakeRepeater(mast.publicKey);
+      b.radio.before = far.answer;
+      final status = (await b.app.remote.status(mast))!;
+      expect(b.link.sent.last.sublist(0, 33), [27, ...mast.publicKey]);
+      expect(status.batteryMv, 4120);
+      expect(status.noiseFloor, -112);
+      expect(status.lastRssi, -98);
+      expect(status.packetsHeard, 18342);
+      expect(status.packetsSent, 4117);
+      expect(status.airtimeSent, const Duration(seconds: 4320));
+      expect(status.uptime, const Duration(days: 6, hours: 3));
+      expect(status.errors, 2);
+      expect(status.lastSnr, 6.25);
+      expect(status.airtimeHeard, const Duration(seconds: 34800));
+    });
+
+    test('an older repeater\'s shorter status leaves the rest unknown', () {
+      final status = RepeaterStatus.parse(Uint8List.fromList(statsBytes().sublist(0, 24)));
+      expect(status.errors, isNull);
+      expect(status.lastSnr, isNull);
+      expect(status.airtimeHeard, isNull);
+    });
+
+    test('no answer: null after the wait', () async {
+      final b = await bench();
+      final mast = repeaterContact(40);
+      b.radio.before = (FakeRepeater(mast.publicKey)..silent = true).answer;
+      final result = b.app.remote.status(mast);
+      await pumpEventQueue();
+      b.timers.elapse(const Duration(seconds: 14));
+      expect(await result, isNull);
+    });
+  });
+
+  group('command line and neighbours', () {
+    test('a line goes as CLI data to the key\'s first 6 bytes, with a time that is not 0, and its answer comes back', () async {
+      final b = await bench();
+      final mast = repeaterContact(40);
+      final far = FakeRepeater(mast.publicKey, waiting: b.radio.waiting)..console['ver'] = 'v1.11.0 (Build: 1 Dec 2026)';
+      b.radio.before = far.answer;
+      expect(await b.app.remote.command(mast, 'ver'), 'v1.11.0 (Build: 1 Dec 2026)');
+      final frame = b.link.sent.firstWhere((f) => f[0] == 2);
+      expect(frame[1], 1, reason: 'CLI data');
+      expect(frame.sublist(7, 13), mast.publicKey.sublist(0, 6));
+      expect(ByteData.sublistView(frame).getUint32(3, Endian.little), isNot(0));
+      expect(b.app.inbox.dropped, 0);
+    });
+
+    test('neighbours, strongest first, the SNR in quarter dB; -none- is none', () async {
+      final b = await bench();
+      final mast = repeaterContact(40);
+      final far = FakeRepeater(mast.publicKey, waiting: b.radio.waiting)
+        ..console['neighbors'] = '7d75335d:18000:-36\nf415473d:120:45\nbad line\n4ac61a7f:1860:-11';
+      b.radio.before = far.answer;
+      final all = (await b.app.remote.neighbours(mast))!;
+      expect(all.map((n) => n.keyStart), ['f415473d', '4ac61a7f', '7d75335d']);
+      expect(all.first.snr, 11.25);
+      expect(all.first.heardAgo, const Duration(minutes: 2));
+      far.console['neighbors'] = '-none-';
+      expect(await b.app.remote.neighbours(mast), isEmpty);
+    });
+
+    test('no answer on the command line: null', () async {
+      final b = await bench();
+      final mast = repeaterContact(40);
+      b.radio.before = (FakeRepeater(mast.publicKey)..silent = true).answer;
+      final result = b.app.remote.command(mast, 'ver');
+      await pumpEventQueue();
+      b.timers.elapse(const Duration(seconds: 14));
+      expect(await result, isNull);
     });
   });
 }

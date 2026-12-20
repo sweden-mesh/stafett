@@ -8,6 +8,7 @@ import '../strings.dart';
 import '../theme/stafett_theme.dart';
 import '../widgets/delivery_mark.dart';
 import '../widgets/sheet.dart';
+import 'repeater_owner.dart';
 import 'repeaters_list.dart';
 
 /// A repeater's address as the card shows it: the first and last 8 hex digits of its key.
@@ -45,6 +46,13 @@ List<String> wayNames(Contact contact, List<Contact> known) {
   return names;
 }
 
+/// The firmware's name in a `ver` answer: what comes before " (Build", or the whole first line.
+String firmwareName(String ver) {
+  final line = ver.split('\n').first.trim();
+  final at = line.indexOf(' (');
+  return at < 0 ? line : line.substring(0, at);
+}
+
 /// A repeater's card, from the Repeaters tab (NEWCOMER-APP-27, mockups 03-05 and 20). For everyone:
 /// what the radio knows of it (where it is, the way to it, its address) and "Log in as owner". There
 /// is no guest login. Its owner logs in with the admin password, which the phone remembers only when
@@ -64,6 +72,7 @@ class _RepeaterScreenState extends State<RepeaterScreen> {
   bool _owner = false;
   bool _busy = false;
   String? _note;
+  String? _firmware;
 
   AppState get _app => widget.app;
   Contact get _contact => widget.contact;
@@ -82,10 +91,17 @@ class _RepeaterScreenState extends State<RepeaterScreen> {
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _owner = result == LoginResult.owner;
       _note = result == LoginResult.noAnswer ? strings.loginNoAnswer : null;
     });
+    if (result == LoginResult.owner) _becomeOwner();
     if (result == LoginResult.refused) await _openSheet(keptRefused: true);
+  }
+
+  /// Logged in: the card turns to the owner's, and the firmware is asked once.
+  Future<void> _becomeOwner() async {
+    setState(() => _owner = true);
+    final ver = await _app.remote.command(_contact, 'ver');
+    if (mounted && ver != null) setState(() => _firmware = firmwareName(ver));
   }
 
   Future<void> _openSheet({bool keptRefused = false}) async {
@@ -94,7 +110,7 @@ class _RepeaterScreenState extends State<RepeaterScreen> {
       (sheet) => LoginSheet(app: _app, contact: _contact, keptRefused: keptRefused),
       tall: true,
     );
-    if (mounted && owner == true) setState(() => _owner = true);
+    if (mounted && owner == true) await _becomeOwner();
   }
 
   @override
@@ -142,6 +158,10 @@ class _RepeaterScreenState extends State<RepeaterScreen> {
                         ],
                       ),
                       const SizedBox(height: Space.xs),
+                      if (_owner) ...[
+                        Text(strings.ownerLoggedIn, key: const Key('owner'), style: muted),
+                        if (_firmware != null) Text(strings.ownerFirmware(_firmware!), key: const Key('owner-firmware'), style: muted),
+                      ] else
                       Text(
                         heard == null
                             ? kind
@@ -169,7 +189,7 @@ class _RepeaterScreenState extends State<RepeaterScreen> {
                 Text(_note!, key: const Key('card-note'), style: StafettType.metaBold.copyWith(color: colors.warning)),
               ],
             ] else
-              Text(strings.loggedInOwner, key: const Key('owner'), style: StafettType.bodyBold.copyWith(color: colors.ink)),
+              OwnerStatus(app: _app, contact: contact, now: widget.now),
             _CardLabel(strings.cardWhere),
             Text(
               contact.latitude == 0 && contact.longitude == 0

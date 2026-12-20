@@ -233,7 +233,7 @@ class AppState {
   final Secrets secrets;
 
   /// Login, status and commands to a repeater over the mesh (NEWCOMER-APP-27).
-  late final RepeaterControl remote = RepeaterControl(session, newTimer: _newTimer);
+  late final RepeaterControl remote = RepeaterControl(session, inbox, newTimer: _newTimer);
   final RepeatersHeard _repeaters;
 
   /// The paths of the text packets heard lately, for the messages they carried.
