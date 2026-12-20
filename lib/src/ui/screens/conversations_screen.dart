@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/app_state.dart';
+import '../../app/name_history.dart';
 import '../../app/nothing_heard.dart';
 import '../../background/message_notices.dart';
 import '../../firstrun/nearby_hello.dart';
@@ -16,6 +17,7 @@ import '../status_line.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
 import '../widgets/delivery_mark.dart';
+import '../widgets/name_clash_mark.dart';
 import '../widgets/rebuild_on.dart';
 import '../widgets/sender_picture.dart';
 import '../widgets/sheet.dart';
@@ -332,11 +334,22 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       itemCount: shown.length,
       itemBuilder: (context, i) => _Row(
         shown[i],
+        clash: _clash(shown[i].conversation.id),
         now: widget.now(),
         onTap: () => _open(shown[i].conversation),
         onHold: () => _hold(shown[i].conversation),
       ),
     );
+  }
+
+  /// Whether the person of a chat has a name another person the radio knows has too.
+  bool _clash(ConversationId id) {
+    if (id.isChannel) return false;
+    final people = widget.app.contacts.people;
+    for (final person in people) {
+      if (ConversationId.contact(person) == id) return namesakes(person, people).isNotEmpty;
+    }
+    return false;
   }
 
   /// What a long press on a row offers, as in every chat app: the chat's own "Mute" or "Unmute" and
@@ -1216,9 +1229,12 @@ class _PlusPainter extends CustomPainter {
 ///
 /// There is no line between rows: the pictures mark where each row starts.
 class _Row extends StatelessWidget {
-  const _Row(this.row, {required this.now, required this.onTap, required this.onHold});
+  const _Row(this.row, {required this.now, required this.onTap, required this.onHold, this.clash = false});
 
   final ConversationRow row;
+
+  /// Another person has the chat's name: [NameClashMark] stands beside it.
+  final bool clash;
   final DateTime now;
   final VoidCallback onTap;
 
@@ -1261,6 +1277,7 @@ class _Row extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        if (clash) ...[const SizedBox(width: Space.s), const NameClashMark()],
                         if (at != null) ...[
                           const SizedBox(width: Space.s),
                           Text(

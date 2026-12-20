@@ -15,7 +15,9 @@ import 'person_names.dart';
 ///   last seen. An empty name changes nothing;
 /// - [hadName] compares names as [sameName] writes them, so a group message sent under an old name
 ///   still finds its person. Which person a name means now is the business of whoever asks
-///   (`Chat.peopleNamed`): a name another key holds now belongs to that key.
+///   (`Chat.peopleNamed`): a name another key holds now belongs to that key;
+/// - two people whose names are the same now ([namesakes], NEWCOMER-APP-25) are a clash. Which of
+///   them had the name first is [isOriginal]: the earlier first seen of that name wins.
 class NameHistory {
   NameHistory._(this._store, this._now, List<KeptName> kept) {
     for (final name in kept) {
@@ -59,6 +61,20 @@ class NameHistory {
     return first;
   }
 
+  /// Whether [person] had its name now before every one of [others] had it, by first seen. Null
+  /// when that cannot be told: one was first seen at the same moment, or was never followed.
+  bool? isOriginal(Contact person, List<Contact> others) {
+    final mine = firstSeenAs(person.publicKey, person.name);
+    if (mine == null) return null;
+    var told = true;
+    for (final other in others) {
+      final theirs = firstSeenAs(other.publicKey, person.name);
+      if (theirs != null && theirs.isBefore(mine)) return false;
+      if (theirs == null || theirs == mine) told = false;
+    }
+    return told ? true : null;
+  }
+
   /// Keeps the name of each of [contacts] that its key has not had until now (see the rules).
   Future<void> follow(Iterable<Contact> contacts) async {
     for (final contact in contacts) {
@@ -91,4 +107,16 @@ class NameHistory {
   static void _replace(List<KeptName> names, KeptName old, DateTime lastSeen) {
     names[names.indexOf(old)] = KeptName(key: old.key, name: old.name, firstSeen: old.firstSeen, lastSeen: lastSeen);
   }
+}
+
+/// The people among [people], other than [person], whose name now is [person]'s, compared as
+/// [sameName] writes both. An empty name is nobody's namesake.
+List<Contact> namesakes(Contact person, Iterable<Contact> people) {
+  final name = sameName(person.name);
+  if (name.isEmpty) return const [];
+  final id = ConversationId.contact(person);
+  return [
+    for (final other in people)
+      if (sameName(other.name) == name && ConversationId.contact(other) != id) other,
+  ];
 }

@@ -390,6 +390,30 @@
   "personNotesHint": "Anything you want to remember about them",
   "personNotesWhat": "Kept on this phone only. Nothing here is sent.",
   "personAddress": "Their radio's address",
+  "nameClashMark": "Another person has the same name",
+  "@nameClashMark": {
+    "description": "For a screen reader: the yellow mark beside a name that another person in the radio's list has too."
+  },
+  "personClash": "Another person your radio knows has the same name.",
+  "personClashBefore": "Before, this person was called {name}, until {day}.",
+  "@personClashBefore": {
+    "description": "The name this person had before the one that two people have now, and the day it changed. The day is a date (3 Dec) as in the list of chats.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "personClashNoOther": "This person has had no other name.",
+  "personClashFirst": "This person had the name first.",
+  "personClashLater": "Another person had the name first. This one took it later.",
+  "personClashSameTime": "Both had the name when Stafett first saw them.",
+  "@personClashSameTime": {
+    "description": "Two people with one name, and no telling which had it first: Stafett saw them both for the first time at once."
+  },
   "personEarlierNames": "Earlier names",
   "personEarlierName": "{name}, until {day}",
   "@personEarlierName": {
