@@ -69,6 +69,11 @@ class _OwnerControlsState extends State<OwnerControls> {
   final Map<String, String> _notes = {};
   final Set<String> _busy = {};
 
+  /// The fields still waiting for their first answer: each says "Reading…" until its answer or its
+  /// wait ends (NEWCOMER-APP-34). About 2.5 s a line over a direct way, so the last field waits
+  /// some 20 s, and an empty field must not look like an unset value meanwhile.
+  final Set<String> _reading = {'name', 'lat', 'lon', 'home', 'default', 'advert'};
+
   @override
   void initState() {
     super.initState();
@@ -100,18 +105,29 @@ class _OwnerControlsState extends State<OwnerControls> {
       return answer != null && answer.startsWith('> ') ? getValue(answer) : null;
     }
 
+    // The field's answer has come, or its wait has ended.
+    void done(String part) {
+      if (mounted) setState(() => _reading.remove(part));
+    }
+
     final name = await get('name');
     if (name != null) _name.text = _savedName = name;
+    done('name');
     final lat = await get('lat');
     if (lat != null) _lat.text = lat;
+    done('lat');
     final lon = await get('lon');
     if (lon != null) _lon.text = lon;
+    done('lon');
     final home = await read('region home');
     if (home != null && home.contains(' home is ')) _home.text = _homeRegion = regionIn(home) ?? '';
+    done('home');
     final fallback = await read('region default');
     if (fallback != null && fallback.contains(' scope is ')) _default.text = regionIn(fallback) ?? '';
+    done('default');
     final advert = await get('flood.advert.interval');
     if (advert != null) _advert = int.tryParse(advert);
+    done('advert');
     final clock = await read('clock');
     if (clock != null && clock.contains('UTC')) _clock = clock.trim();
     if (mounted) setState(() {});
@@ -225,11 +241,12 @@ class _OwnerControlsState extends State<OwnerControls> {
           key: const Key('ctl-advert'),
           isExpanded: true,
           value: _advert,
+          hint: _reading.contains('advert') ? Text(strings.ctlReading, key: const Key('ctl-advert-reading'), style: muted) : null,
           items: [
             for (final hours in {...advertHours, ?_advert})
               DropdownMenuItem(value: hours, child: Text(hours == 0 ? strings.ctlAdvertOff : strings.ctlAdvertEvery(hours), style: body)),
           ],
-          onChanged: _busy.contains('advert')
+          onChanged: _busy.contains('advert') || _reading.contains('advert')
               ? null
               : (hours) async {
                   if (hours == null || hours == _advert) return;
@@ -261,10 +278,11 @@ class _OwnerControlsState extends State<OwnerControls> {
   Widget _field(String part, TextEditingController controller, {String? hint, bool number = false}) => TextField(
     key: Key('ctl-$part'),
     controller: controller,
+    readOnly: _reading.contains(part),
     keyboardType: number ? const TextInputType.numberWithOptions(signed: true, decimal: true) : TextInputType.text,
     style: StafettType.body.copyWith(color: StafettColors.of(context).ink),
     onChanged: (_) => setState(() {}),
-    decoration: InputDecoration(hintText: hint),
+    decoration: InputDecoration(hintText: _reading.contains(part) ? strings.ctlReading : hint),
   );
 
   Widget _saveButton(String part, VoidCallback onSave, {bool enabled = true}) => Align(

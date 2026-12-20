@@ -1125,6 +1125,7 @@
   "statusTitle": "Status",
   "statusRefresh": "Refresh",
   "statusReading": "Reading",
+  "ctlReading": "Reading…",
   "statusReadAt": "Read at {time}, {ago}",
   "@statusReadAt": {
     "placeholders": {

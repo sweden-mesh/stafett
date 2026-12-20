@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/ui/screens/repeater_controls.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
 
+import '../radio/support.dart' show u32;
 import 'my_radio_service_test.dart' show changed;
 import 'repeater_card_test.dart';
 import 'repeater_status_test.dart' show openOwner;
@@ -89,6 +90,39 @@ void main() {
     expect(tester.widget<TextField>(find.byKey(const Key('ctl-home'))).controller!.text, 'se-jkp');
     expect(find.byKey(const Key('ctl-name-pattern')), findsNothing);
     expect(card.far.lines, containsAll(['get name', 'get lat', 'get lon', 'region home', 'region default', 'get flood.advert.interval']));
+  });
+
+  testWidgets('each field says Reading… until its answer or its wait ends (NEWCOMER-APP-34)', (tester) async {
+    final card = await openCard(tester, remembered: 'hemligt');
+    keepSettings(card);
+    final answer = card.far.answer;
+    var quiet = true;
+    // The radio sends each command line, and at first no answer comes back from the repeater.
+    card.rig.radio.rest.before = (f) => quiet && f.isNotEmpty && f[0] == 2 ? [[6, 0, 1, 2, 3, 4, ...u32(3000)]] : answer(f);
+    await tapLogIn(tester);
+    await changed(tester);
+    String? hint(String part) => tester.widget<TextField>(find.byKey(Key('ctl-$part'))).decoration!.hintText;
+    expect([hint('name'), hint('lat'), hint('home'), hint('default')], everyElement('Reading…'));
+    expect(find.byKey(const Key('ctl-advert-reading')), findsOneWidget);
+    for (var round = 0; round < 6 && hint('name') == 'Reading…'; round++) {
+      card.rig.timers.elapse(const Duration(seconds: 14));
+      await changed(tester);
+    }
+    expect(hint('name'), isNull, reason: 'its wait ended: no longer reading, and no value');
+    expect(tester.widget<TextField>(find.byKey(const Key('ctl-name'))).controller!.text, isEmpty);
+    expect(hint('home'), 'Reading…');
+    expect(find.byKey(const Key('ctl-advert-reading')), findsOneWidget);
+    // The repeater answers from now on; the line already out still waits its time.
+    quiet = false;
+    card.rig.timers.elapse(const Duration(seconds: 14));
+    for (var round = 0; round < 40 && !card.far.lines.contains('clock'); round++) {
+      await changed(tester);
+    }
+    await changed(tester);
+    expect(find.text('Reading…'), findsNothing);
+    expect(find.byKey(const Key('ctl-advert-reading')), findsNothing);
+    expect(tester.widget<TextField>(find.byKey(const Key('ctl-home'))).controller!.text, 'se-jkp');
+    expect(find.text('Every 47 h'), findsOneWidget);
   });
 
   testWidgets('a name off the pattern: the pattern, the suggestion, and Use sends set name', (tester) async {
