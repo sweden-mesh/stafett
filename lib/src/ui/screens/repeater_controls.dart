@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../../app/app_state.dart';
 import '../../app/secrets.dart';
 import '../../radio/contact.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
+import '../widgets/position_map.dart';
 import '../widgets/sheet.dart';
 import 'repeater_advanced.dart';
 
@@ -81,6 +83,15 @@ List<String> allowRegionLines(String name, Iterable<String> known) => [
 /// region with regions under it, which `remove` refuses ("Err - not empty").
 List<String> denyRegionLines(String name) => ['region denyf $name', 'region save'];
 
+/// The point the two numbers name, or null: not numbers, off the globe, or both 0, which is how
+/// the firmware says it has no position.
+LatLng? positionOf(String lat, String lon) {
+  final a = double.tryParse(lat.trim());
+  final b = double.tryParse(lon.trim());
+  if (a == null || b == null || a.abs() > 90 || b.abs() > 180 || (a == 0 && b == 0)) return null;
+  return LatLng(a, b);
+}
+
 /// The choices for the advert to the whole mesh (operator 2026-12-20): off, every 23 h, every 47 h.
 /// The firmware's `flood.advert.interval`, in hours, 0 for off.
 const List<int> advertHours = [0, 23, 47];
@@ -94,8 +105,9 @@ const List<int> advertHours = [0, 23, 47];
 /// The allowed regions (mockup 10) are the regions whose floods the repeater lets through, as chips
 /// under the default region: × stops them, "Add a region" lets one through.
 ///
-/// Left out against the mockups, for now: the map (a map needs tiles from the network and a
-/// package; the numbers are edited instead).
+/// The position is shown on a map when the app has map tiles (NEWCOMER-APP-35, mockup 09): a tap
+/// moves the pin and writes its position in the two number fields under the map, which stay the
+/// exact values; Save sends them as before.
 class OwnerControls extends StatefulWidget {
   const OwnerControls({super.key, required this.app, required this.contact, required this.now});
 
@@ -272,6 +284,7 @@ class _OwnerControlsState extends State<OwnerControls> {
         _Heading(strings.ctlPosition),
         Text(strings.ctlPositionWhy, style: muted),
         const SizedBox(height: Space.s),
+        ..._map(muted),
         Row(
           children: [
             Expanded(child: _field('lat', _lat, hint: strings.ctlLatitude, number: true)),
@@ -341,6 +354,40 @@ class _OwnerControlsState extends State<OwnerControls> {
         OwnerAdvanced(app: widget.app, contact: widget.contact),
       ],
     );
+  }
+
+  /// The map over the two number fields, once both are read; nothing when the app has no tiles.
+  List<Widget> _map(TextStyle muted) {
+    final tiles = widget.app.mapTiles;
+    if (tiles == null) return const [];
+    if (_reading.contains('lat') || _reading.contains('lon')) {
+      return [
+        SizedBox(
+          height: PositionMap.height,
+          child: Center(child: Text(strings.ctlReading, key: const Key('ctl-map-reading'), style: muted)),
+        ),
+        const SizedBox(height: Space.s),
+      ];
+    }
+    final pin = positionOf(_lat.text, _lon.text);
+    final self = widget.app.session.selfInfo;
+    return [
+      PositionMap(
+        tiles: tiles,
+        pin: pin,
+        center: pin ??
+            positionOf('${widget.contact.latitude}', '${widget.contact.longitude}') ??
+            positionOf('${self?.latitude}', '${self?.longitude}') ??
+            PositionMap.sweden,
+        onPick: (point) => setState(() {
+          _lat.text = point.latitude.toStringAsFixed(5);
+          _lon.text = point.longitude.toStringAsFixed(5);
+        }),
+      ),
+      const SizedBox(height: Space.xs),
+      Text(strings.ctlMapTap, style: muted),
+      const SizedBox(height: Space.s),
+    ];
   }
 
   /// "Allowed regions": a chip a region, × to stop its floods, and "Add a region".

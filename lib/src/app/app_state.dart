@@ -27,6 +27,7 @@ import 'heard_ways.dart';
 import 'name_history.dart';
 import 'repeater_control.dart';
 import 'repeaters_heard.dart';
+import 'map_tiles.dart';
 import 'national_guidelines.dart';
 import 'secrets.dart';
 
@@ -236,6 +237,10 @@ class AppState {
   /// The national guidelines a repeater's owner sees it checked against. None until the app gives
   /// a web reader: main does, a test gives a fake one.
   NationalGuidelines guidelines = NationalGuidelines(null);
+
+  /// The map's pictures, for a repeater's position (NEWCOMER-APP-35). None until the app gives
+  /// them: main does, a test gives a fake web. Without them the position is the two numbers only.
+  MapTiles? mapTiles;
 
   /// Login, status and commands to a repeater over the mesh (NEWCOMER-APP-27).
   late final RepeaterControl remote = RepeaterControl(session, inbox, newTimer: _newTimer);

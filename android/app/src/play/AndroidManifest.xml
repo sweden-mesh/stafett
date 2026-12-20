@@ -1,7 +1,7 @@
 <!-- The Play build's release (app/build.gradle.kts, -Pstafett.play=true): no update from GitHub, so
-     neither the network nor installing packages. Play updates the app itself. -->
+     no installing packages: Play updates the app itself. The network stays, for the map tiles a
+     repeater owner's map fetches from OpenStreetMap (NEWCOMER-APP-35). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove"/>
 </manifest>

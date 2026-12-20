@@ -719,6 +719,25 @@
       }
     }
   },
+  "@@x-part-map-tiles": "Settings: whether the map a repeater's owner sees keeps its pictures on the phone, for use without the internet, and how to delete them.",
+  "mapKeep": "Keep map tiles for offline use",
+  "mapKeepOn": "Map tiles you have seen stay on the phone, up to {mb} MB, so the map also works without the internet.",
+  "@mapKeepOn": {
+    "placeholders": {
+      "mb": {
+        "type": "int"
+      }
+    }
+  },
+  "mapKeepOff": "Map tiles are kept only while Stafett is open.",
+  "mapClear": "Clear map tiles ({mb} MB)",
+  "@mapClear": {
+    "placeholders": {
+      "mb": {
+        "type": "String"
+      }
+    }
+  },
   "@@x-part-about-app": "About Stafett, from Settings: who makes it, the promise on personal data, the version, the source and its licence, and support.",
   "aboutApp": "About Stafett",
   "aboutMaker": "Made by the_louie",
@@ -1284,6 +1303,8 @@
   "ctlPositionWhy": "Others see the repeater here on their maps.",
   "ctlLatitude": "Latitude",
   "ctlLongitude": "Longitude",
+  "ctlMapTap": "Tap the map to move the pin there. The numbers below are the exact position, and Save sends them.",
+  "ctlMapAttribution": "© OpenStreetMap contributors",
   "ctlRegions": "Regions",
   "ctlRegionsWhy": "Which messages the repeater passes on.",
   "ctlHome": "Home region",
