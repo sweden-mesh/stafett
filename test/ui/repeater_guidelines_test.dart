@@ -37,6 +37,27 @@ final Map<String, Object?> ruleSet = {
   'counties': {},
 };
 
+/// The same with the checks that need the county, and two counties as node-rules.mjs writes them.
+final Map<String, Object?> countyRuleSet = {
+  ...ruleSet,
+  'checks': {
+    ...(ruleSet['checks']! as Map),
+    'observer_iata': {'differs': 'fault'},
+    'regions': {'missing': 'advice', 'extra': 'advice'},
+    'name': {'pattern': 'advice'},
+  },
+  'counties': {
+    '01': {
+      'name': 'Stockholms län', 'short': 'Stockholm', 'scope': 'se-sth', 'scope_status': 'lokalt', 'iata': 'ARN',
+      'home_regions': ['se-sth'], 'municipality_prefix': 'se01', 'regions_extra': [], 'name_prefixes': ['SE-STH', 'SE01'], 'naming': null,
+    },
+    '06': {
+      'name': 'Jönköpings län', 'short': 'Jönköping', 'scope': 'se-jkp', 'scope_status': 'lokalt', 'iata': 'JKG',
+      'home_regions': ['se-jkp'], 'municipality_prefix': 'se06', 'regions_extra': [], 'name_prefixes': ['SE-JKP', 'SE06'], 'naming': null,
+    },
+  },
+};
+
 /// A web reader with one file, and a count of what was asked of it.
 class FakeWeb implements UpdateWeb {
   FakeWeb(this.files);
@@ -55,10 +76,17 @@ class FakeWeb implements UpdateWeb {
 }
 
 /// A repeater off the guidelines: route marks of 1 byte, no default region, 64 hops with no region.
-Future<CardRig> openChecked(WidgetTester tester, {bool offline = false, ThemeMode mode = ThemeMode.light}) async {
+Future<CardRig> openChecked(
+  WidgetTester tester, {
+  bool offline = false,
+  ThemeMode mode = ThemeMode.light,
+  Map<String, Object?>? rules,
+  String until = 'get flood.max.unscoped',
+  String iata = '',
+}) async {
   late FakeWeb web;
   final card = await openOwner(tester, mode: mode, before: (c) {
-    web = FakeWeb(offline ? {} : {nationalGuidelinesUri: utf8.encode(jsonEncode(ruleSet))});
+    web = FakeWeb(offline ? {} : {nationalGuidelinesUri: utf8.encode(jsonEncode(rules ?? ruleSet))});
     c.rig.app.guidelines = NationalGuidelines(web);
     keepSettings(c);
     final plain = c.far.answerLine!;
@@ -76,6 +104,8 @@ Future<CardRig> openChecked(WidgetTester tester, {bool offline = false, ThemeMod
         case 'reboot':
         case 'advert':
           return 'OK';
+        case 'get mqtt.iata':
+          return '> $iata';
       }
       if (line.startsWith('set path.hash.mode ')) {
         mode = line.substring(19);
@@ -89,7 +119,7 @@ Future<CardRig> openChecked(WidgetTester tester, {bool offline = false, ThemeMod
       return plain(line);
     };
   });
-  for (var round = 0; round < 30 && !card.far.lines.contains('get flood.max.unscoped'); round++) {
+  for (var round = 0; round < 40 && !card.far.lines.contains(until); round++) {
     await changed(tester);
   }
   await changed(tester);
@@ -138,6 +168,78 @@ void main() {
       expect(found[2].fix, ['set flood.max.unscoped 16']);
       expect(found[3].fix, isEmpty);
       expect(found.where((f) => f.restart).length, 1);
+    });
+
+    group('what needs the county', () {
+      final rules = Guidelines.parse(utf8.encode(jsonEncode(countyRuleSet)))!;
+      final jkp = rules.counties['06']!;
+      const good = ['*', 'eu', 'europe', 'se', 'se-jkp'];
+      RepeaterSettings settings({String? home = 'se-jkp', List<String>? regions = good, String? name = 'SE-JKP-Hästskon', String? iata = 'JKG'}) =>
+          RepeaterSettings(hasHomeRegion: true, homeRegion: home, allowedRegions: regions, name: name, observerIata: iata);
+      Finding? find(List<Finding> all, String setting) => all.where((f) => f.setting == setting).firstOrNull;
+
+      test('the county from the home region: its region, its local regions, its municipalities', () {
+        expect(rules.counties.keys, ['01', '06']);
+        expect(rules.regions, ['*', 'eu', 'europe', 'se']);
+        expect(rules.countyFor('se-jkp'), same(jkp));
+        expect(rules.countyFor('SE-JKP'), same(jkp));
+        expect(rules.countyFor('se0680'), same(jkp));
+        expect(rules.countyFor('se06'), isNull, reason: 'the prefix alone is no municipality');
+        expect(rules.countyFor('se'), isNull);
+        expect(rules.countyFor(null), isNull);
+      });
+
+      test('a repeater that follows them: every county finding follows, in the screen\'s order', () {
+        final all = check(rules, settings());
+        expect(all.map((f) => f.setting), ['home_region', 'regions', 'name', 'observer_iata']);
+        expect(all.map((f) => f.weight), everyElement(isNull));
+        expect(find(all, 'home_region')!.expected, 'se-jkp');
+        expect(find(all, 'regions')!.expected, '* eu europe se se-jkp');
+        expect(find(all, 'name')!.expected, 'SE-JKP-<place>');
+        expect(check(rules, settings(name: 'SE06-Torpa', home: 'se0680')).map((f) => f.weight), everyElement(isNull));
+      });
+
+      test('no home region is a fault, one in no county too; neither has a fix, and nothing else needing the county is checked', () {
+        for (final home in [null, 'se']) {
+          final all = check(rules, settings(home: home));
+          expect(all.map((f) => f.setting), ['home_region'], reason: '$home');
+          expect(all.single.weight, Weight.fault);
+          expect(all.single.fix, isEmpty);
+          expect(all.single.expected, isEmpty);
+        }
+      });
+
+      test('missing regions: advice, each put in the guides\' tree and saved; extra ones: advice, no fix', () {
+        final missing = find(check(rules, settings(regions: ['se', 'se-jkp'])), 'regions')!;
+        expect(missing.weight, Weight.advice);
+        expect(missing.fix, ['region allowf *', 'region put eu', 'region put europe eu', 'region save']);
+        expect(find(check(rules, settings(regions: ['*', 'eu', 'europe', 'se'])), 'regions')!.fix, ['region put se-jkp se', 'region save']);
+        final extra = find(check(rules, settings(regions: [...good, 'se-sth', 'se0680'])), 'regions')!;
+        expect(extra.weight, Weight.advice);
+        expect(extra.fix, isEmpty);
+        expect(extra.extra, ['se-sth'], reason: 'a municipality of the county is no extra');
+      });
+
+      test('a name off the county\'s pattern: advice, and the fix is a suggested name', () {
+        final name = find(check(rules, settings(name: 'SE-JKG-Hästskon')), 'name')!;
+        expect(name.weight, Weight.advice);
+        expect(name.fix, ['set name SE-JKP-Hästskon']);
+        expect(find(check(rules, settings(name: 'Hästskon rep')), 'name')!.fix, ['set name SE-JKP-Hästskon rep']);
+      });
+
+      test('another map code is a fault, never fixed from afar', () {
+        final iata = find(check(rules, settings(iata: 'ARN')), 'observer_iata')!;
+        expect(iata.weight, Weight.fault);
+        expect(iata.fix, isEmpty);
+        expect(iata.expected, 'JKG');
+      });
+
+      test('only what the rule set defines: no counties, or a check not named, is not checked', () {
+        final national = Guidelines.parse(utf8.encode(jsonEncode(ruleSet)))!;
+        expect(check(national, settings(home: null, name: 'x', iata: 'ARN')), isEmpty);
+        final fewer = Guidelines.parse(utf8.encode(jsonEncode({...countyRuleSet, 'checks': ruleSet['checks']})))!;
+        expect(check(fewer, settings(name: 'x', iata: 'ARN')).map((f) => f.setting), ['home_region']);
+      });
     });
 
     test('fetched once a run, and again only after a miss', () async {
@@ -220,6 +322,52 @@ void main() {
     await changed(tester);
     expect(card.far.lines.last, 'advert');
     expect(card.far.lines.where((l) => l == 'advert').length, 1);
+  });
+
+  testWidgets('with the counties: home region, allowed regions, name and map code are checked for se-jkp', (tester) async {
+    final card = await openChecked(tester, rules: countyRuleSet, until: 'get mqtt.iata', iata: 'JKG');
+    expect(card.far.lines, containsAll(['region home', 'region', 'get name', 'get mqtt.iata']));
+    expect(text(tester, 'gl-home_region-mark'), 'Follows the national guidelines');
+    expect(text(tester, 'gl-regions-mark'), 'Advice. National: * eu europe se se-jkp');
+    expect(text(tester, 'gl-name-mark'), 'Advice. National: SE-JKP-<place>');
+    expect(text(tester, 'gl-observer_iata-mark'), 'Follows the national guidelines');
+    expect(text(tester, 'gl-count'), '1 fault, 4 advice');
+
+    final sent = card.far.lines.length;
+    await tapVisible(tester, find.byKey(const Key('gl-regions-fix')));
+    expect(find.text('region put eu'), findsOneWidget);
+    expect(find.text('region put europe eu'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('gl-send-it')));
+    for (var round = 0; round < 10 && !card.far.lines.skip(sent).contains('region save'); round++) {
+      await changed(tester);
+    }
+    await changed(tester);
+    expect(card.far.lines.sublist(sent), ['region put eu', 'region put europe eu', 'region save']);
+    // Nothing is missing now; se-jkp-jkp is no region of the guidelines, which stays advice with no fix.
+    expect(text(tester, 'gl-regions-mark'), 'Advice. National: * eu europe se se-jkp');
+    expect(find.byKey(const Key('gl-regions-fix')), findsNothing);
+    expect(text(tester, 'gl-regions-note'), startsWith('Not in the guidelines: se-jkp-jkp.'));
+
+    await tapVisible(tester, find.byKey(const Key('gl-name-fix')));
+    expect(find.text('set name SE-JKP-Hästskon'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('gl-send-it')));
+    await changed(tester);
+    expect(card.far.lines.last, 'set name SE-JKP-Hästskon');
+    expect(text(tester, 'gl-name-mark'), 'Changed at 12:00. Follows the national guidelines');
+  });
+
+  testWidgets('another county\'s map code: a fault, no Fix, and why', (tester) async {
+    await openChecked(tester, rules: countyRuleSet, until: 'get mqtt.iata', iata: 'ARN');
+    expect(text(tester, 'gl-observer_iata-mark'), 'Fault. National: JKG');
+    expect(find.byKey(const Key('gl-observer_iata-fix')), findsNothing);
+    expect(text(tester, 'gl-observer_iata-note'), startsWith('Change it on the repeater itself'));
+  });
+
+  testWidgets('how the county checks look', (tester) async {
+    await openChecked(tester, rules: countyRuleSet, until: 'get mqtt.iata', iata: 'ARN');
+    await Scrollable.ensureVisible(tester.element(find.byKey(const Key('gl-home_region'))), alignment: 0.02);
+    await changed(tester);
+    await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/repeater_guidelines_county_light.png'));
   });
 
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {

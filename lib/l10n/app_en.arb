@@ -1566,5 +1566,17 @@
   "glAdvertWhy": "One advert reaches the whole mesh: every repeater passes it on, so it costs everyone airtime. Without it, others learn the new settings at its next advert.",
   "glAdvertSend": "Send one advert to the whole mesh",
   "glNotNow": "Not now",
-  "glDefaultRegion": "Default region"
+  "glDefaultRegion": "Default region",
+  "glMapCode": "Map code",
+  "glCountyRegion": "your county's region",
+  "glHomeByHand": "Set it to your county's region under Regions below. Stafett cannot tell which county the repeater is in until then.",
+  "glRegionsExtra": "Not in the guidelines: {regions}. Stop them under Regions below if the repeater does not need them.",
+  "@glRegionsExtra": {
+    "placeholders": {
+      "regions": {
+        "type": "String"
+      }
+    }
+  },
+  "glMapCodeByHand": "Change it on the repeater itself: Stafett does not change the map code from afar."
 }
