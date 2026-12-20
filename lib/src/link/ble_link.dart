@@ -195,14 +195,19 @@ class BleLink extends LinkBase {
   void _onConnection(BleConnection event) {
     if (event.connected) return;
     if (state == LinkState.connected) {
-      final fault = bleFault(BleFailure(BleFailureKind.link, code: event.code), bonded: _bonded, settingUp: false);
-      unawaited(_letGo());
-      _fail(fault);
-      if (!fault.needsPerson) _schedule();
+      _dropped(bleFault(BleFailure(BleFailureKind.link, code: event.code), bonded: _bonded, settingUp: false));
     } else {
       _droppedInSetup = true;
       _dropCode = event.code;
     }
+  }
+
+  /// A connected link ended without the app asking: off with [fault], and the tries start unless
+  /// only the person can mend it.
+  void _dropped(BleFault fault) {
+    unawaited(_letGo());
+    _fail(fault);
+    if (!fault.needsPerson) _schedule();
   }
 
   void _onAdapter(BleAdapter adapter) {
@@ -273,6 +278,10 @@ class BleLink extends LinkBase {
       await _device!.write(frame);
     } on BleFailure catch (error) {
       final fault = bleFault(error, bonded: _bonded, settingUp: false);
+      // A write that finds the connection gone is a drop, whether or not its event came: the link
+      // goes off and the tries start, so the app never says "Connected" for a link that is gone
+      // (NEWCOMER-APP-33). An operation refused on a live connection leaves the state alone.
+      if (error.kind == BleFailureKind.link && state == LinkState.connected) _dropped(fault);
       throw LinkException(fault.fault, fault.words, fault.about);
     }
   }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import '../../connector/meshcore_protocol.dart';
+import '../link/link.dart';
 import '../radio/contact.dart';
 import '../radio/inbox.dart';
 import '../radio/radio_exception.dart';
@@ -16,8 +17,12 @@ enum LoginResult {
   /// functions (NEWCOMER-APP-27, answer 2), so that is no login here.
   refused,
 
-  /// No answer came in time, or the radio could not send the request.
+  /// No answer came in time, or the radio refused to send the request.
   noAnswer,
+
+  /// The phone's own radio could not be reached: no link, a link that went off during the wait, or
+  /// a radio that did not take the request (NEWCOMER-APP-33). Not the repeater's fault.
+  outOfReach,
 }
 
 /// Remote control of a repeater over the mesh, through the companion radio, as upstream's companion
@@ -35,7 +40,9 @@ enum LoginResult {
 ///   or `-none-` (examples/simple_repeater/MyMesh.cpp, formatNeighborsReply).
 ///
 /// Each wait for a push lasts the radio's estimate and [slack] more, and ends with
-/// [LoginResult.noAnswer]. Nothing here is retried: a person taps again.
+/// [LoginResult.noAnswer]. A request made with no link fails at once, and one whose link goes off
+/// during its wait ends then: both are [LoginResult.outOfReach], and [outOfReach] says so after a
+/// status or a command line that gave null. Nothing here is retried: a person taps again.
 class RepeaterControl {
   RepeaterControl(this.session, this.inbox, {Timer Function(Duration, void Function()) newTimer = Timer.new, this.slack = defaultSlack})
     : _newTimer = newTimer;
@@ -48,6 +55,16 @@ class RepeaterControl {
   final Duration slack;
   final Timer Function(Duration, void Function()) _newTimer;
 
+  bool _unreachable = false;
+
+  /// The last request ended because the phone's own radio could not be reached, or no radio is
+  /// connected now. What a null from [status], [command] or [neighbours] means: true is "the radio is
+  /// out of reach", false is "no answer from the repeater".
+  bool get outOfReach => _unreachable || !session.isStarted;
+
+  /// A request the radio did not take because it could not be reached, rather than one it refused.
+  static bool _unreached(RadioException error) => error is RadioTimeout || error is RadioLinkLost || error is RadioNotStarted;
+
   /// Logs in to [repeater] with [password].
   Future<LoginResult> login(Contact repeater, String password) async {
     final prefix = repeater.publicKey.sublist(0, 6);
@@ -56,13 +73,16 @@ class RepeaterControl {
     );
     try {
       final sent = await session.request(buildSendLoginFrame(Uint8List.fromList(repeater.publicKey), password), expect: {respCodeSent});
+      _unreachable = false;
       push.start(_estimate(sent) + slack);
-    } on RadioException {
+    } on RadioException catch (error) {
       push.cancel();
-      return LoginResult.noAnswer;
+      _unreachable = _unreached(error);
+      return _unreachable ? LoginResult.outOfReach : LoginResult.noAnswer;
     }
     final frame = await push.future;
-    if (frame == null) return LoginResult.noAnswer;
+    if (push.gone) _unreachable = true;
+    if (frame == null) return push.gone ? LoginResult.outOfReach : LoginResult.noAnswer;
     if (frame[0] == pushCodeLoginSuccess && frame.length > 1 && frame[1] != 0) return LoginResult.owner;
     return LoginResult.refused;
   }
@@ -73,12 +93,15 @@ class RepeaterControl {
     final push = _awaitPush((frame) => frame[0] == pushCodeStatusResponse && _hasPrefix(frame, 2, prefix));
     try {
       final sent = await session.request(buildSendStatusRequestFrame(Uint8List.fromList(repeater.publicKey)), expect: {respCodeSent});
+      _unreachable = false;
       push.start(_estimate(sent) + slack);
-    } on RadioException {
+    } on RadioException catch (error) {
       push.cancel();
+      _unreachable = _unreached(error);
       return null;
     }
     final frame = await push.future;
+    if (push.gone) _unreachable = true;
     return frame == null ? null : RepeaterStatus.parse(frame.sublist(8));
   }
 
@@ -101,6 +124,12 @@ class RepeaterControl {
     final replies = inbox.cliReplies.listen((message) {
       if (!done.isCompleted && _hasPrefix(Uint8List.fromList(message.senderKeyPrefix), 0, prefix)) done.complete(message.text);
     });
+    var gone = false;
+    final link = session.link.states.listen((state) {
+      if (state == LinkState.connected || done.isCompleted) return;
+      gone = true;
+      done.complete(null);
+    });
     try {
       final sent = await session.request(
         // The phone's clock, never 0: a time of 0 is the serial console's privilege on a repeater.
@@ -108,17 +137,21 @@ class RepeaterControl {
         buildSendCliCommandFrame(Uint8List.fromList(repeater.publicKey), line),
         expect: {respCodeSent},
       );
+      _unreachable = false;
       if (!done.isCompleted) {
         timer = _newTimer(_estimate(sent) + slack, () {
           if (!done.isCompleted) done.complete(null);
         });
       }
-    } on RadioException {
+    } on RadioException catch (error) {
+      if (_unreached(error)) gone = true;
       if (!done.isCompleted) done.complete(null);
     }
     final answer = await done.future;
     timer?.cancel();
     await replies.cancel();
+    await link.cancel();
+    if (answer == null) _unreachable = gone;
     return answer;
   }
 
@@ -139,17 +172,26 @@ class RepeaterControl {
     return true;
   }
 
-  _PushWait _awaitPush(bool Function(Uint8List frame) wanted) => _PushWait(session.pushes, wanted, _newTimer);
+  _PushWait _awaitPush(bool Function(Uint8List frame) wanted) => _PushWait(session.pushes, session.link.states, wanted, _newTimer);
 }
 
 /// One push that is waited for: listened for before the command goes out, so that a quick answer
-/// is not missed, and given up at the end of its time.
+/// is not missed, and given up at the end of its time, or at once when the link goes off.
 class _PushWait {
-  _PushWait(Stream<Uint8List> pushes, bool Function(Uint8List) wanted, this._newTimer) {
+  _PushWait(Stream<Uint8List> pushes, Stream<LinkState> states, bool Function(Uint8List) wanted, this._newTimer) {
     _subscription = pushes.listen((frame) {
       if (frame.isNotEmpty && wanted(frame)) _end(frame);
     });
+    _states = states.listen((state) {
+      if (state == LinkState.connected || _done.isCompleted) return;
+      gone = true;
+      _end(null);
+    });
   }
+
+  /// The wait ended because the link went off.
+  bool gone = false;
+  late final StreamSubscription<LinkState> _states;
 
   final Timer Function(Duration, void Function()) _newTimer;
   final Completer<Uint8List?> _done = Completer<Uint8List?>();
@@ -169,6 +211,7 @@ class _PushWait {
     if (_done.isCompleted) return;
     _timer?.cancel();
     _subscription.cancel();
+    _states.cancel();
     _done.complete(frame);
   }
 }

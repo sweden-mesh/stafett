@@ -107,7 +107,7 @@ class _OwnerAdvancedState extends State<OwnerAdvanced> {
       } else {
         _field(key).text = _values[key] ?? '';
       }
-      _notes[key] = reply == null ? strings.ctlNoAnswer : (ok ? strings.ctlSaved : strings.ctlRefused(reply.trim()));
+      _notes[key] = reply == null ? (widget.app.remote.outOfReach ? strings.remoteOutOfReach : strings.ctlNoAnswer) : (ok ? strings.ctlSaved : strings.ctlRefused(reply.trim()));
     });
   }
 
@@ -344,7 +344,7 @@ class _CommandLineScreenState extends State<CommandLineScreen> {
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _history.add(CommandLineEntry(line, answer?.trim() ?? strings.cliNoAnswer));
+      _history.add(CommandLineEntry(line, answer?.trim() ?? (widget.app.remote.outOfReach ? strings.remoteOutOfReach : strings.cliNoAnswer)));
       _line.clear();
     });
   }

@@ -287,12 +287,23 @@ void main() {
       expect(b.radio.written, isEmpty);
     });
 
-    test('a write the phone refuses is thrown in words and leaves the state alone', () async {
+    test('a write the phone refuses on a live connection is thrown in words and leaves the state alone', () async {
+      final b = Bench();
+      await b.link.open();
+      b.radio.writeError = const BleFailure(BleFailureKind.gatt, code: 133);
+      await expectLater(b.link.send(Uint8List.fromList([1])), throwsFault(LinkFault.outOfRange));
+      expect(b.link.state, LinkState.connected);
+    });
+
+    test('a write that finds the connection gone is a drop even without its event: off, out of range, retried', () async {
       final b = Bench();
       await b.link.open();
       b.radio.writeError = link8;
       await expectLater(b.link.send(Uint8List.fromList([1])), throwsFault(LinkFault.outOfRange));
-      expect(b.link.state, LinkState.connected);
+      expect(b.link.state, LinkState.off);
+      expect(b.link.fault, LinkFault.outOfRange);
+      expect(b.timers.asked, [const Duration(seconds: 1)]);
+      expect(b.radio.connectionListeners, isEmpty);
     });
   });
 

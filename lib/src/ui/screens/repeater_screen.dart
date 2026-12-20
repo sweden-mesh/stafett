@@ -95,7 +95,11 @@ class _RepeaterScreenState extends State<RepeaterScreen> {
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _note = result == LoginResult.noAnswer ? strings.loginNoAnswer : null;
+      _note = switch (result) {
+        LoginResult.noAnswer => strings.loginNoAnswer,
+        LoginResult.outOfReach => strings.remoteOutOfReach,
+        _ => null,
+      };
     });
     if (result == LoginResult.owner) _becomeOwner();
     if (result == LoginResult.refused) await _openSheet(keptRefused: true);
@@ -353,7 +357,11 @@ class _LoginSheetState extends State<LoginSheet> {
     }
     setState(() {
       _busy = false;
-      _problem = result == LoginResult.noAnswer ? strings.loginNoAnswer : null;
+      _problem = switch (result) {
+        LoginResult.noAnswer => strings.loginNoAnswer,
+        LoginResult.outOfReach => strings.remoteOutOfReach,
+        _ => null,
+      };
       if (result == LoginResult.refused && !_keptRefused) _problem = strings.loginWrongTyped;
     });
   }

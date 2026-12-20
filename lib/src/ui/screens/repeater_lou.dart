@@ -152,7 +152,7 @@ class _LouSectionState extends State<LouSection> {
     final ok = reply != null && !(r.startsWith('err') || r.startsWith('unknown'));
     setState(() {
       _busy.remove(part);
-      _notes[part] = reply == null ? strings.ctlNoAnswer : (ok ? strings.ctlSaved : strings.ctlRefused(reply.trim()));
+      _notes[part] = reply == null ? (widget.app.remote.outOfReach ? strings.remoteOutOfReach : strings.ctlNoAnswer) : (ok ? strings.ctlSaved : strings.ctlRefused(reply.trim()));
     });
     return ok;
   }

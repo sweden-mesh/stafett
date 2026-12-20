@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/ui/screens/repeater_controls.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
 
+import '../radio/support.dart' show u32;
 import 'my_radio_service_test.dart' show changed;
 import 'repeater_card_test.dart';
 import 'repeater_status_test.dart' show openOwner;
@@ -26,6 +27,8 @@ void keepSettings(CardRig card, {String name = 'SE-JKG-Hästskon', String home =
   };
   var homeRegion = home;
   var password = 'hemligt';
+  // The region tree as lou-23rc2 keeps it: a region, its depth, and whether it lets floods through.
+  final regions = <String, (int, bool)>{'*': (0, true), 'se': (1, true), 'se06': (2, false), 'se-jkp': (2, true), 'se-jkp-jkp': (3, true)};
   card.far.answerLine = (line) {
     if (line.startsWith('get ')) return '> ${kept[line.substring(4)] ?? ''}';
     if (line.startsWith('set ')) {
@@ -38,6 +41,25 @@ void keepSettings(CardRig card, {String name = 'SE-JKG-Hästskon', String home =
     if (line == 'region default') return ' default scope is se';
     if (line.startsWith('region default ')) return ' default scope is now ${line.substring(15)}';
     if (line == 'region save') return 'OK';
+    if (line == 'region') {
+      return [
+        for (final MapEntry(key: name, value: (depth, flood)) in regions.entries)
+          '${' ' * depth}$name${name == homeRegion ? '^' : ''}${flood ? ' F' : ''}',
+      ].join('\n');
+    }
+    if (line.startsWith('region put ')) {
+      regions[line.substring(11)] = (1, true);
+      return 'OK - (flood allowed)';
+    }
+    for (final (verb, flood) in [('allowf', true), ('denyf', false)]) {
+      if (line.startsWith('region $verb ')) {
+        final name = line.substring(8 + verb.length);
+        final now = regions[name];
+        if (now == null) return 'Err - unknown region';
+        regions[name] = (now.$1, flood);
+        return 'OK';
+      }
+    }
     if (line == 'clock') return '12:00 - 3/12/2026 UTC';
     if (line.startsWith('password ')) {
       final wanted = line.substring(9);
@@ -89,6 +111,119 @@ void main() {
     expect(tester.widget<TextField>(find.byKey(const Key('ctl-home'))).controller!.text, 'se-jkp');
     expect(find.byKey(const Key('ctl-name-pattern')), findsNothing);
     expect(card.far.lines, containsAll(['get name', 'get lat', 'get lon', 'region home', 'region default', 'get flood.advert.interval']));
+  });
+
+  testWidgets('each field says Reading… until its answer or its wait ends (NEWCOMER-APP-34)', (tester) async {
+    final card = await openCard(tester, remembered: 'hemligt');
+    keepSettings(card);
+    final answer = card.far.answer;
+    var quiet = true;
+    // The radio sends each command line, and at first no answer comes back from the repeater.
+    card.rig.radio.rest.before = (f) => quiet && f.isNotEmpty && f[0] == 2 ? [[6, 0, 1, 2, 3, 4, ...u32(3000)]] : answer(f);
+    await tapLogIn(tester);
+    await changed(tester);
+    String? hint(String part) => tester.widget<TextField>(find.byKey(Key('ctl-$part'))).decoration!.hintText;
+    expect([hint('name'), hint('lat'), hint('home'), hint('default')], everyElement('Reading…'));
+    expect(find.byKey(const Key('ctl-advert-reading')), findsOneWidget);
+    for (var round = 0; round < 6 && hint('name') == 'Reading…'; round++) {
+      card.rig.timers.elapse(const Duration(seconds: 14));
+      await changed(tester);
+    }
+    expect(hint('name'), isNull, reason: 'its wait ended: no longer reading, and no value');
+    expect(tester.widget<TextField>(find.byKey(const Key('ctl-name'))).controller!.text, isEmpty);
+    expect(hint('home'), 'Reading…');
+    expect(find.byKey(const Key('ctl-advert-reading')), findsOneWidget);
+    // The repeater answers from now on; the line already out still waits its time.
+    quiet = false;
+    card.rig.timers.elapse(const Duration(seconds: 14));
+    for (var round = 0; round < 40 && !card.far.lines.contains('clock'); round++) {
+      await changed(tester);
+    }
+    await changed(tester);
+    expect(find.text('Reading…'), findsNothing);
+    expect(find.byKey(const Key('ctl-advert-reading')), findsNothing);
+    expect(tester.widget<TextField>(find.byKey(const Key('ctl-home'))).controller!.text, 'se-jkp');
+    expect(find.text('Every 47 h'), findsOneWidget);
+  });
+
+  group('allowed regions (mockup 10)', () {
+    test('the region tree as lou-23rc2 answers it: name, home mark, flood; other lines left out', () {
+      expect(regionLines('* F\n se F\n  se06\n  se-jkp^ F\n   se-jkp-jkp F\n'), const [
+        RegionLine('*', flood: true),
+        RegionLine('se', flood: true),
+        RegionLine('se06', flood: false),
+        RegionLine('se-jkp', flood: true, home: true),
+        RegionLine('se-jkp-jkp', flood: true),
+      ]);
+      expect(regionLines('se-jkp^'), const [RegionLine('se-jkp', flood: false, home: true)]);
+      expect(regionLines('Unknown command'), isEmpty);
+      expect(regionLines('Err - ??'), isEmpty);
+    });
+
+    test('add: allowf for a region the repeater has, put first only for a new one; remove: denyf; both saved', () {
+      expect(allowRegionLines('se06', {'*', 'se', 'se06'}), ['region allowf se06', 'region save']);
+      expect(allowRegionLines('se-og', {'*', 'se'}), ['region put se-og', 'region allowf se-og', 'region save']);
+      expect(denyRegionLines('*'), ['region denyf *', 'region save']);
+    });
+
+    test('a region name: letters, digits, dashes, at most 30', () {
+      expect(isRegionName('se-jkp'), isTrue);
+      expect(isRegionName('*'), isTrue);
+      expect(isRegionName('se jkp'), isFalse);
+      expect(isRegionName('-se'), isFalse);
+      expect(isRegionName('se.jkp'), isFalse);
+      expect(isRegionName('a' * 31), isFalse);
+    });
+  });
+
+  testWidgets('the allowed regions as chips: only those with floods, * as messages with no region; remove and add', (tester) async {
+    final card = await openControls(tester);
+    expect(card.far.lines, contains('region'));
+    for (final name in ['se', 'se-jkp', 'se-jkp-jkp', '*']) {
+      expect(find.byKey(Key('ctl-allowed-$name')), findsOneWidget, reason: name);
+    }
+    expect(find.byKey(const Key('ctl-allowed-se06')), findsNothing, reason: 'its floods are stopped');
+    expect(find.text('Messages with no region'), findsOneWidget);
+
+    final remove = find.byTooltip('Stop passing on se-jkp-jkp');
+    await tester.ensureVisible(remove);
+    await tester.tap(remove);
+    for (var round = 0; round < 10 && !card.far.lines.contains('region save'); round++) {
+      await changed(tester);
+    }
+    await changed(tester);
+    expect(card.far.lines.reversed.take(2).toList().reversed, ['region denyf se-jkp-jkp', 'region save']);
+    expect(find.byKey(const Key('ctl-allowed-se-jkp-jkp')), findsNothing);
+
+    Future<void> add(String typed) async {
+      final before = card.far.lines.length;
+      await tapVisible(tester, find.byKey(const Key('ctl-allowed-add')));
+      await tester.enterText(find.byKey(const Key('ctl-allowed-name')), typed);
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('ctl-allowed-add-confirm')));
+      for (var round = 0; round < 10 && card.far.lines.skip(before).lastOrNull != 'region save'; round++) {
+        await changed(tester);
+      }
+      await changed(tester);
+    }
+
+    await add('SE06');
+    expect(card.far.lines.reversed.take(2).toList().reversed, ['region allowf se06', 'region save'], reason: 'it has it: no put');
+    expect(find.byKey(const Key('ctl-allowed-se06')), findsOneWidget);
+    await add('se-og');
+    expect(card.far.lines.reversed.take(3).toList().reversed, ['region put se-og', 'region allowf se-og', 'region save']);
+    expect(find.byKey(const Key('ctl-allowed-se-og')), findsOneWidget);
+  });
+
+  testWidgets('a region name the repeater would refuse is not sent', (tester) async {
+    final card = await openControls(tester);
+    final before = card.far.lines.length;
+    await tapVisible(tester, find.byKey(const Key('ctl-allowed-add')));
+    await tester.enterText(find.byKey(const Key('ctl-allowed-name')), 'se jkp');
+    await tester.pump();
+    expect(find.text('Letters, digits and dashes only, at most 30.'), findsOneWidget);
+    expect(tester.widget<TextButton>(find.byKey(const Key('ctl-allowed-add-confirm'))).onPressed, isNull);
+    expect(card.far.lines.length, before);
   });
 
   testWidgets('a name off the pattern: the pattern, the suggestion, and Use sends set name', (tester) async {
@@ -183,5 +318,12 @@ void main() {
     await Scrollable.ensureVisible(tester.element(find.byKey(const Key('ctl-name'))), alignment: 0.1);
     await changed(tester);
     await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/repeater_controls_light.png'));
+  });
+
+  testWidgets('how the regions and the allowed-region chips look (mockup 10)', (tester) async {
+    await openControls(tester);
+    await Scrollable.ensureVisible(tester.element(find.byKey(const Key('ctl-home'))), alignment: 0.1);
+    await changed(tester);
+    await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/repeater_regions_light.png'));
   });
 }

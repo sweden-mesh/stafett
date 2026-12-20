@@ -30,6 +30,57 @@ String? regionIn(String reply) {
   return last == '*' || last == '<null>' || last.isEmpty ? null : last;
 }
 
+/// One line of the repeater's `region` answer (src/helpers/RegionMap.cpp, printChildRegions): the
+/// region tree, a region a line, a child indented one space under its parent, `^` after the home
+/// region's name and ` F` when it lets floods through, e.g. "* F", " se F", "  se-jkp^ F". `*` is
+/// the messages that name no region.
+class RegionLine {
+  const RegionLine(this.name, {required this.flood, this.home = false});
+
+  final String name;
+  final bool flood;
+  final bool home;
+
+  @override
+  bool operator ==(Object other) => other is RegionLine && other.name == name && other.flood == flood && other.home == home;
+
+  @override
+  int get hashCode => Object.hash(name, flood, home);
+
+  @override
+  String toString() => 'RegionLine($name${home ? '^' : ''}${flood ? ' F' : ''})';
+}
+
+/// The lines of a `region` answer, in its order. A line that is no region line (an error, an older
+/// firmware's "Unknown command") is left out.
+List<RegionLine> regionLines(String reply) {
+  final all = <RegionLine>[];
+  for (final raw in reply.split('\n')) {
+    final match = RegExp(r'^([^\s^]+)(\^?)( F)?$').firstMatch(raw.trim());
+    if (match == null || !isRegionName(match.group(1)!)) continue;
+    all.add(RegionLine(match.group(1)!, flood: match.group(3) != null, home: match.group(2)!.isNotEmpty));
+  }
+  return all;
+}
+
+/// A name the firmware takes for a region (RegionEntry.h: letters, digits, '-', '$' and '#', at
+/// most 30 bytes), or `*`. The app writes new ones in lower case, as the national names are.
+bool isRegionName(String name) => name == '*' || RegExp(r'^[\p{L}0-9$#][\p{L}0-9$#-]*$', unicode: true).hasMatch(name) && name.length <= 30;
+
+/// The lines that let floods of [name] through, then save: `allowf` for a region the repeater
+/// has, and `put` first for one it has not. `put` is never sent for one it has: on a region that
+/// exists it moves the region to the top of the tree (RegionMap::putRegion).
+List<String> allowRegionLines(String name, Iterable<String> known) => [
+  if (!known.contains(name)) 'region put $name',
+  'region allowf $name',
+  'region save',
+];
+
+/// The lines that stop floods of [name], then save. `denyf` rather than `remove`: it keeps the
+/// region, its place in the tree, and any home or default that names it, and works on `*` and on a
+/// region with regions under it, which `remove` refuses ("Err - not empty").
+List<String> denyRegionLines(String name) => ['region denyf $name', 'region save'];
+
 /// The choices for the advert to the whole mesh (operator 2026-12-20): off, every 23 h, every 47 h.
 /// The firmware's `flood.advert.interval`, in hours, 0 for off.
 const List<int> advertHours = [0, 23, 47];
@@ -40,8 +91,11 @@ const List<int> advertHours = [0, 23, 47];
 /// with the firmware's own `get` and changed with its `set` or command (src/helpers/CommonCLI.cpp),
 /// one line at a time, and what the repeater answered is said under it.
 ///
+/// The allowed regions (mockup 10) are the regions whose floods the repeater lets through, as chips
+/// under the default region: × stops them, "Add a region" lets one through.
+///
 /// Left out against the mockups, for now: the map (a map needs tiles from the network and a
-/// package; the numbers are edited instead) and the allowed-regions list.
+/// package; the numbers are edited instead).
 class OwnerControls extends StatefulWidget {
   const OwnerControls({super.key, required this.app, required this.contact, required this.now});
 
@@ -63,11 +117,22 @@ class _OwnerControlsState extends State<OwnerControls> {
   String? _homeRegion;
   int? _advert;
   String? _clock;
+
+  /// The regions whose floods the repeater lets through, in its order; null until `region` answers.
+  List<String>? _allowed;
+
+  /// Every region the repeater has, flood or not.
+  Set<String> _known = {};
   bool _kept = false;
 
   /// What the repeater answered last, by the part it was for.
   final Map<String, String> _notes = {};
   final Set<String> _busy = {};
+
+  /// The fields still waiting for their first answer: each says "Reading…" until its answer or its
+  /// wait ends (NEWCOMER-APP-34). About 2.5 s a line over a direct way, so the last field waits
+  /// some 20 s, and an empty field must not look like an unset value meanwhile.
+  final Set<String> _reading = {'name', 'lat', 'lon', 'home', 'default', 'allowed', 'advert'};
 
   @override
   void initState() {
@@ -100,18 +165,36 @@ class _OwnerControlsState extends State<OwnerControls> {
       return answer != null && answer.startsWith('> ') ? getValue(answer) : null;
     }
 
+    // The field's answer has come, or its wait has ended.
+    void done(String part) {
+      if (mounted) setState(() => _reading.remove(part));
+    }
+
     final name = await get('name');
     if (name != null) _name.text = _savedName = name;
+    done('name');
     final lat = await get('lat');
     if (lat != null) _lat.text = lat;
+    done('lat');
     final lon = await get('lon');
     if (lon != null) _lon.text = lon;
+    done('lon');
     final home = await read('region home');
     if (home != null && home.contains(' home is ')) _home.text = _homeRegion = regionIn(home) ?? '';
+    done('home');
     final fallback = await read('region default');
     if (fallback != null && fallback.contains(' scope is ')) _default.text = regionIn(fallback) ?? '';
+    done('default');
+    final regions = await read('region');
+    final lines = regions == null ? const <RegionLine>[] : regionLines(regions);
+    if (lines.isNotEmpty) {
+      _known = {for (final line in lines) line.name};
+      _allowed = [for (final line in lines) if (line.flood) line.name];
+    }
+    done('allowed');
     final advert = await get('flood.advert.interval');
     if (advert != null) _advert = int.tryParse(advert);
+    done('advert');
     final clock = await read('clock');
     if (clock != null && clock.contains('UTC')) _clock = clock.trim();
     if (mounted) setState(() {});
@@ -132,7 +215,7 @@ class _OwnerControlsState extends State<OwnerControls> {
     final ok = reply != null && !_refused(reply);
     setState(() {
       _busy.remove(part);
-      _notes[part] = reply == null ? strings.ctlNoAnswer : (ok ? strings.ctlSaved : strings.ctlRefused(reply.trim()));
+      _notes[part] = reply == null ? (widget.app.remote.outOfReach ? strings.remoteOutOfReach : strings.ctlNoAnswer) : (ok ? strings.ctlSaved : strings.ctlRefused(reply.trim()));
     });
     return ok;
   }
@@ -220,16 +303,18 @@ class _OwnerControlsState extends State<OwnerControls> {
           }
         }),
         _note('regions'),
+        ..._allowedRegions(colors),
         _Heading(strings.ctlAdvert),
         DropdownButton<int>(
           key: const Key('ctl-advert'),
           isExpanded: true,
           value: _advert,
+          hint: _reading.contains('advert') ? Text(strings.ctlReading, key: const Key('ctl-advert-reading'), style: muted) : null,
           items: [
             for (final hours in {...advertHours, ?_advert})
               DropdownMenuItem(value: hours, child: Text(hours == 0 ? strings.ctlAdvertOff : strings.ctlAdvertEvery(hours), style: body)),
           ],
-          onChanged: _busy.contains('advert')
+          onChanged: _busy.contains('advert') || _reading.contains('advert')
               ? null
               : (hours) async {
                   if (hours == null || hours == _advert) return;
@@ -258,13 +343,65 @@ class _OwnerControlsState extends State<OwnerControls> {
     );
   }
 
+  /// "Allowed regions": a chip a region, × to stop its floods, and "Add a region".
+  List<Widget> _allowedRegions(StafettColors colors) {
+    final allowed = _allowed;
+    final reading = _reading.contains('allowed');
+    if (allowed == null && !reading) return const [];
+    final busy = _busy.contains('allowed');
+    return [
+      const SizedBox(height: Space.m),
+      Text(strings.ctlAllowed, style: StafettType.metaBold.copyWith(color: colors.inkMuted)),
+      const SizedBox(height: Space.s),
+      if (reading)
+        Text(strings.ctlReading, key: const Key('ctl-allowed-reading'), style: StafettType.meta.copyWith(color: colors.inkMuted))
+      else ...[
+        Wrap(
+          spacing: Space.s,
+          runSpacing: Space.s,
+          children: [
+            // The regions in the repeater's order, and the messages with no region last (mockup 10).
+            for (final name in [...allowed!.where((n) => n != '*'), if (allowed.contains('*')) '*'])
+              InputChip(
+                key: Key('ctl-allowed-$name'),
+                label: Text(name == '*' ? strings.ctlNoRegion : name),
+                onDeleted: busy ? null : () => _deny(name),
+                deleteButtonTooltipMessage: strings.ctlAllowedRemove(name == '*' ? strings.ctlNoRegion : name),
+              ),
+          ],
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(key: const Key('ctl-allowed-add'), onPressed: busy ? null : _addRegion, child: Text(strings.ctlAllowedAdd)),
+        ),
+      ],
+      _note('allowed'),
+    ];
+  }
+
+  Future<void> _deny(String name) async {
+    if (await _send('allowed', denyRegionLines(name))) setState(() => _allowed!.remove(name));
+  }
+
+  Future<void> _addRegion() async {
+    final name = await showDialog<String>(context: context, builder: (context) => const _AddRegionDialog());
+    if (name == null || !mounted) return;
+    if (await _send('allowed', allowRegionLines(name, _known))) {
+      setState(() {
+        _known.add(name);
+        if (!_allowed!.contains(name)) _allowed!.add(name);
+      });
+    }
+  }
+
   Widget _field(String part, TextEditingController controller, {String? hint, bool number = false}) => TextField(
     key: Key('ctl-$part'),
     controller: controller,
+    readOnly: _reading.contains(part),
     keyboardType: number ? const TextInputType.numberWithOptions(signed: true, decimal: true) : TextInputType.text,
     style: StafettType.body.copyWith(color: StafettColors.of(context).ink),
     onChanged: (_) => setState(() {}),
-    decoration: InputDecoration(hintText: hint),
+    decoration: InputDecoration(hintText: _reading.contains(part) ? strings.ctlReading : hint),
   );
 
   Widget _saveButton(String part, VoidCallback onSave, {bool enabled = true}) => Align(
@@ -308,6 +445,48 @@ class _OwnerControlsState extends State<OwnerControls> {
           _note(part),
         ],
       ),
+    );
+  }
+}
+
+/// "Add a region": a name the firmware takes, in lower case; null when cancelled.
+class _AddRegionDialog extends StatefulWidget {
+  const _AddRegionDialog();
+
+  @override
+  State<_AddRegionDialog> createState() => _AddRegionDialogState();
+}
+
+class _AddRegionDialogState extends State<_AddRegionDialog> {
+  final TextEditingController _field = TextEditingController();
+
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final typed = _field.text.trim().toLowerCase();
+    final ok = typed != '*' && isRegionName(typed);
+    return AlertDialog(
+      title: Text(strings.ctlAllowedAdd),
+      content: TextField(
+        key: const Key('ctl-allowed-name'),
+        controller: _field,
+        autofocus: true,
+        onChanged: (_) => setState(() {}),
+        decoration: InputDecoration(hintText: 'se-jkp', errorText: typed.isEmpty || ok ? null : strings.ctlAllowedBadName),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(strings.cancel)),
+        TextButton(
+          key: const Key('ctl-allowed-add-confirm'),
+          onPressed: ok ? () => Navigator.of(context).pop(typed) : null,
+          child: Text(strings.ctlAllowedAddYes),
+        ),
+      ],
     );
   }
 }
@@ -374,7 +553,7 @@ class _PasswordSheetState extends State<PasswordSheet> {
     }
     setState(() {
       _busy = false;
-      _problem = reply == null ? strings.ctlNoAnswer : strings.ctlRefused(reply.trim());
+      _problem = reply == null ? (widget.app.remote.outOfReach ? strings.remoteOutOfReach : strings.ctlNoAnswer) : strings.ctlRefused(reply.trim());
     });
   }
 

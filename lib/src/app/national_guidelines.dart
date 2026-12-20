@@ -11,7 +11,73 @@ final Uri nationalGuidelinesUri = Uri.parse('https://meshcoresverige.se/data/nod
 /// advice, in yellow.
 enum Weight { fault, advice }
 
-/// The national part of the guidelines, and which difference is a fault and which advice.
+/// One county of the guidelines (`counties`, by SCB code): what a repeater there is expected to be
+/// set to.
+class County {
+  const County({
+    required this.scope,
+    required this.iata,
+    required this.homeRegions,
+    required this.municipalityPrefix,
+    required this.namePrefixes,
+  });
+
+  /// The county's region, which is also the home region the guidelines expect: "se-jkp".
+  final String scope;
+
+  /// The Observer's map code: "JKG".
+  final String iata;
+
+  /// The county's region and its local regions: a home region outside them, and outside the
+  /// municipality regions, is not in this county.
+  final List<String> homeRegions;
+
+  /// "se" and the SCB code: a municipality region such as se0680 is inside the county.
+  final String municipalityPrefix;
+
+  /// The starts a name may have: "SE-JKP" and "SE06" give `SE-JKP-<place>` and `SE06-<place>`.
+  final List<String> namePrefixes;
+
+  /// Whether [region] is this county's region, one of its local regions, or one of its municipalities.
+  bool holds(String region) =>
+      scope == region ||
+      homeRegions.contains(region) ||
+      (municipalityPrefix.isNotEmpty && region.startsWith(municipalityPrefix) && region.length > municipalityPrefix.length);
+
+  /// Whether [name] starts with one of [namePrefixes], a dash, and something after it.
+  bool nameFollows(String name) {
+    final upper = name.trim().toUpperCase();
+    return namePrefixes.any((prefix) => upper.startsWith('$prefix-') && upper.length > prefix.length + 1);
+  }
+
+  /// A name on the pattern for [name]: the first prefix in front of its place part, at most the
+  /// firmware's 31 characters. The same rule as mccontrol's Verify settings (jobs/verify.js).
+  String suggestedName(String name) {
+    final trimmed = name.trim();
+    final place = trimmed.replaceFirst(RegExp(r'^SE[^-]*-(?:[A-ZÅÄÖ0-9]{2,4}-)?', caseSensitive: false), '');
+    final suggestion = '${namePrefixes.first}-${place.isEmpty ? trimmed : place}';
+    return suggestion.length > 31 ? suggestion.substring(0, 31) : suggestion;
+  }
+
+  /// Null for an entry without a region of the `se…` form.
+  static County? parse(Object? json) {
+    if (json is! Map) return null;
+    final scope = '${json['scope'] ?? ''}'.trim().toLowerCase();
+    if (!RegExp(r'^se[0-9a-z-]*$').hasMatch(scope)) return null;
+    List<String> strings(Object? list) => list is List ? [for (final item in list) '$item'] : const [];
+    final prefixes = strings(json['name_prefixes']).map((p) => p.toUpperCase()).toList();
+    return County(
+      scope: scope,
+      iata: '${json['iata'] ?? ''}'.toUpperCase(),
+      homeRegions: strings(json['home_regions']).map((r) => r.toLowerCase()).toList(),
+      municipalityPrefix: '${json['municipality_prefix'] ?? ''}'.toLowerCase(),
+      namePrefixes: prefixes.isEmpty ? [scope.toUpperCase()] : prefixes,
+    );
+  }
+}
+
+/// The national part of the guidelines, the counties, and which difference is a fault and which
+/// advice.
 class Guidelines {
   const Guidelines({
     required this.generated,
@@ -21,6 +87,8 @@ class Guidelines {
     required this.defaultRegion,
     required this.floodMaxUnscoped,
     required this.checks,
+    this.regions = const [],
+    this.counties = const {},
   });
 
   /// When the rule set was built, the date the screen gives.
@@ -33,6 +101,26 @@ class Guidelines {
 
   /// `checks` as published: per setting, per finding, "fault" or "advice".
   final Map<String, Map<String, String>> checks;
+
+  /// The regions every repeater allows besides its county's: "*" (no region), "eu", "europe", "se".
+  final List<String> regions;
+
+  /// By SCB code. Empty when the rule set has none: then nothing that needs the county is checked.
+  final Map<String, County> counties;
+
+  /// The county whose region, local regions or municipalities hold [homeRegion]; null for none.
+  /// The same rule as mccontrol's Verify settings (countyFor in jobs/verify.js).
+  County? countyFor(String? homeRegion) {
+    final region = homeRegion?.trim().toLowerCase() ?? '';
+    if (region.isEmpty) return null;
+    for (final county in counties.values) {
+      if (county.scope == region || county.homeRegions.contains(region)) return county;
+    }
+    for (final county in counties.values) {
+      if (county.holds(region)) return county;
+    }
+    return null;
+  }
 
   /// Null for anything but a format 1 rule set with the national values this app checks.
   static Guidelines? parse(List<int> bytes) {
@@ -58,6 +146,11 @@ class Guidelines {
         defaultRegion: national['default_region'] as String,
         floodMaxUnscoped: (national['flood_max_unscoped'] as num).toInt(),
         checks: checks,
+        regions: [for (final region in (national['regions'] as List?) ?? const []) '$region'.toLowerCase()],
+        counties: {
+          if (json['counties'] case final Map all)
+            for (final MapEntry(:key, :value) in all.entries) '$key': ?County.parse(value),
+        },
       );
     } on Object {
       return null;
@@ -73,7 +166,18 @@ class Guidelines {
 
 /// The settings a check reads from a repeater. Null is a setting the repeater did not give.
 class RepeaterSettings {
-  const RepeaterSettings({this.radio, this.pathHashMode, this.defaultRegion, this.hasDefaultRegion = false, this.floodMaxUnscoped});
+  const RepeaterSettings({
+    this.radio,
+    this.pathHashMode,
+    this.defaultRegion,
+    this.hasDefaultRegion = false,
+    this.floodMaxUnscoped,
+    this.homeRegion,
+    this.hasHomeRegion = false,
+    this.allowedRegions,
+    this.name,
+    this.observerIata,
+  });
 
   final RadioParameters? radio;
   final int? pathHashMode;
@@ -82,14 +186,49 @@ class RepeaterSettings {
   final String? defaultRegion;
   final bool hasDefaultRegion;
   final int? floodMaxUnscoped;
+
+  /// The home region; null with [hasHomeRegion] is "none" (`region home` answered `*`).
+  final String? homeRegion;
+  final bool hasHomeRegion;
+
+  /// The regions whose floods the repeater lets through, `*` for messages with no region.
+  final List<String>? allowedRegions;
+  final String? name;
+
+  /// The Observer's map code (`get mqtt.iata`); null on a repeater that is no Observer.
+  final String? observerIata;
+
+  /// These settings with some of them replaced: what a fix leaves.
+  RepeaterSettings copyWith({int? pathHashMode, String? defaultRegion, int? floodMaxUnscoped, List<String>? allowedRegions, String? name}) =>
+      RepeaterSettings(
+        radio: radio,
+        pathHashMode: pathHashMode ?? this.pathHashMode,
+        defaultRegion: defaultRegion ?? this.defaultRegion,
+        hasDefaultRegion: hasDefaultRegion,
+        floodMaxUnscoped: floodMaxUnscoped ?? this.floodMaxUnscoped,
+        homeRegion: homeRegion,
+        hasHomeRegion: hasHomeRegion,
+        allowedRegions: allowedRegions ?? this.allowedRegions,
+        name: name ?? this.name,
+        observerIata: observerIata,
+      );
 }
 
 /// One setting held against the guidelines.
 class Finding {
-  const Finding(this.setting, {this.weight, this.fix = const [], this.restart = false});
+  const Finding(this.setting, {this.weight, this.fix = const [], this.restart = false, this.expected = '', this.extra = const []});
 
-  /// `radio`, `path_hash_mode`, `default_region` or `flood_max_unscoped`: the guidelines' names.
+  /// `home_region`, `regions`, `path_hash_mode`, `default_region`, `flood_max_unscoped`, `name`,
+  /// `observer_iata` or `radio`: the guidelines' names.
   final String setting;
+
+  /// What the guidelines expect, for the settings that need the county: the county's region, the
+  /// regions, the name's start, the map code. Empty for the others, and for a home region in no
+  /// county.
+  final String expected;
+
+  /// Allowed regions the guidelines do not name (advice, with no fix: the owner may have a reason).
+  final List<String> extra;
 
   /// Null when it follows the guidelines.
   final Weight? weight;
@@ -103,9 +242,68 @@ class Finding {
 }
 
 /// [settings] against [rules]: one finding per setting the repeater gave, in the screen's order.
-/// Not checked here: the home region, the regions list, the Observer map code and the name, which
-/// need the repeater's county.
-List<Finding> check(Guidelines rules, RepeaterSettings settings) => [
+///
+/// The county is the one the home region lies in. The settings that need it (the allowed regions,
+/// the name, the Observer's map code) are checked only when it is known, and each only when the
+/// rule set's `checks` names it; none of them when the rule set has no counties. The rules are
+/// mccontrol's Verify settings' (jobs/verify.js):
+/// - home region: none is `missing`, one in no county `outside`. No fix: the county is not known;
+/// - allowed regions: the national ones and the county's, each missing one put in the guides' tree
+///   (`region put <name> <parent>`, `region allowf *`) and saved; regions outside the county are
+///   `extra`, advice with no fix;
+/// - name: `SE-<county>-<place>` or `SE<SCB>-<place>`; the fix is a suggested name;
+/// - map code: the county's; never mended from afar (operator 2026-11-30).
+List<Finding> check(Guidelines rules, RepeaterSettings settings) {
+  final county = rules.countyFor(settings.homeRegion);
+  return [
+    if (rules.counties.isNotEmpty && settings.hasHomeRegion && rules.checks.containsKey('home_region'))
+      Finding(
+        'home_region',
+        weight: county != null ? null : rules._weight('home_region', settings.homeRegion == null ? 'missing' : 'outside'),
+        expected: county?.scope ?? '',
+      ),
+    if (settings.allowedRegions case final have? when county != null && rules.checks.containsKey('regions'))
+      _regions(rules, county, have),
+    ..._national(rules, settings),
+    if (settings.name case final name? when county != null && rules.checks.containsKey('name'))
+      Finding(
+        'name',
+        weight: county.nameFollows(name) ? null : rules._weight('name', 'pattern'),
+        fix: ['set name ${county.suggestedName(name)}'],
+        expected: '${county.namePrefixes.first}-<place>',
+      ),
+    if (settings.observerIata case final iata? when county != null && rules.checks.containsKey('observer_iata'))
+      Finding('observer_iata', weight: iata == county.iata ? null : rules._weight('observer_iata', 'differs'), expected: county.iata),
+    if (settings.radio case final radio?)
+      Finding('radio', weight: radio == rules.radio ? null : rules._weight('radio', 'differs')),
+  ];
+}
+
+/// The parents the guides build the regions with (`region def eu|* europe|eu se <county>`).
+String _parent(String region) => switch (region) {
+  'eu' => '',
+  'europe' || 'se' => 'eu',
+  _ => 'se',
+};
+
+String _put(String region) => region == '*' ? 'region allowf *' : 'region put $region ${_parent(region)}'.trim();
+
+Finding _regions(Guidelines rules, County county, List<String> have) {
+  final want = [...rules.regions, county.scope];
+  final missing = [for (final region in want) if (!have.contains(region)) region];
+  final here = {...want, ...county.homeRegions};
+  final extra = [for (final region in have) if (!here.contains(region) && !county.holds(region)) region];
+  return Finding(
+    'regions',
+    weight: missing.isNotEmpty ? rules._weight('regions', 'missing') : (extra.isNotEmpty ? rules._weight('regions', 'extra') : null),
+    fix: missing.isEmpty ? const [] : [...missing.map(_put), 'region save'],
+    expected: want.join(' '),
+    extra: extra,
+  );
+}
+
+/// The settings every repeater shares, county or not.
+List<Finding> _national(Guidelines rules, RepeaterSettings settings) => [
   if (settings.pathHashMode case final mode?)
     Finding(
       'path_hash_mode',
@@ -125,8 +323,6 @@ List<Finding> check(Guidelines rules, RepeaterSettings settings) => [
       weight: hops == rules.floodMaxUnscoped ? null : rules._weight('flood_max_unscoped', 'differs'),
       fix: ['set flood.max.unscoped ${rules.floodMaxUnscoped}'],
     ),
-  if (settings.radio case final radio?)
-    Finding('radio', weight: radio == rules.radio ? null : rules._weight('radio', 'differs')),
 ];
 
 /// The guidelines, fetched once a run through the app's one anonymous web reader ([UpdateWeb],

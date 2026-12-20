@@ -8,7 +8,7 @@ import '../../radio/preset.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
 import 'repeater_advanced.dart' show radioIn;
-import 'repeater_controls.dart' show getValue, regionIn;
+import 'repeater_controls.dart' show getValue, regionIn, regionLines;
 
 /// The owner's card held against the national guidelines (mockups 16-19): a line that counts the
 /// faults and the advice, the date of the rule set, then per setting its value and a mark, with a
@@ -59,9 +59,23 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     final mode = await read('get path.hash.mode');
     final fallback = await read('region default');
     final hops = await read('get flood.max.unscoped');
+    // What needs the county: read only when the rule set has counties.
+    final county = rules.counties.isNotEmpty;
+    final home = county ? await read('region home') : null;
+    final regions = county ? await read('region') : null;
+    final allowed = regions == null ? const <String>[] : [for (final line in regionLines(regions)) if (line.flood) line.name];
+    final name = county ? await read('get name') : null;
+    final iata = county ? await read('get mqtt.iata') : null;
+    // A `get` that answers "> " and nothing more has no value.
+    String? value(String? reply) => reply != null && reply.startsWith('> ') && getValue(reply).isNotEmpty ? getValue(reply) : null;
     if (!mounted) return;
     setState(() {
       _settings = RepeaterSettings(
+        hasHomeRegion: home != null && home.contains(' home is '),
+        homeRegion: home == null ? null : regionIn(home),
+        allowedRegions: allowed.isEmpty ? null : allowed,
+        name: value(name),
+        observerIata: value(iata)?.toUpperCase(),
         radio: radio == null ? null : radioIn(radio),
         pathHashMode: mode != null && mode.startsWith('> ') ? int.tryParse(getValue(mode)) : null,
         hasDefaultRegion: fallback != null && fallback.contains(' scope is '),
@@ -72,6 +86,10 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
   }
 
   String _label(String setting) => switch (setting) {
+    'home_region' => strings.ctlHome,
+    'regions' => strings.ctlAllowed,
+    'name' => strings.ctlName,
+    'observer_iata' => strings.glMapCode,
     'path_hash_mode' => strings.advPathHash,
     'default_region' => strings.glDefaultRegion,
     'flood_max_unscoped' => strings.advFloodMaxUnscoped,
@@ -79,6 +97,10 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
   };
 
   String _key(String setting) => switch (setting) {
+    'home_region' => 'region home',
+    'regions' => 'region',
+    'name' => 'name',
+    'observer_iata' => 'mqtt.iata',
     'path_hash_mode' => 'path.hash.mode',
     'default_region' => 'region default',
     'flood_max_unscoped' => 'flood.max.unscoped',
@@ -88,13 +110,19 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
   String _radioWords(RadioParameters radio) => radio == europeNarrow ? strings.advPresetEuNarrow : '$radio';
 
   String _value(String setting, RepeaterSettings s) => switch (setting) {
+    'home_region' => s.homeRegion ?? strings.glNone,
+    'regions' => s.allowedRegions!.join(' '),
+    'name' => s.name!,
+    'observer_iata' => s.observerIata!,
     'path_hash_mode' => strings.glPathHashBytes(s.pathHashMode! + 1),
     'default_region' => s.defaultRegion ?? strings.glNone,
     'flood_max_unscoped' => '${s.floodMaxUnscoped}',
     _ => _radioWords(s.radio!),
   };
 
-  String _national(String setting, Guidelines rules) => switch (setting) {
+  String _national(Finding finding, Guidelines rules) => switch (finding.setting) {
+    'home_region' when finding.expected.isEmpty => strings.glCountyRegion,
+    'home_region' || 'regions' || 'name' || 'observer_iata' => finding.expected,
     'path_hash_mode' => strings.glPathHashBytes(rules.pathHashMode + 1),
     'default_region' => rules.defaultRegion,
     'flood_max_unscoped' => strings.glHops(rules.floodMaxUnscoped),
@@ -102,13 +130,14 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
   };
 
   /// The settings as they are after [finding]'s fix was taken.
-  RepeaterSettings _fixed(RepeaterSettings s, Guidelines rules, String setting) => RepeaterSettings(
-    radio: s.radio,
-    pathHashMode: setting == 'path_hash_mode' ? rules.pathHashMode : s.pathHashMode,
-    hasDefaultRegion: s.hasDefaultRegion,
-    defaultRegion: setting == 'default_region' ? rules.defaultRegion : s.defaultRegion,
-    floodMaxUnscoped: setting == 'flood_max_unscoped' ? rules.floodMaxUnscoped : s.floodMaxUnscoped,
-  );
+  RepeaterSettings _fixed(RepeaterSettings s, Guidelines rules, Finding finding) => switch (finding.setting) {
+    'path_hash_mode' => s.copyWith(pathHashMode: rules.pathHashMode),
+    'default_region' => s.copyWith(defaultRegion: rules.defaultRegion),
+    'flood_max_unscoped' => s.copyWith(floodMaxUnscoped: rules.floodMaxUnscoped),
+    'regions' => s.copyWith(allowedRegions: [...?s.allowedRegions, ...finding.expected.split(' ').where((r) => !s.allowedRegions!.contains(r))]),
+    'name' => s.copyWith(name: finding.fix.single.substring('set name '.length)),
+    _ => s,
+  };
 
   Future<void> _fix(Finding finding) async {
     final sure = await showDialog<bool>(
@@ -151,11 +180,11 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     setState(() {
       _busy.remove(finding.setting);
       if (ok) {
-        _settings = _fixed(_settings!, _rules!, finding.setting);
+        _settings = _fixed(_settings!, _rules!, finding);
         _changed[finding.setting] = widget.now();
         if (finding.restart) _waiting.add(finding.setting);
       } else {
-        _problem = reply == null ? strings.ctlNoAnswer : strings.ctlRefused(reply.trim());
+        _problem = reply == null ? (widget.app.remote.outOfReach ? strings.remoteOutOfReach : strings.ctlNoAnswer) : strings.ctlRefused(reply.trim());
       }
     });
   }
@@ -172,7 +201,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     setState(() {
       _busy.remove('restart');
       if (reply == null || _refused(reply)) {
-        _problem = reply == null ? strings.ctlNoAnswer : strings.ctlRefused(reply.trim());
+        _problem = reply == null ? (widget.app.remote.outOfReach ? strings.remoteOutOfReach : strings.ctlNoAnswer) : strings.ctlRefused(reply.trim());
       } else {
         _waiting.clear();
       }
@@ -260,7 +289,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
             if (changed != null) strings.glChangedAt(strings.clock(changed, use24Hour: use24)),
             _waiting.contains(finding.setting) ? strings.glAfterRestart : strings.glFollows,
           ].join(' ')
-        : (weight == Weight.fault ? strings.glFault : strings.glAdvice)(_national(finding.setting, rules));
+        : (weight == Weight.fault ? strings.glFault : strings.glAdvice)(_national(finding, rules));
     final markColour = switch (weight) {
       Weight.fault => colors.warning,
       Weight.advice => colors.ink,
@@ -317,7 +346,17 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
               ],
             ),
           ),
-          if (weight != null && finding.fix.isEmpty) Text(strings.glRadioUsb, style: StafettType.meta.copyWith(color: colors.inkMuted)),
+          if (weight != null && finding.fix.isEmpty)
+            Text(
+              switch (finding.setting) {
+                'home_region' => strings.glHomeByHand,
+                'regions' => strings.glRegionsExtra(finding.extra.join(' ')),
+                'observer_iata' => strings.glMapCodeByHand,
+                _ => strings.glRadioUsb,
+              },
+              key: Key('gl-${finding.setting}-note'),
+              style: StafettType.meta.copyWith(color: colors.inkMuted),
+            ),
         ],
       ),
     );

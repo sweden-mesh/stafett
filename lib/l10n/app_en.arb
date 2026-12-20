@@ -1112,6 +1112,7 @@
   "loginForget": "Forget it and type the new one",
   "loginTryAgain": "Try again",
   "loginNoAnswer": "No answer from the repeater. It may be out of reach: try again in a minute.",
+  "remoteOutOfReach": "The radio is out of reach. Try again when it is connected.",
   "ownerLoggedIn": "You are logged in as owner",
   "ownerFirmware": "Firmware {version}",
   "@ownerFirmware": {
@@ -1124,6 +1125,7 @@
   "statusTitle": "Status",
   "statusRefresh": "Refresh",
   "statusReading": "Reading",
+  "ctlReading": "Reading…",
   "statusReadAt": "Read at {time}, {ago}",
   "@statusReadAt": {
     "placeholders": {
@@ -1287,6 +1289,19 @@
   "ctlHome": "Home region",
   "ctlDefault": "Default region",
   "ctlDefaultWhy": "Used for a message that names no region.",
+  "ctlAllowed": "Allowed regions",
+  "ctlNoRegion": "Messages with no region",
+  "ctlAllowedRemove": "Stop passing on {region}",
+  "@ctlAllowedRemove": {
+    "placeholders": {
+      "region": {
+        "type": "String"
+      }
+    }
+  },
+  "ctlAllowedAdd": "Add a region",
+  "ctlAllowedAddYes": "Add",
+  "ctlAllowedBadName": "Letters, digits and dashes only, at most 30.",
   "ctlAdvert": "Advert to the whole mesh",
   "ctlAdvertOff": "Off",
   "ctlAdvertEvery": "Every {hours} h",
@@ -1551,5 +1566,17 @@
   "glAdvertWhy": "One advert reaches the whole mesh: every repeater passes it on, so it costs everyone airtime. Without it, others learn the new settings at its next advert.",
   "glAdvertSend": "Send one advert to the whole mesh",
   "glNotNow": "Not now",
-  "glDefaultRegion": "Default region"
+  "glDefaultRegion": "Default region",
+  "glMapCode": "Map code",
+  "glCountyRegion": "your county's region",
+  "glHomeByHand": "Set it to your county's region under Regions below. Stafett cannot tell which county the repeater is in until then.",
+  "glRegionsExtra": "Not in the guidelines: {regions}. Stop them under Regions below if the repeater does not need them.",
+  "@glRegionsExtra": {
+    "placeholders": {
+      "regions": {
+        "type": "String"
+      }
+    }
+  },
+  "glMapCodeByHand": "Change it on the repeater itself: Stafett does not change the map code from afar."
 }
