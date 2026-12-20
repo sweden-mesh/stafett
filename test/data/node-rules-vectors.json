@@ -1,0 +1,209 @@
+{
+ "about": "Settings in, findings out: the config check's shared vectors (B-381, CFG-2). The template's judge (assets/js/configcheck/judge.js) and Stafett's check() (national_guidelines.dart) must give these findings for these settings, in this order. Settings: an absent key was not read, null is none. A finding leaves out what is at its default: weight null, fix [], restart false, expected \"\", extra []. rules is a format 1 rule set; its national values and checks are pinned to scripts/node-rules.mjs by tests/node-rules-vectors.test.mjs.",
+ "format": 1,
+ "rules": {
+  "format": 1,
+  "generated": "2026-12-20T00:00:00Z",
+  "national": {
+   "radio": { "preset": "EU/UK (Narrow)", "freq": 869.618, "bw": 62.5, "sf": 8, "cr": 8 },
+   "path_hash_mode": 2,
+   "regions": ["*", "eu", "europe", "se"],
+   "default_region": "se",
+   "flood_max_unscoped": 16,
+   "tx_power_max": 22,
+   "amplified_boards": { "Heltec V4": 16 },
+   "flood_advert_interval": 47,
+   "flood_advert_interval_range": [3, 168]
+  },
+  "checks": {
+   "radio": { "differs": "fault" },
+   "path_hash_mode": { "0": "fault", "1": "advice" },
+   "home_region": { "missing": "fault", "outside": "fault" },
+   "observer_iata": { "differs": "fault" },
+   "regions": { "missing": "advice", "extra": "advice" },
+   "default_region": { "differs": "advice" },
+   "flood_max_unscoped": { "differs": "advice" },
+   "name": { "pattern": "advice" },
+   "tx_power": { "above": "fault", "amplified": "advice" },
+   "flood_advert_interval": { "differs": "advice", "outside": "fault" },
+   "remote_control": { "no_key": "advice" }
+  },
+  "never_checked": ["passwords", "key", "position", "wifi", "broker"],
+  "counties": {
+   "06": { "name": "Jönköpings län", "short": "Jönköping", "scope": "se-jkp", "iata": "JKG", "home_regions": ["se-jkp"], "municipality_prefix": "se06", "name_prefixes": ["SE-JKP", "SE06"] },
+   "14": { "name": "Västra Götalands län", "short": "Västra Götaland", "scope": "se-vgr", "iata": "GOT", "home_regions": ["se-vgr", "se-gbg"], "municipality_prefix": "se14", "name_prefixes": ["SE-VGR", "SE14", "SE-GOT"] }
+  }
+ },
+ "cases": [
+  {
+   "name": "a repeater that follows every guideline",
+   "settings": { "radio": { "freq": 869.618, "bw": 62.5, "sf": 8, "cr": 8 }, "pathHashMode": 2, "defaultRegion": "se", "floodMaxUnscoped": 16, "homeRegion": "se-jkp", "allowedRegions": ["*", "eu", "europe", "se", "se-jkp"], "name": "SE-JKP-Torpa", "observerIata": "JKG", "txPower": 22, "board": "Heltec V3", "floodAdvertInterval": 47, "remoteControl": { "on": true, "key": true } },
+   "findings": [
+    { "setting": "home_region", "expected": "se-jkp" },
+    { "setting": "regions", "expected": "* eu europe se se-jkp" },
+    { "setting": "path_hash_mode", "fix": ["set path.hash.mode 2"], "restart": true },
+    { "setting": "default_region", "fix": ["region default se", "region save"] },
+    { "setting": "flood_max_unscoped", "fix": ["set flood.max.unscoped 16"] },
+    { "setting": "name", "fix": ["set name SE-JKP-Torpa"], "expected": "SE-JKP-<place>" },
+    { "setting": "observer_iata", "expected": "JKG" },
+    { "setting": "radio" },
+    { "setting": "tx_power", "fix": ["set tx 22"], "expected": "22" },
+    { "setting": "flood_advert_interval", "fix": ["set flood.advert.interval 47"], "expected": "47" },
+    { "setting": "remote_control" }
+   ]
+  },
+  {
+   "name": "no home region: a fault, and nothing that needs the county is judged",
+   "settings": { "homeRegion": null, "allowedRegions": ["*", "se"], "name": "Torpa", "observerIata": "JKP" },
+   "findings": [ { "setting": "home_region", "weight": "fault" } ]
+  },
+  {
+   "name": "a home region in no county",
+   "settings": { "homeRegion": "dk-cph" },
+   "findings": [ { "setting": "home_region", "weight": "fault" } ]
+  },
+  {
+   "name": "a municipality region, or a county's local region, is inside the county",
+   "settings": { "homeRegion": "se0680", "observerIata": "JKG" },
+   "findings": [ { "setting": "home_region", "expected": "se-jkp" }, { "setting": "observer_iata", "expected": "JKG" } ]
+  },
+  {
+   "name": "a local region gives its county",
+   "settings": { "homeRegion": "se-gbg", "name": "SE-GOT-Hisingen" },
+   "findings": [ { "setting": "home_region", "expected": "se-vgr" }, { "setting": "name", "fix": ["set name SE-VGR-Hisingen"], "expected": "SE-VGR-<place>" } ]
+  },
+  {
+   "name": "missing regions are put in the guides' tree and saved; a region outside the county is extra",
+   "settings": { "homeRegion": "se-jkp", "allowedRegions": ["se", "se-jkp", "se-sth", "se0680"] },
+   "findings": [
+    { "setting": "home_region", "expected": "se-jkp" },
+    { "setting": "regions", "weight": "advice", "fix": ["region allowf *", "region put eu", "region put europe eu", "region save"], "expected": "* eu europe se se-jkp", "extra": ["se-sth"] }
+   ]
+  },
+  {
+   "name": "the county's own region missing goes under se",
+   "settings": { "homeRegion": "se-vgr", "allowedRegions": ["*", "eu", "europe", "se", "se-gbg"] },
+   "findings": [
+    { "setting": "home_region", "expected": "se-vgr" },
+    { "setting": "regions", "weight": "advice", "fix": ["region put se-vgr se", "region save"], "expected": "* eu europe se se-vgr" }
+   ]
+  },
+  {
+   "name": "only an extra region: advice with no fix",
+   "settings": { "homeRegion": "se-jkp", "allowedRegions": ["*", "eu", "europe", "se", "se-jkp", "offgrid"] },
+   "findings": [
+    { "setting": "home_region", "expected": "se-jkp" },
+    { "setting": "regions", "weight": "advice", "expected": "* eu europe se se-jkp", "extra": ["offgrid"] }
+   ]
+  },
+  {
+   "name": "path hash mode 0 is a fault, 1 advice",
+   "settings": { "pathHashMode": 0 },
+   "findings": [ { "setting": "path_hash_mode", "weight": "fault", "fix": ["set path.hash.mode 2"], "restart": true } ]
+  },
+  {
+   "name": "path hash mode 1",
+   "settings": { "pathHashMode": 1 },
+   "findings": [ { "setting": "path_hash_mode", "weight": "advice", "fix": ["set path.hash.mode 2"], "restart": true } ]
+  },
+  {
+   "name": "no default region, and the county's as default, are advice; so are other hop limits",
+   "settings": { "defaultRegion": null, "floodMaxUnscoped": 8 },
+   "findings": [
+    { "setting": "default_region", "weight": "advice", "fix": ["region default se", "region save"] },
+    { "setting": "flood_max_unscoped", "weight": "advice", "fix": ["set flood.max.unscoped 16"] }
+   ]
+  },
+  {
+   "name": "the county's region as default",
+   "settings": { "defaultRegion": "se-jkp" },
+   "findings": [ { "setting": "default_region", "weight": "advice", "fix": ["region default se", "region save"] } ]
+  },
+  {
+   "name": "a name off the pattern gets a suggestion; another county's prefix is replaced",
+   "settings": { "homeRegion": "se-jkp", "name": "SE-JKG-Torpa" },
+   "findings": [ { "setting": "home_region", "expected": "se-jkp" }, { "setting": "name", "weight": "advice", "fix": ["set name SE-JKP-Torpa"], "expected": "SE-JKP-<place>" } ]
+  },
+  {
+   "name": "a name with no prefix keeps all of it, cut at 31 characters",
+   "settings": { "homeRegion": "se-jkp", "name": "Taberg repeater on the water tower" },
+   "findings": [ { "setting": "home_region", "expected": "se-jkp" }, { "setting": "name", "weight": "advice", "fix": ["set name SE-JKP-Taberg repeater on the w"], "expected": "SE-JKP-<place>" } ]
+  },
+  {
+   "name": "the SCB prefix follows the pattern too",
+   "settings": { "homeRegion": "se-jkp", "name": "SE06-Torpa" },
+   "findings": [ { "setting": "home_region", "expected": "se-jkp" }, { "setting": "name", "fix": ["set name SE-JKP-Torpa"], "expected": "SE-JKP-<place>" } ]
+  },
+  {
+   "name": "another county's Observer map code is a fault",
+   "settings": { "homeRegion": "se-jkp", "observerIata": "GOT" },
+   "findings": [ { "setting": "home_region", "expected": "se-jkp" }, { "setting": "observer_iata", "weight": "fault", "expected": "JKG" } ]
+  },
+  {
+   "name": "another radio is a fault with no fix",
+   "settings": { "radio": { "freq": 869.525, "bw": 250, "sf": 11, "cr": 5 } },
+   "findings": [ { "setting": "radio", "weight": "fault" } ]
+  },
+  {
+   "name": "over USB the radio gets a fix, after which the node restarts",
+   "options": { "radioFix": true },
+   "settings": { "radio": { "freq": 869.525, "bw": 250, "sf": 11, "cr": 5 } },
+   "findings": [ { "setting": "radio", "weight": "fault", "fix": ["set radio 869.618,62.5,8,8"], "restart": true } ]
+  },
+  {
+   "name": "TX power above 22 is a fault",
+   "settings": { "txPower": 27 },
+   "findings": [ { "setting": "tx_power", "weight": "fault", "fix": ["set tx 22"], "expected": "22" } ]
+  },
+  {
+   "name": "a Heltec V4 above 16 is advice, and its fix is 16",
+   "settings": { "txPower": 20, "board": "Heltec V4.3 TFT" },
+   "findings": [ { "setting": "tx_power", "weight": "advice", "fix": ["set tx 16"], "expected": "16" } ]
+  },
+  {
+   "name": "a Heltec V4 above 22 is a fault, fixed to 16",
+   "settings": { "txPower": 23, "board": "Heltec V4 TFT" },
+   "findings": [ { "setting": "tx_power", "weight": "fault", "fix": ["set tx 16"], "expected": "16" } ]
+  },
+  {
+   "name": "a Heltec V4 at 16 is right; a board whose name only starts alike is not amplified",
+   "settings": { "txPower": 16, "board": "Heltec V4" },
+   "findings": [ { "setting": "tx_power", "fix": ["set tx 16"], "expected": "16" } ]
+  },
+  {
+   "name": "a board named like an amplified one but another",
+   "settings": { "txPower": 20, "board": "Heltec V40" },
+   "findings": [ { "setting": "tx_power", "fix": ["set tx 22"], "expected": "22" } ]
+  },
+  {
+   "name": "an advert interval outside 3-168 is a fault",
+   "settings": { "floodAdvertInterval": 200 },
+   "findings": [ { "setting": "flood_advert_interval", "weight": "fault", "fix": ["set flood.advert.interval 47"], "expected": "47" } ]
+  },
+  {
+   "name": "below 3 is a fault too",
+   "settings": { "floodAdvertInterval": 2 },
+   "findings": [ { "setting": "flood_advert_interval", "weight": "fault", "fix": ["set flood.advert.interval 47"], "expected": "47" } ]
+  },
+  {
+   "name": "inside the range but not 47 is advice",
+   "settings": { "floodAdvertInterval": 168 },
+   "findings": [ { "setting": "flood_advert_interval", "weight": "advice", "fix": ["set flood.advert.interval 47"], "expected": "47" } ]
+  },
+  {
+   "name": "remote control on with no key: advice, no fix",
+   "settings": { "remoteControl": { "on": true, "key": false } },
+   "findings": [ { "setting": "remote_control", "weight": "advice" } ]
+  },
+  {
+   "name": "remote control off with no key is fine",
+   "settings": { "remoteControl": { "on": false, "key": false } },
+   "findings": [ { "setting": "remote_control" } ]
+  },
+  {
+   "name": "nothing read, nothing judged",
+   "settings": {},
+   "findings": []
+  }
+ ]
+}

@@ -1,0 +1,95 @@
+lib/src/app/national_guidelines.dart
+----
+tx > max ? rules._weight('tx_power', 'above')
+----
+tx > max + 99 ? rules._weight('tx_power', 'above')
+----
+test/app/node_rules_vectors_test.dart
+====
+lib/src/app/national_guidelines.dart
+----
+(b[n.length] == ' ' || b[n.length] == '.')
+----
+true
+----
+test/app/node_rules_vectors_test.dart
+====
+lib/src/app/national_guidelines.dart
+----
+(limit != null && tx > limit ?
+----
+(false ?
+----
+test/app/node_rules_vectors_test.dart
+====
+lib/src/app/national_guidelines.dart
+----
+fix: ['set tx ${limit ?? max}'],
+----
+fix: ['set tx $max'],
+----
+test/app/node_rules_vectors_test.dart
+====
+lib/src/app/national_guidelines.dart
+----
+when hours < lo || hours > hi =>
+----
+when hours > hi =>
+----
+test/app/node_rules_vectors_test.dart
+====
+lib/src/app/national_guidelines.dart
+----
+_ => hours != want ?
+----
+_ => false ?
+----
+test/app/node_rules_vectors_test.dart
+====
+lib/src/app/national_guidelines.dart
+----
+rc.on && !rc.key ?
+----
+!rc.key ?
+----
+test/app/node_rules_vectors_test.dart
+====
+lib/src/app/national_guidelines.dart
+----
+[final num lo, final num hi] => (lo.toInt(), hi.toInt()),
+----
+[final num lo, final num hi] => (lo.toInt(), lo.toInt()),
+----
+test/app/node_rules_vectors_test.dart
+====
+lib/src/ui/screens/repeater_guidelines.dart
+----
+final board = tx != null && rules.amplifiedBoards.isNotEmpty ? await read('board') : null;
+----
+const String? board = null;
+----
+test/ui/repeater_guidelines_test.dart
+====
+lib/src/ui/screens/repeater_guidelines.dart
+----
+(on: true, key: ownerKeyIn(key) != null)
+----
+(on: true, key: true)
+----
+test/ui/repeater_guidelines_test.dart
+====
+lib/src/ui/screens/repeater_guidelines.dart
+----
+'tx_power' => s.copyWith(txPower: int.parse(finding.expected)),
+----
+'tx_power' => s,
+----
+test/ui/repeater_guidelines_test.dart
+====
+test/data/node-rules-vectors.json
+----
+"name": "below 3 is a fault too"
+----
+"name": "below 3 is a fault, too"
+----
+test/app/node_rules_vectors_test.dart

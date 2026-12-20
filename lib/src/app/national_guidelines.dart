@@ -89,6 +89,10 @@ class Guidelines {
     required this.checks,
     this.regions = const [],
     this.counties = const {},
+    this.txPowerMax,
+    this.amplifiedBoards = const {},
+    this.floodAdvertInterval,
+    this.floodAdvertRange,
   });
 
   /// When the rule set was built, the date the screen gives.
@@ -107,6 +111,32 @@ class Guidelines {
 
   /// By SCB code. Empty when the rule set has none: then nothing that needs the county is checked.
   final Map<String, County> counties;
+
+  /// The highest TX power in dBm (`tx_power_max`); null in a rule set without it, and then TX
+  /// power is not checked.
+  final int? txPowerMax;
+
+  /// Boards with an amplifier, by the name `board` answers, and the TX power that keeps them inside
+  /// the limit (`amplified_boards`: {"Heltec V4": 16}).
+  final Map<String, int> amplifiedBoards;
+
+  /// The hours between adverts to the whole mesh (`flood_advert_interval`), and the range outside
+  /// which it is a fault (`flood_advert_interval_range`). Null: not checked.
+  final int? floodAdvertInterval;
+  final (int, int)? floodAdvertRange;
+
+  /// The TX power that stays inside the limit on [board], when its amplifier is in the rule set: the
+  /// board's name is the rule's, or starts with it and goes on after a space or a dot ("Heltec V4.3
+  /// TFT" is a Heltec V4, "Heltec V40" is not). The same rule as the site's (boardLimit in judge.js).
+  int? boardLimit(String? board) {
+    final b = board?.trim().toLowerCase() ?? '';
+    if (b.isEmpty) return null;
+    for (final MapEntry(:key, :value) in amplifiedBoards.entries) {
+      final n = key.toLowerCase();
+      if (b == n || (b.startsWith(n) && b.length > n.length && (b[n.length] == ' ' || b[n.length] == '.'))) return value;
+    }
+    return null;
+  }
 
   /// The county whose region, local regions or municipalities hold [homeRegion]; null for none.
   /// The same rule as mccontrol's Verify settings (countyFor in jobs/verify.js).
@@ -151,6 +181,23 @@ class Guidelines {
           if (json['counties'] case final Map all)
             for (final MapEntry(:key, :value) in all.entries) '$key': ?County.parse(value),
         },
+        txPowerMax: switch (national['tx_power_max']) {
+          final num n => n.toInt(),
+          _ => null,
+        },
+        amplifiedBoards: {
+          if (national['amplified_boards'] case final Map boards)
+            for (final MapEntry(:key, :value) in boards.entries)
+              if (value is num) '$key': value.toInt(),
+        },
+        floodAdvertInterval: switch (national['flood_advert_interval']) {
+          final num n => n.toInt(),
+          _ => null,
+        },
+        floodAdvertRange: switch (national['flood_advert_interval_range']) {
+          [final num lo, final num hi] => (lo.toInt(), hi.toInt()),
+          _ => null,
+        },
       );
     } on Object {
       return null;
@@ -177,6 +224,10 @@ class RepeaterSettings {
     this.allowedRegions,
     this.name,
     this.observerIata,
+    this.txPower,
+    this.board,
+    this.floodAdvertInterval,
+    this.remoteControl,
   });
 
   final RadioParameters? radio;
@@ -198,8 +249,29 @@ class RepeaterSettings {
   /// The Observer's map code (`get mqtt.iata`); null on a repeater that is no Observer.
   final String? observerIata;
 
+  /// The TX power in dBm (`get tx`).
+  final int? txPower;
+
+  /// The board's name as `board` answers it ("Heltec V4.3 TFT"); null when not read.
+  final String? board;
+
+  /// Hours between adverts to the whole mesh (`get flood.advert.interval`), 0 for off.
+  final int? floodAdvertInterval;
+
+  /// Whether remote control is on (`get cmd`) and whether it has an owner key (`get cmd.pubkey`).
+  /// The key itself is never kept.
+  final ({bool on, bool key})? remoteControl;
+
   /// These settings with some of them replaced: what a fix leaves.
-  RepeaterSettings copyWith({int? pathHashMode, String? defaultRegion, int? floodMaxUnscoped, List<String>? allowedRegions, String? name}) =>
+  RepeaterSettings copyWith({
+    int? pathHashMode,
+    String? defaultRegion,
+    int? floodMaxUnscoped,
+    List<String>? allowedRegions,
+    String? name,
+    int? txPower,
+    int? floodAdvertInterval,
+  }) =>
       RepeaterSettings(
         radio: radio,
         pathHashMode: pathHashMode ?? this.pathHashMode,
@@ -211,6 +283,10 @@ class RepeaterSettings {
         allowedRegions: allowedRegions ?? this.allowedRegions,
         name: name ?? this.name,
         observerIata: observerIata,
+        txPower: txPower ?? this.txPower,
+        board: board,
+        floodAdvertInterval: floodAdvertInterval ?? this.floodAdvertInterval,
+        remoteControl: remoteControl,
       );
 }
 
@@ -219,12 +295,13 @@ class Finding {
   const Finding(this.setting, {this.weight, this.fix = const [], this.restart = false, this.expected = '', this.extra = const []});
 
   /// `home_region`, `regions`, `path_hash_mode`, `default_region`, `flood_max_unscoped`, `name`,
-  /// `observer_iata` or `radio`: the guidelines' names.
+  /// `observer_iata`, `radio`, `tx_power`, `flood_advert_interval` or `remote_control`: the
+  /// guidelines' names.
   final String setting;
 
   /// What the guidelines expect, for the settings that need the county: the county's region, the
-  /// regions, the name's start, the map code. Empty for the others, and for a home region in no
-  /// county.
+  /// regions, the name's start, the map code; and the TX power and advert interval the fix sets.
+  /// Empty for the others, and for a home region in no county.
   final String expected;
 
   /// Allowed regions the guidelines do not name (advice, with no fix: the owner may have a reason).
@@ -253,6 +330,16 @@ class Finding {
 ///   `extra`, advice with no fix;
 /// - name: `SE-<county>-<place>` or `SE<SCB>-<place>`; the fix is a suggested name;
 /// - map code: the county's; never mended from afar (operator 2026-11-30).
+///
+/// Then the CFG-1 checks, each only when the rule set has its national value and its `checks`:
+/// - TX power: above `tx_power_max` is `above`; on a board in `amplified_boards`, above its value is
+///   `amplified`. The fix sets the board's value, else the maximum;
+/// - advert interval: outside `flood_advert_interval_range` is `outside`, inside but not
+///   `flood_advert_interval` is `differs`;
+/// - remote control: on with no owner key is `no_key`. No fix: the key is the owner's to give.
+///
+/// The site's judge (meshcore-regional-template assets/js/configcheck/judge.js) mirrors this, and
+/// the shared vectors (test/data/node-rules-vectors.json) pin both.
 List<Finding> check(Guidelines rules, RepeaterSettings settings) {
   final county = rules.countyFor(settings.homeRegion);
   return [
@@ -276,6 +363,34 @@ List<Finding> check(Guidelines rules, RepeaterSettings settings) {
       Finding('observer_iata', weight: iata == county.iata ? null : rules._weight('observer_iata', 'differs'), expected: county.iata),
     if (settings.radio case final radio?)
       Finding('radio', weight: radio == rules.radio ? null : rules._weight('radio', 'differs')),
+    ..._cfg1(rules, settings),
+  ];
+}
+
+/// TX power, the advert interval and remote control (CFG-1).
+List<Finding> _cfg1(Guidelines rules, RepeaterSettings settings) {
+  final limit = rules.boardLimit(settings.board);
+  return [
+    if ((settings.txPower, rules.txPowerMax) case (final tx?, final max?) when rules.checks.containsKey('tx_power'))
+      Finding(
+        'tx_power',
+        weight: tx > max ? rules._weight('tx_power', 'above') : (limit != null && tx > limit ? rules._weight('tx_power', 'amplified') : null),
+        fix: ['set tx ${limit ?? max}'],
+        expected: '${limit ?? max}',
+      ),
+    if ((settings.floodAdvertInterval, rules.floodAdvertInterval) case (final hours?, final want?)
+        when rules.checks.containsKey('flood_advert_interval'))
+      Finding(
+        'flood_advert_interval',
+        weight: switch (rules.floodAdvertRange ?? (hours, hours)) {
+          (final lo, final hi) when hours < lo || hours > hi => rules._weight('flood_advert_interval', 'outside'),
+          _ => hours != want ? rules._weight('flood_advert_interval', 'differs') : null,
+        },
+        fix: ['set flood.advert.interval $want'],
+        expected: '$want',
+      ),
+    if (settings.remoteControl case final rc? when rules.checks.containsKey('remote_control'))
+      Finding('remote_control', weight: rc.on && !rc.key ? rules._weight('remote_control', 'no_key') : null),
   ];
 }
 

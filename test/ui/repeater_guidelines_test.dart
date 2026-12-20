@@ -83,6 +83,7 @@ Future<CardRig> openChecked(
   Map<String, Object?>? rules,
   String until = 'get flood.max.unscoped',
   String iata = '',
+  Map<String, String> answers = const {},
 }) async {
   late FakeWeb web;
   final card = await openOwner(tester, mode: mode, before: (c) {
@@ -94,6 +95,7 @@ Future<CardRig> openChecked(
     var fallback = '<null>';
     var hops = '64';
     c.far.answerLine = (line) {
+      if (answers[line] case final answer?) return answer;
       switch (line) {
         case 'get path.hash.mode':
           return '> $mode';
@@ -361,6 +363,62 @@ void main() {
     expect(text(tester, 'gl-observer_iata-mark'), 'Fault. National: JKG');
     expect(find.byKey(const Key('gl-observer_iata-fix')), findsNothing);
     expect(text(tester, 'gl-observer_iata-note'), startsWith('Change it on the repeater itself'));
+  });
+
+  testWidgets('TX power, advert interval and remote control (CFG-1): advice, Fix shows the line first', (tester) async {
+    final cfg1 = {
+      ...ruleSet,
+      'national': {
+        ...(ruleSet['national']! as Map),
+        'tx_power_max': 22,
+        'amplified_boards': {'Heltec V4': 16},
+        'flood_advert_interval': 47,
+        'flood_advert_interval_range': [3, 168],
+      },
+      'checks': {
+        ...(ruleSet['checks']! as Map),
+        'tx_power': {'above': 'fault', 'amplified': 'advice'},
+        'flood_advert_interval': {'differs': 'advice', 'outside': 'fault'},
+        'remote_control': {'no_key': 'advice'},
+      },
+    };
+    final card = await openChecked(tester, rules: cfg1, until: 'get cmd.pubkey', answers: {
+      'get tx': '> 20',
+      'board': 'Heltec V4.3 TFT',
+      'get flood.advert.interval': '> 12',
+      'get cmd': '> on',
+      'get cmd.pubkey': '> (not set)',
+      'set tx 16': 'OK',
+    });
+    expect(card.far.lines, containsAllInOrder(['get tx', 'board']));
+    expect(text(tester, 'gl-tx_power-mark'), 'Advice. National: 16 dBm');
+    expect(text(tester, 'gl-flood_advert_interval-mark'), 'Advice. National: Every 47 h');
+    expect(text(tester, 'gl-remote_control-mark'), 'Advice. National: an owner key when it is on');
+    expect(find.byKey(const Key('gl-remote_control-fix')), findsNothing, reason: 'the owner key is never sent from the app');
+    expect(text(tester, 'gl-remote_control-note'), startsWith('Give it an owner key over USB'));
+    expect(find.text('On, no owner key'), findsOneWidget);
+    expect(text(tester, 'gl-count'), '1 fault, 5 advice');
+
+    final sent = card.far.lines.length;
+    await tapVisible(tester, find.byKey(const Key('gl-tx_power-fix')));
+    expect(find.byKey(const Key('gl-fix-preview')), findsOneWidget);
+    expect(find.text('set tx 16'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('gl-send-it')));
+    await changed(tester);
+    expect(card.far.lines.sublist(sent), ['set tx 16']);
+    expect(text(tester, 'gl-tx_power-mark'), 'Changed at 12:00. Follows the national guidelines');
+  });
+
+  testWidgets('remote control off follows; a rule set without TX power or advert values checks neither', (tester) async {
+    final card = await openChecked(tester, rules: {
+      ...ruleSet,
+      'checks': {...(ruleSet['checks']! as Map), 'remote_control': {'no_key': 'advice'}},
+    }, until: 'get cmd', answers: {'get cmd': '> off'});
+    expect(text(tester, 'gl-remote_control-mark'), 'Follows the national guidelines');
+    // The owner page's other cards read the advert interval and remote control too; TX power only this.
+    expect(card.far.lines, isNot(contains('get tx')));
+    expect(find.byKey(const Key('gl-tx_power')), findsNothing);
+    expect(find.byKey(const Key('gl-flood_advert_interval')), findsNothing);
   });
 
   testWidgets('how the county checks look', (tester) async {
