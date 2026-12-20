@@ -91,7 +91,8 @@ class _StafettShellState extends State<StafettShell> {
   @override
   void initState() {
     super.initState();
-    if (widget.link.hasRadio) _starter.start();
+    // A radio the person disconnected stays so, across a restart, until they tap "Connect".
+    if (widget.link.hasRadio && !widget.app.heldByYou) _starter.start();
     _taps = widget.background?.opened.listen(_openChat);
     _names = widget.app.statuses.listen(_keepName);
     _keepName(widget.app.status);
@@ -167,7 +168,7 @@ class _StafettShellState extends State<StafettShell> {
     _pairing = false;
     if (!mounted) return;
     setState(() {});
-    if (widget.link.hasRadio) _starter.start();
+    if (widget.link.hasRadio && !widget.app.heldByYou) _starter.start();
   }
 
   void _openRadio() {
@@ -181,6 +182,8 @@ class _StafettShellState extends State<StafettShell> {
           permissions: widget.firstRun.permissions,
           onSearch: _searchFromRadio,
           onUseAnother: _useAnother,
+          onDisconnect: _disconnect,
+          onConnect: _connect,
           updates: widget.updates,
         ),
       ),
@@ -191,6 +194,17 @@ class _StafettShellState extends State<StafettShell> {
   void _searchFromRadio() {
     _navigator.currentState?.pop();
     _pair();
+  }
+
+  /// "Disconnect": the tries from here end first, then the link closes, which ends its own.
+  Future<void> _disconnect() async {
+    _starter.stop();
+    await widget.app.disconnect();
+  }
+
+  /// "Connect": the same tries as at the start, which end the hold with their first connect.
+  Future<void> _connect() async {
+    _starter.start();
   }
 
   Future<void> _useAnother() async {

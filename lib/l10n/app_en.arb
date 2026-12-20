@@ -12,6 +12,7 @@
     }
   },
   "headNotConnected": "Not connected",
+  "headHeldByYou": "Disconnected by you",
   "headOutOfReach": "Radio out of reach",
   "headBluetoothOff": "Bluetooth is off",
   "headConnectAgain": "Connect the radio again",
@@ -49,6 +50,7 @@
     }
   },
   "statusNotConnected": "Not connected.",
+  "statusHeldByYou": "Disconnected by you. Stafett does not connect again until you tap Connect.",
   "statusOutOfReach": "Radio out of reach. Trying again.",
   "statusBluetoothOff": "Bluetooth is off.",
   "statusPairingLost": "The radio must be connected again.",
@@ -761,6 +763,8 @@
   "doPairAgain": "Search for radios and connect it again.",
   "doAllowAgain": "Search for radios, and allow it when the phone asks.",
   "useAnotherRadio": "Use another radio",
+  "disconnectRadio": "Disconnect",
+  "connectRadio": "Connect",
   "forgetWhy": "Stafett then forgets this radio and looks for another. Your chats stay on the phone.",
   "forgetRadio": "Forget this radio",
   "keepRadio": "Keep this radio",

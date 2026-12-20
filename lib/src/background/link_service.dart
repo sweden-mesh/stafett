@@ -22,8 +22,10 @@ NoticeWords serviceWords(AppStatus status) {
   };
 }
 
-/// The service runs while a radio is chosen and the owner has not switched it off.
-bool serviceWanted({required bool hasRadio, required bool switchedOn}) => hasRadio && switchedOn;
+/// The service runs while a radio is chosen and the owner has not switched it off, nor disconnected
+/// the radio: with nothing to reconnect, there is nothing to keep alive.
+bool serviceWanted({required bool hasRadio, required bool switchedOn, bool heldByYou = false}) =>
+    hasRadio && switchedOn && !heldByYou;
 
 /// The owner's switch among the settings. On when nothing was saved.
 extension ServiceSetting on ChatStore {
@@ -84,7 +86,7 @@ class LinkService {
   Future<void> _look() => _work = _work.then((_) => _apply());
 
   Future<void> _apply() async {
-    if (!serviceWanted(hasRadio: link.hasRadio, switchedOn: _on)) {
+    if (!serviceWanted(hasRadio: link.hasRadio, switchedOn: _on, heldByYou: app.status.heldByYou)) {
       _shown = null;
       if (!_running) return;
       _running = false;

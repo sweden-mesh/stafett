@@ -35,6 +35,7 @@ class AppStatus {
     required this.radioName,
     required this.scope,
     this.repeatersHeard = 0,
+    this.heldByYou = false,
   });
 
   final LinkState link;
@@ -52,6 +53,10 @@ class AppStatus {
   /// counts as hearing one.
   final int repeatersHeard;
 
+  /// The person disconnected the radio in "Settings", and has not connected it again: nothing tries
+  /// to reconnect. See [AppState.disconnect].
+  final bool heldByYou;
+
   /// The link is up and the radio answered the start.
   bool get isStarted => radioName != null;
 
@@ -62,10 +67,11 @@ class AppStatus {
       other.fault == fault &&
       other.radioName == radioName &&
       other.scope == scope &&
-      other.repeatersHeard == repeatersHeard;
+      other.repeatersHeard == repeatersHeard &&
+      other.heldByYou == heldByYou;
 
   @override
-  int get hashCode => Object.hash(link, fault, radioName, scope, repeatersHeard);
+  int get hashCode => Object.hash(link, fault, radioName, scope, repeatersHeard, heldByYou);
 
   @override
   String toString() => 'AppStatus(${link.name}, ${radioName ?? 'not started'}, $scope)';
@@ -164,6 +170,7 @@ class AppState {
     scope.inFront = lifecycle.inFront;
     final app = AppState._(link, store, session, contacts, channels, Inbox(session), outbox, scope, now, newTimer, lifecycle);
     app.names = await NameHistory.load(store, now: now);
+    app._held = await store.setting(heldKey) != null;
     app._last = app.status;
     app._subscriptions = [
       session.starts.listen((_) => app._onStart()),
@@ -244,6 +251,7 @@ class AppState {
         radioName: session.selfInfo?.name,
         scope: scope.choice,
         repeatersHeard: _repeaters.count,
+        heldByYou: _held,
       );
 
   /// Every change of [status].
@@ -274,9 +282,34 @@ class AppState {
     await groupRegions.saved;
   }
 
+  /// The setting that keeps [heldByYou] across a restart.
+  static const String heldKey = 'link.held';
+  bool _held = false;
+
+  /// The person disconnected the radio, and nothing is to connect it again until they do.
+  bool get heldByYou => _held;
+
+  /// "Disconnect": closes the link on purpose, which ends a Bluetooth link's own tries, and
+  /// remembers it, so that the next start of the app does not open it either. Whoever runs the
+  /// tries from outside (`StartConnect`) stops them first. The radio stays remembered.
+  Future<void> disconnect() async {
+    _held = true;
+    await store.putSetting(heldKey, 'on');
+    await link.close();
+    _tell();
+  }
+
   /// Opens the link and starts the session. True when the radio answered the start. Throws
   /// [LinkException] when the link cannot be opened.
+  ///
+  /// A connect is asked for by the person ("Connect", the first run) or by the tries that run only
+  /// while nothing is held: it ends [heldByYou].
   Future<bool> connect() async {
+    if (_held) {
+      _held = false;
+      await store.putSetting(heldKey, null);
+      _tell();
+    }
     await link.open();
     return _startSession();
   }
