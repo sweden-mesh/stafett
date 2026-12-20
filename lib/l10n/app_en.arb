@@ -1407,5 +1407,48 @@
   "cliRefusedKey": "Not sent. Its private key stays on the repeater.",
   "cliRefusedErase": "Not sent. Erasing is not offered here.",
   "cliRefusedFirmware": "Not sent. Firmware updates are not offered here.",
-  "cliRefusedPathHash": "Not sent. Route marks are 2 or 3 bytes: path.hash.mode 1 or 2 (2 is the default)."
+  "cliRefusedPathHash": "Not sent. Route marks are 2 or 3 bytes: path.hash.mode 1 or 2 (2 is the default).",
+  "louTitle": "lou firmware",
+  "louWhat": "{release}. Settings that only lou firmware has.",
+  "@louWhat": {
+    "placeholders": {
+      "release": {
+        "type": "String"
+      }
+    }
+  },
+  "louAutoReply": "Auto-reply",
+  "louAnswersTests": "Answers test messages",
+  "louRegionCode": "Region code",
+  "louAnswersOn": "Answers on {channels}.",
+  "@louAnswersOn": {
+    "placeholders": {
+      "channels": {
+        "type": "String"
+      }
+    }
+  },
+  "louRemote": "Remote control",
+  "louTakesCommands": "Takes signed commands",
+  "louOwnerKey": "Owner key",
+  "louOwnerKeyNone": "None yet",
+  "louOwnerKeyTitle": "Owner key: read only",
+  "louOwnerKeyWhy": "The repeater does not take a new owner key over the mesh, so a stolen login cannot hand it to someone else. Change it over USB.",
+  "louOk": "OK",
+  "louRelay": "Carries your commands on to your other repeaters",
+  "louRelayOff": "Off",
+  "louRelayOwn": "Own",
+  "louRelayAny": "Anyone's",
+  "louAutoScope": "Auto-scope",
+  "louScopeRegion": "Region it says it is in",
+  "louScopeNone": "None",
+  "louBeacon": "Tells radios near it",
+  "louBeaconEvery": "Every {hours} h",
+  "@louBeaconEvery": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  }
 }

@@ -9,6 +9,7 @@ import '../theme/stafett_theme.dart';
 import '../widgets/delivery_mark.dart';
 import '../widgets/sheet.dart';
 import 'repeater_controls.dart';
+import 'repeater_lou.dart';
 import 'repeater_owner.dart';
 import 'repeaters_list.dart';
 
@@ -74,6 +75,7 @@ class _RepeaterScreenState extends State<RepeaterScreen> {
   bool _busy = false;
   String? _note;
   String? _firmware;
+  LouFirmware? _lou;
 
   AppState get _app => widget.app;
   Contact get _contact => widget.contact;
@@ -102,7 +104,12 @@ class _RepeaterScreenState extends State<RepeaterScreen> {
   Future<void> _becomeOwner() async {
     setState(() => _owner = true);
     final ver = await _app.remote.command(_contact, 'ver');
-    if (mounted && ver != null) setState(() => _firmware = firmwareName(ver));
+    if (mounted && ver != null) {
+      setState(() {
+        _firmware = firmwareName(ver);
+        _lou = LouFirmware.parse(_firmware!);
+      });
+    }
   }
 
   Future<void> _openSheet({bool keptRefused = false}) async {
@@ -133,8 +140,12 @@ class _RepeaterScreenState extends State<RepeaterScreen> {
     return Scaffold(
       appBar: AppBar(),
       body: SafeArea(
-        child: ListView(
+        // One column, not a list: a list drops what scrolls out of sight, and the owner's parts
+        // would then ask the repeater for everything again when they come back.
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, Space.l),
+          child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
@@ -194,6 +205,8 @@ class _RepeaterScreenState extends State<RepeaterScreen> {
                 OwnerStatus(app: _app, contact: contact, now: widget.now),
                 const Divider(height: Space.xl),
                 OwnerControls(app: _app, contact: contact, now: widget.now),
+                if (_lou != null) LouSection(app: _app, contact: contact, firmware: _lou!),
+                const SizedBox(height: Space.l),
               ],
             _CardLabel(strings.cardWhere),
             Text(
@@ -211,6 +224,7 @@ class _RepeaterScreenState extends State<RepeaterScreen> {
             const SizedBox(height: Space.l),
             Text(contact.type == ContactType.room ? strings.cardRoomWhy : strings.cardOwnerOnly, style: muted),
           ],
+          ),
         ),
       ),
     );
