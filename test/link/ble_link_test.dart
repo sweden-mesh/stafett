@@ -10,7 +10,15 @@ import 'fake_ble_radio.dart';
 
 class Bench {
   Bench() {
-    link = BleLink('R1', radio: phone, timer: timers.call);
+    link = BleLink(
+      'R1',
+      radio: phone,
+      timer: timers.call,
+      pause: (wait) async {
+        pauses.add(wait);
+        await onPause?.call();
+      },
+    );
     link.states.listen(states.add);
     link.frames.listen(frames.add);
   }
@@ -18,6 +26,10 @@ class Bench {
   final FakeBleRadio phone = FakeBleRadio();
   final FakeTimers timers = FakeTimers();
   late final BleLink link;
+
+  /// The pauses [BleLink.open] took before a second try, and what happens during one.
+  final List<Duration> pauses = [];
+  Future<void> Function()? onPause;
   final List<LinkState> states = [];
   final List<Uint8List> frames = [];
 
@@ -113,6 +125,40 @@ void main() {
       expect(b.link.faultWords, contains('not found'));
       expect(b.phone.calls.last, 'disconnect');
       expect(b.timers.asked, isEmpty);
+    });
+
+    test('a first try that fails with 147 or 133 is tried once more after 2 s, connecting all the while', () async {
+      for (final code in [147, 133]) {
+        final b = Bench()..radio.connectError = BleFailure(BleFailureKind.link, code: code);
+        b.onPause = () async => b.radio.connectError = null;
+        await b.link.open();
+        await pumpEventQueue();
+        expect(b.link.state, LinkState.connected, reason: 'code $code');
+        expect(b.pauses, [const Duration(seconds: 2)]);
+        expect(b.states, [LinkState.connecting, LinkState.connected], reason: 'no off between the tries');
+        expect(b.phone.calls.where((c) => c == 'connect'), hasLength(2));
+        expect(b.timers.asked, isEmpty);
+      }
+    });
+
+    test('the second try is the last: it fails with its own fault, and other codes are not tried again', () async {
+      final b = Bench()..radio.connectError = const BleFailure(BleFailureKind.gatt, code: 147);
+      await expectLater(b.link.open(), throwsFault(LinkFault.other));
+      expect(b.phone.calls.where((c) => c == 'connect'), hasLength(2));
+      expect(b.pauses, hasLength(1));
+      final other = Bench()..radio.connectError = const BleFailure(BleFailureKind.link, code: 59);
+      await expectLater(other.link.open(), throwsFault(LinkFault.other));
+      expect(other.phone.calls.where((c) => c == 'connect'), hasLength(1));
+      expect(other.pauses, isEmpty);
+    });
+
+    test('close during the pause ends the open without a second try', () async {
+      final b = Bench()..radio.connectError = link133;
+      b.onPause = () => b.link.close();
+      await expectLater(b.link.open(), throwsA(isA<LinkException>()));
+      expect(b.phone.calls.where((c) => c == 'connect'), hasLength(1));
+      expect(b.link.state, LinkState.off);
+      expect(b.link.fault, isNull);
     });
 
     test('a connect that times out is a radio out of range', () async {
