@@ -161,10 +161,15 @@ void main() {
     await b.app.dispose();
   });
 
-  test('the app cannot send anything itself: its manifest asks for no network, and its Android code opens none', () {
-    final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
-    expect(manifest, isNot(contains('android.permission.INTERNET')));
-    expect(manifest, isNot(contains('ACCESS_NETWORK_STATE')));
+  test('reports cannot be sent by the app: only the update check uses the network, and the Play build has none', () {
+    // The sideload build asks for INTERNET for the anonymous update check (operator 2026-12-20:
+    // "no personal data, anonymous update check is fine"); the Play build removes it.
+    final play = File('android/app/src/play/AndroidManifest.xml').readAsStringSync();
+    expect(play, contains('<uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>'));
+    expect(File('android/app/src/main/AndroidManifest.xml').readAsStringSync(), isNot(contains('ACCESS_NETWORK_STATE')));
+    final talkers = Directory('lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'))
+        .where((f) => f.readAsStringSync().contains('HttpClient')).map((f) => f.path).toList();
+    expect(talkers, ['lib/src/app/app_update.dart']);
     for (final file in Directory('android/app/src/main/kotlin/se').listSync(recursive: true).whereType<File>()) {
       final code = file.readAsStringSync();
       for (final way in ['java.net.', 'HttpURLConnection', 'okhttp', 'Socket(']) {
