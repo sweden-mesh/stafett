@@ -184,6 +184,7 @@ class _StafettShellState extends State<StafettShell> {
           onUseAnother: _useAnother,
           onDisconnect: _disconnect,
           onConnect: _connect,
+          outside: widget.outside,
           updates: widget.updates,
         ),
       ),

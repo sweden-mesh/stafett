@@ -5,6 +5,7 @@ import 'package:stafett/src/app/group_links.dart';
 import 'package:stafett/src/background/background.dart';
 import 'package:stafett/src/firstrun/kept_radio.dart';
 import 'package:stafett/src/link/ble_radio.dart';
+import 'package:stafett/src/report/outside.dart';
 import 'package:stafett/src/ui/stafett_shell.dart';
 
 import '../firstrun/support.dart';
@@ -38,6 +39,7 @@ Future<void> showShell(
   Background? background,
   GroupLinks? links,
   Updates? updates,
+  Outside? outside,
 }) async {
   phone(tester);
   await tester.pumpWidget(
@@ -56,6 +58,7 @@ Future<void> showShell(
         background: background,
         links: links,
         updates: updates,
+        outside: outside,
         now: () => noon,
         useInheritedMediaQuery: true,
       ),

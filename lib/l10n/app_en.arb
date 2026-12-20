@@ -719,6 +719,14 @@
       }
     }
   },
+  "@@x-part-about-app": "About Stafett, from Settings: who makes it, the promise on personal data, the version, the source and its licence, and support.",
+  "aboutApp": "About Stafett",
+  "aboutMaker": "Made by the_louie",
+  "aboutMakerWords": "I fix things that annoy me, and share the fixes. Stafett is free and open source, and runs on evenings, spare parts and curiosity.",
+  "aboutPrivacy": "No ads, no account, no personal data.",
+  "aboutKofi": "Support on Ko-fi",
+  "aboutLicence": "Free and open source under the MIT License.",
+  "aboutSource": "Source code on GitHub",
   "@@x-part-update": "A newer test version of the app: a band on the list, and a line under the version in Settings. The tap on Update fetches it, checks it, and hands it to the phone, which asks before it installs.",
   "updateAvailable": "Stafett {version} is available",
   "@updateAvailable": {

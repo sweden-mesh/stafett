@@ -15,6 +15,7 @@ import '../../firstrun/phone_permissions.dart';
 import '../../link/chosen_link.dart';
 import '../../link/link.dart';
 import '../../radio/contact_tidy.dart';
+import '../../report/outside.dart';
 import '../../radio/preset.dart';
 import '../../radio/preset_table.dart';
 import '../../radio/radio_exception.dart';
@@ -28,7 +29,9 @@ import '../widgets/delivery_mark.dart';
 import '../widgets/fold.dart';
 import '../widgets/rebuild_on.dart';
 import '../widgets/sender_picture.dart';
+import '../widgets/swipe_back.dart';
 import '../widgets/update_offer.dart';
+import 'about_screen.dart';
 
 part 'my_radio_lou.dart';
 
@@ -85,6 +88,7 @@ class MyRadioScreen extends StatefulWidget {
     required this.onUseAnother,
     this.onDisconnect,
     this.onConnect,
+    this.outside,
     this.updates,
   });
 
@@ -112,6 +116,9 @@ class MyRadioScreen extends StatefulWidget {
 
   /// "Connect", for a radio the person disconnected.
   final Future<void> Function()? onConnect;
+
+  /// The phone's browser, for the links on "About Stafett". Null where there is none.
+  final Outside? outside;
 
   /// A newer beta, looked for every time this screen opens and offered under the version line. Null
   /// where there is none.
@@ -378,6 +385,13 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
             ..._aboutParts(RadioParameters.of(info), device?.model, device?.version, kept),
           ],
         ],
+        _Link(
+          strings.aboutApp,
+          key: const Key('about-app'),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => SwipeBack(child: AboutScreen(outside: widget.outside))),
+          ),
+        ),
         // The version last, under "Advanced", where chat apps keep theirs.
         Padding(
           padding: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, 0),
