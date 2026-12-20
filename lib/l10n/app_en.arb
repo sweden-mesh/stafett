@@ -1289,6 +1289,19 @@
   "ctlHome": "Home region",
   "ctlDefault": "Default region",
   "ctlDefaultWhy": "Used for a message that names no region.",
+  "ctlAllowed": "Allowed regions",
+  "ctlNoRegion": "Messages with no region",
+  "ctlAllowedRemove": "Stop passing on {region}",
+  "@ctlAllowedRemove": {
+    "placeholders": {
+      "region": {
+        "type": "String"
+      }
+    }
+  },
+  "ctlAllowedAdd": "Add a region",
+  "ctlAllowedAddYes": "Add",
+  "ctlAllowedBadName": "Letters, digits and dashes only, at most 30.",
   "ctlAdvert": "Advert to the whole mesh",
   "ctlAdvertOff": "Off",
   "ctlAdvertEvery": "Every {hours} h",
