@@ -6,6 +6,12 @@ import 'package:stafett/src/link/universal_ble_radio.dart';
 import 'package:universal_ble/universal_ble.dart' show UniversalBleErrorCode;
 
 void main() {
+  test('every link is closed with its Flutter engine on Android (NEWCOMER-APP-32)', () {
+    // Back ends the engine while the process lives on; a link left open there held the radio after
+    // Disconnect in the next engine (phone test 2026-12-20: two GATT holders, one closed).
+    expect(connectConfig.android?.closeGattOnDetach, isTrue);
+  });
+
   const e = UniversalBleErrorCode.values;
   BleFailure of(UniversalBleErrorCode code, {bool connecting = false, int? down}) =>
       universalFailure(code, 'words', connecting: connecting, downCode: down);

@@ -9,6 +9,11 @@ import 'ble_radio.dart';
 
 /// The phone's Bluetooth through universal_ble. Thin on purpose: every decision is in BleLink and
 /// `bleFault`, which are tested with a fake; this file only translates.
+
+/// How every link is opened: on Android the link is closed when its Flutter engine goes away.
+final ub.ConnectionPlatformConfig connectConfig =
+    ub.ConnectionPlatformConfig(android: ub.AndroidConnectionOptions(closeGattOnDetach: true));
+
 class UniversalBleRadio implements BleRadio {
   Timer? _scanEnd;
 
@@ -99,7 +104,10 @@ class _UniversalDevice implements BleDevice {
   Future<void> connect(Duration timeout) {
     _watchLink();
     _downCode = null;
-    return _translated(() => ub.UniversalBle.connect(_id, timeout: timeout), connecting: true, down: () => _downCode);
+    // Closed with the Flutter engine: Back ends the screen and its engine while the process lives on,
+    // and a link left open there holds the radio after Disconnect in the next engine (NEWCOMER-APP-32).
+    return _translated(() => ub.UniversalBle.connect(_id, timeout: timeout, platformConfig: connectConfig),
+        connecting: true, down: () => _downCode);
   }
 
   @override
