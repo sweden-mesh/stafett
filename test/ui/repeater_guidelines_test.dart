@@ -371,6 +371,20 @@ void main() {
   });
 
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+    testWidgets('how the question after the restart looks, ${mode.name} (mockup 19)', (tester) async {
+      await openChecked(tester, mode: mode);
+      await tapVisible(tester, find.byKey(const Key('gl-path_hash_mode-fix')));
+      await tester.tap(find.byKey(const Key('gl-send-it')));
+      await changed(tester);
+      await tapVisible(tester, find.byKey(const Key('gl-restart')));
+      expect(find.byKey(const Key('gl-advert-confirm')), findsOneWidget);
+      // The dialog's way in, to its end.
+      await tester.pump(const Duration(seconds: 1));
+      await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/repeater_advert_confirm_${mode.name}.png'));
+    });
+  }
+
+  for (final mode in [ThemeMode.light, ThemeMode.dark]) {
     testWidgets('how the check looks, ${mode.name}', (tester) async {
       await openChecked(tester, mode: mode);
       await Scrollable.ensureVisible(tester.element(find.byKey(const Key('guidelines'))), alignment: 0.02);
