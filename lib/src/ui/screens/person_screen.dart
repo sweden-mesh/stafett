@@ -22,7 +22,8 @@ import 'my_radio_screen.dart' show keyHex, keyInGroups;
 /// by that name.
 ///
 /// From the top: the picture and the name, when they were last heard (the words of a direct chat's
-/// top bar), "Messages", where they are (three decimals, or that they shared no position), the notes,
+/// top bar), "Messages", where they are (three decimals, or that they shared no position), the names
+/// their radio had before this one with the day each changed (only when there were any), the notes,
 /// and under the fold the whole address of their radio, to copy.
 ///
 /// The rules:
@@ -117,6 +118,7 @@ class _PersonScreenState extends State<PersonScreen> {
     final body = StafettType.body.copyWith(color: colors.ink);
     final muted = StafettType.meta.copyWith(color: colors.inkMuted);
     final hasPlace = person.latitude != 0 || person.longitude != 0;
+    final earlier = widget.app.names.earlier(person.publicKey, person.name);
     return Scaffold(
       appBar: AppBar(shape: Border(bottom: BorderSide(color: colors.divider, width: Shape.hairline))),
       body: ListView(
@@ -163,6 +165,18 @@ class _PersonScreenState extends State<PersonScreen> {
               style: body,
             ),
           ),
+          if (earlier.isNotEmpty) ...[
+            _Label(strings.personEarlierNames),
+            for (final name in earlier)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Space.m),
+                child: Text(
+                  strings.personEarlierName(name.name, strings.nameDay(name.lastSeen.toLocal(), now)),
+                  key: const Key('person-earlier-name'),
+                  style: body,
+                ),
+              ),
+          ],
           _Label(strings.personNotes),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.m),

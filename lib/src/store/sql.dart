@@ -6,7 +6,7 @@
 library;
 
 /// The schema this code reads and writes.
-const int schemaVersion = 4;
+const int schemaVersion = 5;
 
 /// Asked at every open: without it SQLite does not hold a message to its conversation.
 const String sqlForeignKeysOn = 'PRAGMA foreign_keys = ON';
@@ -65,6 +65,19 @@ CREATE UNIQUE INDEX messages_incoming_once
     // hops: for an incoming message that was passed on, the bytes of the path it took when the
     // radio reported them (the first bytes of each repeater's key, in order). Null when not known.
     'ALTER TABLE messages ADD COLUMN hops BLOB',
+  ],
+  4: [
+    // Every name the radio has given a contact's key (NEWCOMER-APP-24). contact_key: the 64 hex
+    //   digits of the contact's public key, as in its conversation's id. first_seen: when this phone first saw the key with the name; last_seen: when
+    //   it last became the key's name, or gave way to another. The phone's clock, milliseconds.
+    '''
+CREATE TABLE names (
+  contact_key TEXT NOT NULL,
+  name TEXT NOT NULL,
+  first_seen INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL,
+  PRIMARY KEY (contact_key, name)
+)''',
   ],
 };
 
@@ -157,6 +170,20 @@ const String sqlMoveMessages = 'UPDATE OR IGNORE messages SET conversation = ? W
 
 /// Args: conversation.
 const String sqlDeleteMessages = 'DELETE FROM messages WHERE conversation = ?';
+
+// Names.
+
+/// By key, then the first seen first.
+const String sqlNames = 'SELECT contact_key, name, first_seen, last_seen FROM names ORDER BY contact_key, first_seen, name';
+
+/// Args: key, name. A row when the key has the name already.
+const String sqlFindName = 'SELECT 1 FROM names WHERE contact_key = ? AND name = ?';
+
+/// Args: key, name, first seen, last seen.
+const String sqlInsertName = 'INSERT INTO names (contact_key, name, first_seen, last_seen) VALUES (?, ?, ?, ?)';
+
+/// Args: last seen, key, name.
+const String sqlTouchName = 'UPDATE names SET last_seen = ? WHERE contact_key = ? AND name = ?';
 
 // Settings.
 

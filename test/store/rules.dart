@@ -558,6 +558,42 @@ void storeRules(String name, Future<ChatStore> Function(DateTime Function() now)
       });
     });
 
+    group('names of a key', () {
+      final adaKey = adaId.value.substring(2), boKey = boId.value.substring(2);
+
+      test('a new pair is kept with its first and last seen; a kept one moves only its last seen', () async {
+        final first = clock.at;
+        expect(await store.keepName(adaKey, 'Ada', clock.at), isTrue);
+        clock.tick();
+        expect(await store.keepName(adaKey, 'Ada-2', clock.at), isTrue);
+        clock.tick();
+        expect(await store.keepName(adaKey, 'Ada', clock.at), isFalse);
+        expect(await store.keptNames(), [
+          KeptName(key: adaKey, name: 'Ada', firstSeen: first, lastSeen: clock.at),
+          KeptName(key: adaKey, name: 'Ada-2', firstSeen: first.add(const Duration(seconds: 1)), lastSeen: first.add(const Duration(seconds: 1))),
+        ]);
+      });
+
+      test('one name under two keys is two pairs, by key', () async {
+        await store.keepName(boKey, 'Ada', clock.at);
+        await store.keepName(adaKey, 'Ada', clock.at);
+        expect((await store.keptNames()).map((n) => n.key), [adaKey, boKey]..sort());
+      });
+
+      test('a key that is not 64 hex digits is refused', () async {
+        expect(() => store.keepName(adaKey.substring(2), 'Ada', clock.at), throwsArgumentError);
+        expect(() => store.keepName(adaKey.toUpperCase(), 'Ada', clock.at), throwsArgumentError);
+        expect(await store.keptNames(), isEmpty);
+      });
+
+      test('a deleted chat leaves its names', () async {
+        await store.addIncoming(adaId, direct('hej'), title: 'Ada');
+        await store.keepName(adaKey, 'Ada', clock.at);
+        await store.deleteConversation(adaId);
+        expect(await store.keptNames(), hasLength(1));
+      });
+    });
+
     test('a setting is kept, replaced and taken away', () async {
       await store.putSetting('a', 'ett');
       await store.putSetting('b', 'två');
@@ -602,6 +638,8 @@ void storeRules(String name, Future<ChatStore> Function(DateTime Function() now)
       expect(await after(() => store.settleOutgoing()), 1);
       expect(await after(() => store.settleOutgoing()), 0);
       expect(await after(() => store.putSetting('a', 'b')), 1);
+      expect(await after(() => store.keepName(adaId.value.substring(2), 'Ada', clock.at)), 1);
+      expect(await after(() => store.keptNames()), 0);
       expect(await after(() => store.setMuted(adaId, muted: true)), 1);
       expect(await after(() => store.setMuted(adaId, muted: true)), 0);
       expect(await after(() => store.setMuted(pratId, muted: true)), 0, reason: 'no such conversation');

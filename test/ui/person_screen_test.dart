@@ -151,6 +151,24 @@ void main() {
       expect(tester.widget<Text>(find.byKey(const Key('person-place'))).data, '0.000, -14.162');
     });
 
+    testWidgets('the names their radio had before, with the day each changed; nothing for one with one name', (tester) async {
+      final scene = await really(tester, () => Scene.open(radio: meshRadio()..contacts[0] = contactFrame(seed: 80, name: 'Tall-6 Van')));
+      await really(tester, () async {
+        scene.bench.radio.contacts[0] = contactFrame(seed: 80, name: tall);
+        await scene.bench.hear([0x80, ...key(80)]);
+      });
+      await pageFromPeople(tester, scene: scene);
+      expect(nameOnPage(tester), tall);
+      expect(find.text('Earlier names'), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('person-earlier-name'))).data, 'Tall-6 Van, until 3 Dec');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.longPress(find.descendant(of: find.byType(NewChatScreen), matching: find.text(lake)));
+      await tester.pumpAndSettle();
+      expect(find.text('Earlier names'), findsNothing);
+      expect(find.byKey(const Key('person-earlier-name')), findsNothing);
+    });
+
     testWidgets('when they were last heard, in the words of the chat\'s top bar', (tester) async {
       await pageFromChat(tester);
       expect(tester.widget<Text>(find.byKey(const Key('person-heard'))).data, startsWith('Last heard'));

@@ -164,6 +164,36 @@ class StoredMessage {
   String toString() => 'StoredMessage($id, ${outgoing ? 'out, ${state?.name}' : 'in'})';
 }
 
+/// A name the radio gave a contact's key, and when this phone saw the key with it.
+class KeptName {
+  const KeptName({required this.key, required this.name, required this.firstSeen, required this.lastSeen});
+
+  /// The contact's public key in 64 hex digits, as in a [ConversationId] of a contact.
+  final String key;
+  final String name;
+
+  /// When this phone first saw the key with this name.
+  final DateTime firstSeen;
+
+  /// When the name last became the key's, or last gave way to another name.
+  final DateTime lastSeen;
+
+  @override
+  bool operator ==(Object other) =>
+      other is KeptName && other.key == key && other.name == name && other.firstSeen == firstSeen && other.lastSeen == lastSeen;
+
+  @override
+  int get hashCode => Object.hash(key, name, firstSeen, lastSeen);
+
+  @override
+  String toString() => 'KeptName(${key.substring(0, 8)}, $name, $firstSeen, $lastSeen)';
+}
+
+/// Throws [ArgumentError] when [key] is not a public key in 64 hex digits.
+void checkNameKey(String key) {
+  if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(key)) throw ArgumentError.value(key, 'key', 'not a public key in hex');
+}
+
 /// The conversations, their messages and a few settings, kept across restarts.
 ///
 /// The rules:
@@ -193,6 +223,9 @@ class StoredMessage {
 ///   conversation again, unmuted and with nothing unread but that message, and a message that was
 ///   kept before the delete is stored again if the radio hands it over again. A report of the
 ///   outbox for a deleted message stores nothing;
+/// - [keepName] keeps each name a contact's key has had once, by key and name: the first call for a
+///   pair sets its first and last seen, a later one only its last seen. A deleted conversation
+///   leaves its names;
 /// - no channel secret and no key but a contact's public key is taken or kept.
 abstract interface class ChatStore {
   /// One event after every call that changed what is kept.
@@ -242,6 +275,14 @@ abstract interface class ChatStore {
   /// Takes the conversation and its messages away. False when there is no such conversation:
   /// nothing changes then.
   Future<bool> deleteConversation(ConversationId id);
+
+  /// Every name kept for a contact's key: by key, then the first seen first.
+  Future<List<KeptName>> keptNames();
+
+  /// Keeps [name] for the contact whose public key is [key] (64 hex digits) as seen at [at]. A pair
+  /// not kept yet gets [at] as its first and last seen; a kept one gets [at] as its last seen. True
+  /// when the pair is new. Throws [ArgumentError] for a key that is not 64 hex digits.
+  Future<bool> keepName(String key, String name, DateTime at);
 
   /// Null when [key] was never set.
   Future<String?> setting(String key);

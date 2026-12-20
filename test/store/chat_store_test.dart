@@ -156,8 +156,8 @@ void main() {
   });
 
   group('the schema', () {
-    test('is version 4, and a new database gets exactly its tables and indexes', () async {
-      expect(schemaVersion, 4);
+    test('is version 5, and a new database gets exactly its tables and indexes', () async {
+      expect(schemaVersion, 5);
       final db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath, options: OpenDatabaseOptions(singleInstance: false));
       for (final statement in migration(0, schemaVersion)) {
         await db.execute(statement);
@@ -169,6 +169,7 @@ void main() {
         'index messages_incoming_once',
         'table conversations',
         'table messages',
+        'table names',
         'table settings',
       ]);
       await db.close();
@@ -185,8 +186,8 @@ void main() {
     });
 
     test('a step that is not written, and a database newer than the app, are errors', () {
-      expect(() => migration(4, 5), throwsStateError);
-      expect(() => migration(0, 5), throwsStateError);
+      expect(() => migration(5, 6), throwsStateError);
+      expect(() => migration(0, 6), throwsStateError);
       expect(() => migration(2, 1), throwsStateError);
     });
 
@@ -317,6 +318,33 @@ void main() {
       await db.close();
       final again = await open();
       expect((await again.conversation(adaId))!.muted, isTrue, reason: 'kept across a restart');
+      await again.close();
+    });
+
+    test('a file from version 4 is taken to this version: its chats kept, no names yet, and names kept from then on', () async {
+      final old = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: 4,
+          singleInstance: false,
+          onCreate: (db, _) async {
+            for (final statement in migration(0, 4)) {
+              await db.execute(statement);
+            }
+          },
+        ),
+      );
+      await old.execute('INSERT INTO conversations (id, title, last_message_at, unread) VALUES (?, ?, ?, ?)', [adaId.value, 'Ada', 5000, 1]);
+      await old.close();
+
+      final store = await open();
+      expect((await store.conversation(adaId))!.title, 'Ada');
+      expect(await store.keptNames(), isEmpty);
+      final at = DateTime.fromMillisecondsSinceEpoch(7000);
+      expect(await store.keepName(hex(ada.publicKey), 'Ada', at), isTrue);
+      await store.close();
+      final again = await open();
+      expect(await again.keptNames(), [KeptName(key: hex(ada.publicKey), name: 'Ada', firstSeen: at, lastSeen: at)]);
       await again.close();
     });
 

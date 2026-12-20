@@ -390,6 +390,19 @@
   "personNotesHint": "Anything you want to remember about them",
   "personNotesWhat": "Kept on this phone only. Nothing here is sent.",
   "personAddress": "Their radio's address",
+  "personEarlierNames": "Earlier names",
+  "personEarlierName": "{name}, until {day}",
+  "@personEarlierName": {
+    "description": "One name the person's radio had before the one it has now, and the day it changed. The day is a date (3 Dec) as in the list of chats.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "day": {
+        "type": "String"
+      }
+    }
+  },
   "@@x-part-message-way": "The sheet that a long press on any message leads to, by its button of the same name: how the message travelled, in plain sentences.",
   "wayTitle": "How this message travelled",
   "wayClose": "Close",

@@ -24,6 +24,7 @@ import '../store/kept_region.dart';
 import '../store/kept_votes.dart';
 import 'contact_tidier.dart';
 import 'heard_ways.dart';
+import 'name_history.dart';
 import 'repeaters_heard.dart';
 
 /// What the status line shows, at one moment.
@@ -116,6 +117,7 @@ class Arrival {
 ///   not stored;
 /// - whenever the contacts or the channels change, every conversation whose contact or channel has
 ///   another name than its title gets that name as its title. A name that is empty changes nothing;
+/// - whenever the contacts change, [names] keeps each name a contact's key has not had before;
 /// - every frame the radio pushes is shown to [RepeatersHeard]. The count is part of [status], and
 ///   it is said again when a repeater leaves the 30 minutes without anything being heard;
 /// - [status] is said again on [statuses] whenever it changes;
@@ -161,6 +163,7 @@ class AppState {
     final scope = ScopeController(session, outbox, engine: ScopeEngine(countryCode: countryCode));
     scope.inFront = lifecycle.inFront;
     final app = AppState._(link, store, session, contacts, channels, Inbox(session), outbox, scope, now, newTimer, lifecycle);
+    app.names = await NameHistory.load(store, now: now);
     app._last = app.status;
     app._subscriptions = [
       session.starts.listen((_) => app._onStart()),
@@ -168,6 +171,7 @@ class AppState {
       outbox.updates.listen((message) => app._inTurn(() => app._follow(message))),
       contacts.changed.listen((_) => app._inTurn(app._mergeKnown)),
       contacts.changed.listen((_) => app._inTurn(app._retitle)),
+      contacts.changed.listen((_) => app._inTurn(() => app.names.follow(app.contacts.contacts))),
       channels.changed.listen((_) => app._inTurn(app._retitle)),
       scope.choices.listen((_) => app._tell()),
       lifecycle.changes.listen((inFront) => scope.inFront = inFront),
@@ -220,6 +224,9 @@ class AppState {
 
   /// What the person chose for each group's region, in its menu.
   late final KeptGroupRegions groupRegions;
+
+  /// The names each contact's key has had.
+  late final NameHistory names;
   late AppStatus _last;
 
   /// The conversation and its title, by the outbox's id, of every message sent from here.
