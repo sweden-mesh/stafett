@@ -8,6 +8,7 @@ import 'package:sqflite/sqflite.dart';
 import 'src/app/group_links.dart';
 import 'src/app/app_state.dart';
 import 'src/app/app_update.dart';
+import 'src/app/national_guidelines.dart';
 import 'src/app/phone/phone_installer.dart';
 import 'src/app/phone/phone_secrets.dart';
 import 'src/background/background.dart';
@@ -78,6 +79,7 @@ Future<void> _start() async {
     lifecycle: WidgetsLifecycle(),
     secrets: PhoneSecrets(),
   );
+  opened.guidelines = NationalGuidelines(HttpUpdateWeb());
   final background = await Background.start(opened, link, PhoneNotifier());
   // A private group's link, from a QR code read by the phone's camera or tapped in another app:
   // heard before the app's own widgets, and the one the app was started with is taken here.

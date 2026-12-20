@@ -27,6 +27,7 @@ import 'heard_ways.dart';
 import 'name_history.dart';
 import 'repeater_control.dart';
 import 'repeaters_heard.dart';
+import 'national_guidelines.dart';
 import 'secrets.dart';
 
 /// What the status line shows, at one moment.
@@ -231,6 +232,10 @@ class AppState {
   /// Where a repeater's admin password is kept when its owner asks: the phone's keystore, never the
   /// [store]. In memory only where the phone has none, and in a test.
   final Secrets secrets;
+
+  /// The national guidelines a repeater's owner sees it checked against. None until the app gives
+  /// a web reader: main does, a test gives a fake one.
+  NationalGuidelines guidelines = NationalGuidelines(null);
 
   /// Login, status and commands to a repeater over the mesh (NEWCOMER-APP-27).
   late final RepeaterControl remote = RepeaterControl(session, inbox, newTimer: _newTimer);

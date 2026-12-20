@@ -1450,5 +1450,106 @@
         "type": "int"
       }
     }
-  }
+  },
+  "glTitle": "National guidelines",
+  "glAllFollow": "All follow the national guidelines",
+  "glCount": "{faults, plural, =0{} =1{1 fault} other{{faults} faults}}{both, select, yes{, } other{}}{advice, plural, =0{} other{{advice} advice}}",
+  "@glCount": {
+    "placeholders": {
+      "both": {
+        "type": "String"
+      },
+      "faults": {
+        "type": "int"
+      },
+      "advice": {
+        "type": "int"
+      }
+    }
+  },
+  "glFrom": "Checked against the national guidelines from {date} (meshcoresverige.se)",
+  "@glFrom": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "glFollows": "Follows the national guidelines",
+  "glFault": "Fault. National: {value}",
+  "@glFault": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "glAdvice": "Advice. National: {value}",
+  "@glAdvice": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "glFix": "Fix",
+  "glChangedAt": "Changed at {time}.",
+  "@glChangedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "glAfterRestart": "Works after a restart",
+  "glNone": "none",
+  "glHops": "{hops} hops",
+  "@glHops": {
+    "placeholders": {
+      "hops": {
+        "type": "int"
+      }
+    }
+  },
+  "glPathHashBytes": "{bytes, plural, =1{1 byte} other{{bytes} bytes}}",
+  "@glPathHashBytes": {
+    "placeholders": {
+      "bytes": {
+        "type": "int"
+      }
+    }
+  },
+  "glRadioUsb": "Change it by hand: the phone reaches it on the phone's own radio.",
+  "glFixTitle": "Fix: {setting}?",
+  "@glFixTitle": {
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      }
+    }
+  },
+  "glFixSends": "Stafett sends this to {name}:",
+  "@glFixSends": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "glFixRestart": "Takes effect after a restart.",
+  "glSendIt": "Send it",
+  "glRestartNeeded": "Restart needed.",
+  "glRestartWhy": "{count, plural, =1{1 change works} other{{count} changes work}} only after the repeater restarts. It is off for about 10 seconds.",
+  "@glRestartWhy": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "glRestarted": "Restarted. Tell the whole mesh now?",
+  "glAdvertWhy": "One advert reaches the whole mesh: every repeater passes it on, so it costs everyone airtime. Without it, others learn the new settings at its next advert.",
+  "glAdvertSend": "Send one advert to the whole mesh",
+  "glNotNow": "Not now",
+  "glDefaultRegion": "Default region"
 }

@@ -9,6 +9,7 @@ import '../theme/stafett_theme.dart';
 import '../widgets/delivery_mark.dart';
 import '../widgets/sheet.dart';
 import 'repeater_controls.dart';
+import 'repeater_guidelines.dart';
 import 'repeater_lou.dart';
 import 'repeater_owner.dart';
 import 'repeaters_list.dart';
@@ -203,6 +204,7 @@ class _RepeaterScreenState extends State<RepeaterScreen> {
             ] else
               ...[
                 OwnerStatus(app: _app, contact: contact, now: widget.now),
+                GuidelineCheck(app: _app, contact: contact, now: widget.now),
                 const Divider(height: Space.xl),
                 OwnerControls(app: _app, contact: contact, now: widget.now),
                 if (_lou != null) LouSection(app: _app, contact: contact, firmware: _lou!),
