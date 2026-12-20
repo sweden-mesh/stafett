@@ -1247,5 +1247,88 @@
   },
   "neighboursNone": "It hears no other repeater directly.",
   "neighboursWhy": "The number is the signal above the noise (SNR) when the repeater last heard each one. Higher is better; below 0 dB still gets through, just less often.",
-  "neighboursNoAnswer": "No answer from the repeater. Try again in a minute."
+  "neighboursNoAnswer": "No answer from the repeater. Try again in a minute.",
+  "ctlName": "Name",
+  "ctlSave": "Save",
+  "ctlSaved": "Saved.",
+  "ctlRefused": "The repeater said: {reply}",
+  "@ctlRefused": {
+    "placeholders": {
+      "reply": {
+        "type": "String"
+      }
+    }
+  },
+  "ctlNoAnswer": "No answer from the repeater. Nothing was changed on this phone.",
+  "ctlNamePattern": "Repeaters in Sweden are named SE-<county>-<place>.",
+  "ctlNameSuggest": "A name that follows it would be {name}.",
+  "@ctlNameSuggest": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "ctlNameUse": "Use {name}",
+  "@ctlNameUse": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "ctlNameOnlySuggestion": "Only a suggestion. The name stays yours until you pick it.",
+  "ctlPosition": "Position",
+  "ctlPositionWhy": "Others see the repeater here on their maps.",
+  "ctlLatitude": "Latitude",
+  "ctlLongitude": "Longitude",
+  "ctlRegions": "Regions",
+  "ctlRegionsWhy": "Which messages the repeater passes on.",
+  "ctlHome": "Home region",
+  "ctlDefault": "Default region",
+  "ctlDefaultWhy": "Used for a message that names no region.",
+  "ctlAdvert": "Advert to the whole mesh",
+  "ctlAdvertOff": "Off",
+  "ctlAdvertEvery": "Every {hours} h",
+  "@ctlAdvertEvery": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "ctlAdvertWhy": "The repeater tells every radio in the mesh that it exists. Each advert costs the whole mesh airtime.",
+  "ctlPassword": "Admin password",
+  "ctlPasswordKept": "Remembered on this phone.",
+  "ctlPasswordNotKept": "Not remembered on this phone.",
+  "ctlPasswordChange": "Change the admin password",
+  "ctlPasswordWhy": "The new password is sent to {name}, encrypted. Anyone who logs in as owner needs it from now on.",
+  "@ctlPasswordWhy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "ctlPasswordNew": "New password, at most 15 characters",
+  "ctlPasswordAgain": "Type it again",
+  "ctlPasswordDiffer": "The two are not the same.",
+  "ctlPasswordKeptAfter": "This phone keeps the new one only after the repeater says it took it.",
+  "ctlPasswordButton": "Change it",
+  "ctlPasswordDone": "The repeater has the new password.",
+  "ctlActions": "Actions",
+  "ctlRestart": "Restart",
+  "ctlRestartWhy": "Off for about 10 seconds. Some changes need it.",
+  "ctlAdvertNow": "Send an advert now",
+  "ctlAdvertNowWhy": "Once, to the radios near it only.",
+  "ctlClock": "Set its clock from the phone",
+  "ctlClockWhy": "Its clock: {clock}.",
+  "@ctlClockWhy": {
+    "placeholders": {
+      "clock": {
+        "type": "String"
+      }
+    }
+  },
+  "ctlDone": "Done."
 }

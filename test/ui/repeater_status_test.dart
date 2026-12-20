@@ -11,9 +11,15 @@ import 'my_radio_service_test.dart' show changed, text;
 import 'repeater_card_test.dart';
 import 'support.dart';
 
-Future<CardRig> openOwner(WidgetTester tester, {ThemeMode mode = ThemeMode.light}) async {
+Future<CardRig> openOwner(WidgetTester tester, {ThemeMode mode = ThemeMode.light, void Function(CardRig card)? before}) async {
   final card = await openCard(tester, mode: mode, remembered: 'hemligt');
+  before?.call(card);
   await tapLogIn(tester);
+  await changed(tester);
+  // The owner's controls read their settings one line at a time, the clock last.
+  for (var round = 0; round < 30 && !card.far.lines.contains('clock'); round++) {
+    await changed(tester);
+  }
   await changed(tester);
   return card;
 }
@@ -60,7 +66,7 @@ void main() {
     expect(text(tester, 'owner-firmware'), 'Firmware lou-23-rc');
     expect(text(tester, 'status-Battery'), '4.12 V');
     expect(text(tester, 'status-read-at'), 'Read at 12:00, just now');
-    expect(card.far.lines, ['ver']);
+    expect(card.far.lines.first, 'ver');
     expect(valueColour(tester), isNot(labelColour(tester)));
     expect(find.text('Log in as owner'), findsNothing);
   });

@@ -82,8 +82,19 @@ class RepeaterControl {
     return frame == null ? null : RepeaterStatus.parse(frame.sublist(8));
   }
 
-  /// Sends one line to [repeater]'s command line and gives its answer. Null when none came.
-  Future<String?> command(Contact repeater, String line) async {
+  /// The command lines in flight: one at a time, since an answer names only its sender, not the
+  /// line it answers.
+  Future<void> _lines = Future<void>.value();
+
+  /// Sends one line to [repeater]'s command line and gives its answer. Null when none came. Lines
+  /// go one at a time, each after the last one's answer or wait.
+  Future<String?> command(Contact repeater, String line) {
+    final result = _lines.then((_) => _command(repeater, line));
+    _lines = result.then((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  Future<String?> _command(Contact repeater, String line) async {
     final prefix = repeater.publicKey.sublist(0, 6);
     final done = Completer<String?>();
     Timer? timer;

@@ -8,6 +8,7 @@ import '../strings.dart';
 import '../theme/stafett_theme.dart';
 import '../widgets/delivery_mark.dart';
 import '../widgets/sheet.dart';
+import 'repeater_controls.dart';
 import 'repeater_owner.dart';
 import 'repeaters_list.dart';
 
@@ -189,7 +190,11 @@ class _RepeaterScreenState extends State<RepeaterScreen> {
                 Text(_note!, key: const Key('card-note'), style: StafettType.metaBold.copyWith(color: colors.warning)),
               ],
             ] else
-              OwnerStatus(app: _app, contact: contact, now: widget.now),
+              ...[
+                OwnerStatus(app: _app, contact: contact, now: widget.now),
+                const Divider(height: Space.xl),
+                OwnerControls(app: _app, contact: contact, now: widget.now),
+              ],
             _CardLabel(strings.cardWhere),
             Text(
               contact.latitude == 0 && contact.longitude == 0

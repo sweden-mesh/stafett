@@ -15,6 +15,9 @@ class FakeRepeater {
   /// The answers of the command line, by the line sent; "Unknown command" for any other.
   Map<String, String> console = {};
 
+  /// Answers the lines [console] has none for, when set: a command line that keeps state.
+  String Function(String line)? answerLine;
+
   /// Every line sent to the command line, oldest first.
   final List<String> lines = [];
 
@@ -66,7 +69,7 @@ class FakeRepeater {
       final line = utf8.decode(f.sublist(13, end < 0 ? f.length : end));
       lines.add(line);
       if (silent) return [_sent];
-      waiting.add([16, 20, 0, 0, ...prefix, 0xFF, 1, ...u32(1700000000), ...utf8.encode(console[line] ?? 'Unknown command')]);
+      waiting.add([16, 20, 0, 0, ...prefix, 0xFF, 1, ...u32(1700000000), ...utf8.encode(console[line] ?? answerLine?.call(line) ?? 'Unknown command')]);
       return [_sent, [0x83]];
     }
     return null;
