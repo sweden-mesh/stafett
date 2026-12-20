@@ -1051,5 +1051,20 @@
         "type": "int"
       }
     }
-  }
+  },
+  "@@x-part-repeaters": "Repeaters tab and remote control (NEWCOMER-APP-27): the third tab, a repeater's card, and what its owner can do over the mesh. Its reader for the controls is a repeater's owner, who knows the radio words: this part alone may say repeater, mesh, advert, flood, node, region, firmware and model (operator 2026-12-20, the reviewed mockups).",
+  "tabRepeaters": "Repeaters",
+  "labelRoom": "room",
+  "labelSensor": "sensor",
+  "routeDirect": "Direct · your radio hears it",
+  "routeThrough": "{count, plural, =1{Through 1 radio} other{Through {count} radios}}",
+  "@routeThrough": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "routeUnknown": "Way not known yet",
+  "emptyRepeaters": "No repeaters yet. Your radio lists each one it hears."
 }
