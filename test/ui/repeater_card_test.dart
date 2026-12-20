@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/app/secrets.dart';
+import 'package:stafett/src/link/ble_radio.dart';
+import 'package:stafett/src/link/link.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
 
 import '../app/fake_repeater.dart';
@@ -134,6 +136,16 @@ void main() {
     await changed(tester);
     expect(text(tester, 'card-note'), startsWith('No answer from the repeater.'));
     expect(find.text('Log in as owner'), findsOneWidget);
+  });
+
+  testWidgets('a link gone without its event: the login says the radio is out of reach, and so does the header (NEWCOMER-APP-33)', (tester) async {
+    final card = await openCard(tester, remembered: 'hemligt');
+    card.rig.box.writeError = const BleFailure(BleFailureKind.link, code: 8);
+    await tapLogIn(tester);
+    expect(text(tester, 'card-note'), 'The radio is out of reach. Try again when it is connected.');
+    expect(card.rig.link.state, LinkState.off, reason: 'what the header shows: the card has none of its own');
+    expect(card.rig.link.fault, LinkFault.outOfRange);
+    expect(card.far.logins, isEmpty);
   });
 
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {

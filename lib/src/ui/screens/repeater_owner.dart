@@ -74,6 +74,9 @@ class _OwnerStatusState extends State<OwnerStatus> {
   RepeaterStatus? _status;
   DateTime? _statusAt;
   DateTime? _noAnswerAt;
+
+  /// The last read failed because the phone's own radio was out of reach, not the repeater.
+  bool _outOfReach = false;
   bool _reading = false;
 
   @override
@@ -90,6 +93,7 @@ class _OwnerStatusState extends State<OwnerStatus> {
       _reading = false;
       if (status == null) {
         _noAnswerAt = widget.now();
+        _outOfReach = widget.app.remote.outOfReach;
       } else {
         _status = status;
         _statusAt = widget.now();
@@ -138,7 +142,7 @@ class _OwnerStatusState extends State<OwnerStatus> {
               const Padding(padding: EdgeInsets.only(right: Space.s), child: ExcludeSemantics(child: DeliveryMark.fault())),
               Expanded(
                 child: Text(
-                  strings.statusNoAnswer(strings.clock(lost, use24Hour: use24)),
+                  _outOfReach ? strings.remoteOutOfReach : strings.statusNoAnswer(strings.clock(lost, use24Hour: use24)),
                   key: const Key('status-no-answer'),
                   style: StafettType.bodyBold.copyWith(color: colors.warning),
                 ),
@@ -243,6 +247,7 @@ class _NeighboursScreenState extends State<NeighboursScreen> {
   DateTime? _at;
   bool _reading = false;
   bool _lost = false;
+  bool _outOfReach = false;
 
   @override
   void initState() {
@@ -257,6 +262,7 @@ class _NeighboursScreenState extends State<NeighboursScreen> {
     setState(() {
       _reading = false;
       _lost = all == null;
+      _outOfReach = _lost && widget.app.remote.outOfReach;
       if (all != null) {
         _all = all;
         _at = widget.now();
@@ -313,7 +319,7 @@ class _NeighboursScreenState extends State<NeighboursScreen> {
             ),
             if (_lost) ...[
               const SizedBox(height: Space.s),
-              Text(strings.neighboursNoAnswer, key: const Key('neighbours-no-answer'), style: StafettType.metaBold.copyWith(color: colors.warning)),
+              Text(_outOfReach ? strings.remoteOutOfReach : strings.neighboursNoAnswer, key: const Key('neighbours-no-answer'), style: StafettType.metaBold.copyWith(color: colors.warning)),
             ],
             if (all != null && all.isEmpty) ...[
               const SizedBox(height: Space.m),

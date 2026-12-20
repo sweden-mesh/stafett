@@ -155,7 +155,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
         _changed[finding.setting] = widget.now();
         if (finding.restart) _waiting.add(finding.setting);
       } else {
-        _problem = reply == null ? strings.ctlNoAnswer : strings.ctlRefused(reply.trim());
+        _problem = reply == null ? (widget.app.remote.outOfReach ? strings.remoteOutOfReach : strings.ctlNoAnswer) : strings.ctlRefused(reply.trim());
       }
     });
   }
@@ -172,7 +172,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     setState(() {
       _busy.remove('restart');
       if (reply == null || _refused(reply)) {
-        _problem = reply == null ? strings.ctlNoAnswer : strings.ctlRefused(reply.trim());
+        _problem = reply == null ? (widget.app.remote.outOfReach ? strings.remoteOutOfReach : strings.ctlNoAnswer) : strings.ctlRefused(reply.trim());
       } else {
         _waiting.clear();
       }

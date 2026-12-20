@@ -132,7 +132,7 @@ class _OwnerControlsState extends State<OwnerControls> {
     final ok = reply != null && !_refused(reply);
     setState(() {
       _busy.remove(part);
-      _notes[part] = reply == null ? strings.ctlNoAnswer : (ok ? strings.ctlSaved : strings.ctlRefused(reply.trim()));
+      _notes[part] = reply == null ? (widget.app.remote.outOfReach ? strings.remoteOutOfReach : strings.ctlNoAnswer) : (ok ? strings.ctlSaved : strings.ctlRefused(reply.trim()));
     });
     return ok;
   }
@@ -374,7 +374,7 @@ class _PasswordSheetState extends State<PasswordSheet> {
     }
     setState(() {
       _busy = false;
-      _problem = reply == null ? strings.ctlNoAnswer : strings.ctlRefused(reply.trim());
+      _problem = reply == null ? (widget.app.remote.outOfReach ? strings.remoteOutOfReach : strings.ctlNoAnswer) : strings.ctlRefused(reply.trim());
     });
   }
 

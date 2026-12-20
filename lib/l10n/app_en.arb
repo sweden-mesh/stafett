@@ -1112,6 +1112,7 @@
   "loginForget": "Forget it and type the new one",
   "loginTryAgain": "Try again",
   "loginNoAnswer": "No answer from the repeater. It may be out of reach: try again in a minute.",
+  "remoteOutOfReach": "The radio is out of reach. Try again when it is connected.",
   "ownerLoggedIn": "You are logged in as owner",
   "ownerFirmware": "Firmware {version}",
   "@ownerFirmware": {
