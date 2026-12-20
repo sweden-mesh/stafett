@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../app/group_links.dart';
 import '../app/app_state.dart';
+import '../app/app_update.dart';
 import '../app/radio_map.dart';
 import '../background/background.dart';
 import '../firstrun/kept_radio.dart';
@@ -29,7 +30,8 @@ import 'widgets/swipe_back.dart';
 ///   the button under it) opens the first run.
 /// - With one chosen, its link is opened at the start, tried again while the radio is away, and
 ///   opened again after a drop when it does not reconnect by itself (see [StartConnect]).
-/// - A tap on a message's notification opens that conversation, over whatever screen is open.
+/// - A tap on a message's notification opens that conversation in place of whatever screen is open,
+///   so that back goes to the list; a group joined from a link opens the same way.
 /// - With one chosen, a tap on the status line opens "Settings", connected or not. From there the
 ///   first run is opened again: by "Search for radios" while the link is off, with the remembered
 ///   radio kept, and by "Use another radio", which first disconnects and forgets it.
@@ -43,6 +45,7 @@ class StafettShell extends StatefulWidget {
     this.reports,
     this.outside,
     this.links,
+    this.updates,
     this.now = DateTime.now,
     this.useInheritedMediaQuery = false,
   });
@@ -62,6 +65,10 @@ class StafettShell extends StatefulWidget {
 
   /// The private-group links the phone opens the app with. Null where there are none.
   final GroupLinks? links;
+
+  /// A newer beta: looked for at the start, at most once a day, and every time "Settings" opens.
+  /// Null where there is none.
+  final Updates? updates;
   final DateTime Function() now;
   final bool useInheritedMediaQuery;
 
@@ -88,6 +95,7 @@ class _StafettShellState extends State<StafettShell> {
     _taps = widget.background?.opened.listen(_openChat);
     _names = widget.app.statuses.listen(_keepName);
     _keepName(widget.app.status);
+    widget.updates?.look();
     final links = widget.links;
     if (links != null) {
       _offers = links.offers.listen((_) => _offerGroup());
@@ -118,10 +126,11 @@ class _StafettShellState extends State<StafettShell> {
   Future<void> _openChat(ConversationId id) async {
     final kept = await widget.app.store.conversation(id);
     if (kept == null || !mounted || widget.app.attention.onScreen == id) return;
-    _navigator.currentState?.push(
+    _navigator.currentState?.pushAndRemoveUntil(
       MaterialPageRoute<void>(
         builder: (_) => SwipeBack(child: ChatScreen(app: widget.app, id: id, title: kept.title, now: widget.now)),
       ),
+      (route) => route.isFirst,
     );
   }
 
@@ -138,10 +147,11 @@ class _StafettShellState extends State<StafettShell> {
     final id = ConversationId.channel(slot);
     await widget.app.store.keepConversation(id, title: slot.name);
     if (!mounted) return;
-    navigator.push(
+    navigator.pushAndRemoveUntil(
       MaterialPageRoute<void>(
         builder: (_) => SwipeBack(child: ChatScreen(app: widget.app, id: id, title: slot.name, now: widget.now)),
       ),
+      (route) => route.isFirst,
     );
   }
 
@@ -171,6 +181,7 @@ class _StafettShellState extends State<StafettShell> {
           permissions: widget.firstRun.permissions,
           onSearch: _searchFromRadio,
           onUseAnother: _useAnother,
+          updates: widget.updates,
         ),
       ),
     );
@@ -208,6 +219,7 @@ class _StafettShellState extends State<StafettShell> {
           widget.firstRun.countryCode,
           languageCode: WidgetsBinding.instance.platformDispatcher.locale.languageCode,
         ),
+        updates: widget.updates,
         navigatorKey: _navigator,
         now: widget.now,
         useInheritedMediaQuery: widget.useInheritedMediaQuery,

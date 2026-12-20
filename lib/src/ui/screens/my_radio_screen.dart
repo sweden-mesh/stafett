@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/app_state.dart';
+import '../../app/app_update.dart';
 import '../../app/lou_settings.dart';
 import '../../app/version.dart';
 import '../../background/link_service.dart';
@@ -27,6 +28,7 @@ import '../widgets/delivery_mark.dart';
 import '../widgets/fold.dart';
 import '../widgets/rebuild_on.dart';
 import '../widgets/sender_picture.dart';
+import '../widgets/update_offer.dart';
 
 part 'my_radio_lou.dart';
 
@@ -67,7 +69,7 @@ String keyHex(List<int> key) => key.map((b) => b.toRadixString(16).padLeft(2, '0
 /// connected; a radio that is away has nothing to show in it.
 ///
 /// Last of all, under "Advanced" whether it is open or closed, the version line ("Running Stafett
-/// v…"), where chat apps keep theirs.
+/// v…"), where chat apps keep theirs, and under it a newer beta with "Update" when there is one.
 ///
 /// Nothing else belongs here: no position, no telemetry, no administration of other radios, and no
 /// key but the public one.
@@ -81,6 +83,7 @@ class MyRadioScreen extends StatefulWidget {
     this.permissions,
     required this.onSearch,
     required this.onUseAnother,
+    this.updates,
   });
 
   final AppState app;
@@ -100,6 +103,10 @@ class MyRadioScreen extends StatefulWidget {
 
   /// Disconnects, forgets the remembered radio and opens the pairing.
   final Future<void> Function() onUseAnother;
+
+  /// A newer beta, looked for every time this screen opens and offered under the version line. Null
+  /// where there is none.
+  final Updates? updates;
 
   @override
   State<MyRadioScreen> createState() => _MyRadioScreenState();
@@ -142,6 +149,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
   @override
   void initState() {
     super.initState();
+    widget.updates?.look(always: true);
     _name.addListener(_changed);
     _region.addListener(_changed);
     final owner = OwnerScope.of(_app.status.scope);
@@ -350,6 +358,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
             style: StafettType.small.copyWith(color: colors.inkMuted),
           ),
         ),
+        if (widget.updates != null) UpdateOfferView(updates: widget.updates!),
       ],
     );
   }

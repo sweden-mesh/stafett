@@ -143,6 +143,10 @@ extension Said on AppLocalizations {
     return _written(at.year == now.year ? listDayPattern : listDayPatternYear).format(at);
   }
 
+  /// The day a person's name changed, as the list of chats writes a date: the day and the month,
+  /// with the year when it is not this one.
+  String nameDay(DateTime at, DateTime now) => _written(at.year == now.year ? listDayPattern : listDayPatternYear).format(at);
+
   /// When Stafett last heard from a person, for the line under their name in a direct chat: "just
   /// now", minutes for the last hour, the time for the rest of today, then "yesterday", the weekday
   /// and the date as the list of chats says them. A time after [now] (a clock that was wrong) is

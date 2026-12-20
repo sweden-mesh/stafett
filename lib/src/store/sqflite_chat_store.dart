@@ -179,6 +179,33 @@ class SqfliteChatStore implements ChatStore {
   }
 
   @override
+  Future<List<KeptName>> keptNames() async => [
+    for (final row in await _db.rawQuery(sqlNames))
+      KeptName(
+        key: row['contact_key']! as String,
+        name: row['name']! as String,
+        firstSeen: DateTime.fromMillisecondsSinceEpoch(row['first_seen']! as int),
+        lastSeen: DateTime.fromMillisecondsSinceEpoch(row['last_seen']! as int),
+      ),
+  ];
+
+  @override
+  Future<bool> keepName(String key, String name, DateTime at) async {
+    checkNameKey(key);
+    final ms = at.millisecondsSinceEpoch;
+    final added = await _db.transaction((txn) async {
+      if ((await txn.rawQuery(sqlFindName, [key, name])).isNotEmpty) {
+        await txn.rawUpdate(sqlTouchName, [ms, key, name]);
+        return false;
+      }
+      await txn.rawInsert(sqlInsertName, [key, name, ms, ms]);
+      return true;
+    });
+    _changed();
+    return added;
+  }
+
+  @override
   Future<String?> setting(String key) async {
     final rows = await _db.rawQuery(sqlSetting, [key]);
     return rows.isEmpty ? null : rows.first['value']! as String;

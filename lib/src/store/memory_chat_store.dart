@@ -28,6 +28,9 @@ class MemoryChatStore implements ChatStore {
   final Map<int, int> _byOutboxId = {};
   final Map<String, String> _settings = {};
 
+  /// By key and then name: the first and the last seen.
+  final Map<(String, String), (DateTime, DateTime)> _names = {};
+
   @override
   Stream<void> get changes => _changes.stream;
 
@@ -231,6 +234,30 @@ class MemoryChatStore implements ChatStore {
     _byOutboxId.removeWhere((_, stored) => !_messages.containsKey(stored));
     _changed();
     return true;
+  }
+
+  @override
+  Future<List<KeptName>> keptNames() async {
+    final all = [
+      for (final MapEntry(key: (key, name), value: (first, last)) in _names.entries)
+        KeptName(key: key, name: name, firstSeen: first, lastSeen: last),
+    ];
+    all.sort((a, b) {
+      final byKey = a.key.compareTo(b.key);
+      if (byKey != 0) return byKey;
+      final byFirst = a.firstSeen.compareTo(b.firstSeen);
+      return byFirst != 0 ? byFirst : a.name.compareTo(b.name);
+    });
+    return all;
+  }
+
+  @override
+  Future<bool> keepName(String key, String name, DateTime at) async {
+    checkNameKey(key);
+    final kept = _names[(key, name)];
+    _names[(key, name)] = (kept?.$1 ?? at, at);
+    _changed();
+    return kept == null;
   }
 
   @override

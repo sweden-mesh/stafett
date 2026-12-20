@@ -3,12 +3,14 @@ import 'package:flutter/services.dart';
 
 import '../../app/app_state.dart';
 import '../../app/chat.dart';
+import '../../app/name_history.dart';
 import '../../radio/contact.dart';
 import '../../store/chat_store.dart';
 import '../../store/person_notes.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
 import '../widgets/fold.dart';
+import '../widgets/name_clash_mark.dart';
 import '../widgets/sender_picture.dart';
 import '../widgets/swipe_back.dart';
 import 'chat_screen.dart';
@@ -22,7 +24,9 @@ import 'my_radio_screen.dart' show keyHex, keyInGroups;
 /// by that name.
 ///
 /// From the top: the picture and the name, when they were last heard (the words of a direct chat's
-/// top bar), "Messages", where they are (three decimals, or that they shared no position), the notes,
+/// top bar), when another person has the same name what that means ([NameClashMark]), "Messages",
+/// where they are (three decimals, or that they shared no position), the names
+/// their radio had before this one with the day each changed (only when there were any), the notes,
 /// and under the fold the whole address of their radio, to copy.
 ///
 /// The rules:
@@ -108,6 +112,20 @@ class _PersonScreenState extends State<PersonScreen> {
     if (mounted) setState(() => _copied = true);
   }
 
+  /// What the page says of a name another person has too: that they do, the name this person had
+  /// before, and which of them had the name first.
+  String _clashWords(List<Contact> others, List<KeptName> earlier, DateTime now) {
+    final before = earlier.isEmpty
+        ? strings.personClashNoOther
+        : strings.personClashBefore(earlier.first.name, strings.nameDay(earlier.first.lastSeen.toLocal(), now));
+    final first = switch (widget.app.names.isOriginal(widget.person, others)) {
+      true => strings.personClashFirst,
+      false => strings.personClashLater,
+      null => strings.personClashSameTime,
+    };
+    return '${strings.personClash} $before $first';
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = StafettColors.of(context);
@@ -117,6 +135,8 @@ class _PersonScreenState extends State<PersonScreen> {
     final body = StafettType.body.copyWith(color: colors.ink);
     final muted = StafettType.meta.copyWith(color: colors.inkMuted);
     final hasPlace = person.latitude != 0 || person.longitude != 0;
+    final earlier = widget.app.names.earlier(person.publicKey, person.name);
+    final others = namesakes(person, widget.app.contacts.people);
     return Scaffold(
       appBar: AppBar(shape: Border(bottom: BorderSide(color: colors.divider, width: Shape.hairline))),
       body: ListView(
@@ -148,6 +168,18 @@ class _PersonScreenState extends State<PersonScreen> {
               ],
             ),
           ),
+          if (others.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, 0),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(padding: EdgeInsets.only(top: 2), child: NameClashMark()),
+                  const SizedBox(width: Space.s),
+                  Expanded(child: Text(_clashWords(others, earlier, now), key: const Key('person-clash'), style: body)),
+                ],
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, 0),
             child: FilledButton(key: const Key('person-messages'), onPressed: _messagesTapped, child: Text(strings.personMessages)),
@@ -163,6 +195,18 @@ class _PersonScreenState extends State<PersonScreen> {
               style: body,
             ),
           ),
+          if (earlier.isNotEmpty) ...[
+            _Label(strings.personEarlierNames),
+            for (final name in earlier)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Space.m),
+                child: Text(
+                  strings.personEarlierName(name.name, strings.nameDay(name.lastSeen.toLocal(), now)),
+                  key: const Key('person-earlier-name'),
+                  style: body,
+                ),
+              ),
+          ],
           _Label(strings.personNotes),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.m),

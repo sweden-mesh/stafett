@@ -151,6 +151,24 @@ void main() {
       expect(tester.widget<Text>(find.byKey(const Key('person-place'))).data, '0.000, -14.162');
     });
 
+    testWidgets('the names their radio had before, with the day each changed; nothing for one with one name', (tester) async {
+      final scene = await really(tester, () => Scene.open(radio: meshRadio()..contacts[0] = contactFrame(seed: 80, name: 'Tall-6 Van')));
+      await really(tester, () async {
+        scene.bench.radio.contacts[0] = contactFrame(seed: 80, name: tall);
+        await scene.bench.hear([0x80, ...key(80)]);
+      });
+      await pageFromPeople(tester, scene: scene);
+      expect(nameOnPage(tester), tall);
+      expect(find.text('Earlier names'), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('person-earlier-name'))).data, 'Tall-6 Van, until 3 Dec');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.longPress(find.descendant(of: find.byType(NewChatScreen), matching: find.text(lake)));
+      await tester.pumpAndSettle();
+      expect(find.text('Earlier names'), findsNothing);
+      expect(find.byKey(const Key('person-earlier-name')), findsNothing);
+    });
+
     testWidgets('when they were last heard, in the words of the chat\'s top bar', (tester) async {
       await pageFromChat(tester);
       expect(tester.widget<Text>(find.byKey(const Key('person-heard'))).data, startsWith('Last heard'));
@@ -204,6 +222,123 @@ void main() {
       await tester.pump();
       expect(tester.widget<TextField>(find.byKey(const Key('person-notes'))).controller!.text, 'Drives the blue van.');
     });
+  });
+
+  group('two people with one name (NEWCOMER-APP-25)', () {
+    // Karin (seed 1) is on the radio from the start; seed 200 is Kalle, who takes the name two days
+    // later.
+    final otherKarin = person(200, hill);
+
+    Future<Scene> twoKarins(WidgetTester tester) async {
+      final scene = await really(tester, () => Scene.open(radio: meshRadio()..contacts.add(contactFrame(seed: 200, name: 'Kalle'))));
+      await really(tester, () async {
+        await scene.bench.pass(const Duration(days: 2));
+        scene.bench.radio.contacts[4] = contactFrame(seed: 200, name: hill);
+        await scene.bench.hear([0x80, ...key(200)]);
+        await scene.heardFrom(hillContact, 'Are you there?');
+        await scene.heardFrom(otherKarin, 'Who is asking?', time: 1700000300);
+      });
+      return scene;
+    }
+
+    Finder clashOf(Finder row) => find.descendant(of: row, matching: find.byKey(const Key('name-clash')));
+
+    String clashWords(WidgetTester tester) => tester.widget<Text>(find.byKey(const Key('person-clash'))).data!;
+
+    testWidgets('both are marked in the list, in "New chat" and in each chat\'s top bar; nobody else is', (tester) async {
+      final scene = await twoKarins(tester);
+      await show(tester, scene.bench.app);
+      await showPeople(tester);
+      expect(find.byKey(const Key('name-clash')), findsNWidgets(2), reason: 'the two chats with a Karin');
+      expect(find.bySemanticsLabel(RegExp('Another person has the same name')), findsNWidgets(2));
+      await tester.tap(newChatButton);
+      await tester.pumpAndSettle();
+      final picks = find.descendant(of: find.byType(NewChatScreen), matching: find.byKey(const Key('name-clash')));
+      expect(picks, findsNWidgets(2));
+      expect(clashOf(find.ancestor(of: find.text(tall), matching: find.byType(InkWell)).first), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(find.text(hill).at(i));
+        await tester.pumpAndSettle();
+        expect(clashOf(find.byType(AppBar)), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('the page says so: the first one had the name first and no other; the later one shows its earlier name and day', (tester) async {
+      final scene = await twoKarins(tester);
+      await show(tester, scene.bench.app);
+      await showPeople(tester);
+      await tester.tap(newChatButton);
+      await tester.pumpAndSettle();
+      final karins = find.descendant(of: find.byType(NewChatScreen), matching: find.text(hill));
+      final words = <String>[];
+      for (var i = 0; i < 2; i++) {
+        await tester.longPress(karins.at(i));
+        await tester.pumpAndSettle();
+        words.add(clashWords(tester));
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
+      expect(words, unorderedEquals([
+        'Another person your radio knows has the same name. This person has had no other name. This person had the name first.',
+        'Another person your radio knows has the same name. Before, this person was called Kalle, until 5 Dec. '
+            'Another person had the name first. This one took it later.',
+      ]));
+      await tester.longPress(find.descendant(of: find.byType(NewChatScreen), matching: find.text(lake)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('person-clash')), findsNothing, reason: 'nobody else has her name');
+    });
+
+    testWidgets('a rename ends it: the marks go by themselves', (tester) async {
+      final scene = await twoKarins(tester);
+      await show(tester, scene.bench.app);
+      await showPeople(tester);
+      expect(find.byKey(const Key('name-clash')), findsNWidgets(2));
+      await really(tester, () async {
+        scene.bench.radio.contacts[4] = contactFrame(seed: 200, name: 'Karin B');
+        await scene.bench.hear([0x80, ...key(200)]);
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('Karin B'), findsOneWidget);
+      expect(find.byKey(const Key('name-clash')), findsNothing);
+      await tester.tap(find.text(hill));
+      await tester.pumpAndSettle();
+      expect(clashOf(find.byType(AppBar)), findsNothing);
+    });
+
+    testWidgets('one name written two ways (an invisible character) is the same name', (tester) async {
+      final scene = await really(tester, () => Scene.open(radio: meshRadio()..contacts.add(contactFrame(seed: 200, name: '$hill\u200B'))));
+      await show(tester, scene.bench.app);
+      await showPeople(tester);
+      await tester.tap(newChatButton);
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byType(NewChatScreen), matching: find.byKey(const Key('name-clash'))), findsNWidgets(2));
+      await tester.longPress(find.descendant(of: find.byType(NewChatScreen), matching: find.text(hill)));
+      await tester.pumpAndSettle();
+      expect(clashWords(tester), endsWith('Both had the name when Stafett first saw them.'), reason: 'both first seen at the same start');
+    });
+
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      testWidgets('the later one\'s page, ${mode.name}', (tester) async {
+        final scene = await twoKarins(tester);
+        await show(tester, scene.bench.app, mode: mode);
+        await showPeople(tester);
+        await tester.tap(newChatButton);
+        await tester.pumpAndSettle();
+        final karins = find.descendant(of: find.byType(NewChatScreen), matching: find.text(hill));
+        for (var i = 0; i < 2; i++) {
+          await tester.longPress(karins.at(i));
+          await tester.pumpAndSettle();
+          if (clashWords(tester).contains('Kalle')) break;
+          await tester.pageBack();
+          await tester.pumpAndSettle();
+        }
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/person_name_clash_${mode.name}.png'));
+      });
+    }
   });
 
   group('how the page looks', () {

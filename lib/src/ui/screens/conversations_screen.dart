@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/app_state.dart';
+import '../../app/app_update.dart';
+import '../../app/name_history.dart';
 import '../../app/nothing_heard.dart';
 import '../../background/message_notices.dart';
 import '../../firstrun/nearby_hello.dart';
@@ -16,9 +18,11 @@ import '../status_line.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
 import '../widgets/delivery_mark.dart';
+import '../widgets/name_clash_mark.dart';
 import '../widgets/rebuild_on.dart';
 import '../widgets/sender_picture.dart';
 import '../widgets/sheet.dart';
+import '../widgets/update_offer.dart';
 import 'chat_screen.dart';
 import 'new_chat_screen.dart';
 import 'report_screen.dart';
@@ -98,6 +102,7 @@ class ConversationsScreen extends StatefulWidget {
     this.reports,
     this.outside,
     this.mapLink,
+    this.updates,
     this.now = DateTime.now,
   });
 
@@ -117,6 +122,10 @@ class ConversationsScreen extends StatefulWidget {
 
   /// Where the country's own community shows its radios. Null for a country that has no such place.
   final Uri? mapLink;
+
+  /// A newer beta, offered in a band. Null where there is no such offer: in a Play build's place,
+  /// and in tests that are not about it.
+  final Updates? updates;
   final DateTime Function() now;
 
   @override
@@ -126,6 +135,7 @@ class ConversationsScreen extends StatefulWidget {
 class _ConversationsScreenState extends State<ConversationsScreen> {
   late final StreamSubscription<void> _changes;
   late final StreamSubscription<AppStatus> _statuses;
+  StreamSubscription<void>? _updates;
   late final NothingHeard _nothingHeard = NothingHeard(now: widget.now);
   Timer? _untilHint;
   List<ConversationRow>? _rows;
@@ -151,6 +161,9 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   void initState() {
     super.initState();
     _changes = widget.app.store.changes.listen((_) => _load());
+    _updates = widget.updates?.changes.listen((_) {
+      if (mounted) setState(() {});
+    });
     _statuses = widget.app.statuses.listen(_look);
     _look(widget.app.status);
     _load();
@@ -159,6 +172,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   @override
   void dispose() {
     _changes.cancel();
+    _updates?.cancel();
     _statuses.cancel();
     _untilHint?.cancel();
     _search.dispose();
@@ -214,6 +228,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       isFault: words.isFault,
       reportWaiting: _report != null,
       nothingHeard: nothingHeard,
+      updateOffered: widget.updates?.offer != null,
       hidden: _hidden,
     );
     void hide(HeaderBand band) => setState(() => _hidden.add(band));
@@ -253,6 +268,17 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
               _BandAction(strings.seeRadios, key: const Key('see-radios'), onPressed: () => outside.open(link)),
           ],
           onHide: () => hide(HeaderBand.noRadios),
+        );
+      case HeaderBand.update:
+        final updates = widget.updates!;
+        return _Band(
+          updateWords(updates.offer!, updates.state),
+          wordsKey: const Key('band-update'),
+          actions: [
+            if (updates.state != UpdateState.downloading)
+              _BandAction(strings.updateNow, key: const Key('band-update-now'), onPressed: updates.update),
+          ],
+          onHide: () => hide(HeaderBand.update),
         );
     }
   }
@@ -332,11 +358,22 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       itemCount: shown.length,
       itemBuilder: (context, i) => _Row(
         shown[i],
+        clash: _clash(shown[i].conversation.id),
         now: widget.now(),
         onTap: () => _open(shown[i].conversation),
         onHold: () => _hold(shown[i].conversation),
       ),
     );
+  }
+
+  /// Whether the person of a chat has a name another person the radio knows has too.
+  bool _clash(ConversationId id) {
+    if (id.isChannel) return false;
+    final people = widget.app.contacts.people;
+    for (final person in people) {
+      if (ConversationId.contact(person) == id) return namesakes(person, people).isNotEmpty;
+    }
+    return false;
   }
 
   /// What a long press on a row offers, as in every chat app: the chat's own "Mute" or "Unmute" and
@@ -1216,9 +1253,12 @@ class _PlusPainter extends CustomPainter {
 ///
 /// There is no line between rows: the pictures mark where each row starts.
 class _Row extends StatelessWidget {
-  const _Row(this.row, {required this.now, required this.onTap, required this.onHold});
+  const _Row(this.row, {required this.now, required this.onTap, required this.onHold, this.clash = false});
 
   final ConversationRow row;
+
+  /// Another person has the chat's name: [NameClashMark] stands beside it.
+  final bool clash;
   final DateTime now;
   final VoidCallback onTap;
 
@@ -1261,6 +1301,7 @@ class _Row extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        if (clash) ...[const SizedBox(width: Space.s), const NameClashMark()],
                         if (at != null) ...[
                           const SizedBox(width: Space.s),
                           Text(

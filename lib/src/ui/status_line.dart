@@ -141,11 +141,14 @@ enum HeaderBand {
 
   /// Connected, and no other radio heard for a while: the hint, and the map where there is one.
   noRadios,
+
+  /// A newer beta is there: "Update" (NEWCOMER-APP-22).
+  update,
 }
 
 /// The one band to show, or null for none. Only one stands under the header at a time, the most
 /// pressing first: what mends the connection, then the report that waits for an answer, then the
-/// hint. [hidden] holds the bands the person has closed; [HeaderBand.connect] cannot be closed,
+/// hint, then a newer beta. [hidden] holds the bands the person has closed; [HeaderBand.connect] cannot be closed,
 /// because nothing else on the list leads to a radio, and the report goes with either of its answers.
 HeaderBand? headerBand({
   required bool hasRadio,
@@ -153,11 +156,13 @@ HeaderBand? headerBand({
   required bool isFault,
   required bool reportWaiting,
   required bool nothingHeard,
+  bool updateOffered = false,
   Set<HeaderBand> hidden = const {},
 }) {
   if (!hasRadio && canPair) return HeaderBand.connect;
   if (hasRadio && canPair && isFault && !hidden.contains(HeaderBand.search)) return HeaderBand.search;
   if (reportWaiting) return HeaderBand.report;
   if (hasRadio && nothingHeard && !hidden.contains(HeaderBand.noRadios)) return HeaderBand.noRadios;
+  if (updateOffered && !hidden.contains(HeaderBand.update)) return HeaderBand.update;
   return null;
 }

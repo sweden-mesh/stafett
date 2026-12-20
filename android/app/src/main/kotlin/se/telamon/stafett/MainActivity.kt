@@ -1,9 +1,11 @@
 package se.telamon.stafett
 
 import android.Manifest
+import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.net.Uri
@@ -14,8 +16,14 @@ import com.meshcore.meshcore_open.MeshcoreUsbFunctions
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 class MainActivity : FlutterActivity() {
+    companion object {
+        /** The action of the intent Android's installer answers with. */
+        private const val INSTALL_STATUS = "se.telamon.stafett.INSTALL_STATUS"
+    }
+
     private fun lastPosition(): List<Double>? {
         val allowed = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -41,8 +49,9 @@ class MainActivity : FlutterActivity() {
         notices = Notices(this, flutterEngine.dartExecutor.binaryMessenger)
         // The phone's Bluetooth settings, where an old pairing is removed, and the Android version,
         // which decides what the search for radios needs permission for. And the two ways out of the
-        // app: a text handed to the share sheet, and a link handed to the browser. The app itself has
-        // no permission to use the network, and sends nothing.
+        // app: a text handed to the share sheet, and a link handed to the browser. And a newer beta
+        // handed to Android's installer. The sideloaded build may use the network only to read the
+        // releases on GitHub and fetch one (see build.gradle.kts); a Play build has no such permission.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "stafett/phone")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -99,6 +108,14 @@ class MainActivity : FlutterActivity() {
                         val link = Uri.parse(call.argument<String>("link").orEmpty())
                         result.success(link.scheme == "https" && started(Intent(Intent.ACTION_VIEW, link)))
                     }
+                    // An empty folder for a newer beta's APK: what an earlier update left is deleted.
+                    "updateFolder" -> {
+                        val folder = updateFolder()
+                        folder.listFiles()?.forEach { it.delete() }
+                        result.success(folder.absolutePath)
+                    }
+                    // A checked APK in that folder, to Android's installer: "started", "allow" or "failed".
+                    "installUpdate" -> result.success(installUpdate(call.argument<String>("path").orEmpty()))
                     else -> result.notImplemented()
                 }
             }
@@ -113,6 +130,55 @@ class MainActivity : FlutterActivity() {
         ""
     }
 
+    private fun updateFolder(): File = File(cacheDir, "updates").apply { mkdirs() }
+
+    /**
+     * Hands the APK at [path] to Android's installer, which asks the person before it installs. The
+     * first time Android also wants Stafett allowed to install apps: its screen is opened for that, and
+     * the answer is "allow". Needs REQUEST_INSTALL_PACKAGES, which only the sideloaded build has.
+     */
+    private fun installUpdate(path: String): String {
+        val file = File(path)
+        if (!file.isFile || file.parentFile?.canonicalPath != updateFolder().canonicalPath) return "failed"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            val allow = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+            return if (started(allow)) "allow" else "failed"
+        }
+        return try {
+            val installer = packageManager.packageInstaller
+            val id = installer.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
+            installer.openSession(id).use { session ->
+                file.inputStream().use { input ->
+                    session.openWrite("stafett.apk", 0, file.length()).use { output ->
+                        input.copyTo(output)
+                        session.fsync(output)
+                    }
+                }
+                // Android says how it went to this screen (onNewIntent); it fills the intent in, so it
+                // has to be mutable.
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                    (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
+                val back = Intent(this, MainActivity::class.java).setAction(INSTALL_STATUS)
+                session.commit(PendingIntent.getActivity(this, id, back, flags).intentSender)
+            }
+            "started"
+        } catch (e: Exception) {
+            "failed"
+        }
+    }
+
+    /** Android's installer needs the person's yes: its question is shown. */
+    private fun installStatus(intent: Intent) {
+        if (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE) != PackageInstaller.STATUS_PENDING_USER_ACTION) return
+        val confirm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(Intent.EXTRA_INTENT)
+        }
+        confirm?.let { started(it) }
+    }
+
     /** True when the phone had an app for it. */
     private fun started(intent: Intent): Boolean = try {
         startActivity(intent)
@@ -123,6 +189,10 @@ class MainActivity : FlutterActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.action == INSTALL_STATUS) {
+            installStatus(intent)
+            return
+        }
         notices?.onNewIntent(intent)
     }
 

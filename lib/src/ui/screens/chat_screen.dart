@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import '../../app/android_version.dart';
 import '../../app/lou_settings.dart';
 import '../../app/message_hops.dart';
+import '../../app/name_history.dart';
 import '../../app/app_state.dart';
 import '../../app/chat.dart';
 import '../../radio/contact.dart';
@@ -22,6 +23,7 @@ import '../widgets/delivery_mark.dart';
 import '../widgets/sender_picture.dart';
 import '../widgets/fold.dart';
 import '../widgets/group_region_sheet.dart';
+import '../widgets/name_clash_mark.dart';
 import '../widgets/sheet.dart';
 
 /// One conversation, a channel's or a person's: its messages with the oldest at the top, opened at
@@ -537,6 +539,8 @@ class _ChatScreenState extends State<ChatScreen> {
     final title = _title ?? widget.title;
     final now = widget.now();
     final heard = _lastHeard(now);
+    final person = widget.id.isChannel ? null : _chat.contact;
+    final clash = person != null && namesakes(person, widget.app.contacts.people).isNotEmpty;
     // Under the name: "Group" for a group, when a person was last heard for a direct chat.
     final second = widget.id.isChannel
         ? strings.group
@@ -572,6 +576,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             style: StafettType.bodyBold.copyWith(color: colors.ink),
                           ),
                         ),
+                        if (clash) ...[const SizedBox(width: Space.s), const NameClashMark()],
                         if (_muted) ...[const SizedBox(width: Space.s), const MutedMark()],
                       ],
                     ),

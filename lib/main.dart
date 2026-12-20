@@ -7,6 +7,8 @@ import 'package:sqflite/sqflite.dart';
 
 import 'src/app/group_links.dart';
 import 'src/app/app_state.dart';
+import 'src/app/app_update.dart';
+import 'src/app/phone/phone_installer.dart';
 import 'src/background/background.dart';
 import 'src/background/phone/phone_notifier.dart';
 import 'src/background/phone/widgets_lifecycle.dart';
@@ -43,7 +45,8 @@ Reports? _reports;
 void _keep(Object error, StackTrace? stack, {String where = ''}) => _reports?.keep(error, stack, where: where);
 
 /// Everything runs in one zone, so that an error nobody caught is kept as a report for the next
-/// start. Nothing is sent: the app has no permission to use the network.
+/// start. Nothing is sent: the only use of the network is the sideloaded build's look for a newer
+/// beta (AppUpdate).
 void main() {
   runZonedGuarded(_start, (error, stack) {
     _keep(error, stack);
@@ -82,6 +85,7 @@ Future<void> _start() async {
       reports: reports,
       outside: outside,
       links: links,
+      updates: Updates(AppUpdate(HttpUpdateWeb(), store), PhoneInstaller()),
       firstRun: FirstRun(
         radios: radios,
         permissions: HandlerPermissions(),

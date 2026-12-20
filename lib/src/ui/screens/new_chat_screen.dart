@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app/app_state.dart';
+import '../../app/name_history.dart';
 import '../../firstrun/nearby_hello.dart';
 import '../../radio/channel_list.dart';
 import '../../radio/group_link.dart';
@@ -10,6 +11,7 @@ import '../../store/chat_store.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
 import '../widgets/rebuild_on.dart';
+import '../widgets/name_clash_mark.dart';
 import '../widgets/sender_picture.dart';
 import 'chat_screen.dart';
 import 'person_screen.dart';
@@ -245,6 +247,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
           for (final person in shownPeople)
             _Pick(
               person.name,
+              clash: namesakes(person, people).isNotEmpty,
               onTap: () => _open(ConversationId.contact(person), person.name),
               onLongPress: () => Navigator.of(context).push(PersonScreen.route(_app, person)),
             ),
@@ -381,9 +384,12 @@ class _Words extends StatelessWidget {
 
 /// One person or group to pick: the round picture and the name.
 class _Pick extends StatelessWidget {
-  const _Pick(this.name, {required this.onTap, this.onLongPress, this.channel = false});
+  const _Pick(this.name, {required this.onTap, this.onLongPress, this.channel = false, this.clash = false});
 
   final String name;
+
+  /// Another person has the same name: [NameClashMark] stands beside it.
+  final bool clash;
   final VoidCallback onTap;
 
   /// A person's page, for a person; nothing for a group.
@@ -410,6 +416,7 @@ class _Pick extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
+            if (clash) ...[const SizedBox(width: Space.s), const NameClashMark()],
           ],
         ),
       ),

@@ -37,8 +37,8 @@ enum SendRefusal {
 ///   given to nobody and stored nowhere: nothing is queued for later;
 /// - [sendAgain] sends a NEW message with an old one's text. The old one stays as it is;
 /// - a channel message carries only its sender's name. [peopleNamed] gives every person among the
-///   radio's contacts with that name, compared as [sameName] writes both: none, the one, or several.
-///   Nothing here picks among several. With none, [personCloseTo] may suggest the one person whose
+///   radio's contacts with that name, compared as [sameName] writes both: none, the one, or several;
+///   with nobody by it now, those who had it earlier. Nothing here picks among several. With none, [personCloseTo] may suggest the one person whose
 ///   name is close (see `person_names.dart`), and nothing picks that one either;
 /// - while the conversation is on the screen its unread count is kept at 0: at once, and again
 ///   after every message that comes in. It is on the screen between [open] and [close], while no
@@ -140,11 +140,21 @@ class Chat {
   SendRefusal? sendAgain(StoredMessage old) => send(old.text);
 
   /// The people among the radio's contacts whose name is [name], compared as [sameName] writes
-  /// them. Repeaters and rooms are not people.
-  List<Contact> peopleNamed(String name) => [
-    for (final person in app.contacts.people)
-      if (sameName(person.name) == sameName(name)) person,
-  ];
+  /// them. Repeaters and rooms are not people. With nobody by that name now, the people who had it
+  /// earlier ([AppState.names]): a message sent under an old name still finds its person. A name
+  /// somebody holds now is theirs alone; who had it before is not asked.
+  List<Contact> peopleNamed(String name) {
+    final people = app.contacts.people;
+    final now = [
+      for (final person in people)
+        if (sameName(person.name) == sameName(name)) person,
+    ];
+    if (now.isNotEmpty) return now;
+    return [
+      for (final person in people)
+        if (app.names.hadName(person.publicKey, name)) person,
+    ];
+  }
 
   /// The one person whose name is close to [name] when nobody has it ([closeOneOf]); null when somebody
   /// has the name, nobody is close, or several are.
