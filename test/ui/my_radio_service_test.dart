@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/app/group_links.dart';
 import 'package:stafett/src/background/background.dart';
 import 'package:stafett/src/firstrun/kept_radio.dart';
 import 'package:stafett/src/link/ble_radio.dart';
 import 'package:stafett/src/store/chat_store.dart';
 import 'package:stafett/src/ui/screens/chat_screen.dart';
+import 'package:stafett/src/ui/screens/conversations_screen.dart';
 import 'package:stafett/src/ui/screens/first_run_screen.dart';
 import 'package:stafett/src/ui/screens/my_radio_screen.dart';
+import 'package:stafett/src/ui/screens/person_screen.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
 import 'package:stafett/src/ui/strings.dart';
 
@@ -48,14 +51,14 @@ class Phone {
       (await tester.runAsync(() => rig.store.conversation(id)))?.unread ?? 0;
 }
 
-Future<Phone> openPhone(WidgetTester tester, {ThemeMode mode = ThemeMode.light, bool notifications = true}) async {
+Future<Phone> openPhone(WidgetTester tester, {ThemeMode mode = ThemeMode.light, bool notifications = true, GroupLinks? links}) async {
   final lifecycle = FakeLifecycle();
   final rig = (await tester.runAsync(() => Rig.open(kept: kept, lifecycle: lifecycle)))!;
   rig.permissions.notifications = notifications;
   rig.radio.rest.contacts = [contactFrame(seed: 1, name: hill), contactFrame(seed: 40, name: lake)];
   final notifier = FakeNotifier();
   final background = (await tester.runAsync(() => Background.start(rig.app, rig.link, notifier, newTimer: rig.timers.call)))!;
-  await showShell(tester, rig, mode: mode, background: background);
+  await showShell(tester, rig, mode: mode, background: background, links: links);
   return Phone(rig, notifier, lifecycle, background);
 }
 
@@ -221,17 +224,76 @@ void main() {
     });
   });
 
-  group('a chat that is not what the person looks at', () {
-    testWidgets('under another screen: its messages are unread and notified, until it is uncovered', (tester) async {
+  group('back from a chat opened by a notification or a link', () {
+    // The list, and nothing over it.
+    void onTheList() {
+      expect(find.byType(ChatScreen), findsNothing);
+      expect(find.byType(PersonScreen), findsNothing);
+      expect(find.byType(ConversationsScreen), findsOneWidget);
+    }
+
+    testWidgets('chat A open, a notification for B: back goes to the list, not to A', (tester) async {
       final phone = await openPhone(tester);
-      await phone.receive(tester, seed: 40, text: 'first');
+      await phone.receive(tester, seed: 40, text: 'from the lake');
       await phone.receive(tester, seed: 1, text: 'from the hill', time: 1700000300);
       phone.notifier.tap(phone.lakeId);
       await changed(tester);
       phone.notifier.tap(phone.hillId);
       await changed(tester);
       expect(find.widgetWithText(AppBar, hill), findsOneWidget);
-      expect(phone.rig.app.attention.onScreen, phone.hillId);
+      await tester.pageBack();
+      await changed(tester);
+      onTheList();
+    });
+
+    testWidgets('a person\'s page open, a notification: back goes to the list', (tester) async {
+      final phone = await openPhone(tester);
+      await phone.receive(tester, seed: 40, text: 'from the lake');
+      await phone.receive(tester, seed: 1, text: 'from the hill', time: 1700000300);
+      phone.notifier.tap(phone.lakeId);
+      await changed(tester);
+      await tester.tap(find.byKey(const Key('bar-person')));
+      await changed(tester);
+      expect(find.byType(PersonScreen), findsOneWidget);
+      phone.notifier.tap(phone.hillId);
+      await changed(tester);
+      expect(find.widgetWithText(AppBar, hill), findsOneWidget);
+      await tester.pageBack();
+      await changed(tester);
+      onTheList();
+    });
+
+    testWidgets('a chat open, a group joined from a link: back goes to the list', (tester) async {
+      final links = GroupLinks();
+      final phone = await openPhone(tester, links: links);
+      await phone.receive(tester, seed: 40, text: 'from the lake');
+      phone.notifier.tap(phone.lakeId);
+      await changed(tester);
+      // An invented key: no real group's.
+      links.offer('meshcore://channel/add?name=Family&secret=000102030405060708090a0b0c0d0e0f');
+      await settle(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Join'));
+      for (var i = 0; i < 4; i++) {
+        await settle(tester);
+      }
+      await changed(tester);
+      expect(find.descendant(of: find.byType(AppBar), matching: find.text('Family')), findsOneWidget);
+      await tester.pageBack();
+      await changed(tester);
+      onTheList();
+    });
+  });
+
+  group('a chat that is not what the person looks at', () {
+    testWidgets('under another screen: its messages are unread and notified, until it is uncovered', (tester) async {
+      final phone = await openPhone(tester);
+      await phone.receive(tester, seed: 40, text: 'first');
+      phone.notifier.tap(phone.lakeId);
+      await changed(tester);
+      await tester.tap(find.byKey(const Key('bar-person')));
+      await changed(tester);
+      expect(find.byType(PersonScreen), findsOneWidget);
+      expect(phone.rig.app.attention.onScreen, isNull);
       await phone.receive(tester, seed: 40, text: 'second', time: 1700000201);
       expect(await phone.unread(tester, phone.lakeId), 1);
       expect(phone.notifier.messages.keys, [phone.lakeId]);
