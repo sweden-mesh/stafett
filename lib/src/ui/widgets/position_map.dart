@@ -21,6 +21,9 @@ class PositionMap extends StatelessWidget {
   static const double pinZoom = 14;
   static const double wideZoom = 5;
 
+  /// Where the map opens when neither the repeater nor the radio has a position: the middle of Sweden, not 0,0.
+  static const LatLng sweden = LatLng(62.0, 15.0);
+
   final MapTiles tiles;
 
   /// Where the map opens. A change after the first build does not move it.

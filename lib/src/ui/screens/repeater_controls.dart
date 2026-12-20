@@ -378,7 +378,7 @@ class _OwnerControlsState extends State<OwnerControls> {
         center: pin ??
             positionOf('${widget.contact.latitude}', '${widget.contact.longitude}') ??
             positionOf('${self?.latitude}', '${self?.longitude}') ??
-            const LatLng(0, 0),
+            PositionMap.sweden,
         onPick: (point) => setState(() {
           _lat.text = point.latitude.toStringAsFixed(5);
           _lon.text = point.longitude.toStringAsFixed(5);
