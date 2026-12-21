@@ -24,14 +24,14 @@ import 'my_radio_screen.dart' show keyHex, keyInGroups;
 /// by that name.
 ///
 /// From the top: the picture and the name, when they were last heard (the words of a direct chat's
-/// top bar), when another person has the same name what that means ([NameClashMark]), "Messages",
+/// top bar), when another person has the same name what that means ([NameClashMark]), "Message" with the name,
 /// where they are (three decimals, or that they shared no position), the names
 /// their radio had before this one with the day each changed (only when there were any), the notes,
 /// and under the fold the whole address of their radio, to copy.
 ///
 /// The rules:
 /// - the notes are kept on this phone only ([PersonNotes]), saved at every change, and never sent;
-/// - "Messages" opens the direct chat in this page's place; opened from that chat, it goes back to it;
+/// - "Message" with the name opens the direct chat in this page's place; opened from that chat, it goes back to it;
 /// - the person shown is the radio's contact as it was when the page opened.
 class PersonScreen extends StatefulWidget {
   const PersonScreen({super.key, required this.app, required this.person, this.fromChat = false, this.now = DateTime.now});
@@ -39,7 +39,7 @@ class PersonScreen extends StatefulWidget {
   final AppState app;
   final Contact person;
 
-  /// Opened from the direct chat with [person]: "Messages" goes back to it.
+  /// Opened from the direct chat with [person]: "Message" with the name goes back to it.
   final bool fromChat;
   final DateTime Function() now;
 
@@ -182,7 +182,12 @@ class _PersonScreenState extends State<PersonScreen> {
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, 0),
-            child: FilledButton(key: const Key('person-messages'), onPressed: _messagesTapped, child: Text(strings.personMessages)),
+            // "Message <name>", the words of the sheet about a group message's writer, as chat apps put it.
+            child: FilledButton(
+              key: const Key('person-messages'),
+              onPressed: _messagesTapped,
+              child: Text(strings.messagePerson(person.name), maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
           ),
           _Label(strings.personPlace),
           Padding(

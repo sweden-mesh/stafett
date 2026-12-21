@@ -338,7 +338,7 @@
   "groupRegionNoneWhat": "Messages you send in this group are not marked.",
   "groupRegionNamedWhat": "Messages you send in this group are marked with the name you type here.",
   "groupRegionClose": "Close",
-  "@@x-part-message-this-person": "\"Message <name>\", from a name in a channel.",
+  "@@x-part-message-this-person": "\"Message <name>\", from a name in a channel, and on a person's page.",
   "messagePerson": "Message {name}",
   "@messagePerson": {
     "placeholders": {
@@ -385,7 +385,6 @@
       }
     }
   },
-  "personMessages": "Messages",
   "personPlace": "Where they are",
   "personNoPlace": "No position shared",
   "personNotes": "Your notes",

@@ -57,10 +57,15 @@ void main() {
   setUpAll(loadFonts);
 
   group('where the page opens from', () {
-    testWidgets('a tap on a direct chat\'s top bar; "Messages" goes back to that chat', (tester) async {
+    testWidgets('a tap on a direct chat\'s top bar; "Message <name>" goes back to that chat', (tester) async {
       await pageFromChat(tester);
       expect(find.byType(PersonScreen), findsOneWidget);
       expect(nameOnPage(tester), hill);
+      expect(
+        find.descendant(of: find.byKey(const Key('person-messages')), matching: find.text('Message $hill')),
+        findsOneWidget,
+        reason: 'the words of the sheet about a group message\'s writer, as chat apps say it',
+      );
       await tester.tap(find.byKey(const Key('person-messages')));
       await tester.pumpAndSettle();
       expect(find.byType(PersonScreen), findsNothing);
@@ -77,9 +82,10 @@ void main() {
       expect(find.byKey(const Key('bar-person')), findsNothing);
     });
 
-    testWidgets('a long press on a person in "New chat"; "Messages" opens the chat with them', (tester) async {
+    testWidgets('a long press on a person in "New chat"; "Message <name>" opens the chat with them', (tester) async {
       final scene = await pageFromPeople(tester);
       expect(nameOnPage(tester), tall);
+      expect(find.descendant(of: find.byKey(const Key('person-messages')), matching: find.text('Message $tall')), findsOneWidget);
       await tester.tap(find.byKey(const Key('person-messages')));
       await tester.pumpAndSettle();
       expect(find.byType(PersonScreen), findsNothing);

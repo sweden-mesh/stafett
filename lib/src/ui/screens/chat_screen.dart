@@ -460,7 +460,7 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  /// The person's page ([PersonScreen]); from a direct chat's top bar, its "Messages" comes back here.
+  /// The person's page ([PersonScreen]); from a direct chat's top bar, its "Message" with the name comes back here.
   void _openPage(Contact person, {bool fromChat = false}) =>
       Navigator.of(context).push(PersonScreen.route(widget.app, person, fromChat: fromChat, now: widget.now));
 

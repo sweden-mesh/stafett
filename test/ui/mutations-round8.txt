@@ -1,0 +1,7 @@
+lib/src/ui/screens/person_screen.dart
+----
+              child: Text(strings.messagePerson(person.name), maxLines: 1, overflow: TextOverflow.ellipsis),
+----
+              child: Text('Messages', maxLines: 1, overflow: TextOverflow.ellipsis),
+----
+test/ui/person_screen_test.dart
