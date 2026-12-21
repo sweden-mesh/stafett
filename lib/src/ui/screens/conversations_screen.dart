@@ -221,15 +221,12 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
   /// The one band under the header, or null: see [headerBand].
   Widget? _band(HeaderWords words) {
-    final status = widget.app.status;
     final nothingHeard = _nothingHeard.isTime;
     // What a closed band was about has ended: the next time is a new one, and is said again.
-    if (!words.isFault) _hidden.remove(HeaderBand.search);
     if (!nothingHeard) _hidden.remove(HeaderBand.noRadios);
     final band = headerBand(
       hasRadio: widget.hasRadio,
       canPair: widget.onPairRadio != null,
-      isFault: words.isFault,
       reportWaiting: _report != null,
       nothingHeard: nothingHeard,
       updateOffered: widget.updates?.offer != null,
@@ -244,13 +241,6 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
           strings.bandConnect,
           wordsKey: const Key('band-connect'),
           actions: [_BandAction(strings.pairRadio, key: const Key('fix-connect'), onPressed: widget.onPairRadio!)],
-        );
-      case HeaderBand.search:
-        return _Band(
-          linkTodo(status) ?? strings.doOutOfRange,
-          wordsKey: const Key('band-search'),
-          actions: [_BandAction(strings.searchForRadios, key: const Key('fix-search'), onPressed: widget.onPairRadio!)],
-          onHide: () => hide(HeaderBand.search),
         );
       case HeaderBand.report:
         return _Band(
@@ -279,7 +269,9 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
           updateWords(updates.offer!, updates.state),
           wordsKey: const Key('band-update'),
           actions: [
-            if (updates.state != UpdateState.downloading)
+            if (updates.state == UpdateState.downloading)
+              SizedBox(width: double.infinity, child: UpdateProgressBar(progress: updates.progress))
+            else
               _BandAction(strings.updateNow, key: const Key('band-update-now'), onPressed: updates.update),
           ],
           onHide: () => hide(HeaderBand.update),

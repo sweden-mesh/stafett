@@ -189,11 +189,10 @@ void main() {
     HeaderBand? band({
       bool hasRadio = true,
       bool canPair = true,
-      bool isFault = false,
       bool reportWaiting = false,
       bool nothingHeard = false,
       Set<HeaderBand> hidden = const {},
-    }) => headerBand(hasRadio: hasRadio, canPair: canPair, isFault: isFault, reportWaiting: reportWaiting, nothingHeard: nothingHeard, hidden: hidden);
+    }) => headerBand(hasRadio: hasRadio, canPair: canPair, reportWaiting: reportWaiting, nothingHeard: nothingHeard, hidden: hidden);
 
     test('all is well: none', () {
       expect(band(), isNull);
@@ -202,22 +201,18 @@ void main() {
 
     test('each thing alone gives its band', () {
       expect(band(hasRadio: false), HeaderBand.connect);
-      expect(band(isFault: true), HeaderBand.search);
       expect(band(reportWaiting: true), HeaderBand.report);
       expect(band(nothingHeard: true), HeaderBand.noRadios);
     });
 
     test('one at a time, the most pressing first: connecting, then the report, then the hint', () {
       expect(band(hasRadio: false, reportWaiting: true), HeaderBand.connect);
-      expect(band(isFault: true, reportWaiting: true, nothingHeard: true), HeaderBand.search);
       expect(band(reportWaiting: true, nothingHeard: true), HeaderBand.report);
     });
 
     test('a closed band makes room for the next', () {
-      expect(band(isFault: true, reportWaiting: true, hidden: {HeaderBand.search}), HeaderBand.report);
-      expect(band(isFault: true, hidden: {HeaderBand.search}), isNull);
+      expect(band(reportWaiting: true, nothingHeard: true, hidden: {HeaderBand.update}), HeaderBand.report);
       expect(band(nothingHeard: true, hidden: {HeaderBand.noRadios}), isNull);
-      expect(band(isFault: true, nothingHeard: true, hidden: {HeaderBand.search}), HeaderBand.noRadios);
     });
 
     test('the way to connect a radio cannot be closed, and the report goes only with an answer', () {
@@ -225,8 +220,7 @@ void main() {
       expect(band(reportWaiting: true, hidden: HeaderBand.values.toSet()), HeaderBand.report);
     });
 
-    test('with nothing that opens the pairing, a fault has no band: there is no search to offer', () {
-      expect(band(canPair: false, isFault: true), isNull);
+    test('with nothing that opens the pairing, the report still has its band', () {
       expect(band(hasRadio: false, canPair: false, reportWaiting: true), HeaderBand.report);
     });
 

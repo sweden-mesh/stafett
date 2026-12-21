@@ -281,52 +281,38 @@ void main() {
       expect(opened, 1);
     });
 
-    testWidgets('a radio that is away, with chats: the chats stay, the line says so, and a band says what to do and offers the search', (tester) async {
+    testWidgets('a radio that is away, with chats: the chats stay, the line says so, and no band comes under it', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await scene.fiveConversations();
-      var pairings = 0;
-      await show(tester, scene.bench.app, onPairRadio: () => pairings++, onOpenRadio: () {});
-      expect(find.byKey(const Key('band')), findsNothing);
+      await show(tester, scene.bench.app, onPairRadio: () {}, onOpenRadio: () {});
       await really(tester, () async {
         scene.bench.link.drop(LinkFault.outOfRange);
         await scene.bench.settle();
       });
       expect(statusLine(tester), 'Radio out of reach');
       expect(find.text(tall), findsOneWidget, reason: 'the chats are still there');
-      expect(tester.widget<Text>(find.byKey(const Key('band-search'))).data, 'Switch it on and hold it near your phone.');
-      final action = find.byKey(const Key('fix-search'));
-      expect(find.widgetWithText(OutlinedButton, 'Search for radios'), findsOneWidget);
-      expect(tester.getBottomLeft(find.byKey(const Key('band'))).dy, lessThanOrEqualTo(tester.getTopLeft(find.text(tall)).dy));
-      expect(find.byKey(const Key('fix-connect')), findsNothing, reason: 'a radio is chosen');
-      await tester.tap(action);
-      expect(pairings, 1);
+      expect(find.byKey(const Key('band')), findsNothing, reason: 'the header says it (NEWCOMER-APP-38)');
     });
 
-    testWidgets('the band about a radio that is away can be closed, and is back the next time the radio goes away', (tester) async {
+    testWidgets('tries to reconnect do not move the chats: nothing above them changes height (NEWCOMER-APP-38)', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await scene.fiveConversations();
       await show(tester, scene.bench.app, onPairRadio: () {}, onOpenRadio: () {});
-      Future<void> drop(LinkFault fault) => really(tester, () async {
-        scene.bench.link.drop(fault);
-        await scene.bench.settle();
-      });
-      await drop(LinkFault.outOfRange);
       final top = tester.getTopLeft(find.text(tall)).dy;
-      final hide = find.byKey(const Key('band-hide'));
-      expect(tester.getSize(hide).shortestSide, greaterThanOrEqualTo(Shape.touch));
-      expect(find.byTooltip('Hide'), findsOneWidget, reason: 'the cross has a name for a screen reader');
-      await tester.tap(hide);
-      await tester.pump();
-      expect(find.byKey(const Key('band')), findsNothing);
-      expect(statusLine(tester), 'Radio out of reach', reason: 'the line still says it');
-      expect(tester.getTopLeft(find.text(tall)).dy, lessThan(top), reason: 'the chats took the room');
-      await really(tester, () async {
-        await scene.bench.app.connect();
-        await scene.bench.settle();
-      });
-      expect(statusLine(tester), startsWith('Connected'));
-      await drop(LinkFault.bluetoothOff);
-      expect(tester.widget<Text>(find.byKey(const Key('band-search'))).data, 'Switch Bluetooth on to reach your radio.');
+      for (final fault in [LinkFault.outOfRange, LinkFault.radioGone, LinkFault.bluetoothOff]) {
+        await really(tester, () async {
+          scene.bench.link.drop(fault);
+          await scene.bench.settle();
+        });
+        expect(find.byKey(const Key('band')), findsNothing, reason: '$fault');
+        expect(tester.getTopLeft(find.text(tall)).dy, top, reason: 'off by $fault');
+        await really(tester, () async {
+          await scene.bench.app.connect();
+          await scene.bench.settle();
+        });
+        expect(statusLine(tester), startsWith('Connected'));
+        expect(tester.getTopLeft(find.text(tall)).dy, top, reason: 'back after $fault');
+      }
     });
 
     testWidgets('a link closed on purpose is no fault: no band', (tester) async {
@@ -1041,11 +1027,7 @@ void main() {
     testWidgets('while a chat is looked for, no band stands under the field', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await scene.fiveConversations();
-      await show(tester, scene.bench.app, onPairRadio: () {}, onOpenRadio: () {});
-      await really(tester, () async {
-        scene.bench.link.drop(LinkFault.outOfRange);
-        await scene.bench.settle();
-      });
+      await show(tester, scene.bench.app, hasRadio: false, onPairRadio: () {}, onOpenRadio: () {});
       expect(find.byKey(const Key('band')), findsOneWidget);
       await tester.tap(find.byKey(const Key('search')));
       await tester.pump();

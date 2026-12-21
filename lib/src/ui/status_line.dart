@@ -134,9 +134,6 @@ enum HeaderBand {
   /// No radio is chosen: the way to connect one.
   connect,
 
-  /// The chosen radio is away or has a fault: what to do, and the way to the search.
-  search,
-
   /// An earlier run kept a report of something that went wrong: the offer to send it.
   report,
 
@@ -148,20 +145,19 @@ enum HeaderBand {
 }
 
 /// The one band to show, or null for none. Only one stands under the header at a time, the most
-/// pressing first: what mends the connection, then the report that waits for an answer, then the
-/// hint, then a newer beta. [hidden] holds the bands the person has closed; [HeaderBand.connect] cannot be closed,
+/// pressing first: the way to connect a radio, then the report that waits for an answer, then the
+/// hint, then a newer beta. A radio that is away has no band: the header says so, and a band that came
+/// and went with every try to reconnect pushed the list up and down (NEWCOMER-APP-38). [hidden] holds the bands the person has closed; [HeaderBand.connect] cannot be closed,
 /// because nothing else on the list leads to a radio, and the report goes with either of its answers.
 HeaderBand? headerBand({
   required bool hasRadio,
   required bool canPair,
-  required bool isFault,
   required bool reportWaiting,
   required bool nothingHeard,
   bool updateOffered = false,
   Set<HeaderBand> hidden = const {},
 }) {
   if (!hasRadio && canPair) return HeaderBand.connect;
-  if (hasRadio && canPair && isFault && !hidden.contains(HeaderBand.search)) return HeaderBand.search;
   if (reportWaiting) return HeaderBand.report;
   if (hasRadio && nothingHeard && !hidden.contains(HeaderBand.noRadios)) return HeaderBand.noRadios;
   if (updateOffered && !hidden.contains(HeaderBand.update)) return HeaderBand.update;
