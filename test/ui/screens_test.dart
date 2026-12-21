@@ -1507,6 +1507,53 @@ void main() {
     });
   });
 
+  group('"Auto-add contacts" (NEWCOMER-APP-41)', () {
+    Future<Scene> withLake(WidgetTester tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await really(tester, () => scene.heardFrom(lakeContact, 'Back at the cabin now'));
+      await show(tester, scene.bench.app);
+      return scene;
+    }
+
+    Future<void> switchTo(WidgetTester tester, Scene scene, bool on) async {
+      await really(tester, () async {
+        await scene.bench.app.setAutoAddContacts(on);
+        await scene.bench.settle();
+      });
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('off, as at first: only the people chatted with are listed', (tester) async {
+      final scene = await withLake(tester);
+      expect(scene.bench.app.autoAddContacts, isFalse);
+      expect(rowOf(lake), findsOneWidget);
+      expect(find.text(hill), findsNothing);
+      expect(find.text(tall), findsNothing);
+    });
+
+    testWidgets('on: every person on the radio is listed and no repeater, a person heard later too, and off again takes none away', (tester) async {
+      final scene = await withLake(tester);
+      await switchTo(tester, scene, true);
+      expect(rowOf(lake), findsOneWidget);
+      expect(rowOf(hill), findsOneWidget);
+      expect(rowOf(tall), findsOneWidget);
+      expect(find.text(mast), findsNothing, reason: 'a repeater is in the Repeaters tab');
+      final titles = [for (final c in await really(tester, () => scene.store.conversations())) c.title];
+      expect(titles, isNot(contains(mast)), reason: 'no chat is kept for a repeater either');
+      expect(await really(tester, () => scene.store.setting(AppState.autoContactsKey)), 'on', reason: 'kept across restarts');
+      await really(tester, () async {
+        scene.bench.link.fromRadio(contactFrame(code: 0x8A, seed: 6, name: 'Vännen'));
+        await scene.bench.settle();
+      });
+      await tester.pumpAndSettle();
+      expect(rowOf('Vännen'), findsOneWidget);
+      await switchTo(tester, scene, false);
+      expect(rowOf(hill), findsOneWidget);
+      expect(rowOf('Vännen'), findsOneWidget);
+      expect(await really(tester, () => scene.store.setting(AppState.autoContactsKey)), isNull);
+    });
+  });
+
   group('how the screens look', () {
     for (final mode in [ThemeMode.light, ThemeMode.dark]) {
       // The welcome (no radio and no chat) is drawn by the first run's tests: firstrun_welcome.

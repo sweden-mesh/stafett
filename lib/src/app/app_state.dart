@@ -131,6 +131,8 @@ class Arrival {
 /// - while [autoAddChannels] is on, every channel the radio has in a slot is kept as a conversation,
 ///   as the standard app lists them: when it is switched on and whenever the channels change.
 ///   Switched off, nothing is taken away (NEWCOMER-APP-40);
+/// - while [autoAddContacts] is on, every person among the radio's contacts (not a repeater, a room
+///   or a sensor) is kept as a conversation, in the same way (NEWCOMER-APP-41);
 /// - every frame the radio pushes is shown to [RepeatersHeard]. The count is part of [status], and
 ///   it is said again when a repeater leaves the 30 minutes without anything being heard;
 /// - [status] is said again on [statuses] whenever it changes;
@@ -194,6 +196,7 @@ class AppState {
     app.names = await NameHistory.load(store, now: now);
     app._held = await store.setting(heldKey) != null;
     app._autoChannels = await store.setting(autoChannelsKey) != null;
+    app._autoContacts = await store.setting(autoContactsKey) != null;
     app._last = app.status;
     app._subscriptions = [
       session.starts.listen((_) => app._onStart()),
@@ -201,6 +204,7 @@ class AppState {
       outbox.updates.listen((message) => app._inTurn(() => app._follow(message))),
       contacts.changed.listen((_) => app._inTurn(app._mergeKnown)),
       contacts.changed.listen((_) => app._inTurn(app._retitle)),
+      contacts.changed.listen((_) => app._inTurn(app._keepPeople)),
       contacts.changed.listen((_) => app._inTurn(() => app.names.follow(app.contacts.contacts))),
       channels.changed.listen((_) => app._inTurn(app._retitle)),
       channels.changed.listen((_) => app._inTurn(app._keepChannels)),
@@ -339,6 +343,19 @@ class AppState {
     _autoChannels = on;
     await store.putSetting(autoChannelsKey, on ? 'on' : null);
     if (on) _inTurn(_keepChannels);
+  }
+
+  static const String autoContactsKey = 'chats.auto-contacts';
+  bool _autoContacts = false;
+
+  /// "Auto-add contacts": every person on the radio is in the People list. Off at first.
+  bool get autoAddContacts => _autoContacts;
+
+  /// Switches [autoAddContacts], and keeps it across restarts.
+  Future<void> setAutoAddContacts(bool on) async {
+    _autoContacts = on;
+    await store.putSetting(autoContactsKey, on ? 'on' : null);
+    if (on) _inTurn(_keepPeople);
   }
 
   /// "Disconnect": closes the link on purpose, which ends a Bluetooth link's own tries, and
@@ -619,6 +636,16 @@ class AppState {
     for (final slot in channels.inUse) {
       final id = ConversationId.channel(slot);
       if (!kept.contains(id)) await store.keepConversation(id, title: slot.name);
+    }
+  }
+
+  /// Keeps a conversation for each person on the radio that has none, while [autoAddContacts] is on.
+  Future<void> _keepPeople() async {
+    if (!_autoContacts) return;
+    final kept = {for (final conversation in await store.conversations()) conversation.id};
+    for (final person in contacts.people) {
+      final id = ConversationId.contact(person);
+      if (!kept.contains(id)) await store.keepConversation(id, title: person.name);
     }
   }
 

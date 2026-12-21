@@ -770,7 +770,18 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
         key: const Key('auto-channels-what'),
         style: muted,
       ),
+      _Switch(name: 'auto-contacts', title: strings.autoAddContacts, on: _app.autoAddContacts, onTap: _switchAutoContacts),
+      _Words(
+        _app.autoAddContacts ? strings.autoAddContactsOn : strings.autoAddContactsOff,
+        key: const Key('auto-contacts-what'),
+        style: muted,
+      ),
     ];
+  }
+
+  Future<void> _switchAutoContacts() async {
+    await _app.setAutoAddContacts(!_app.autoAddContacts);
+    if (mounted) setState(() {});
   }
 
   Future<void> _switchAutoChannels() async {
