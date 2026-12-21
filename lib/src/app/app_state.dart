@@ -601,7 +601,9 @@ class AppState {
   }
 
   Future<void> _keep(ConversationId id, IncomingMessage message, String title, HeardWay? way) async {
-    if (!await store.addIncoming(id, message, title: title, hops: way?.path, snr: way?.snr, rssi: way?.rssi)) return;
+    // The matched packet's SNR, else the one the message frame itself carries (protocol 3); that
+    // frame has no RSSI.
+    if (!await store.addIncoming(id, message, title: title, hops: way?.path, snr: way?.snr ?? message.snr, rssi: way?.rssi)) return;
     if (!_arrivals.isClosed) _arrivals.add(Arrival(id, title, senderNameOf(message), message.text));
   }
 

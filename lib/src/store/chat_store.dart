@@ -152,10 +152,11 @@ class StoredMessage {
   final Uint8List? hops;
 
   /// How far above the noise this radio heard the packet that carried an incoming message, in dB
-  /// (below it when negative). Null when not known: as [hops], and for an outgoing message.
+  /// (below it when negative): from the packet that gave [hops], else from the message frame itself.
+  /// Null when not known, and for an outgoing message.
   final double? snr;
 
-  /// How strong that packet was at this radio, in dBm. Null when [snr] is.
+  /// How strong that packet was at this radio, in dBm. Null when no packet was matched to it.
   final int? rssi;
 
   /// How many bytes of its key each of [hops] is.

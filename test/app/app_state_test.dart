@@ -505,7 +505,28 @@ void main() {
       expect(kept[0].hops, [0x4C, 0x5A]);
       expect((kept[0].snr, kept[0].rssi), (6.0, -90), reason: 'how the radio heard the same packet');
       expect(kept[1].hops, isNull, reason: 'no packet was reported for it');
-      expect((kept[1].snr, kept[1].rssi), (null, null));
+      expect((kept[1].snr, kept[1].rssi), (0.0, null), reason: 'the frame\'s own SNR; no packet, no RSSI');
+    });
+
+    test('with no packet matched, the SNR is the message frame\'s own and the RSSI stays unknown', () async {
+      final b = await bench();
+      await b.receive(channelMessageFrame(snr: -14, channel: 2, text: 'Bo: rakt', time: 1234, pathLength: 0));
+      await b.receive(directFrame(snr: 22, seed: 1, text: 'hej', time: 77));
+      await b.receive(channelMessageFrame(v3: false, channel: 2, text: 'Bo: gammal', time: 1235, pathLength: 0));
+      final group = await b.store.messages(pratId);
+      expect((group[0].snr, group[0].rssi), (-3.5, null));
+      expect((group[1].snr, group[1].rssi), (null, null), reason: 'the older frame carries no SNR');
+      final direct = (await b.store.messages(adaId)).single;
+      expect((direct.snr, direct.rssi), (5.5, null));
+    });
+
+    test('when a packet is matched its SNR wins over the message frame\'s', () async {
+      final b = await bench();
+      final prat = b.app.channels.slots.firstWhere((s) => s.index == 2);
+      await b.hear(heardFrame(snr: 24, rssi: 0xA6, type: 5, path: [0x4C, 0x5A], payload: [prat.hash, 1, 2, 3]));
+      await b.receive(channelMessageFrame(snr: -40, channel: 2, text: 'Bo: via två', time: 1234, pathLength: 2));
+      final kept = (await b.store.messages(pratId)).single;
+      expect((kept.snr, kept.rssi), (6.0, -90));
     });
 
     test('a channel message goes to the conversation of the channel in its slot', () async {

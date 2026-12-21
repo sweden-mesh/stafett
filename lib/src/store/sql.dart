@@ -81,8 +81,9 @@ CREATE TABLE names (
   ],
   5: [
     // snr, rssi: for an incoming message, how this radio heard the packet that carried it, as the
-    //   radio reported it beside the path (push 0x88): dB above the noise, and dBm. Null when not
-    //   known, for an outgoing message and for one kept before this version.
+    //   radio reported it beside the path (push 0x88): dB above the noise, and dBm. The SNR falls
+    //   back to the message frame's own (protocol 3), which has no RSSI. Null when not known, for an
+    //   outgoing message and for one kept before this version.
     'ALTER TABLE messages ADD COLUMN snr REAL',
     'ALTER TABLE messages ADD COLUMN rssi INTEGER',
   ],
