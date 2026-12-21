@@ -1464,6 +1464,49 @@ void main() {
     });
   });
 
+  group('"Auto-add channels" (NEWCOMER-APP-40)', () {
+    Future<Scene> withPublic(WidgetTester tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await really(tester, () => scene.heardOnChannel(publicSlot, '$mast: Anyone on?'));
+      await show(tester, scene.bench.app, people: false);
+      return scene;
+    }
+
+    Future<void> switchTo(WidgetTester tester, Scene scene, bool on) async {
+      await really(tester, () async {
+        await scene.bench.app.setAutoAddChannels(on);
+        await scene.bench.settle();
+      });
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('off, as at first: only the groups used are listed, not every channel on the radio', (tester) async {
+      final scene = await withPublic(tester);
+      expect(scene.bench.app.autoAddChannels, isFalse);
+      expect(rowOf('Public'), findsOneWidget);
+      expect(find.text('#vandring'), findsNothing);
+    });
+
+    testWidgets('on: every channel on the radio is listed, a channel added later too, and off again takes none away', (tester) async {
+      final scene = await withPublic(tester);
+      await switchTo(tester, scene, true);
+      expect(rowOf('Public'), findsOneWidget);
+      expect(rowOf('#vandring'), findsOneWidget);
+      expect(await really(tester, () => scene.store.setting(AppState.autoChannelsKey)), 'on', reason: 'kept across restarts');
+      await really(tester, () async {
+        scene.bench.radio.slots = {...scene.bench.radio.slots, 3: channelFrame(3, '#fiske', secret: List.filled(16, 7))};
+        await scene.bench.app.channels.read();
+        await scene.bench.settle();
+      });
+      await tester.pumpAndSettle();
+      expect(rowOf('#fiske'), findsOneWidget);
+      await switchTo(tester, scene, false);
+      expect(rowOf('#vandring'), findsOneWidget);
+      expect(rowOf('#fiske'), findsOneWidget);
+      expect(await really(tester, () => scene.store.setting(AppState.autoChannelsKey)), isNull);
+    });
+  });
+
   group('how the screens look', () {
     for (final mode in [ThemeMode.light, ThemeMode.dark]) {
       // The welcome (no radio and no chat) is drawn by the first run's tests: firstrun_welcome.

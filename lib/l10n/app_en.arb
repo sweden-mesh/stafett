@@ -1075,6 +1075,10 @@
       }
     }
   },
+  "lists": "Lists",
+  "autoAddChannels": "Auto-add groups",
+  "autoAddChannelsOn": "Every group on your radio is in Groups, as in the standard MeshCore app.",
+  "autoAddChannelsOff": "Groups lists the groups you have opened or written in.",
   "@@x-part-repeaters": "Repeaters tab and remote control (NEWCOMER-APP-27): the third tab, a repeater's card, and what its owner can do over the mesh. Its reader for the controls is a repeater's owner, who knows the radio words: this part alone may say repeater, mesh, advert, flood, node, region, firmware and model (operator 2026-12-20, the reviewed mockups).",
   "tabRepeaters": "Repeaters",
   "labelRoom": "room",

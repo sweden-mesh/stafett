@@ -128,6 +128,9 @@ class Arrival {
 /// - whenever the contacts or the channels change, every conversation whose contact or channel has
 ///   another name than its title gets that name as its title. A name that is empty changes nothing;
 /// - whenever the contacts change, [names] keeps each name a contact's key has not had before;
+/// - while [autoAddChannels] is on, every channel the radio has in a slot is kept as a conversation,
+///   as the standard app lists them: when it is switched on and whenever the channels change.
+///   Switched off, nothing is taken away (NEWCOMER-APP-40);
 /// - every frame the radio pushes is shown to [RepeatersHeard]. The count is part of [status], and
 ///   it is said again when a repeater leaves the 30 minutes without anything being heard;
 /// - [status] is said again on [statuses] whenever it changes;
@@ -190,6 +193,7 @@ class AppState {
     );
     app.names = await NameHistory.load(store, now: now);
     app._held = await store.setting(heldKey) != null;
+    app._autoChannels = await store.setting(autoChannelsKey) != null;
     app._last = app.status;
     app._subscriptions = [
       session.starts.listen((_) => app._onStart()),
@@ -199,6 +203,7 @@ class AppState {
       contacts.changed.listen((_) => app._inTurn(app._retitle)),
       contacts.changed.listen((_) => app._inTurn(() => app.names.follow(app.contacts.contacts))),
       channels.changed.listen((_) => app._inTurn(app._retitle)),
+      channels.changed.listen((_) => app._inTurn(app._keepChannels)),
       scope.choices.listen((_) => app._tell()),
       lifecycle.changes.listen((inFront) => scope.inFront = inFront),
       session.pushes.listen((frame) {
@@ -322,6 +327,19 @@ class AppState {
 
   /// The person disconnected the radio, and nothing is to connect it again until they do.
   bool get heldByYou => _held;
+
+  static const String autoChannelsKey = 'chats.auto-channels';
+  bool _autoChannels = false;
+
+  /// "Auto-add channels": every channel on the radio is in the Groups list. Off at first.
+  bool get autoAddChannels => _autoChannels;
+
+  /// Switches [autoAddChannels], and keeps it across restarts.
+  Future<void> setAutoAddChannels(bool on) async {
+    _autoChannels = on;
+    await store.putSetting(autoChannelsKey, on ? 'on' : null);
+    if (on) _inTurn(_keepChannels);
+  }
 
   /// "Disconnect": closes the link on purpose, which ends a Bluetooth link's own tries, and
   /// remembers it, so that the next start of the app does not open it either. Whoever runs the
@@ -591,6 +609,16 @@ class AppState {
       if (!conversation.id.isUnknownSender) continue;
       final sender = _sender(conversation.id);
       if (sender != null) await store.mergeConversation(conversation.id, ConversationId.contact(sender), title: sender.name);
+    }
+  }
+
+  /// Keeps a conversation for each channel in use that has none, while [autoAddChannels] is on.
+  Future<void> _keepChannels() async {
+    if (!_autoChannels) return;
+    final kept = {for (final conversation in await store.conversations()) conversation.id};
+    for (final slot in channels.inUse) {
+      final id = ConversationId.channel(slot);
+      if (!kept.contains(id)) await store.keepConversation(id, title: slot.name);
     }
   }
 

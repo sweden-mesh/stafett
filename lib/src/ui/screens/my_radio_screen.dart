@@ -67,8 +67,9 @@ String keyHex(List<int> key) => key.map((b) => b.toRadixString(16).padLeft(2, '0
 ///
 /// "Advanced" comes next, one level, closed until it is opened, and says that nothing in it is needed
 /// to chat: the region in use with the owner's four choices, the radio's public key, how full the
-/// radio's own list is, and at its end "About this radio": the model, the firmware, how it is
-/// connected and the radio settings, for whoever helps and asks. It is there while the radio is
+/// radio's own list is, the switches for what the chat lists add by themselves, and at its end
+/// "About this radio": the model, the firmware, how it is connected and the radio settings, for
+/// whoever helps and asks. It is there while the radio is
 /// connected; a radio that is away has nothing to show in it.
 ///
 /// Last of all, under "Advanced" whether it is open or closed, the version line ("Running Stafett
@@ -762,7 +763,19 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
       _Words(strings.contactsOnRadio(_app.contacts.contacts.length, room), key: const Key('contacts'), style: body),
       const SizedBox(height: Space.s),
       _Words(strings.contactsTidy(tidyFillPercent), style: muted),
+      _Heading(strings.lists),
+      _Switch(name: 'auto-channels', title: strings.autoAddChannels, on: _app.autoAddChannels, onTap: _switchAutoChannels),
+      _Words(
+        _app.autoAddChannels ? strings.autoAddChannelsOn : strings.autoAddChannelsOff,
+        key: const Key('auto-channels-what'),
+        style: muted,
+      ),
     ];
+  }
+
+  Future<void> _switchAutoChannels() async {
+    await _app.setAutoAddChannels(!_app.autoAddChannels);
+    if (mounted) setState(() {});
   }
 }
 
