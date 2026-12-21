@@ -21,3 +21,11 @@ lib/src/ui/screens/chat_screen.dart
                 message.senderTime <= clockSetSince
 ----
 test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+  if (snr == null) return strings.waySignalUnknown;
+----
+  if (snr == null) return strings.waySignalAtNoise;
+----
+test/ui/chat_screen_test.dart

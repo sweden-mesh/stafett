@@ -1943,7 +1943,7 @@ void main() {
       await openChat(tester, scene, '#vandring');
       await openWay(tester, 'Anyone at the shelter today?');
       await tester.pumpAndSettle();
-      expect(tester.widget<Text>(find.byKey(const Key('way-signal'))).data, 'How strongly your radio heard it: unknown.');
+      expect(tester.widget<Text>(find.byKey(const Key('way-signal'))).data, 'Your radio did not say how well it heard it.');
       await tester.tap(find.byKey(const Key('way-advanced')));
       await tester.pumpAndSettle();
       expect(tester.widget<Text>(find.byKey(const Key('way-signal-raw'))).data, 'SNR unknown · RSSI unknown');
@@ -1991,11 +1991,11 @@ void main() {
       }
     });
 
-    test('the signal in words: whole dB above or below the noise, at the noise, or unknown', () {
+    test('the signal in words: whole dB above or below the noise, at the noise, or that the radio did not say, as a sentence like the others', () {
       expect(signalWords(6.25), 'Your radio heard it 6 dB above the noise.');
       expect(signalWords(-7.75), 'Your radio heard it 8 dB below the noise.');
       expect(signalWords(0.25), 'Your radio heard it at the level of the noise.');
-      expect(signalWords(null), 'How strongly your radio heard it: unknown.');
+      expect(signalWords(null), 'Your radio did not say how well it heard it.');
     });
 
     test('a time in the sheet is the time of day, with the day before it when it is not today', () {

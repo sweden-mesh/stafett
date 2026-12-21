@@ -494,7 +494,7 @@
     }
   },
   "waySignalAtNoise": "Your radio heard it at the level of the noise.",
-  "waySignalUnknown": "How strongly your radio heard it: unknown.",
+  "waySignalUnknown": "Your radio did not say how well it heard it.",
   "waySent": "Sent: {time}, by the sender's clock",
   "@waySent": {
     "placeholders": {
