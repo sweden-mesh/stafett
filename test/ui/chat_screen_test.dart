@@ -1967,6 +1967,20 @@ void main() {
       expect(tester.widget<Text>(find.byKey(const Key('way-arrived'))).data, 'Arrived: 11:40', reason: 'when it came, not now');
     });
 
+    testWidgets('a sender\'s clock that was never set, a few seconds after 1970, is unknown too; from 2000 on it is shown', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      scene.time = DateTime(2026, 12, 3, 11, 40);
+      await scene.heardOnChannel(trailSlot, '$hill: Clock never set', time: 3);
+      await scene.heardOnChannel(trailSlot, '$hill: Clock at 2000', time: clockSetSince);
+      await openChat(tester, scene, '#vandring');
+      await openWay(tester, 'Clock never set');
+      expect(tester.widget<Text>(find.byKey(const Key('way-sent'))).data, "Sent: unknown. The sender's radio gave no time.");
+      Navigator.of(tester.element(find.byKey(const Key('way-sent')))).pop();
+      await tester.pumpAndSettle();
+      await openWay(tester, 'Clock at 2000');
+      expect(tester.widget<Text>(find.byKey(const Key('way-sent'))).data, startsWith('Sent: Saturday 1 January 2000'));
+    });
+
     testWidgets('one of your own has no signal and no sent and arrived times', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await scene.wrote(hillId, hill, 'Yes', DeliveryState.delivered, outboxId: 1);

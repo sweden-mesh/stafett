@@ -416,7 +416,8 @@ class _ChatScreenState extends State<ChatScreen> {
               Text(signalWords(message.snr), key: const Key('way-signal'), style: StafettType.body.copyWith(color: colors.ink)),
               const SizedBox(height: Space.s),
               Text(
-                message.senderTime <= 0
+                // A clock that was never set counts from 1970: that is no time either.
+                message.senderTime < clockSetSince
                     ? strings.waySentUnknown
                     : strings.waySent(wayTime(DateTime.fromMillisecondsSinceEpoch(message.senderTime * 1000), now, use24Hour: use24Hour)),
                 key: const Key('way-sent'),
@@ -1417,6 +1418,10 @@ class _StopPainter extends CustomPainter {
       old.last != last ||
       old.hollow != hollow;
 }
+
+/// The earliest sender's time the way sheet believes, in seconds since 1970: 1 January 2000. A radio
+/// whose clock was never set sends a time just after 1970, which is said to be unknown.
+final int clockSetSince = DateTime.utc(2000).millisecondsSinceEpoch ~/ 1000;
 
 /// How strongly this radio heard an incoming message, from its [snr] in dB: whole dB above or below
 /// the noise, or that it is not known.

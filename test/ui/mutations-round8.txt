@@ -5,3 +5,19 @@ lib/src/ui/screens/person_screen.dart
               child: Text('Messages', maxLines: 1, overflow: TextOverflow.ellipsis),
 ----
 test/ui/person_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+                message.senderTime < clockSetSince
+----
+                message.senderTime <= 0
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+                message.senderTime < clockSetSince
+----
+                message.senderTime <= clockSetSince
+----
+test/ui/chat_screen_test.dart

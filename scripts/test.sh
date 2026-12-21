@@ -5,7 +5,7 @@
 # The exit code is 0 only when flutter says "All tests passed!": a test process killed at the cap is
 # reported by flutter as "did not complete" with exit code 0, which must not read as green.
 set -u
-# Goldens show local times (a sender's 1970 clock among them), so every run uses one zone.
+# Goldens show local times, so every run uses one zone.
 export TZ=Europe/Stockholm
 CAP=${STAFETT_TEST_MEMORY:-3G}
 OUT=$(mktemp)
