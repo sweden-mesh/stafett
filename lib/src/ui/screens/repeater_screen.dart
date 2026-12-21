@@ -82,16 +82,17 @@ class _RepeaterScreenState extends State<RepeaterScreen> {
   Contact get _contact => widget.contact;
 
   /// A remembered password is tried at once; a refused one opens the sheet that offers to forget
-  /// it. With none, the sheet asks for it.
+  /// it. With none, the phone's key is tried first: a blank password, which a repeater admits when
+  /// the key is in its access list (NEWCOMER-APP-39); only a refusal opens the sheet that asks for
+  /// the password.
   Future<void> _logIn() async {
     final kept = await _app.secrets.read(adminPasswordName(_contact));
     if (!mounted) return;
-    if (kept == null) return _openSheet();
     setState(() {
       _busy = true;
       _note = null;
     });
-    final result = await _app.remote.login(_contact, kept);
+    final result = await _app.remote.login(_contact, kept ?? '');
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -102,7 +103,7 @@ class _RepeaterScreenState extends State<RepeaterScreen> {
       };
     });
     if (result == LoginResult.owner) _becomeOwner();
-    if (result == LoginResult.refused) await _openSheet(keptRefused: true);
+    if (result == LoginResult.refused) await _openSheet(keptRefused: kept != null);
   }
 
   /// Logged in: the card turns to the owner's, and the firmware is asked once.

@@ -28,6 +28,10 @@ class FakeRepeater {
   String password;
   String? guestPassword;
 
+  /// The phone's key is in its access list as an admin: a blank password logs in
+  /// (examples/simple_repeater/MyMesh.cpp, handleLoginReq).
+  bool knowsMe = false;
+
   /// Nothing comes back from the mesh: only the radio's "sent".
   bool silent = false;
 
@@ -56,7 +60,7 @@ class FakeRepeater {
       final tried = utf8.decode(f.sublist(33, end < 0 ? f.length : end));
       logins.add(tried);
       if (silent) return [_sent];
-      if (tried == password) return [_sent, [0x85, 1, ...prefix, 0, 0, 0, 0, 3, 1]];
+      if (tried == password || (tried.isEmpty && knowsMe)) return [_sent, [0x85, 1, ...prefix, 0, 0, 0, 0, 3, 1]];
       if (tried == guestPassword) return [_sent, [0x85, 0, ...prefix, 0, 0, 0, 0, 0, 1]];
       return [_sent, [0x86, 0, ...prefix]];
     }

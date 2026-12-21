@@ -83,7 +83,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const Key('login-button')));
     await changed(tester);
-    expect(card.far.logins, ['hemligt']);
+    expect(card.far.logins, ['', 'hemligt'], reason: 'the key first, then the password');
     expect(find.byKey(const Key('owner')), findsOneWidget);
     expect(card.secrets.kept[card.name], 'hemligt');
     final stored = await tester.runAsync(() => card.rig.store.setting(card.name));
@@ -106,6 +106,26 @@ void main() {
     await changed(tester);
     expect(find.byKey(const Key('owner')), findsOneWidget);
     expect(card.secrets.kept, isEmpty);
+  });
+
+  testWidgets('with no password kept, a repeater that knows the phone\'s key lets it in with no sheet (NEWCOMER-APP-39)', (tester) async {
+    final card = await openCard(tester);
+    card.far.knowsMe = true;
+    await tapLogIn(tester);
+    expect(card.far.logins, ['']);
+    expect(find.byKey(const Key('owner')), findsOneWidget);
+    expect(find.byKey(const Key('login-password')), findsNothing);
+    expect(card.secrets.kept, isEmpty, reason: 'nothing to remember');
+  });
+
+  testWidgets('with no password kept, a refused key opens the sheet that asks for the password (NEWCOMER-APP-39)', (tester) async {
+    final card = await openCard(tester);
+    await tapLogIn(tester);
+    expect(card.far.logins, ['']);
+    expect(find.byKey(const Key('owner')), findsNothing);
+    expect(find.byKey(const Key('login-password')), findsOneWidget);
+    expect(find.byKey(const Key('login-wrong-kept')), findsNothing, reason: 'no remembered password was refused');
+    expect(find.byKey(const Key('login-wrong')), findsNothing);
   });
 
   testWidgets('a remembered password logs in at a tap, with no sheet', (tester) async {
