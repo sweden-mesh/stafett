@@ -14,6 +14,10 @@ import '../radio/heard_packet.dart';
 ///
 /// It is evidence, not proof: a message that waited in the radio while the app was away has no
 /// packet here, and gets no path.
+/// What [HeardWays.claim] gives: the path of the packet that carried a message, and how strongly
+/// this radio heard that packet (SNR in dB, RSSI in dBm, as the push gave them).
+typedef HeardWay = ({Uint8List path, double snr, int rssi});
+
 class HeardWays {
   HeardWays({
     required DateTime Function() now,
@@ -41,6 +45,8 @@ class HeardWays {
         group: group,
         pathLength: packet.pathLength,
         path: packet.path,
+        snr: packet.snr,
+        rssi: packet.rssi,
         // A group packet starts with the group's hash; a private one with the receiver's first key
         // byte, then the sender's.
         mark: group ? packet.payload[0] : packet.payload[1],
@@ -50,9 +56,9 @@ class HeardWays {
     return true;
   }
 
-  /// The path of the packet that carried a message, or null when none fits. [mark] is the group's
+  /// The path of the packet that carried a message and how it was heard, or null when none fits. [mark] is the group's
   /// hash for a group message, else the first byte of the sender's key.
-  Uint8List? claim({
+  HeardWay? claim({
     required bool group,
     required int pathLength,
     required int mark,
@@ -65,7 +71,7 @@ class HeardWays {
           one.pathLength == pathLength &&
           one.mark == mark) {
         _heard.removeAt(i);
-        return one.path;
+        return (path: one.path, snr: one.snr, rssi: one.rssi);
       }
     }
     return null;
@@ -78,11 +84,15 @@ class _Heard {
     required this.group,
     required this.pathLength,
     required this.path,
+    required this.snr,
+    required this.rssi,
     required this.mark,
   });
   final DateTime at;
   final bool group;
   final int pathLength;
   final Uint8List path;
+  final double snr;
+  final int rssi;
   final int mark;
 }

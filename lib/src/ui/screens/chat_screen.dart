@@ -387,7 +387,12 @@ class _ChatScreenState extends State<ChatScreen> {
         ? const <WayHop>[]
         : hopsOf(path, message.bytesPerHop, widget.app.contacts.contacts);
     final from = widget.id.isChannel ? message.senderName : widget.title;
-    // The radios' codes and positions are under "Advanced", closed each time the sheet opens.
+    final incoming = !message.outgoing;
+    final now = widget.now();
+    final use24Hour = MediaQuery.alwaysUse24HourFormatOf(context);
+    final meta = StafettType.meta.copyWith(color: colors.inkMuted);
+    // The radios' codes and positions, and the numbers the radio heard it at, are under "Advanced",
+    // closed each time the sheet opens.
     var advanced = false;
     _sheet<void>(
       (sheet) => StatefulBuilder(builder: (sheet, setSheet) => SafeArea(
@@ -405,23 +410,41 @@ class _ChatScreenState extends State<ChatScreen> {
               const SizedBox(height: Space.s),
               Text(line, key: Key('way-$i'), style: StafettType.body.copyWith(color: colors.ink)),
             ],
+            // How strongly the radio heard one that came in, and when it was sent and came.
+            if (incoming) ...[
+              const SizedBox(height: Space.s),
+              Text(signalWords(message.snr), key: const Key('way-signal'), style: StafettType.body.copyWith(color: colors.ink)),
+              const SizedBox(height: Space.s),
+              Text(
+                message.senderTime <= 0
+                    ? strings.waySentUnknown
+                    : strings.waySent(wayTime(DateTime.fromMillisecondsSinceEpoch(message.senderTime * 1000), now, use24Hour: use24Hour)),
+                key: const Key('way-sent'),
+                style: meta,
+              ),
+              Text(strings.wayArrived(wayTime(message.localTime.toLocal(), now, use24Hour: use24Hour)), key: const Key('way-arrived'), style: meta),
+            ],
             // The radios it passed, one under the other by name, when the radio reported them. A
             // long way scrolls inside the sheet.
-            if (steps.isNotEmpty) ...[
+            if (steps.isNotEmpty || incoming) ...[
               const SizedBox(height: Space.m),
               Flexible(
                 child: SingleChildScrollView(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _WaySteps(from: from, steps: steps),
+                      if (steps.isNotEmpty) _WaySteps(from: from, steps: steps),
                       Fold(
                         open: advanced,
                         inset: 0,
                         tapKey: const Key('way-advanced'),
                         onTap: () => setSheet(() => advanced = !advanced),
                       ),
-                      if (advanced) _WayCodes(steps: steps),
+                      if (advanced && incoming) ...[
+                        const SizedBox(height: Space.s),
+                        Text(rawSignal(message), key: const Key('way-signal-raw'), style: meta),
+                      ],
+                      if (advanced && steps.isNotEmpty) _WayCodes(steps: steps),
                     ],
                   ),
                 ),
@@ -1393,6 +1416,34 @@ class _StopPainter extends CustomPainter {
       old.first != first ||
       old.last != last ||
       old.hollow != hollow;
+}
+
+/// How strongly this radio heard an incoming message, from its [snr] in dB: whole dB above or below
+/// the noise, or that it is not known.
+String signalWords(double? snr) {
+  if (snr == null) return strings.waySignalUnknown;
+  final db = snr.round();
+  if (db > 0) return strings.waySignalAbove(db);
+  if (db < 0) return strings.waySignalBelow(-db);
+  return strings.waySignalAtNoise;
+}
+
+/// The numbers under "Advanced": the SNR and the RSSI as the radio gave them, each "unknown" when
+/// it did not.
+String rawSignal(StoredMessage message) {
+  String signed(num value) => value < 0 ? '−${-value}' : '$value';
+  final snr = message.snr, rssi = message.rssi;
+  return [
+    snr == null ? strings.wayRawSnrUnknown : strings.wayRawSnr(signed(snr == snr.roundToDouble() ? snr.toInt() : snr)),
+    rssi == null ? strings.wayRawRssiUnknown : strings.wayRawRssi(signed(rssi)),
+  ].join(' · ');
+}
+
+/// A time in "How this message travelled": the time of day, after the day when it is not today.
+String wayTime(DateTime at, DateTime now, {required bool use24Hour}) {
+  final time = strings.clock(at, use24Hour: use24Hour);
+  final day = strings.chatDay(at, now);
+  return day == strings.today ? time : strings.wayDayTime(day, time);
 }
 
 /// How [message] travelled, as the sentences of the sheet its long press leads to. One that came in: how

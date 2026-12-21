@@ -72,7 +72,7 @@ class SqfliteChatStore implements ChatStore {
   }
 
   @override
-  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title, Uint8List? hops}) async {
+  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title, Uint8List? hops, double? snr, int? rssi}) async {
     checkKind(id, channelMessage: message is ChannelMessage);
     final name = senderNameOf(message) ?? '';
     final added = await _db.transaction((txn) async {
@@ -80,7 +80,7 @@ class SqfliteChatStore implements ChatStore {
       final kept = await txn.rawQuery(sqlFindIncoming, [id.value, name, message.senderTime, message.text]);
       if (kept.isNotEmpty) return false;
       final at = _now().millisecondsSinceEpoch;
-      await txn.rawInsert(sqlInsertIncoming, [id.value, message.text, name, message.senderTime, at, message.pathLength, hops]);
+      await txn.rawInsert(sqlInsertIncoming, [id.value, message.text, name, message.senderTime, at, message.pathLength, hops, snr, rssi]);
       await txn.rawUpdate(sqlTouchConversation, [at, id.value]);
       await txn.rawUpdate(sqlAddUnread, [id.value]);
       return true;
@@ -254,6 +254,8 @@ class SqfliteChatStore implements ChatStore {
       attempts: row['attempts']! as int,
       pathLength: row['path'] as int?,
       hops: row['hops'] as Uint8List?,
+      snr: (row['snr'] as num?)?.toDouble(),
+      rssi: row['rssi'] as int?,
     );
   }
 }

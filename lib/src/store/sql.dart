@@ -6,7 +6,7 @@
 library;
 
 /// The schema this code reads and writes.
-const int schemaVersion = 5;
+const int schemaVersion = 6;
 
 /// Asked at every open: without it SQLite does not hold a message to its conversation.
 const String sqlForeignKeysOn = 'PRAGMA foreign_keys = ON';
@@ -79,6 +79,13 @@ CREATE TABLE names (
   PRIMARY KEY (contact_key, name)
 )''',
   ],
+  5: [
+    // snr, rssi: for an incoming message, how this radio heard the packet that carried it, as the
+    //   radio reported it beside the path (push 0x88): dB above the noise, and dBm. Null when not
+    //   known, for an outgoing message and for one kept before this version.
+    'ALTER TABLE messages ADD COLUMN snr REAL',
+    'ALTER TABLE messages ADD COLUMN rssi INTEGER',
+  ],
 };
 
 /// The statements, in order, that take a database from version [from] to [to]. Throws [StateError]
@@ -130,17 +137,17 @@ const String sqlDeleteConversation = 'DELETE FROM conversations WHERE id = ?';
 
 // Messages.
 
-const String _messageColumns = 'id, conversation, outgoing, text, sender_name, sender_time, local_time, state, attempts, path, hops';
+const String _messageColumns = 'id, conversation, outgoing, text, sender_name, sender_time, local_time, state, attempts, path, hops, snr, rssi';
 
 /// Args: conversation, sender name, sender time, text. A row when the incoming message is already kept.
 const String sqlFindIncoming =
     'SELECT id FROM messages '
     'WHERE outgoing = 0 AND conversation = ? AND sender_name = ? AND sender_time = ? AND text = ?';
 
-/// Args: conversation, text, sender name, sender time, local time, path length, hops.
+/// Args: conversation, text, sender name, sender time, local time, path length, hops, SNR, RSSI.
 const String sqlInsertIncoming =
-    'INSERT INTO messages (conversation, outgoing, text, sender_name, sender_time, local_time, path, hops) '
-    'VALUES (?, 0, ?, ?, ?, ?, ?, ?)';
+    'INSERT INTO messages (conversation, outgoing, text, sender_name, sender_time, local_time, path, hops, snr, rssi) '
+    'VALUES (?, 0, ?, ?, ?, ?, ?, ?, ?, ?)';
 
 /// Args: outbox id.
 const String sqlFindOutgoing = 'SELECT id FROM messages WHERE outbox_id = ?';

@@ -1842,9 +1842,12 @@ void main() {
         tester,
         () => scene.store.addIncoming(
           trailId,
-          IncomingMessage.parse(Uint8List.fromList(channelMessageFrame(channel: trailSlot.index, text: '$lake: Over three radios', time: 9, pathLength: 3))),
+          // Sent by the sender's clock a minute and a half before it came.
+          IncomingMessage.parse(Uint8List.fromList(channelMessageFrame(channel: trailSlot.index, text: '$lake: Over three radios', time: noon.millisecondsSinceEpoch ~/ 1000 - 90, pathLength: 3))),
           title: '#vandring',
           hops: Uint8List.fromList([120, 0x5A, 0x0E]),
+          snr: 6.25,
+          rssi: -90,
         ),
       );
       await openChat(tester, scene, '#vandring', mode: mode);
@@ -1922,6 +1925,68 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('way-0')), findsOneWidget);
       expect(find.byKey(const Key('way-steps')), findsNothing);
+    });
+
+    testWidgets('one that came in says how strongly your radio heard it, and the numbers are under "Advanced"', (tester) async {
+      await passedThree(tester);
+      expect(tester.widget<Text>(find.byKey(const Key('way-signal'))).data, 'Your radio heard it 6 dB above the noise.');
+      expect(find.byKey(const Key('way-signal-raw')), findsNothing, reason: 'the numbers are under the fold');
+      expect(find.textContaining('SNR'), findsNothing);
+      await tester.tap(find.byKey(const Key('way-advanced')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(find.byKey(const Key('way-signal-raw'))).data, 'SNR 6.25 dB · RSSI −90 dBm');
+    });
+
+    testWidgets('one whose packet the radio did not report says the signal is unknown, never 0, and "Advanced" says so too', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await threeSenders(scene);
+      await openChat(tester, scene, '#vandring');
+      await openWay(tester, 'Anyone at the shelter today?');
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(find.byKey(const Key('way-signal'))).data, 'How strongly your radio heard it: unknown.');
+      await tester.tap(find.byKey(const Key('way-advanced')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(find.byKey(const Key('way-signal-raw'))).data, 'SNR unknown · RSSI unknown');
+      expect(find.byKey(const Key('way-codes')), findsNothing, reason: 'no path: no codes');
+    });
+
+    testWidgets('one that came in says when the sender\'s clock says it was sent, beside when it arrived', (tester) async {
+      await passedThree(tester);
+      expect(tester.widget<Text>(find.byKey(const Key('way-sent'))).data, "Sent: 11:58, by the sender's clock");
+      expect(tester.widget<Text>(find.byKey(const Key('way-arrived'))).data, 'Arrived: 12:00');
+      expect(tester.getTopLeft(find.byKey(const Key('way-arrived'))).dy, greaterThan(tester.getTopLeft(find.byKey(const Key('way-sent'))).dy));
+    });
+
+    testWidgets('a sender\'s radio that gave no time is said to be unknown, not 1970', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      scene.time = DateTime(2026, 12, 3, 11, 40);
+      await scene.heardOnChannel(trailSlot, '$hill: No clock here', time: 0);
+      await openChat(tester, scene, '#vandring');
+      await openWay(tester, 'No clock here');
+      expect(tester.widget<Text>(find.byKey(const Key('way-sent'))).data, "Sent: unknown. The sender's radio gave no time.");
+      expect(tester.widget<Text>(find.byKey(const Key('way-arrived'))).data, 'Arrived: 11:40', reason: 'when it came, not now');
+    });
+
+    testWidgets('one of your own has no signal and no sent and arrived times', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.wrote(hillId, hill, 'Yes', DeliveryState.delivered, outboxId: 1);
+      await openChat(tester, scene, hill);
+      await openWay(tester, 'Yes');
+      for (final key in ['way-signal', 'way-sent', 'way-arrived', 'way-advanced']) {
+        expect(find.byKey(Key(key)), findsNothing, reason: key);
+      }
+    });
+
+    test('the signal in words: whole dB above or below the noise, at the noise, or unknown', () {
+      expect(signalWords(6.25), 'Your radio heard it 6 dB above the noise.');
+      expect(signalWords(-7.75), 'Your radio heard it 8 dB below the noise.');
+      expect(signalWords(0.25), 'Your radio heard it at the level of the noise.');
+      expect(signalWords(null), 'How strongly your radio heard it: unknown.');
+    });
+
+    test('a time in the sheet is the time of day, with the day before it when it is not today', () {
+      expect(wayTime(DateTime(2026, 12, 3, 9, 5), noon, use24Hour: true), '09:05');
+      expect(wayTime(DateTime(2026, 12, 2, 23, 59), noon, use24Hour: true), 'Yesterday, 23:59');
     });
 
     for (final mode in [ThemeMode.light, ThemeMode.dark]) {

@@ -8,8 +8,8 @@ import 'package:stafett/src/radio/heard_packet.dart';
 
 import '../radio/support.dart';
 
-Uint8List heard({int type = 5, int route = 1, List<int> path = const [0x4C, 0x5A], int? pathLength, List<int> payload = const [0x11, 0x22, 9, 9]}) =>
-    Uint8List.fromList(heardFrame(type: type, route: route, path: path, pathLength: pathLength, payload: payload));
+Uint8List heard({int snr = 0, int rssi = 0xA6, int type = 5, int route = 1, List<int> path = const [0x4C, 0x5A], int? pathLength, List<int> payload = const [0x11, 0x22, 9, 9]}) =>
+    Uint8List.fromList(heardFrame(snr: snr, rssi: rssi, type: type, route: route, path: path, pathLength: pathLength, payload: payload));
 
 Contact radio(int seed, String name, {int type = 2, double lat = 0, double lon = 0}) => Contact.parse(
   Uint8List.fromList(contactFrame(seed: seed, name: name, type: type, lat: (lat * 1e6).round(), lon: (lon * 1e6).round())),
@@ -39,13 +39,22 @@ void main() {
 
     test('a group message gets the path of the packet with its group, its number of hops, heard just before', () {
       expect(ways.take(heard(path: [0x4C, 0x5A])), isTrue);
-      expect(ways.claim(group: true, pathLength: 2, mark: 0x11), [0x4C, 0x5A]);
+      expect(ways.claim(group: true, pathLength: 2, mark: 0x11)?.path, [0x4C, 0x5A]);
+    });
+
+    test('the packet\'s SNR and RSSI come with its path: how this radio heard the message', () {
+      ways.take(heard(snr: 25, rssi: 0xA6));
+      ways.take(heard(snr: -14, rssi: 0x8C));
+      final first = ways.claim(group: true, pathLength: 2, mark: 0x11)!;
+      expect((first.snr, first.rssi), (6.25, -90));
+      final second = ways.claim(group: true, pathLength: 2, mark: 0x11)!;
+      expect((second.snr, second.rssi), (-3.5, -116), reason: 'below the noise: signed');
     });
 
     test('a private message is known by the sender\'s first key byte, the second byte of the packet', () {
       ways.take(heard(type: 2, path: [0x73], payload: [0xAA, 0x28, 1, 2]));
       expect(ways.claim(group: false, pathLength: 1, mark: 0xAA), isNull, reason: 'the first byte is the receiver');
-      expect(ways.claim(group: false, pathLength: 1, mark: 0x28), [0x73]);
+      expect(ways.claim(group: false, pathLength: 1, mark: 0x28)?.path, [0x73]);
     });
 
     test('another group, another number of hops or the other kind does not fit', () {
@@ -67,8 +76,8 @@ void main() {
       ways.take(heard(path: [0x4C, 0x5A]));
       now = now.add(const Duration(seconds: 1));
       ways.take(heard(path: [0x73, 0x5A]));
-      expect(ways.claim(group: true, pathLength: 2, mark: 0x11), [0x4C, 0x5A]);
-      expect(ways.claim(group: true, pathLength: 2, mark: 0x11), [0x73, 0x5A]);
+      expect(ways.claim(group: true, pathLength: 2, mark: 0x11)?.path, [0x4C, 0x5A]);
+      expect(ways.claim(group: true, pathLength: 2, mark: 0x11)?.path, [0x73, 0x5A]);
     });
 
     test('a packet heard longer ago than the window is not the message\'s', () {
@@ -94,8 +103,8 @@ void main() {
       few.take(heard(path: [1, 1]));
       few.take(heard(path: [2, 2]));
       few.take(heard(path: [3, 3]));
-      expect(few.claim(group: true, pathLength: 2, mark: 0x11), [2, 2]);
-      expect(few.claim(group: true, pathLength: 2, mark: 0x11), [3, 3]);
+      expect(few.claim(group: true, pathLength: 2, mark: 0x11)?.path, [2, 2]);
+      expect(few.claim(group: true, pathLength: 2, mark: 0x11)?.path, [3, 3]);
       expect(few.claim(group: true, pathLength: 2, mark: 0x11), isNull);
     });
   });

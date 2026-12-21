@@ -478,6 +478,70 @@
     }
   },
   "wayStepsRead": "The radios it passed, in order",
+  "waySignalAbove": "Your radio heard it {db} dB above the noise.",
+  "@waySignalAbove": {
+    "placeholders": {
+      "db": {
+        "type": "int"
+      }
+    }
+  },
+  "waySignalBelow": "Your radio heard it {db} dB below the noise.",
+  "@waySignalBelow": {
+    "placeholders": {
+      "db": {
+        "type": "int"
+      }
+    }
+  },
+  "waySignalAtNoise": "Your radio heard it at the level of the noise.",
+  "waySignalUnknown": "How strongly your radio heard it: unknown.",
+  "waySent": "Sent: {time}, by the sender's clock",
+  "@waySent": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "waySentUnknown": "Sent: unknown. The sender's radio gave no time.",
+  "wayArrived": "Arrived: {time}",
+  "@wayArrived": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "wayDayTime": "{day}, {time}",
+  "@wayDayTime": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "wayRawSnr": "SNR {snr} dB",
+  "@wayRawSnr": {
+    "placeholders": {
+      "snr": {
+        "type": "String"
+      }
+    }
+  },
+  "wayRawSnrUnknown": "SNR unknown",
+  "wayRawRssi": "RSSI {rssi} dBm",
+  "@wayRawRssi": {
+    "placeholders": {
+      "rssi": {
+        "type": "String"
+      }
+    }
+  },
+  "wayRawRssiUnknown": "RSSI unknown",
   "wayInUnknown": "Stafett did not keep how this message came.",
   "wayInLearned": "It came from radio to radio along a way the radios had learned.",
   "wayInStraight": "It came straight from the sender's radio to yours. No other radio passed it on.",

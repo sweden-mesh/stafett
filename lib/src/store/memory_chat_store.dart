@@ -86,7 +86,7 @@ class MemoryChatStore implements ChatStore {
   }
 
   @override
-  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title, Uint8List? hops}) async {
+  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title, Uint8List? hops, double? snr, int? rssi}) async {
     checkKind(id, channelMessage: message is ChannelMessage);
     final kept = _keep(id, title);
     final name = senderNameOf(message);
@@ -113,6 +113,8 @@ class MemoryChatStore implements ChatStore {
         attempts: 0,
         pathLength: message.pathLength,
         hops: hops,
+        snr: snr,
+        rssi: rssi,
     );
     kept.lastMessageAt = at.millisecondsSinceEpoch;
     kept.unread++;
@@ -157,6 +159,8 @@ class MemoryChatStore implements ChatStore {
     attempts: attempts ?? old.attempts,
     pathLength: old.pathLength,
     hops: old.hops,
+    snr: old.snr,
+    rssi: old.rssi,
   );
 
   void _restate(int id, DeliveryState state, int attempts) {

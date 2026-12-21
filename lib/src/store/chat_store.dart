@@ -116,6 +116,8 @@ class StoredMessage {
     required this.attempts,
     this.pathLength,
     this.hops,
+    this.snr,
+    this.rssi,
   });
 
   /// Counts up in the order the messages were stored.
@@ -148,6 +150,13 @@ class StoredMessage {
   /// The radios an incoming message passed, in order, as the first bytes of each one's key
   /// ([bytesPerHop] of them each). Null when the radio did not report the packet that carried it.
   final Uint8List? hops;
+
+  /// How far above the noise this radio heard the packet that carried an incoming message, in dB
+  /// (below it when negative). Null when not known: as [hops], and for an outgoing message.
+  final double? snr;
+
+  /// How strong that packet was at this radio, in dBm. Null when [snr] is.
+  final int? rssi;
 
   /// How many bytes of its key each of [hops] is.
   int get bytesPerHop => ((pathLength ?? 0) >> 6) + 1;
@@ -244,8 +253,10 @@ abstract interface class ChatStore {
   /// whose id is lower: the page above.
   Future<List<StoredMessage>> messages(ConversationId id, {int limit = 100, int? before});
 
-  /// Stores a received message. False when it was kept already and so was dropped.
-  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title, Uint8List? hops});
+  /// Stores a received message, with the path and the [snr] (dB) and [rssi] (dBm) of the packet
+  /// that carried it when the radio reported that packet. False when it was kept already and so was
+  /// dropped.
+  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title, Uint8List? hops, double? snr, int? rssi});
 
   /// Stores a message given to the outbox, with the state it has, and gives the stored message's id.
   /// A message of this outbox id that is kept already is left as it is.

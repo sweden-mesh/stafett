@@ -156,8 +156,8 @@ void main() {
   });
 
   group('the schema', () {
-    test('is version 5, and a new database gets exactly its tables and indexes', () async {
-      expect(schemaVersion, 5);
+    test('is version 6, and a new database gets exactly its tables and indexes', () async {
+      expect(schemaVersion, 6);
       final db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath, options: OpenDatabaseOptions(singleInstance: false));
       for (final statement in migration(0, schemaVersion)) {
         await db.execute(statement);
@@ -186,8 +186,8 @@ void main() {
     });
 
     test('a step that is not written, and a database newer than the app, are errors', () {
-      expect(() => migration(5, 6), throwsStateError);
-      expect(() => migration(0, 6), throwsStateError);
+      expect(() => migration(6, 7), throwsStateError);
+      expect(() => migration(0, 7), throwsStateError);
       expect(() => migration(2, 1), throwsStateError);
     });
 
@@ -205,10 +205,10 @@ void main() {
       for (final statement in migration(0, schemaVersion)) {
         await db.execute(statement);
       }
-      await expectLater(db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 2, 0, null]), throwsA(isA<DatabaseException>()));
+      await expectLater(db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 2, 0, null, null, null]), throwsA(isA<DatabaseException>()));
       await db.execute(sqlUpsertConversation, [adaId.value, 'Ada']);
-      await db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 2, 0, null]);
-      await expectLater(db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 3, 0, null]), throwsA(isA<DatabaseException>()));
+      await db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 2, 0, null, null, null]);
+      await expectLater(db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 3, 0, null, null, null]), throwsA(isA<DatabaseException>()));
       await db.rawInsert(sqlInsertOutgoing, [adaId.value, 'hej', 1, 2, 'sent', 1, 1]);
       await db.rawInsert(sqlInsertOutgoing, [adaId.value, 'hej', 1, 2, 'sent', 1, 2]);
       await expectLater(db.rawInsert(sqlInsertOutgoing, [adaId.value, 'hej', 1, 2, 'sent', 1, 2]), throwsA(isA<DatabaseException>()));
@@ -345,6 +345,39 @@ void main() {
       await store.close();
       final again = await open();
       expect(await again.keptNames(), [KeptName(key: hex(ada.publicKey), name: 'Ada', firstSeen: at, lastSeen: at)]);
+      await again.close();
+    });
+
+    test('a file from version 5 is taken to this version: its messages kept with no signal known, and the signal kept from then on', () async {
+      final old = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: 5,
+          singleInstance: false,
+          onCreate: (db, _) async {
+            for (final statement in migration(0, 5)) {
+              await db.execute(statement);
+            }
+          },
+        ),
+      );
+      await old.execute('INSERT INTO conversations (id, title, last_message_at, unread) VALUES (?, ?, ?, ?)', [pratId.value, '#prat', 5000, 1]);
+      await old.execute(
+        'INSERT INTO messages (conversation, outgoing, text, sender_name, sender_time, local_time, path, hops) VALUES (?, 0, ?, ?, ?, ?, ?, ?)',
+        [pratId.value, 'förr', 'Bo', 1, 5000, 1, Uint8List.fromList([7])],
+      );
+      await old.close();
+
+      final store = await open();
+      final before = (await store.messages(pratId)).single;
+      expect(before.text, 'förr');
+      expect(before.hops, [7], reason: 'what it had is kept');
+      expect((before.snr, before.rssi), (null, null), reason: 'kept before the signal was');
+      await store.addIncoming(pratId, onChannel('nu', from: 'Bo', time: 2, pathLength: 1), title: '#prat', hops: Uint8List.fromList([7]), snr: -3.5, rssi: -116);
+      await store.close();
+      final again = await open();
+      final after = (await again.messages(pratId)).last;
+      expect((after.snr, after.rssi), (-3.5, -116), reason: 'kept across a restart');
       await again.close();
     });
 

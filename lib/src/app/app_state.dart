@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import '../../connector/meshcore_protocol.dart';
 import '../background/app_lifecycle.dart';
@@ -583,10 +582,10 @@ class AppState {
           ConversationId.channel(slot),
           message,
           slot.name,
-          hops: _ways.claim(group: true, pathLength: message.pathLength, mark: slot.hash),
+          _ways.claim(group: true, pathLength: message.pathLength, mark: slot.hash),
         );
       case DirectMessage():
-        final hops = _ways.claim(group: false, pathLength: message.pathLength, mark: message.senderKeyPrefix[0]);
+        final way = _ways.claim(group: false, pathLength: message.pathLength, mark: message.senderKeyPrefix[0]);
         final unknown = ConversationId.unknownSender(message.senderKeyPrefix);
         var sender = _sender(unknown);
         if (sender == null) {
@@ -594,15 +593,15 @@ class AppState {
           sender = _sender(unknown);
         }
         if (sender == null) {
-          await _keep(unknown, message, unknown.value.substring(2), hops: hops);
+          await _keep(unknown, message, unknown.value.substring(2), way);
         } else {
-          await _keep(ConversationId.contact(sender), message, sender.name, hops: hops);
+          await _keep(ConversationId.contact(sender), message, sender.name, way);
         }
     }
   }
 
-  Future<void> _keep(ConversationId id, IncomingMessage message, String title, {Uint8List? hops}) async {
-    if (!await store.addIncoming(id, message, title: title, hops: hops)) return;
+  Future<void> _keep(ConversationId id, IncomingMessage message, String title, HeardWay? way) async {
+    if (!await store.addIncoming(id, message, title: title, hops: way?.path, snr: way?.snr, rssi: way?.rssi)) return;
     if (!_arrivals.isClosed) _arrivals.add(Arrival(id, title, senderNameOf(message), message.text));
   }
 
