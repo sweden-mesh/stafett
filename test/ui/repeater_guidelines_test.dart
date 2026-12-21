@@ -72,7 +72,7 @@ class FakeWeb implements UpdateWeb {
   }
 
   @override
-  Future<bool> save(Uri uri, String path) async => false;
+  Future<bool> save(Uri uri, String path, {UpdateProgress? progress}) async => false;
 }
 
 /// A repeater off the guidelines: route marks of 1 byte, no default region, 64 hops with no region.

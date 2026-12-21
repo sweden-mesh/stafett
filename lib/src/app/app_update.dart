@@ -60,15 +60,16 @@ class AppUpdate {
     }
   }
 
-  /// Saves the APK of [offer] in [folder] and checks it against the release's SHA-256.
-  Future<UpdateFetch> fetch(UpdateOffer offer, String folder) async {
+  /// Saves the APK of [offer] in [folder] and checks it against the release's SHA-256. [progress]
+  /// hears the bytes received so far and the total, -1 while the total is unknown.
+  Future<UpdateFetch> fetch(UpdateOffer offer, String folder, {UpdateProgress? progress}) async {
     final path = '$folder/stafett-${offer.version}.apk';
     final file = File(path);
     try {
       final said = await web.read(offer.sha256);
       final wanted = said == null ? null : RegExp('^[0-9a-fA-F]{64}').stringMatch(utf8.decode(said, allowMalformed: true).trim());
       if (wanted == null) return const UpdateFetch.failed();
-      if (!await web.save(offer.apk, path)) {
+      if (!await web.save(offer.apk, path, progress: progress)) {
         if (file.existsSync()) file.deleteSync();
         return const UpdateFetch.failed();
       }
@@ -123,9 +124,13 @@ abstract interface class UpdateWeb {
   /// The body of a GET, or null when there is none: offline, refused, or anything but 200.
   Future<List<int>?> read(Uri uri);
 
-  /// Writes the body of a GET to [path]. False when it did not get all of it.
-  Future<bool> save(Uri uri, String path);
+  /// Writes the body of a GET to [path]. False when it did not get all of it. [progress] hears the
+  /// bytes written so far and the total, -1 while the total is unknown.
+  Future<bool> save(Uri uri, String path, {UpdateProgress? progress});
 }
+
+/// Bytes received so far, and the total or -1 when the server did not say it.
+typedef UpdateProgress = void Function(int received, int total);
 
 /// [UpdateWeb] on `dart:io`'s client. Only https; GitHub's redirect to its file store is followed.
 class HttpUpdateWeb implements UpdateWeb {
@@ -164,15 +169,23 @@ class HttpUpdateWeb implements UpdateWeb {
   }
 
   @override
-  Future<bool> save(Uri uri, String path) async {
+  Future<bool> save(Uri uri, String path, {UpdateProgress? progress}) async {
     final client = HttpClient()..connectionTimeout = timeout;
     try {
       final response = await _get(client, uri);
       if (response == null) return false;
       final sink = File(path).openWrite();
+      final total = response.contentLength;
+      var received = 0;
       try {
         // A pause this long in the middle of the file is a lost connection.
-        await sink.addStream(response.timeout(timeout));
+        await sink.addStream(
+          response.timeout(timeout).map((chunk) {
+            received += chunk.length;
+            progress?.call(received, total);
+            return chunk;
+          }),
+        );
       } finally {
         await sink.close();
       }
@@ -286,11 +299,16 @@ class Updates {
   final StreamController<void> _changes = StreamController<void>.broadcast();
   UpdateOffer? _offer;
   UpdateState _state = UpdateState.idle;
+  double? _progress;
 
   /// The release to offer. Once found it stays for this run: a later check that cannot reach GitHub
   /// does not take it away.
   UpdateOffer? get offer => _offer;
   UpdateState get state => _state;
+
+  /// How much of the APK has come while [state] is [UpdateState.downloading], 0 to 1. Null while it
+  /// is not known: before the size is known, and while the file is checked and handed to Android.
+  double? get progress => _progress;
 
   /// One event whenever [offer] or [state] changed.
   Stream<void> get changes => _changes.stream;
@@ -315,9 +333,12 @@ class Updates {
     final offer = _offer;
     if (offer == null || _state == UpdateState.downloading) return;
     _state = UpdateState.downloading;
+    _progress = null;
     _tell();
     final folder = await installer.folder();
-    final fetched = folder == null ? const UpdateFetch.failed() : await check.fetch(offer, folder);
+    final fetched = folder == null ? const UpdateFetch.failed() : await check.fetch(offer, folder, progress: _heard);
+    // The check of the file and the hand-off to Android have no size: the bar goes back to waiting.
+    _progress = null;
     switch (fetched.outcome) {
       case UpdateFetchOutcome.damaged:
         _state = UpdateState.damaged;
@@ -330,6 +351,15 @@ class Updates {
           InstallStart.failed => UpdateState.failed,
         };
     }
+    _tell();
+  }
+
+  /// One step of the download. The screens hear a change only once per whole percent.
+  void _heard(int received, int total) {
+    if (total <= 0) return;
+    final now = (received.clamp(0, total) * 100 ~/ total) / 100;
+    if (now == _progress) return;
+    _progress = now;
     _tell();
   }
 

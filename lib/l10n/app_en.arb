@@ -764,6 +764,10 @@
       }
     }
   },
+  "updateProgress": "Download of the update",
+  "@updateProgress": {
+    "description": "Screen-reader name of the bar that replaces Update while the new beta is fetched, checked and handed to Android."
+  },
   "updateDamaged": "The download was damaged, so nothing was installed. Press Update to fetch it again.",
   "updateFailed": "The update could not be fetched. Check that the phone is online, then press Update again.",
   "updateAllow": "The phone first asks to let Stafett install apps. Allow it in the screen that opened, then press Update again.",

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -17,11 +18,28 @@ class FakeWeb implements UpdateWeb {
     return answers[uri];
   }
 
+  /// While set, a download stops half-way, after telling half of its bytes, until it completes.
+  Completer<void>? hold;
+
+  /// False: the server says no size, as a download without a Content-Length.
+  bool tellsSize = true;
+
   @override
-  Future<bool> save(Uri uri, String path) async {
+  Future<bool> save(Uri uri, String path, {UpdateProgress? progress}) async {
     asked.add(uri);
     final body = answers[uri];
     if (body == null) return false;
+    final total = tellsSize ? body.length : -1;
+    // In four pieces, as a file comes over the network.
+    final piece = (body.length / 4).ceil();
+    for (var at = piece; at < body.length + piece; at += piece) {
+      progress?.call(at.clamp(0, body.length), total);
+      if (at >= body.length ~/ 2 && hold != null) {
+        final wait = hold!;
+        hold = null;
+        await wait.future;
+      }
+    }
     File(path).writeAsBytesSync(body);
     return true;
   }
@@ -186,6 +204,45 @@ void main() {
       await nowhere.update();
       expect(nowhere.state, UpdateState.failed);
       expect(installer.installed, isEmpty);
+    });
+
+    test('the download tells how far it has come, once per whole percent, then waits without a size (NEWCOMER-APP-37)', () async {
+      answer(web, [release('0.1.0-beta.9')]);
+      await updates.look();
+      var events = 0;
+      final heard = updates.changes.listen((_) => events++);
+      final hold = web.hold = Completer<void>();
+      final running = updates.update();
+      await pumpEventQueue();
+      expect(updates.state, UpdateState.downloading);
+      expect(updates.progress, closeTo(0.5, 0.1), reason: 'half of it has come');
+      hold.complete();
+      await running;
+      await pumpEventQueue();
+      await heard.cancel();
+      // The start, four pieces of the file at four new percents, and the end: a piece that adds no
+      // whole percent would add an event.
+      expect(events, 6);
+      expect(updates.progress, isNull, reason: 'the check and the hand-off have no size');
+      expect(updates.state, UpdateState.idle);
+    });
+
+    test('a download without a size gives no fill, only the waiting bar', () async {
+      answer(web, [release('0.1.0-beta.9')]);
+      web.tellsSize = false;
+      await updates.look();
+      var events = 0;
+      final heard = updates.changes.listen((_) => events++);
+      final hold = web.hold = Completer<void>();
+      final running = updates.update();
+      await pumpEventQueue();
+      expect(updates.state, UpdateState.downloading);
+      expect(updates.progress, isNull);
+      hold.complete();
+      await running;
+      await pumpEventQueue();
+      await heard.cancel();
+      expect(events, 2, reason: 'the start and the end only');
     });
 
     test('the first time, Android asks to allow installs from Stafett: that is said', () async {
