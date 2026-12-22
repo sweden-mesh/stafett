@@ -14,10 +14,17 @@ import 'version.dart';
 /// - a beta is a GitHub pre-release of sweden-mesh/stafett, tagged `v` and its version, with the APK
 ///   and the APK's SHA-256 (`<name>.apk.sha256`, the hex digits first) among its files;
 /// - [AppUpdate.check] reads the newest releases from GitHub's API and offers the highest version
-///   that is higher than the app's own ([compareVersions]) and has both files. At the start it asks
-///   at most once a day ([AppUpdate.checkEvery], the time kept among the store's settings); from
-///   Settings it asks every time. Offline, refused (GitHub allows 60 unsigned reads an hour), an
-///   answer it cannot read, or nothing newer: no offer, and nothing is said;
+///   that is higher than the app's own ([compareVersions]) and has both files. It asks at most once
+///   every [AppUpdate.checkEvery] (backlog NEWCOMER-APP-50: [Updates.start] looks at the start and
+///   then every 15 minutes while the app is on the screen, never from the background service); from
+///   Settings it asks every time. The time, the feed's ETag and the offer found are kept among the
+///   store's settings, so an unchanged feed is a 304, which GitHub does not count against the 60
+///   unsigned reads an hour it allows, and the offer outlives a restart. Refused (403 or 429): the
+///   wait doubles, up to [AppUpdate.longestWait], and Settings waits too; any answer brings it back
+///   to [AppUpdate.checkEvery]. Offline, an answer it cannot read, or nothing newer: no new offer,
+///   and nothing is said;
+/// - the Play build asks nothing: Play updates it. It is told apart by its manifest, which leaves out
+///   REQUEST_INSTALL_PACKAGES ([Installer.canInstall]);
 /// - [AppUpdate.fetch] saves the APK and keeps it only when its SHA-256 is the one the release
 ///   gives. A file that does not match is deleted and never handed to the installer;
 /// - nothing is installed without the person: the tap on "Update", then Android's own question.
@@ -29,11 +36,20 @@ class AppUpdate {
   /// The newest releases first, pre-releases among them.
   static final Uri releasesUri = Uri.parse('https://api.github.com/repos/sweden-mesh/stafett/releases?per_page=10');
 
-  /// The start asks no more often than this.
-  static const Duration checkEvery = Duration(days: 1);
+  /// GitHub is asked no more often than this, while it answers.
+  static const Duration checkEvery = Duration(minutes: 15);
+
+  /// The longest wait after GitHub refused.
+  static const Duration longestWait = Duration(hours: 6);
 
   /// The setting that holds when the last check was made, in milliseconds since the epoch.
   static const String checkedKey = 'update.checked';
+
+  /// The settings that hold the wait before the next check (milliseconds), the release feed's ETag,
+  /// and the offer that feed gave (`version apk sha256`, empty for none).
+  static const String waitKey = 'update.wait';
+  static const String etagKey = 'update.etag';
+  static const String offerKey = 'update.offer';
 
   final UpdateWeb web;
   final ChatStore store;
@@ -42,22 +58,41 @@ class AppUpdate {
   final DateTime Function() _now;
 
   /// The release to offer, or null. [always] asks even when the last check is less than
-  /// [checkEvery] ago.
+  /// [checkEvery] ago, but not while GitHub's refusal is waited out. Between checks, and when the
+  /// feed has not changed, it is the offer the feed gave last.
   Future<UpdateOffer?> check({bool always = false}) async {
     try {
       final now = _now();
       final last = int.tryParse(await store.setting(checkedKey) ?? '');
-      if (!always && last != null) {
+      final wait = Duration(milliseconds: int.tryParse(await store.setting(waitKey) ?? '') ?? checkEvery.inMilliseconds);
+      if (last != null && (!always || wait > checkEvery)) {
         final since = now.difference(DateTime.fromMillisecondsSinceEpoch(last));
-        if (!since.isNegative && since < checkEvery) return null;
+        if (!since.isNegative && since < wait) return await _kept();
       }
       await store.putSetting(checkedKey, '${now.millisecondsSinceEpoch}');
-      final body = await web.read(releases);
-      if (body == null) return null;
-      return newestOffer(jsonDecode(utf8.decode(body)), current);
+      final answer = await web.ask(releases, etag: await store.setting(etagKey));
+      if (answer.status == HttpStatus.forbidden || answer.status == HttpStatus.tooManyRequests) {
+        final longer = wait * 2 < longestWait ? wait * 2 : longestWait;
+        await store.putSetting(waitKey, '${longer.inMilliseconds}');
+        return await _kept();
+      }
+      if (answer.status != 0) await store.putSetting(waitKey, '${checkEvery.inMilliseconds}');
+      final body = answer.body;
+      if (answer.status != HttpStatus.ok || body == null) return await _kept();
+      final offer = newestOffer(jsonDecode(utf8.decode(body)), current);
+      await store.putSetting(offerKey, offer == null ? '' : '${offer.version} ${offer.apk} ${offer.sha256}');
+      await store.putSetting(etagKey, answer.etag ?? '');
+      return offer;
     } on Object {
       return null;
     }
+  }
+
+  /// The offer the feed gave last, while it is newer than the app.
+  Future<UpdateOffer?> _kept() async {
+    final parts = (await store.setting(offerKey) ?? '').split(' ');
+    if (parts.length != 3 || (compareVersions(parts[0], current) ?? 0) <= 0) return null;
+    return UpdateOffer(version: parts[0], apk: Uri.parse(parts[1]), sha256: Uri.parse(parts[2]));
   }
 
   /// Saves the APK of [offer] in [folder] and checks it against the release's SHA-256. [progress]
@@ -119,10 +154,30 @@ class UpdateFetch {
   final String? path;
 }
 
-/// What [AppUpdate] needs of the network: two kinds of GET, so that a test needs none.
+/// What a GET with an ETag came back with.
+class WebAnswer {
+  const WebAnswer(this.status, {this.body, this.etag});
+
+  /// No answer: offline, or the server out of reach.
+  const WebAnswer.none() : status = 0, body = null, etag = null;
+
+  /// The HTTP status, 0 for no answer.
+  final int status;
+
+  /// The body of a 200.
+  final List<int>? body;
+
+  /// The ETag of a 200, for the next ask.
+  final String? etag;
+}
+
+/// What [AppUpdate] needs of the network: three kinds of GET, so that a test needs none.
 abstract interface class UpdateWeb {
   /// The body of a GET, or null when there is none: offline, refused, or anything but 200.
   Future<List<int>?> read(Uri uri);
+
+  /// A GET that sends [etag] as If-None-Match: a 304 when the body has not changed since.
+  Future<WebAnswer> ask(Uri uri, {String? etag});
 
   /// Writes the body of a GET to [path]. False when it did not get all of it. [progress] hears the
   /// bytes written so far and the total, -1 while the total is unknown.
@@ -139,17 +194,43 @@ class HttpUpdateWeb implements UpdateWeb {
   final Duration timeout;
 
   Future<HttpClientResponse?> _get(HttpClient client, Uri uri) async {
-    if (uri.scheme != 'https') return null;
-    final request = await client.getUrl(uri).timeout(timeout);
-    // GitHub's API answers nothing without a name, and asks for this kind of answer.
-    request.headers.set(HttpHeaders.userAgentHeader, 'Stafett');
-    request.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json, application/octet-stream');
-    final response = await request.close().timeout(timeout);
+    final response = await _send(client, uri);
+    if (response == null) return null;
     if (response.statusCode != HttpStatus.ok) {
       await response.drain<void>();
       return null;
     }
     return response;
+  }
+
+  Future<HttpClientResponse?> _send(HttpClient client, Uri uri, {String? etag}) async {
+    if (uri.scheme != 'https') return null;
+    final request = await client.getUrl(uri).timeout(timeout);
+    // GitHub's API answers nothing without a name, and asks for this kind of answer.
+    request.headers.set(HttpHeaders.userAgentHeader, 'Stafett');
+    request.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json, application/octet-stream');
+    if (etag != null && etag.isNotEmpty) request.headers.set(HttpHeaders.ifNoneMatchHeader, etag);
+    return request.close().timeout(timeout);
+  }
+
+  @override
+  Future<WebAnswer> ask(Uri uri, {String? etag}) async {
+    final client = HttpClient()..connectionTimeout = timeout;
+    try {
+      final response = await _send(client, uri, etag: etag);
+      if (response == null) return const WebAnswer.none();
+      if (response.statusCode != HttpStatus.ok) {
+        await response.drain<void>();
+        return WebAnswer(response.statusCode);
+      }
+      final bytes = <int>[];
+      await response.timeout(timeout).forEach(bytes.addAll);
+      return WebAnswer(HttpStatus.ok, body: bytes, etag: response.headers.value(HttpHeaders.etagHeader));
+    } on Object {
+      return const WebAnswer.none();
+    } finally {
+      client.close(force: true);
+    }
   }
 
   @override
@@ -288,15 +369,26 @@ abstract interface class Installer {
 
   /// Hands the checked APK at [path] to Android, which asks the person before it installs.
   Future<InstallStart> install(String path);
+
+  /// Whether this build may install its own update: false in the Play build, whose manifest leaves
+  /// out REQUEST_INSTALL_PACKAGES, and where nothing answers.
+  Future<bool> canInstall();
 }
 
-/// The offer and the update as the screens show them: a band on the list and a line in Settings.
+/// The offer and the update as the screens show them: a band on the list, a line in Settings, and
+/// a toast at the bottom until it is swiped away (backlog NEWCOMER-APP-50).
 class Updates {
   Updates(this.check, this.installer);
+
+  /// The setting that holds the version whose toast was swiped away.
+  static const String toastGoneKey = 'update.toast.gone';
 
   final AppUpdate check;
   final Installer installer;
   final StreamController<void> _changes = StreamController<void>.broadcast();
+  Future<bool>? _allowed;
+  Timer? _timer;
+  String? _toastGone;
   UpdateOffer? _offer;
   UpdateState _state = UpdateState.idle;
   double? _progress;
@@ -310,15 +402,47 @@ class Updates {
   /// is not known: before the size is known, and while the file is checked and handed to Android.
   double? get progress => _progress;
 
-  /// One event whenever [offer] or [state] changed.
+  /// The offer for the toast: [offer], unless the toast of that version or a newer one was put away.
+  UpdateOffer? get toast {
+    final offer = _offer, gone = _toastGone;
+    if (offer == null || gone == null) return offer;
+    return (compareVersions(offer.version, gone) ?? 1) > 0 ? offer : null;
+  }
+
+  /// The toast was swiped away, or tapped: it stays away for this version, across restarts.
+  Future<void> putToastAway() async {
+    final offer = _offer;
+    if (offer == null) return;
+    _toastGone = offer.version;
+    _tell();
+    await check.store.putSetting(toastGoneKey, offer.version);
+  }
+
+  /// The app is on the screen: [look] now, and every [AppUpdate.checkEvery] until [stop]. GitHub is
+  /// asked only when [AppUpdate.check] finds it time. Nothing in the Play build.
+  Future<void> start() async {
+    if (_timer != null || !await (_allowed ??= installer.canInstall())) return;
+    _timer ??= Timer.periodic(AppUpdate.checkEvery, (_) => look());
+    await look();
+  }
+
+  /// The app left the screen.
+  void stop() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  /// One event whenever [offer], [toast] or [state] changed.
   Stream<void> get changes => _changes.stream;
 
   void _tell() {
     if (!_changes.isClosed) _changes.add(null);
   }
 
-  /// Asks GitHub, as [AppUpdate.check] does.
+  /// Asks GitHub, as [AppUpdate.check] does. Nothing in the Play build.
   Future<void> look({bool always = false}) async {
+    if (!await (_allowed ??= installer.canInstall())) return;
+    _toastGone ??= await check.store.setting(toastGoneKey);
     final found = await check.check(always: always);
     if (found == null || found == _offer) return;
     final had = _offer;
@@ -363,5 +487,8 @@ class Updates {
     _tell();
   }
 
-  Future<void> dispose() => _changes.close();
+  Future<void> dispose() {
+    stop();
+    return _changes.close();
+  }
 }

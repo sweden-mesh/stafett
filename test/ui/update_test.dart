@@ -5,26 +5,40 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/app/app_update.dart';
+import 'package:stafett/src/background/app_lifecycle.dart';
 import 'package:stafett/src/firstrun/kept_radio.dart';
+import 'package:stafett/src/ui/stafett_app.dart';
 import 'package:stafett/src/store/memory_chat_store.dart';
 
 import '../app/app_update_test.dart' show FakeInstaller, FakeWeb, answer, release;
+import '../background/support.dart' show FakeLifecycle;
 import 'first_run_support.dart';
 import 'support.dart' show loadFonts;
 
 const kept = KeptRadio(RadioKind.bluetooth, boxId, name: boxName);
 
 /// The app with a remembered radio and GitHub on a fake, its releases as [releases].
-Future<(Updates, FakeInstaller)> openWith(WidgetTester tester, List<Map<String, Object?>> releases, {String? sum, Completer<void>? hold}) async {
+Future<(Updates, FakeInstaller)> openWith(
+  WidgetTester tester,
+  List<Map<String, Object?>> releases, {
+  String? sum,
+  Completer<void>? hold,
+  MemoryChatStore? store,
+  bool play = false,
+  ThemeMode mode = ThemeMode.light,
+  AppLifecycle lifecycle = const AlwaysInFront(),
+  DateTime Function() now = DateTime.now,
+  double textScale = 1,
+}) async {
   final dir = Directory.systemTemp.createTempSync('stafett-update-ui');
   addTearDown(() => dir.deleteSync(recursive: true));
   final web = FakeWeb();
   answer(web, releases, sum: sum);
   web.hold = hold;
-  final installer = FakeInstaller(dir.path);
-  final updates = Updates(AppUpdate(web, MemoryChatStore(), current: '0.1.0-beta.8'), installer);
-  final rig = await openRig(tester, kept: kept);
-  await showShell(tester, rig, updates: updates);
+  final installer = FakeInstaller(dir.path)..allowed = !play;
+  final updates = Updates(AppUpdate(web, store ?? MemoryChatStore(), now: now, current: '0.1.0-beta.8'), installer);
+  final rig = await openRig(tester, kept: kept, lifecycle: lifecycle);
+  await showShell(tester, rig, updates: updates, mode: mode, textScale: textScale);
   await settle(tester);
   return (updates, installer);
 }
@@ -120,6 +134,15 @@ void main() {
       expect(find.byKey(const Key('update-now')), findsOneWidget);
     });
 
+    testWidgets('the Play build: no toast, no band, and GitHub never asked (NEWCOMER-APP-50)', (tester) async {
+      final (updates, _) = await openWith(tester, [release('0.1.0-beta.9')], play: true);
+      expect(find.byKey(const Key('update-toast')), findsNothing);
+      expect(find.byKey(const Key('band-update')), findsNothing);
+      await openSettings(tester);
+      expect(find.byKey(const Key('update-words')), findsNothing);
+      expect((updates.check.web as FakeWeb).asked, isEmpty);
+    });
+
     testWidgets('Settings shows nothing when there is nothing newer', (tester) async {
       await openWith(tester, [release('0.1.0-beta.8')]);
       await openSettings(tester);
@@ -127,5 +150,79 @@ void main() {
       expect(find.byKey(const Key('update-now')), findsNothing);
       expect(find.byKey(const Key('update-words')), findsNothing);
     });
+  });
+
+  group('the toast at the bottom (NEWCOMER-APP-50)', () {
+    Finder toast() => find.byKey(const Key('update-toast'));
+
+    testWidgets('looked for at the start and every 15 minutes while the app is on the screen, not behind another app', (tester) async {
+      final lifecycle = FakeLifecycle();
+      final (updates, _) = await openWith(tester, [release('0.1.0-beta.8')], lifecycle: lifecycle, now: tester.binding.clock.now);
+      final web = updates.check.web as FakeWeb;
+      expect(web.asked, hasLength(1));
+      await tester.pump(AppUpdate.checkEvery);
+      await settle(tester);
+      expect(web.asked, hasLength(2));
+      lifecycle.toBack();
+      await tester.pump(const Duration(hours: 1));
+      await settle(tester);
+      expect(web.asked, hasLength(2), reason: 'nothing while the app is not on the screen');
+      lifecycle.toFront();
+      await settle(tester);
+      expect(web.asked, hasLength(3), reason: 'back on the screen: at once, as the time has come');
+    });
+
+    testWidgets('a newer version shows it; nothing newer, none', (tester) async {
+      await openWith(tester, [release('0.1.0-beta.9')]);
+      expect(toast(), findsOneWidget);
+      expect(find.descendant(of: toast(), matching: find.text('Stafett 0.1.0-beta.9 is available')), findsOneWidget);
+      expect(find.descendant(of: toast(), matching: find.text('Tap to see it in Settings.')), findsOneWidget);
+      expect(tester.getRect(toast()).bottom, greaterThan(844 - 120), reason: 'at the bottom');
+      await openWith(tester, [release('0.1.0-beta.8')]);
+      expect(toast(), findsNothing);
+    });
+
+    for (final (way, offset) in [('left', Offset(-300, 0)), ('right', Offset(300, 0)), ('up', Offset(0, -300)), ('down', Offset(0, 300))]) {
+      testWidgets('swiped $way, it goes, and stays away for that version but shows for a newer one', (tester) async {
+        final store = MemoryChatStore();
+        await openWith(tester, [release('0.1.0-beta.9')], store: store);
+        await tester.fling(toast(), offset, 1000);
+        await settle(tester);
+        await tester.pump(const Duration(seconds: 1));
+        expect(toast(), findsNothing);
+        expect(find.byKey(const Key('band-update')), findsOneWidget, reason: 'the band stays');
+        expect(await store.setting(Updates.toastGoneKey), '0.1.0-beta.9');
+        await openWith(tester, [release('0.1.0-beta.9')], store: store);
+        expect(toast(), findsNothing, reason: 'the app started again');
+        final (updates, _) = await openWith(tester, [release('0.1.0-beta.10')], store: store);
+        // Within 15 minutes of the last ask the start keeps what it found: Settings asks again.
+        await updates.look(always: true);
+        await settle(tester);
+        expect(toast(), findsOneWidget);
+      });
+    }
+
+    testWidgets('a tap opens Settings at the update, and puts it away', (tester) async {
+      // Large text: Settings is longer than the screen, and the update, its last part, below it.
+      await openWith(tester, [release('0.1.0-beta.9')], textScale: 2);
+      await openSettings(tester);
+      expect(find.byKey(const Key('update-now')).hitTestable(), findsNothing, reason: 'opened as usual, the update is below');
+      await tester.pageBack();
+      await settle(tester);
+      await tester.tap(toast());
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+      expect(find.byKey(const Key('version')), findsOneWidget, reason: 'Settings is open');
+      expect(find.byKey(const Key('update-now')).hitTestable(), findsOneWidget, reason: 'scrolled down to the update');
+      expect(toast(), findsNothing);
+    });
+
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      testWidgets('how it looks, ${mode.name}', (tester) async {
+        await openWith(tester, [release('0.1.0-beta.9')], mode: mode);
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/update_toast_${mode.name}.png'));
+      });
+    }
   });
 }

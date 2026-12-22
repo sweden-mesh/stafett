@@ -1,0 +1,196 @@
+lib/src/app/app_update.dart
+----
+  static const Duration checkEvery = Duration(minutes: 15);
+----
+  static const Duration checkEvery = Duration(minutes: 16);
+----
+test/app/app_update_test.dart
+====
+lib/src/app/app_update.dart
+----
+  static const Duration longestWait = Duration(hours: 6);
+----
+  static const Duration longestWait = Duration(hours: 8);
+----
+test/app/app_update_test.dart
+====
+lib/src/app/app_update.dart
+----
+        final longer = wait * 2 < longestWait ? wait * 2 : longestWait;
+----
+        final longer = wait * 2;
+----
+test/app/app_update_test.dart
+====
+lib/src/app/app_update.dart
+----
+      if (answer.status == HttpStatus.forbidden || answer.status == HttpStatus.tooManyRequests) {
+----
+      if (answer.status == HttpStatus.forbidden) {
+----
+test/app/app_update_test.dart
+====
+lib/src/app/app_update.dart
+----
+      if (last != null && (!always || wait > checkEvery)) {
+----
+      if (last != null && !always) {
+----
+test/app/app_update_test.dart
+====
+lib/src/app/app_update.dart
+----
+      if (answer.status != 0) await store.putSetting(waitKey, '${checkEvery.inMilliseconds}');
+----
+      await store.putSetting(waitKey, '${checkEvery.inMilliseconds}');
+----
+test/app/app_update_test.dart
+====
+lib/src/app/app_update.dart
+----
+      final answer = await web.ask(releases, etag: await store.setting(etagKey));
+----
+      final answer = await web.ask(releases);
+----
+test/app/app_update_test.dart
+====
+lib/src/app/app_update.dart
+----
+        if (!since.isNegative && since < wait) return await _kept();
+----
+        if (!since.isNegative && since < wait) return null;
+----
+test/app/app_update_test.dart
+====
+lib/src/app/app_update.dart
+----
+      if (answer.status != HttpStatus.ok || body == null) return await _kept();
+----
+      if (answer.status != HttpStatus.ok || body == null) return null;
+----
+test/app/app_update_test.dart
+====
+lib/src/app/app_update.dart
+----
+    if (parts.length != 3 || (compareVersions(parts[0], current) ?? 0) <= 0) return null;
+----
+    if (parts.length != 3) return null;
+----
+test/app/app_update_test.dart
+====
+lib/src/app/app_update.dart
+----
+    _timer ??= Timer.periodic(AppUpdate.checkEvery, (_) => look());
+----
+    _timer ??= Timer(AppUpdate.checkEvery, () => look());
+----
+test/app/app_update_test.dart
+====
+lib/src/app/app_update.dart
+----
+    _timer?.cancel();
+    _timer = null;
+----
+    _timer = null;
+----
+test/app/app_update_test.dart
+====
+lib/src/app/app_update.dart
+----
+    if (_timer != null || !await (_allowed ??= installer.canInstall())) return;
+----
+    if (_timer != null) return;
+----
+test/app/app_update_test.dart
+====
+lib/src/app/app_update.dart
+----
+    if (!await (_allowed ??= installer.canInstall())) return;
+    _toastGone ??= await check.store.setting(toastGoneKey);
+----
+    _toastGone ??= await check.store.setting(toastGoneKey);
+----
+test/ui/update_test.dart
+====
+lib/src/app/app_update.dart
+----
+    return (compareVersions(offer.version, gone) ?? 1) > 0 ? offer : null;
+----
+    return offer;
+----
+test/app/app_update_test.dart
+====
+lib/src/app/app_update.dart
+----
+    await check.store.putSetting(toastGoneKey, offer.version);
+----
+    await check.store.putSetting(toastGoneKey, null);
+----
+test/ui/update_test.dart
+====
+lib/src/app/phone/phone_installer.dart
+----
+  Future<bool> canInstall() async => await _ask<bool>('canInstallUpdate') ?? false;
+----
+  Future<bool> canInstall() async => await _ask<bool>('canInstallUpdate') ?? true;
+----
+test/app/phone_installer_test.dart
+====
+lib/src/ui/stafett_shell.dart
+----
+    _inFront = lifecycle.changes.listen((inFront) => inFront ? updates.start() : updates.stop());
+----
+    _inFront = lifecycle.changes.listen((inFront) => updates.start());
+----
+test/ui/update_test.dart
+====
+lib/src/ui/widgets/update_offer.dart
+----
+              direction: DismissDirection.horizontal,
+----
+              direction: DismissDirection.endToStart,
+----
+test/ui/update_test.dart
+====
+lib/src/ui/widgets/update_offer.dart
+----
+                direction: DismissDirection.vertical,
+----
+                direction: DismissDirection.up,
+----
+test/ui/update_test.dart
+====
+lib/src/ui/widgets/update_offer.dart
+----
+              onTap: () {
+                _putAway();
+                widget.onOpen();
+----
+              onTap: () {
+                _putAway();
+----
+test/ui/update_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+    if (widget.toUpdate) WidgetsBinding.instance.addPostFrameCallback((_) => _toUpdate(8));
+----
+    if (false) WidgetsBinding.instance.addPostFrameCallback((_) => _toUpdate(8));
+----
+test/ui/update_test.dart
+====
+lib/src/ui/stafett_shell.dart
+----
+          toUpdate: toUpdate,
+----
+          toUpdate: false,
+----
+test/ui/update_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+  String get updateToastHint => 'Tap to see it in Settings.';
+----
+  String get updateToastHint => 'Tap to open Settings.';
+----
+test/ui/update_test.dart

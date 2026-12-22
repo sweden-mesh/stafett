@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/app/app_update.dart';
 import 'package:stafett/src/app/group_links.dart';
+import 'package:stafett/src/background/app_lifecycle.dart';
 import 'package:stafett/src/background/background.dart';
 import 'package:stafett/src/firstrun/kept_radio.dart';
 import 'package:stafett/src/link/ble_radio.dart';
@@ -27,7 +28,8 @@ Future<Rig> openRig(
   bool advert = false,
   KeptRadio? kept,
   void Function(SetupRadio radio)? setUp,
-}) async => (await tester.runAsync(() => Rig.open(country: country, advert: advert, kept: kept, setUp: setUp)))!;
+  AppLifecycle lifecycle = const AlwaysInFront(),
+}) async => (await tester.runAsync(() => Rig.open(country: country, advert: advert, kept: kept, setUp: setUp, lifecycle: lifecycle)))!;
 
 /// The app as it starts, on a phone of 390 by 844.
 Future<void> showShell(

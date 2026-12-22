@@ -118,6 +118,8 @@ class MainActivity : FlutterActivity() {
                     }
                     // A checked APK in that folder, to Android's installer: "started", "allow" or "failed".
                     "installUpdate" -> result.success(installUpdate(call.argument<String>("path").orEmpty()))
+                    // False in the Play build, whose manifest leaves REQUEST_INSTALL_PACKAGES out: Play updates it.
+                    "canInstallUpdate" -> result.success(asksToInstall())
                     else -> result.notImplemented()
                 }
             }
@@ -130,6 +132,14 @@ class MainActivity : FlutterActivity() {
         "${info.versionName} ($build)"
     } catch (e: Exception) {
         ""
+    }
+
+    private fun asksToInstall(): Boolean = try {
+        @Suppress("DEPRECATION")
+        val info = packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS)
+        info.requestedPermissions?.contains(Manifest.permission.REQUEST_INSTALL_PACKAGES) == true
+    } catch (e: Exception) {
+        false
     }
 
     private fun updateFolder(): File = File(cacheDir, "updates").apply { mkdirs() }

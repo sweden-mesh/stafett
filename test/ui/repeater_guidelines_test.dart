@@ -73,6 +73,9 @@ class FakeWeb implements UpdateWeb {
 
   @override
   Future<bool> save(Uri uri, String path, {UpdateProgress? progress}) async => false;
+
+  @override
+  Future<WebAnswer> ask(Uri uri, {String? etag}) async => const WebAnswer.none();
 }
 
 /// A repeater off the guidelines: route marks of 1 byte, no default region, 64 hops with no region.

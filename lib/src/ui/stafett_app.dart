@@ -7,6 +7,7 @@ import '../report/outside.dart';
 import '../report/reports.dart';
 import 'screens/conversations_screen.dart';
 import 'strings.dart';
+import 'widgets/update_offer.dart';
 import 'theme/stafett_theme.dart';
 
 /// The app around one [AppState]: the two themes, and the conversations list as its first screen.
@@ -25,6 +26,7 @@ class StafettApp extends StatelessWidget {
     this.outside,
     this.mapLink,
     this.updates,
+    this.onOpenUpdate,
     this.navigatorKey,
     this.now = DateTime.now,
     this.useInheritedMediaQuery = false,
@@ -45,6 +47,9 @@ class StafettApp extends StatelessWidget {
 
   /// A newer beta: see [ConversationsScreen].
   final Updates? updates;
+
+  /// The toast of a newer beta was tapped: Settings, at the update. Without it there is no toast.
+  final VoidCallback? onOpenUpdate;
   final DateTime Function() now;
 
   /// For whoever opens a screen from outside the app's own screens.
@@ -77,7 +82,18 @@ class StafettApp extends StatelessWidget {
       title: appName,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      builder: _inTheLanguage,
+      builder: (context, child) {
+        final inLanguage = _inTheLanguage(context, child);
+        final updates = this.updates, open = onOpenUpdate;
+        if (updates == null || open == null) return inLanguage;
+        // Above every screen, at the bottom, until it is swiped away or tapped (NEWCOMER-APP-50).
+        return Stack(
+          children: [
+            inLanguage,
+            Positioned(left: 0, right: 0, bottom: 0, child: UpdateToast(key: ObjectKey(updates), updates: updates, onOpen: open)),
+          ],
+        );
+      },
       debugShowCheckedModeBanner: false,
       navigatorKey: navigatorKey,
       // The list is always the first page: a link the app is started with is an offer to join a

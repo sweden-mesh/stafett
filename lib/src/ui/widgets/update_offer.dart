@@ -84,3 +84,92 @@ class UpdateOfferView extends StatelessWidget {
     );
   }
 }
+
+/// A newer beta, in a toast at the bottom of every screen (backlog NEWCOMER-APP-50). Swiped away in
+/// any of the four directions, it stays away for that version, and comes back for a newer one. A tap
+/// puts it away too, and opens Settings at the update ([onOpen]). Nothing while there is no
+/// [Updates.toast].
+class UpdateToast extends StatefulWidget {
+  const UpdateToast({super.key, required this.updates, required this.onOpen});
+
+  final Updates updates;
+  final VoidCallback onOpen;
+
+  @override
+  State<UpdateToast> createState() => _UpdateToastState();
+}
+
+class _UpdateToastState extends State<UpdateToast> {
+  /// The version swiped away here, so that the toast leaves the tree in the frame it is dismissed.
+  String? _gone;
+
+  void _putAway() {
+    setState(() => _gone = widget.updates.toast?.version);
+    widget.updates.putToastAway();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RebuildOn(
+      streams: [widget.updates.changes],
+      builder: (context) {
+        final offer = widget.updates.toast;
+        if (offer == null || offer.version == _gone) return const SizedBox.shrink();
+        final colors = StafettColors.of(context);
+        final card = Semantics(
+          button: true,
+          onDismiss: _putAway,
+          child: Material(
+            color: colors.surface,
+            elevation: 3,
+            // The edge shows it on a dark screen, where the shadow does not.
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(Shape.bubble),
+              side: BorderSide(color: colors.rule, width: Shape.hairline),
+            ),
+            child: InkWell(
+              key: const Key('update-toast'),
+              borderRadius: BorderRadius.circular(Shape.bubble),
+              onTap: () {
+                _putAway();
+                widget.onOpen();
+              },
+              child: Padding(
+                padding: const EdgeInsets.all(Space.m),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(strings.updateAvailable(offer.version), style: StafettType.body.copyWith(color: colors.ink)),
+                    const SizedBox(height: Space.xs),
+                    Text(strings.updateToastHint, style: StafettType.meta.copyWith(color: colors.inkMuted)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        // Two of them, one for each axis: a Dismissible takes one.
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.all(Space.m),
+            child: Dismissible(
+              key: ValueKey('update-toast-across-${offer.version}'),
+              direction: DismissDirection.horizontal,
+              resizeDuration: null,
+              onDismissed: (_) => _putAway(),
+              child: Dismissible(
+                key: ValueKey('update-toast-up-down-${offer.version}'),
+                direction: DismissDirection.vertical,
+                resizeDuration: null,
+                onDismissed: (_) => _putAway(),
+                child: card,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

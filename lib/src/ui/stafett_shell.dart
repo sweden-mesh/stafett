@@ -85,6 +85,7 @@ class _StafettShellState extends State<StafettShell> {
   StreamSubscription<ConversationId>? _taps;
   StreamSubscription<AppStatus>? _names;
   StreamSubscription<GroupLink>? _offers;
+  StreamSubscription<bool>? _inFront;
   String? _keptName;
   bool _pairing = false;
 
@@ -96,7 +97,7 @@ class _StafettShellState extends State<StafettShell> {
     _taps = widget.background?.opened.listen(_openChat);
     _names = widget.app.statuses.listen(_keepName);
     _keepName(widget.app.status);
-    widget.updates?.look();
+    _lookForUpdates();
     final links = widget.links;
     if (links != null) {
       _offers = links.offers.listen((_) => _offerGroup());
@@ -105,12 +106,32 @@ class _StafettShellState extends State<StafettShell> {
     }
   }
 
+  /// A newer beta is looked for while the app is on the screen: at the start, then every 15 minutes.
+  void _lookForUpdates() {
+    final updates = widget.updates;
+    if (updates == null) return;
+    final lifecycle = widget.app.attention.lifecycle;
+    if (lifecycle.inFront) updates.start();
+    _inFront = lifecycle.changes.listen((inFront) => inFront ? updates.start() : updates.stop());
+  }
+
+  @override
+  void didUpdateWidget(StafettShell old) {
+    super.didUpdateWidget(old);
+    if (old.updates == widget.updates) return;
+    old.updates?.stop();
+    _inFront?.cancel();
+    _lookForUpdates();
+  }
+
   @override
   void dispose() {
     _starter.stop();
     _taps?.cancel();
     _names?.cancel();
     _offers?.cancel();
+    _inFront?.cancel();
+    widget.updates?.stop();
     super.dispose();
   }
 
@@ -171,7 +192,8 @@ class _StafettShellState extends State<StafettShell> {
     if (widget.link.hasRadio && !widget.app.heldByYou) _starter.start();
   }
 
-  void _openRadio() {
+  /// Settings; [toUpdate] scrolled down to the newer beta, from the toast.
+  void _openRadio({bool toUpdate = false}) {
     _navigator.currentState?.push(
       MaterialPageRoute<void>(
         builder: (_) => MyRadioScreen(
@@ -186,6 +208,7 @@ class _StafettShellState extends State<StafettShell> {
           onConnect: _connect,
           outside: widget.outside,
           updates: widget.updates,
+          toUpdate: toUpdate,
         ),
       ),
     );
@@ -235,6 +258,7 @@ class _StafettShellState extends State<StafettShell> {
           languageCode: WidgetsBinding.instance.platformDispatcher.locale.languageCode,
         ),
         updates: widget.updates,
+        onOpenUpdate: () => _openRadio(toUpdate: true),
         navigatorKey: _navigator,
         now: widget.now,
         useInheritedMediaQuery: widget.useInheritedMediaQuery,

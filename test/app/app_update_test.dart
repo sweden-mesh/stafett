@@ -18,6 +18,27 @@ class FakeWeb implements UpdateWeb {
     return answers[uri];
   }
 
+  /// The ETag a body is given: a change of the body is a new one.
+  String etagOf(List<int> body) => '"${sha256.convert(body)}"';
+
+  /// While set, the status every [ask] gets, as GitHub's 403 or 429 when it refuses.
+  int? refuse;
+
+  /// The ETag each [ask] sent, null for none.
+  final List<String?> etags = [];
+
+  @override
+  Future<WebAnswer> ask(Uri uri, {String? etag}) async {
+    asked.add(uri);
+    etags.add(etag);
+    final body = answers[uri];
+    if (refuse != null) return WebAnswer(refuse!);
+    if (body == null) return const WebAnswer.none();
+    final tag = etagOf(body);
+    if (etag == tag) return const WebAnswer(304);
+    return WebAnswer(200, body: body, etag: tag);
+  }
+
   /// While set, a download stops half-way, after telling half of its bytes, until it completes.
   Completer<void>? hold;
 
@@ -51,6 +72,12 @@ class FakeInstaller implements Installer {
   final String? dir;
   final List<String> installed = [];
   InstallStart answer = InstallStart.started;
+
+  /// False: the Play build.
+  bool allowed = true;
+
+  @override
+  Future<bool> canInstall() async => allowed;
 
   @override
   Future<String?> folder() async => dir;
@@ -142,16 +169,128 @@ void main() {
       expect((await update().check())?.version, '0.1.0-beta.9');
     });
 
-    test('at the start at most once a day; from Settings every time', () async {
+    test('at most once every 15 minutes; from Settings every time; between checks the offer found last (NEWCOMER-APP-50)', () async {
       answer(web, [release('0.1.0-beta.9')]);
       expect(await update().check(), isNotNull);
-      now = now.add(const Duration(hours: 23));
-      expect(await update().check(), isNull);
-      expect(web.asked, hasLength(1), reason: 'GitHub not asked again within the day');
+      now = now.add(const Duration(minutes: 14, seconds: 59));
+      expect((await update().check())?.version, '0.1.0-beta.9', reason: 'the offer kept, GitHub not asked');
+      expect(web.asked, hasLength(1));
       expect(await update().check(always: true), isNotNull);
-      now = now.add(const Duration(hours: 24));
+      expect(web.asked, hasLength(2));
+      now = now.add(AppUpdate.checkEvery);
       expect(await update().check(), isNotNull);
       expect(web.asked, hasLength(3));
+    });
+
+    test('the feed\'s ETag goes with the next ask: a 304 keeps the offer, across a restart, and a changed feed is read', () async {
+      answer(web, [release('0.1.0-beta.9')]);
+      await update().check();
+      expect(web.etags, [null], reason: 'nothing to send the first time');
+      now = now.add(AppUpdate.checkEvery);
+      // A new AppUpdate over the same store: the app started again.
+      expect((await update().check())?.version, '0.1.0-beta.9', reason: '304: the kept offer');
+      expect(web.etags.last, web.etagOf(web.answers[AppUpdate.releasesUri]!));
+      answer(web, [release('0.1.0-beta.10'), release('0.1.0-beta.9')]);
+      now = now.add(AppUpdate.checkEvery);
+      expect((await update().check())?.version, '0.1.0-beta.10', reason: 'a new feed, a new ETag');
+      now = now.add(AppUpdate.checkEvery);
+      expect((await update().check())?.version, '0.1.0-beta.10');
+      expect(web.etags.last, web.etagOf(web.answers[AppUpdate.releasesUri]!));
+      // The kept offer is no offer once the app is that version.
+      now = now.add(AppUpdate.checkEvery);
+      expect(await AppUpdate(web, store, now: () => now, current: '0.1.0-beta.10').check(), isNull);
+    });
+
+    test('refused (403 or 429): the wait doubles up to 6 hours, Settings waits too, and an answer ends it', () async {
+      answer(web, [release('0.1.0-beta.9')]);
+      await update().check();
+      web.refuse = 403;
+      final waits = <Duration>[];
+      var wait = AppUpdate.checkEvery;
+      for (var i = 0; i < 6; i++) {
+        now = now.add(wait);
+        final before = web.asked.length;
+        expect((await update().check())?.version, '0.1.0-beta.9', reason: 'the offer kept while refused');
+        expect(web.asked, hasLength(before + 1));
+        wait = Duration(milliseconds: int.parse((await store.setting(AppUpdate.waitKey))!));
+        waits.add(wait);
+        // Just before the wait is over, neither the start nor Settings asks.
+        now = now.add(wait - const Duration(seconds: 1));
+        await update().check();
+        await update().check(always: true);
+        expect(web.asked, hasLength(before + 1), reason: 'waited out: $wait');
+        now = now.subtract(wait - const Duration(seconds: 1));
+        if (i == 2) web.refuse = 429;
+      }
+      expect(waits, [
+        const Duration(minutes: 30),
+        const Duration(hours: 1),
+        const Duration(hours: 2),
+        const Duration(hours: 4),
+        const Duration(hours: 6),
+        const Duration(hours: 6),
+      ]);
+      web.refuse = null;
+      now = now.add(wait);
+      await update().check();
+      expect(await store.setting(AppUpdate.waitKey), '${AppUpdate.checkEvery.inMilliseconds}');
+    });
+
+    test('offline: the wait stays as it was', () async {
+      await update().check();
+      expect(await store.setting(AppUpdate.waitKey), isNull);
+    });
+  });
+
+  group('the looks while the app is on the screen (NEWCOMER-APP-50)', () {
+    testWidgets('one at the start, then one every 15 minutes, none after stop', (tester) async {
+      final web = FakeWeb();
+      answer(web, [release('0.1.0-beta.9')]);
+      final updates = Updates(AppUpdate(web, MemoryChatStore(), now: tester.binding.clock.now, current: '0.1.0-beta.8'), FakeInstaller(null));
+      await updates.start();
+      expect(web.asked, hasLength(1));
+      expect(updates.offer?.version, '0.1.0-beta.9');
+      await updates.start();
+      expect(web.asked, hasLength(1), reason: 'started once');
+      await tester.pump(const Duration(minutes: 14));
+      expect(web.asked, hasLength(1));
+      await tester.pump(const Duration(minutes: 1));
+      expect(web.asked, hasLength(2));
+      await tester.pump(AppUpdate.checkEvery);
+      expect(web.asked, hasLength(3));
+      updates.stop();
+      await tester.pump(const Duration(hours: 1));
+      expect(web.asked, hasLength(3));
+    });
+
+    testWidgets('the Play build asks nothing: no look, no timer', (tester) async {
+      final web = FakeWeb();
+      answer(web, [release('0.1.0-beta.9')]);
+      final installer = FakeInstaller(null)..allowed = false;
+      final updates = Updates(AppUpdate(web, MemoryChatStore(), now: tester.binding.clock.now, current: '0.1.0-beta.8'), installer);
+      await updates.start();
+      await updates.look(always: true);
+      await tester.pump(const Duration(hours: 1));
+      expect(web.asked, isEmpty);
+      expect(updates.offer, isNull);
+    });
+
+    test('the toast: put away for its version and for older ones, back for a newer one, across a restart', () async {
+      final web = FakeWeb();
+      final store = MemoryChatStore();
+      answer(web, [release('0.1.0-beta.9')]);
+      var updates = Updates(AppUpdate(web, store, current: '0.1.0-beta.8'), FakeInstaller(null));
+      await updates.look();
+      expect(updates.toast?.version, '0.1.0-beta.9');
+      await updates.putToastAway();
+      expect(updates.toast, isNull);
+      expect(updates.offer?.version, '0.1.0-beta.9', reason: 'the band and Settings still offer it');
+      updates = Updates(AppUpdate(web, store, current: '0.1.0-beta.8'), FakeInstaller(null));
+      await updates.look(always: true);
+      expect(updates.toast, isNull);
+      answer(web, [release('0.1.0-beta.10')]);
+      await updates.look(always: true);
+      expect(updates.toast?.version, '0.1.0-beta.10');
     });
   });
 

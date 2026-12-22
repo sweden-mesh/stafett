@@ -92,6 +92,7 @@ class MyRadioScreen extends StatefulWidget {
     this.onConnect,
     this.outside,
     this.updates,
+    this.toUpdate = false,
   });
 
   final AppState app;
@@ -126,6 +127,9 @@ class MyRadioScreen extends StatefulWidget {
   /// where there is none.
   final Updates? updates;
 
+  /// Opened from the toast of a newer beta: the list goes down to the update, the last part.
+  final bool toUpdate;
+
   @override
   State<MyRadioScreen> createState() => _MyRadioScreenState();
 }
@@ -153,6 +157,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
   /// The "Advanced" row: opened, the list jumps so that it is at the top of the screen, with what it
   /// opened below it (operator 2026-12-19). A jump, not a slide: nothing on this screen moves.
   final GlobalKey _foldKey = GlobalKey();
+  final ScrollController _scroll = ScrollController();
   bool _copied = false;
   String? _nameProblem;
   String? _settingsProblem;
@@ -187,6 +192,16 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     });
     _askNotifications();
     _readMapTiles();
+    if (widget.toUpdate) WidgetsBinding.instance.addPostFrameCallback((_) => _toUpdate(8));
+  }
+
+  /// To the end of the list, where the update is: again over a few frames, while the parts built on
+  /// the way down make the list longer.
+  void _toUpdate(int left) {
+    if (!mounted || !_scroll.hasClients) return;
+    final end = _scroll.position.maxScrollExtent;
+    if (_scroll.offset != end) _scroll.jumpTo(end);
+    if (left > 0) WidgetsBinding.instance.addPostFrameCallback((_) => _toUpdate(left - 1));
   }
 
   Future<void> _readMapTiles() async {
@@ -227,6 +242,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
   void dispose() {
     _front?.cancel();
     _askRest?.cancel();
+    _scroll.dispose();
     _name.dispose();
     _region.dispose();
     _regionField.dispose();
@@ -355,6 +371,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     final todo = linkTodo(status);
 
     return ListView(
+      controller: _scroll,
       padding: const EdgeInsets.only(bottom: Space.l),
       children: [
         _Profile(

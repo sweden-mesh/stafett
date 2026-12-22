@@ -27,4 +27,7 @@ class PhoneInstaller implements Installer {
     'allow' => InstallStart.allow,
     _ => InstallStart.failed,
   };
+
+  @override
+  Future<bool> canInstall() async => await _ask<bool>('canInstallUpdate') ?? false;
 }

@@ -861,7 +861,7 @@
   "aboutKofi": "Support on Ko-fi",
   "aboutLicence": "Free and open source under the MIT License.",
   "aboutSource": "Source code on GitHub",
-  "@@x-part-update": "A newer test version of the app: a band on the list, and a line under the version in Settings. The tap on Update fetches it, checks it, and hands it to the phone, which asks before it installs.",
+  "@@x-part-update": "A newer test version of the app: a band on the list, a toast at the bottom that a swipe puts away and a tap opens Settings from, and a line under the version in Settings. The tap on Update fetches it, checks it, and hands it to the phone, which asks before it installs.",
   "updateAvailable": "Stafett {version} is available",
   "@updateAvailable": {
     "placeholders": {
@@ -870,6 +870,7 @@
       }
     }
   },
+  "updateToastHint": "Tap to see it in Settings.",
   "updateNow": "Update",
   "updateFetching": "Fetching Stafett {version}. This can take a minute or two.",
   "@updateFetching": {
