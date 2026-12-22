@@ -87,7 +87,9 @@ List<ConversationRow> rowsNamed(List<ConversationRow> rows, String typed) {
 /// under the three dots in the chat. On a person with no chat yet it opens their page.
 ///
 /// The three dots are on the list and on the welcome: "Settings" once a radio is chosen, "What the
-/// ticks mean", "Report a problem" where there are [reports], and "Licences".
+/// ticks mean", "Report a problem" where there are [reports], and "Licences". On People, while the
+/// radio is connected and the build allows it, "Tell people nearby I am here" comes first after
+/// "Settings"; People's empty list offers it too.
 ///
 /// Beside the dots, once there is a chat to find: a magnifying glass that turns the header into a
 /// field. What is typed narrows the list to the chats with it in their name ([rowsNamed]). The
@@ -384,11 +386,20 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   /// The People tab (NEWCOMER-APP-49): the switch between the favourites and everyone at the top,
   /// and under it the people of the one in view, as the search narrows them.
   Widget _people(List<ConversationRow> all) => RebuildOn(
-    streams: [widget.app.contacts.changed],
+    streams: [widget.app.contacts.changed, widget.app.statuses],
     builder: (context) {
       final everyone = _everyone(all);
-      // Why nobody is here yet, where a newcomer looks for their friend.
-      if (everyone.isEmpty) return _Empty(strings.emptyPeople, more: strings.peopleHow);
+      // Why nobody is here yet, where a newcomer looks for their friend, and the tap that makes the
+      // radio say its name so that the friend's radio hears it.
+      if (everyone.isEmpty) {
+        return _Empty(
+          strings.emptyPeople,
+          more: strings.peopleHow,
+          action: _canTell ? strings.tellNearby : null,
+          actionKey: const Key('tell-nearby'),
+          onAction: _tell,
+        );
+      }
       final favourites = widget.app.showsFavourites;
       final listed = favourites ? [for (final row in everyone) if (widget.app.isFavourite(row.conversation.id)) row] : everyone;
       final shown = rowsNamed(listed, _searching ? _search.text : '');
@@ -412,6 +423,33 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       );
     },
   );
+
+  /// "Tell people nearby I am here" can be offered: the build allows it ([NearbyHello.enabled]) and
+  /// the radio is connected.
+  bool get _canTell => (widget.hello?.enabled ?? false) && widget.app.status.isStarted;
+
+  /// "Tell people nearby I am here", from People's empty list or the three dots on People: the radio
+  /// says its name once, as in "New chat", and a short note says what became of it. A transmission:
+  /// it follows a tap only, and [NearbyHello] refuses a second within ten minutes.
+  Future<void> _tell() async {
+    if (_telling) return;
+    _telling = true;
+    final messenger = ScaffoldMessenger.of(context);
+    final told = await widget.hello!.send(widget.app);
+    _telling = false;
+    if (told == HelloOutcome.switchedOff) return;
+    // The newest outcome takes the place of an earlier note at once.
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(helloWords(told), key: const Key('told')),
+        behavior: SnackBarBehavior.floating,
+        elevation: 0,
+      ),
+    );
+  }
+
+  bool _telling = false;
 
   Future<void> _choosePeople(bool favourites) async {
     await widget.app.setShowsFavourites(favourites);
@@ -561,6 +599,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
   /// The three dots. "Settings" is in it once a radio is chosen; the rest is there from the start.
   Widget _menu() => _Menu(
+    onTell: _tab == 1 && _canTell ? _tell : null,
     onOpenRadio: widget.hasRadio ? widget.onOpenRadio : null,
     onOpenTicks: _openTicks,
     onReport: widget.reports == null ? null : () => _openReport(null),
@@ -769,9 +808,12 @@ class _Tabs extends StatelessWidget {
 }
 
 /// The three dots, where people look for settings and for help: "Settings" once a radio is chosen,
-/// "What the ticks mean", and "Licences".
+/// "Tell people nearby I am here" on People, "What the ticks mean", and "Licences".
 class _Menu extends StatelessWidget {
-  const _Menu({required this.onOpenRadio, required this.onOpenTicks, required this.onReport, required this.onOpenLicences});
+  const _Menu({required this.onOpenRadio, required this.onOpenTicks, required this.onReport, required this.onOpenLicences, this.onTell});
+
+  /// "Tell people nearby I am here", on People only. Null where it is not offered.
+  final VoidCallback? onTell;
 
   /// Null while there is no radio to show.
   final VoidCallback? onOpenRadio;
@@ -797,6 +839,8 @@ class _Menu extends StatelessWidget {
       itemBuilder: (_) => [
         if (onOpenRadio != null)
           PopupMenuItem<VoidCallback>(value: onOpenRadio, height: Shape.touch, child: Text(strings.myRadio)),
+        if (onTell != null)
+          PopupMenuItem<VoidCallback>(key: const Key('menu-tell-nearby'), value: onTell, height: Shape.touch, child: Text(strings.tellNearby)),
         PopupMenuItem<VoidCallback>(value: onOpenTicks, height: Shape.touch, child: Text(strings.ticksTitle)),
         if (onReport != null)
           PopupMenuItem<VoidCallback>(value: onReport, height: Shape.touch, child: Text(strings.reportProblem)),
@@ -1247,13 +1291,14 @@ class _MarkPainter extends CustomPainter {
 /// What the list says while it has a radio and no rows: one sentence a little above the middle of
 /// the screen, and under it, when the radio has a group already, the button that opens it.
 class _Empty extends StatelessWidget {
-  const _Empty(this.words, {this.more, this.action, this.onAction});
+  const _Empty(this.words, {this.more, this.action, this.actionKey = const Key('open-group'), this.onAction});
 
   final String words;
 
   /// A second, quieter sentence under the button.
   final String? more;
   final String? action;
+  final Key actionKey;
   final VoidCallback? onAction;
 
   @override
@@ -1276,7 +1321,7 @@ class _Empty extends StatelessWidget {
             if (action != null) ...[
               const SizedBox(height: Space.l),
               // An outline: the yellow on this screen is the plus.
-              OutlinedButton(key: const Key('open-group'), onPressed: onAction, child: Text(action)),
+              OutlinedButton(key: actionKey, onPressed: onAction, child: Text(action)),
             ],
             if (more != null) ...[
               const SizedBox(height: Space.l),

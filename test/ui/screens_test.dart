@@ -1593,6 +1593,56 @@ void main() {
       expect(find.text(mast), findsNothing);
     });
 
+    List<Uint8List> hellos(Scene scene) => [for (final f in scene.bench.link.sent) if (f[0] == HelloRadio.sayName) f];
+
+    Future<void> tapAndSettle(WidgetTester tester, Finder target) async {
+      await tester.tap(target);
+      for (var i = 0; i < 3; i++) {
+        await really(tester, pumpEventQueue);
+      }
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('"Tell people nearby I am here" is in the three dots on People: a tap sends one with no hop and says so; not on Groups', (tester) async {
+      final scene = await really(tester, () => Scene.open(radio: HelloRadio()));
+      await show(tester, scene.bench.app, hello: NearbyHello(enabled: true, now: () => noon));
+      await tester.tap(find.byKey(const Key('menu')));
+      await tester.pumpAndSettle();
+      expect(hellos(scene), isEmpty, reason: 'nothing is sent before a tap');
+      await tapAndSettle(tester, find.byKey(const Key('menu-tell-nearby')));
+      expect(hellos(scene).map((f) => f.toList()), [
+        [HelloRadio.sayName, 0],
+      ]);
+      expect(tester.widget<Text>(find.byKey(const Key('told'))).data, startsWith('Done. Your radio has said your name'));
+      await showGroups(tester);
+      await tester.tap(find.byKey(const Key('menu')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('menu-tell-nearby')), findsNothing);
+    });
+
+    testWidgets('"Tell people nearby I am here" is the action of People with nobody known; a second within ten minutes says so', (tester) async {
+      final scene = await really(tester, () => Scene.open(radio: HelloRadio()..contacts = []));
+      await show(tester, scene.bench.app, hello: NearbyHello(enabled: true, now: () => noon));
+      expect(find.widgetWithText(OutlinedButton, 'Tell people nearby I am here'), findsOneWidget);
+      await tapAndSettle(tester, find.byKey(const Key('tell-nearby')));
+      expect(hellos(scene), hasLength(1));
+      await tapAndSettle(tester, find.byKey(const Key('tell-nearby')));
+      expect(hellos(scene), hasLength(1));
+      expect(find.text('Your radio did that less than 10 minutes ago. Try again a little later.'), findsOneWidget);
+    });
+
+    testWidgets('"Tell people nearby I am here" switched off, or no radio connected: neither place offers it', (tester) async {
+      for (final (on, connect) in [(false, true), (true, false)]) {
+        final scene = await really(tester, () => Scene.open(radio: HelloRadio()..contacts = [], connect: connect));
+        await show(tester, scene.bench.app, hello: NearbyHello(enabled: on, now: () => noon));
+        expect(find.byKey(const Key('tell-nearby')), findsNothing, reason: 'on $on, connected $connect');
+        await tester.tap(find.byKey(const Key('menu')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('menu-tell-nearby')), findsNothing, reason: 'on $on, connected $connect');
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
     testWidgets('Groups keeps its plus', (tester) async {
       await withLake(tester);
       await showGroups(tester);
@@ -1723,6 +1773,15 @@ void main() {
         await really(tester, () => scene.bench.app.setFavourite(ConversationId.contact(hillContact), on: true));
         await show(tester, scene.bench.app, onOpenRadio: () {}, mode: mode);
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/list_favourites_${mode.name}.png'));
+      });
+
+      testWidgets('People with nobody known, and its three dots, with "Tell people nearby I am here", ${mode.name}', (tester) async {
+        final scene = await really(tester, () => Scene.open(radio: HelloRadio()..contacts = []));
+        await show(tester, scene.bench.app, hello: NearbyHello(enabled: true, now: () => noon), mode: mode);
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/list_people_empty_tell_${mode.name}.png'));
+        await tester.tap(find.byKey(const Key('menu')));
+        await tester.pumpAndSettle();
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/menu_people_tell_${mode.name}.png'));
       });
 
       testWidgets('a long press on a row: "Mute" and "Delete chat", ${mode.name}', (tester) async {

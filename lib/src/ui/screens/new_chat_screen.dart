@@ -17,6 +17,13 @@ import 'chat_screen.dart';
 import 'person_screen.dart';
 import '../widgets/swipe_back.dart';
 
+/// What became of a "Tell people nearby I am here", in words.
+String helloWords(HelloOutcome told) => switch (told) {
+  HelloOutcome.sent => strings.tellNearbyDone,
+  HelloOutcome.tooSoon => strings.tellNearbyTooSoon,
+  HelloOutcome.failed || HelloOutcome.switchedOff => strings.radioNoAnswer,
+};
+
 /// Pick who to write to: a person the radio has heard, one of the radio's channels, or a hashtag
 /// channel by its name. A channel is a "group" in every word on the screen.
 ///
@@ -179,11 +186,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
           child: Semantics(
             liveRegion: true,
             child: Text(
-              switch (told) {
-                HelloOutcome.sent => strings.tellNearbyDone,
-                HelloOutcome.tooSoon => strings.tellNearbyTooSoon,
-                HelloOutcome.failed || HelloOutcome.switchedOff => strings.radioNoAnswer,
-              },
+              helloWords(told),
               key: const Key('told'),
               style: told == HelloOutcome.failed ? StafettType.metaBold.copyWith(color: colors.warning) : muted,
             ),

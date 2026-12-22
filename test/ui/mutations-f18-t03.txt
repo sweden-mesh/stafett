@@ -294,3 +294,35 @@ lib/src/ui/l10n/app_localizations_en.dart
   String get favouriteRemove => 'Favourite';
 ----
 test/ui/person_screen_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+    onTell: _tab == 1 && _canTell ? _tell : null,
+----
+    onTell: _canTell ? _tell : null,
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+  bool get _canTell => (widget.hello?.enabled ?? false) && widget.app.status.isStarted;
+----
+  bool get _canTell => widget.app.status.isStarted;
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+          action: _canTell ? strings.tellNearby : null,
+----
+          action: null,
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+    messenger.hideCurrentSnackBar();
+----
+
+----
+test/ui/screens_test.dart
