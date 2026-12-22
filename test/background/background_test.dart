@@ -319,6 +319,18 @@ void main() {
       expect(notice.count, 1, reason: 'the one that came while it was muted was never notified, and is not counted in');
     });
 
+    test('a mute with an end is silent until the end, and notifies again by itself after it', () async {
+      var at = phoneTime;
+      final back = await Back.open(store: MemoryChatStore(now: () => at));
+      await back.app.store.keepConversation(adaId, title: 'Ada');
+      await back.app.store.setMuted(adaId, muted: true, until: phoneTime.add(const Duration(hours: 1)));
+      await back.receive(fromAda('one'));
+      expect(back.notifier.messages, isEmpty);
+      at = phoneTime.add(const Duration(hours: 1));
+      await back.receive(fromAda('two', time: 1700000201));
+      expect(back.notifier.messages[adaId]!.text, 'two');
+    });
+
     test('a message whose chat was deleted in the instant after it came is not notified: there is nothing to open', () async {
       final back = await Back.open(store: GoneStore(now: () => phoneTime));
       await back.receive(fromAda('one'));

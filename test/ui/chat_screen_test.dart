@@ -1482,6 +1482,14 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    /// The group's page from the top bar, and its region's row.
+    Future<void> openRegion(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('bar-group')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('group-page-region')));
+      await tester.pumpAndSettle();
+    }
+
     testWidgets('at the right of the top bar, a thumb wide, with "Mute" and "Delete chat" and nothing else', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await scene.heardFrom(hillContact, 'Are you there?');
@@ -1500,16 +1508,15 @@ void main() {
       }
     });
 
-    testWidgets('in a group, "Region for this group" is between "Mute" and "Delete chat"; not in a chat with a person', (tester) async {
+    testWidgets('in a group, "Region for this group" is not behind the three dots: it is on the group\'s page', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await threeSenders(scene);
       await openChat(tester, scene, '#vandring');
       await openMenu(tester);
-      expect(find.byType(PopupMenuItem<VoidCallback>), findsNWidgets(3));
-      final at = tester.getTopLeft(find.text('Region for this group')).dy;
-      expect(tester.getTopLeft(find.text('Mute')).dy, lessThan(at));
-      expect(at, lessThan(tester.getTopLeft(find.text('Delete chat')).dy));
-      expect(tester.getSize(find.widgetWithText(PopupMenuItem<VoidCallback>, 'Region for this group')).height, greaterThanOrEqualTo(Shape.touch));
+      expect(find.byType(PopupMenuItem<VoidCallback>), findsNWidgets(2));
+      expect(find.text('Region for this group'), findsNothing);
+      expect(find.text('Mute'), findsOneWidget);
+      expect(find.text('Delete chat'), findsOneWidget);
     });
 
     testWidgets('a group with no region in its name: the same as the app, then no region, then one typed, kept for this group only and nothing sent', (tester) async {
@@ -1519,7 +1526,7 @@ void main() {
       final sent = scene.bench.link.sent.length;
       final app = scene.bench.app;
       final inUse = find.byKey(const Key('group-region-in-use'));
-      await pick(tester, 'Region for this group');
+      await openRegion(tester);
       expect(app.status.scope.scope, isNull, reason: 'the bench knows no country');
       expect(tester.widget<Text>(inUse).data, 'In use now: none, the same as the app.');
       expect(find.byKey(const Key('group-region-name')), findsNothing, reason: 'the name gives none');
@@ -1554,7 +1561,7 @@ void main() {
       final scene = await really(tester, () => Scene.open(radio: regionRadio()));
       await scene.heardOnChannel(regionSlot, '$hill: Test');
       await openChat(tester, scene, '#test-se-jkp');
-      await pick(tester, 'Region for this group');
+      await openRegion(tester);
       final inUse = find.byKey(const Key('group-region-in-use'));
       expect(tester.widget<Text>(inUse).data, 'In use now: se-jkp, from the group\'s name.');
       expect(find.descendant(of: find.byKey(const Key('group-region-name')), matching: find.byKey(const Key('group-region-dot'))), findsOneWidget);
@@ -1577,6 +1584,10 @@ void main() {
       expect(find.byType(MutedMark), findsNothing);
       final sent = scene.bench.link.sent.length;
       await pick(tester, 'Mute');
+      expect((await scene.store.conversation(hillId))!.muted, isFalse, reason: 'it asks for how long first');
+      await tester.tap(find.byKey(const Key('mute-forever')));
+      await really(tester, pumpEventQueue);
+      await tester.pumpAndSettle();
       expect((await scene.store.conversation(hillId))!.muted, isTrue);
       expect((await scene.store.conversation(lakeId))!.muted, isFalse);
       expect(find.descendant(of: find.byType(AppBar), matching: find.byType(MutedMark)), findsOneWidget);
@@ -2215,9 +2226,9 @@ void main() {
         final scene = await really(tester, () => Scene.open(radio: regionRadio()));
         await scene.heardOnChannel(regionSlot, '$hill: Test');
         await openChat(tester, scene, '#test-se-jkp', mode: mode);
-        await tester.tap(find.byKey(const Key('chat-menu')));
+        await tester.tap(find.byKey(const Key('bar-group')));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Region for this group'));
+        await tester.tap(find.byKey(const Key('group-page-region')));
         await tester.pumpAndSettle();
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_group_region_${mode.name}.png'));
       });

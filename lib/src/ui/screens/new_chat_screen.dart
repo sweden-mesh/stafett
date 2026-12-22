@@ -33,6 +33,9 @@ String helloWords(HelloOutcome told) => switch (told) {
 /// group by name, with what that means said in plain words. With nobody heard yet "People" still
 /// leads: the sentence on how people appear stands where they will.
 ///
+/// Opened from the Groups list's plus, the groups archived from their page come first, under
+/// "Archived": a tap brings one back to the list and opens it.
+///
 /// Under the people, always: one sentence on how a person gets into the list, because the friend a
 /// newcomer looks for is not in it yet. With [hello] switched on and the radio connected, the
 /// outlined button "Tell people nearby I am here" under it makes the radio say its name once. That
@@ -73,7 +76,31 @@ class _NewChatScreenState extends State<NewChatScreen> {
   HelloOutcome? _told;
   bool _telling = false;
 
+  /// The archived groups the Groups list leaves out, in the store's order. Read once, at the open.
+  List<Conversation> _archived = const [];
+
   AppState get _app => widget.app;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.groups == true) _readArchived();
+  }
+
+  Future<void> _readArchived() async {
+    final all = await _app.store.conversations();
+    if (!mounted) return;
+    setState(() => _archived = [
+      for (final conversation in all)
+        if (conversation.archived && conversation.id.isChannel && _app.lists(conversation.id)) conversation,
+    ]);
+  }
+
+  /// An archived group back in the list, and open.
+  Future<void> _bringBack(Conversation group) async {
+    await _app.store.setArchived(group.id, archived: false);
+    await _open(group.id, group.title);
+  }
 
   @override
   void dispose() {
@@ -244,6 +271,11 @@ class _NewChatScreenState extends State<NewChatScreen> {
             ),
           ),
         if (narrowed && shownPeople.isEmpty && shownChannels.isEmpty) _Words(strings.nobodyByThatName),
+        if (_archived.isNotEmpty) ...[
+          _Heading(strings.archivedGroups),
+          for (final group in _archived)
+            _Pick(group.title, key: Key('archived-${group.id}'), channel: true, onTap: () => _bringBack(group)),
+        ],
         // People first in every state. With nobody heard, the sentence on how people appear stands
         // in their place; a search that finds no person shows no empty part.
         if (withPeople && (shownPeople.isNotEmpty || (people.isEmpty && !narrowed))) ...[
@@ -388,7 +420,7 @@ class _Words extends StatelessWidget {
 
 /// One person or group to pick: the round picture and the name.
 class _Pick extends StatelessWidget {
-  const _Pick(this.name, {required this.onTap, this.onLongPress, this.channel = false, this.clash = false});
+  const _Pick(this.name, {super.key, required this.onTap, this.onLongPress, this.channel = false, this.clash = false});
 
   final String name;
 

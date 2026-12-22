@@ -6,6 +6,7 @@ import 'package:stafett/src/store/chat_store.dart';
 import 'package:stafett/src/store/person_notes.dart';
 import 'package:stafett/src/ui/screens/chat_screen.dart';
 import 'package:stafett/src/ui/screens/conversations_screen.dart';
+import 'package:stafett/src/ui/screens/group_screen.dart';
 import 'package:stafett/src/ui/screens/new_chat_screen.dart';
 import 'package:stafett/src/ui/screens/person_screen.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
@@ -76,11 +77,15 @@ void main() {
       expect(find.byType(ConversationsScreen), findsOneWidget);
     });
 
-    testWidgets('a group\'s top bar opens no page', (tester) async {
+    testWidgets('a group\'s top bar opens the group\'s page, not a person\'s', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await threeSenders(scene);
       await openChat(tester, scene, '#vandring');
       expect(find.byKey(const Key('bar-person')), findsNothing);
+      await tester.tap(find.byKey(const Key('bar-group')));
+      await tester.pumpAndSettle();
+      expect(find.byType(PersonScreen), findsNothing);
+      expect(find.byType(GroupScreen), findsOneWidget);
     });
 
     testWidgets('a long press on a person in "New chat"; "Message <name>" opens the chat with them', (tester) async {

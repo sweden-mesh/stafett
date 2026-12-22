@@ -6,7 +6,7 @@
 library;
 
 /// The schema this code reads and writes.
-const int schemaVersion = 6;
+const int schemaVersion = 7;
 
 /// Asked at every open: without it SQLite does not hold a message to its conversation.
 const String sqlForeignKeysOn = 'PRAGMA foreign_keys = ON';
@@ -87,6 +87,14 @@ CREATE TABLE names (
     'ALTER TABLE messages ADD COLUMN snr REAL',
     'ALTER TABLE messages ADD COLUMN rssi INTEGER',
   ],
+  6: [
+    // muted_until: while muted, when the mute ends by itself, the phone's clock in milliseconds; null
+    //   for a mute that lasts until the owner lifts it (NEWCOMER-APP-52).
+    'ALTER TABLE conversations ADD COLUMN muted_until INTEGER',
+    // archived: 1 while the owner has put the conversation out of the list. A new incoming message
+    //   brings it back.
+    'ALTER TABLE conversations ADD COLUMN archived INTEGER NOT NULL DEFAULT 0',
+  ],
 };
 
 /// The statements, in order, that take a database from version [from] to [to]. Throws [StateError]
@@ -112,26 +120,30 @@ const String sqlUpsertConversation =
 
 /// Latest message first; conversations with no message last; the id settles a tie.
 const String sqlConversations =
-    'SELECT id, title, last_message_at, unread, muted FROM conversations '
+    'SELECT id, title, last_message_at, unread, muted, muted_until, archived FROM conversations '
     'ORDER BY last_message_at IS NULL, last_message_at DESC, id';
 
 /// Args: id.
-const String sqlConversation = 'SELECT id, title, last_message_at, unread, muted FROM conversations WHERE id = ?';
+const String sqlConversation =
+    'SELECT id, title, last_message_at, unread, muted, muted_until, archived FROM conversations WHERE id = ?';
 
 /// Args: local time, id.
 const String sqlTouchConversation = 'UPDATE conversations SET last_message_at = ? WHERE id = ?';
 
-/// Args: id.
-const String sqlAddUnread = 'UPDATE conversations SET unread = unread + 1 WHERE id = ?';
+/// Args: id. An archived conversation comes back with it.
+const String sqlAddUnread = 'UPDATE conversations SET unread = unread + 1, archived = 0 WHERE id = ?';
 
 /// Args: id.
 const String sqlClearUnread = 'UPDATE conversations SET unread = 0 WHERE id = ? AND unread <> 0';
 
-/// Args: unread, last message time, muted, id.
-const String sqlSetCounts = 'UPDATE conversations SET unread = ?, last_message_at = ?, muted = ? WHERE id = ?';
+/// Args: unread, last message time, muted, muted until, id.
+const String sqlSetCounts = 'UPDATE conversations SET unread = ?, last_message_at = ?, muted = ?, muted_until = ? WHERE id = ?';
 
-/// Args: muted, id, muted. Changes a row only when it is not that way already.
-const String sqlSetMuted = 'UPDATE conversations SET muted = ? WHERE id = ? AND muted <> ?';
+/// Args: muted, muted until, id, muted, muted until. Changes a row only when it is not that way already.
+const String sqlSetMuted = 'UPDATE conversations SET muted = ?, muted_until = ? WHERE id = ? AND (muted <> ? OR muted_until IS NOT ?)';
+
+/// Args: archived, id, archived. Changes a row only when it is not that way already.
+const String sqlSetArchived = 'UPDATE conversations SET archived = ? WHERE id = ? AND archived <> ?';
 
 /// Args: id. Its messages have to be gone first.
 const String sqlDeleteConversation = 'DELETE FROM conversations WHERE id = ?';

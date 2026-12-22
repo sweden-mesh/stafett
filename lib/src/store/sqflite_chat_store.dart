@@ -56,12 +56,12 @@ class SqfliteChatStore implements ChatStore {
   }
 
   @override
-  Future<List<Conversation>> conversations() async => [for (final row in await _db.rawQuery(sqlConversations)) _conversation(row)];
+  Future<List<Conversation>> conversations() async => [for (final row in await _db.rawQuery(sqlConversations)) _conversation(row, _now())];
 
   @override
   Future<Conversation?> conversation(ConversationId id) async {
     final rows = await _db.rawQuery(sqlConversation, [id.value]);
-    return rows.isEmpty ? null : _conversation(rows.first);
+    return rows.isEmpty ? null : _conversation(rows.first, _now());
   }
 
   @override
@@ -144,10 +144,16 @@ class SqfliteChatStore implements ChatStore {
       await txn.rawUpdate(sqlMoveMessages, [into.value, from.value]);
       await txn.rawDelete(sqlDeleteMessages, [from.value]);
       final a = old.first['last_message_at'] as int?, b = kept['last_message_at'] as int?;
+      final (muted, until) = mergedMute(
+        (old.first['muted'] != 0, old.first['muted_until'] as int?),
+        (kept['muted'] != 0, kept['muted_until'] as int?),
+        _now(),
+      );
       await txn.rawUpdate(sqlSetCounts, [
         (old.first['unread']! as int) + (kept['unread']! as int),
         a == null || (b != null && b > a) ? b : a,
-        old.first['muted'] != 0 || kept['muted'] != 0 ? 1 : 0,
+        muted ? 1 : 0,
+        until,
         into.value,
       ]);
       await txn.rawDelete(sqlDeleteConversation, [from.value]);
@@ -163,9 +169,16 @@ class SqfliteChatStore implements ChatStore {
   }
 
   @override
-  Future<void> setMuted(ConversationId id, {required bool muted}) async {
+  Future<void> setMuted(ConversationId id, {required bool muted, DateTime? until}) async {
     final to = muted ? 1 : 0;
-    if (await _db.rawUpdate(sqlSetMuted, [to, id.value, to]) > 0) _changed();
+    final end = until?.millisecondsSinceEpoch;
+    if (await _db.rawUpdate(sqlSetMuted, [to, end, id.value, to, end]) > 0) _changed();
+  }
+
+  @override
+  Future<void> setArchived(ConversationId id, {required bool archived}) async {
+    final to = archived ? 1 : 0;
+    if (await _db.rawUpdate(sqlSetArchived, [to, id.value, to]) > 0) _changed();
   }
 
   @override
@@ -227,14 +240,18 @@ class SqfliteChatStore implements ChatStore {
     await _db.close();
   }
 
-  static Conversation _conversation(Map<String, Object?> row) {
+  static Conversation _conversation(Map<String, Object?> row, DateTime now) {
     final at = row['last_message_at'] as int?;
+    final until = row['muted_until'] as int?;
+    final muted = muteHolds(row['muted'] != 0, until, now);
     return Conversation(
       id: ConversationId.parse(row['id']! as String),
       title: row['title']! as String,
       lastMessageAt: at == null ? null : DateTime.fromMillisecondsSinceEpoch(at),
       unread: row['unread']! as int,
-      muted: row['muted'] != 0,
+      muted: muted,
+      mutedUntil: muted && until != null ? DateTime.fromMillisecondsSinceEpoch(until) : null,
+      archived: row['archived'] != 0,
     );
   }
 

@@ -1,0 +1,339 @@
+lib/src/ui/screens/chat_screen.dart
+----
+    if (widget.id.isChannel) {
+      return Semantics(
+----
+    if (false) {
+      return Semantics(
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+value: _muted ? () => _chat.setMuted(false) : () => askMute(context, store: widget.app.store, id: widget.id, now: widget.now),
+----
+value: () => _chat.setMuted(!_muted),
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+      await widget.app.store.setArchived(widget.id, archived: true);
+----
+
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+    if (left == GroupLeft.deleted) {
+----
+    if (left == GroupLeft.archived) {
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+    if (mounted) navigator.pop();
+  }
+
+  /// The top bar's
+----
+  }
+
+  /// The top bar's
+----
+test/ui/group_screen_test.dart
+====
+lib/src/store/sql.dart
+----
+unread = unread + 1, archived = 0 WHERE
+----
+unread = unread + 1 WHERE
+----
+test/store
+====
+lib/src/store/sql.dart
+----
+WHERE id = ? AND (muted <> ? OR muted_until IS NOT ?)';
+----
+WHERE id = ? AND (muted <> ? OR muted_until <> ?)';
+----
+test/store
+====
+lib/src/store/sql.dart
+----
+SET archived = ? WHERE id = ? AND archived <> ?
+----
+SET archived = 0 WHERE id = ? AND archived <> ?
+----
+test/store
+====
+lib/src/store/memory_chat_store.dart
+----
+    kept.archived = false;
+----
+
+----
+test/store
+====
+lib/src/store/chat_store.dart
+----
+muted && (until == null || until > now.millisecondsSinceEpoch)
+----
+muted && (until == null || until >= now.millisecondsSinceEpoch)
+----
+test/store
+====
+lib/src/store/chat_store.dart
+----
+muted && (until == null || until > now.millisecondsSinceEpoch)
+----
+muted
+----
+test/background/background_test.dart
+====
+lib/src/store/chat_store.dart
+----
+  if (holding.any((m) => m.$2 == null)) return (true, null);
+----
+
+----
+test/store
+====
+lib/src/store/chat_store.dart
+----
+reduce((x, y) => x > y ? x : y)
+----
+reduce((x, y) => x < y ? x : y)
+----
+test/store
+====
+lib/src/store/chat_store.dart
+----
+  if (holding.isEmpty) return (false, null);
+----
+  if (holding.isEmpty) return (a.$1 || b.$1, null);
+----
+test/store
+====
+lib/src/store/sqflite_chat_store.dart
+----
+mutedUntil: muted && until != null ? DateTime
+----
+mutedUntil: until != null ? DateTime
+----
+test/store
+====
+lib/src/store/sqflite_chat_store.dart
+----
+      archived: row['archived'] != 0,
+----
+      archived: false,
+----
+test/store
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+        if (row.conversation.id.isChannel && !row.conversation.archived) row,
+    ];
+    final shown
+----
+        if (row.conversation.id.isChannel) row,
+    ];
+    final shown
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+      for (final row in found)
+        if (row.conversation.id.isChannel && !row.conversation.archived) row,
+----
+      for (final row in found)
+        if (row.conversation.id.isChannel) row,
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+    await widget.app.store.setArchived(id, archived: false);
+----
+
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/screens/new_chat_screen.dart
+----
+    if (widget.groups == true) _readArchived();
+----
+    if (false) _readArchived();
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/screens/new_chat_screen.dart
+----
+        if (conversation.archived && conversation.id.isChannel && _app.lists(conversation.id)) conversation,
+----
+        if (conversation.id.isChannel && _app.lists(conversation.id)) conversation,
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/screens/new_chat_screen.dart
+----
+    await _app.store.setArchived(group.id, archived: false);
+----
+
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/screens/group_screen.dart
+----
+if (invitation == null) Text(strings.groupOpenWhat
+----
+if (true) Text(strings.groupOpenWhat
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/screens/group_screen.dart
+----
+    if (_kept?.muted ?? false) {
+----
+    if (false) {
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/screens/group_screen.dart
+----
+ClipboardData(text: invitation.link)
+----
+ClipboardData(text: invitation.name)
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/screens/group_screen.dart
+----
+    if (yes && mounted) Navigator
+----
+    if (mounted) Navigator
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/screens/group_screen.dart
+----
+    if (mounted) setState(() {});
+  }
+
+  void _mute
+----
+  }
+
+  void _mute
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/screens/group_screen.dart
+----
+onPressed: () => Navigator.of(context).pop(GroupLeft.archived),
+----
+onPressed: () => Navigator.of(context).pop(GroupLeft.deleted),
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/screens/group_screen.dart
+----
+      if (!_typed) _notes.text = note;
+----
+      if (!_typed) _notes.text = '';
+----
+test/ui/group_screen_test.dart
+====
+lib/src/store/group_notes.dart
+----
+note.trim().isEmpty ? null : note
+----
+note
+----
+test/ui/group_screen_test.dart
+====
+lib/src/store/group_notes.dart
+----
+'notes.${group.value}'
+----
+'notes'
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/widgets/mute_sheet.dart
+----
+now().add(Duration(hours: hours))
+----
+now().add(Duration(minutes: hours))
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/widgets/mute_sheet.dart
+----
+const List<int> muteHours = [1, 4, 8, 24];
+----
+const List<int> muteHours = [1, 4, 8, 12];
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/widgets/mute_sheet.dart
+----
+      ? strings.mutedUntil(time)
+      : strings.mutedUntilTomorrow(time);
+----
+      ? strings.mutedUntilTomorrow(time)
+      : strings.mutedUntil(time);
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/widgets/mute_sheet.dart
+----
+  if (until == null) return strings.mutedForever;
+----
+
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+'Anyone who knows the group\'s name can join it and read what is written here.';
+----
+'Anyone can read it.';
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+    return 'Muted until $time.';
+----
+    return 'Muted to $time.';
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+  String get mutedForever => 'Muted until you unmute it.';
+----
+  String get mutedForever => 'Muted.';
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+    return 'Tell them the group\'s name: $name';
+----
+    return 'Share: $name';
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+  String get archivedGroups => 'Archived';
+----
+  String get archivedGroups => 'Old groups';
+----
+test/ui/group_screen_test.dart

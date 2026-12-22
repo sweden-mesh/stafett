@@ -489,6 +489,64 @@ void storeRules(String name, Future<ChatStore> Function(DateTime Function() now)
         expect(await store.conversations(), isEmpty);
       });
 
+      test('a mute with an end is over by itself once the clock reaches it, and one with no end is not', () async {
+        await store.keepConversation(adaId, title: 'Ada');
+        await store.keepConversation(boId, title: 'Bo');
+        final end = clock.at.add(const Duration(hours: 1));
+        await store.setMuted(adaId, muted: true, until: end);
+        await store.setMuted(boId, muted: true);
+        var ada = (await store.conversation(adaId))!;
+        expect(ada.muted, isTrue);
+        expect(ada.mutedUntil, end);
+        expect((await store.conversation(boId))!.mutedUntil, isNull, reason: 'no end');
+        clock.tick(const Duration(minutes: 59, seconds: 59).inMilliseconds);
+        expect((await store.conversation(adaId))!.muted, isTrue, reason: 'a second before the end');
+        clock.tick();
+        ada = (await store.conversation(adaId))!;
+        expect(ada.muted, isFalse, reason: 'at the end');
+        expect(ada.mutedUntil, isNull);
+        expect({for (final c in await store.conversations()) c.id: c.muted}, {adaId: false, boId: true});
+        clock.tick(const Duration(days: 400).inMilliseconds);
+        expect((await store.conversation(boId))!.muted, isTrue);
+      });
+
+      test('muting again changes the end, and unmuting takes it away', () async {
+        await store.keepConversation(adaId, title: 'Ada');
+        await store.setMuted(adaId, muted: true, until: clock.at.add(const Duration(hours: 1)));
+        await store.setMuted(adaId, muted: true, until: clock.at.add(const Duration(hours: 8)));
+        expect((await store.conversation(adaId))!.mutedUntil, clock.at.add(const Duration(hours: 8)));
+        await store.setMuted(adaId, muted: true);
+        expect((await store.conversation(adaId))!.mutedUntil, isNull);
+        expect((await store.conversation(adaId))!.muted, isTrue);
+        await store.setMuted(adaId, muted: false, until: clock.at.add(const Duration(hours: 1)));
+        expect((await store.conversation(adaId))!.muted, isFalse);
+        clock.tick(10);
+        expect((await store.conversation(adaId))!.muted, isFalse, reason: 'an end means nothing without a mute');
+      });
+
+      test('a merge is muted until the later end, or with no end when either had none', () async {
+        final unknown = ConversationId.unknownSender(ada.publicKey.sublist(0, 6));
+        final soon = clock.at.add(const Duration(hours: 1)), later = clock.at.add(const Duration(hours: 4));
+        for (final (from, into, until) in [(soon, later, later), (later, soon, later), (soon, null, null), (null, soon, null)]) {
+          await store.keepConversation(unknown, title: 'x');
+          await store.keepConversation(adaId, title: 'Ada');
+          await store.setMuted(unknown, muted: true, until: from);
+          await store.setMuted(adaId, muted: true, until: into);
+          await store.mergeConversation(unknown, adaId, title: 'Ada');
+          expect((await store.conversation(adaId))!.mutedUntil, until, reason: '$from into $into');
+        }
+        await store.keepConversation(unknown, title: 'x');
+        await store.setMuted(unknown, muted: true, until: clock.at.subtract(const Duration(minutes: 1)));
+        await store.setMuted(adaId, muted: true, until: soon);
+        await store.mergeConversation(unknown, adaId, title: 'Ada');
+        expect((await store.conversation(adaId))!.mutedUntil, soon, reason: 'a mute that is over counts for nothing');
+        await store.keepConversation(unknown, title: 'x');
+        await store.setMuted(unknown, muted: true, until: clock.at.subtract(const Duration(minutes: 1)));
+        await store.setMuted(adaId, muted: false);
+        await store.mergeConversation(unknown, adaId, title: 'Ada');
+        expect((await store.conversation(adaId))!.muted, isFalse);
+      });
+
       test('a merge is muted when either conversation was', () async {
         final unknown = ConversationId.unknownSender(ada.publicKey.sublist(0, 6));
         for (final (from, into, muted) in [(true, false, true), (false, true, true), (false, false, false), (true, true, true)]) {
@@ -499,6 +557,46 @@ void storeRules(String name, Future<ChatStore> Function(DateTime Function() now)
           await store.mergeConversation(unknown, adaId, title: 'Ada');
           expect((await store.conversation(adaId))!.muted, muted, reason: '$from into $into');
         }
+      });
+    });
+
+    group('archiving', () {
+      test('a conversation is not archived until it is set so, and can be set back', () async {
+        await store.addIncoming(pratId, onChannel('alla'), title: '#prat');
+        await store.keepConversation(adaId, title: 'Ada');
+        expect((await store.conversation(pratId))!.archived, isFalse);
+        await store.setArchived(pratId, archived: true);
+        expect((await store.conversation(pratId))!.archived, isTrue);
+        expect({for (final c in await store.conversations()) c.id: c.archived}, {pratId: true, adaId: false});
+        expect((await store.messages(pratId)).single.text, 'alla', reason: 'its messages stay');
+        await store.setArchived(pratId, archived: false);
+        expect((await store.conversation(pratId))!.archived, isFalse);
+      });
+
+      test('a new incoming message brings it back; an outgoing one, a title and an opening do not', () async {
+        await store.addIncoming(pratId, onChannel('alla', time: 1), title: '#prat');
+        await store.setArchived(pratId, archived: true);
+        await store.addOutgoing(pratId, out(1, 'jag med', channel: 2), title: '#prat');
+        await store.keepConversation(pratId, title: '#prat');
+        await store.markRead(pratId);
+        expect((await store.conversation(pratId))!.archived, isTrue);
+        expect(await store.addIncoming(pratId, onChannel('alla', time: 1), title: '#prat'), isFalse);
+        expect((await store.conversation(pratId))!.archived, isTrue, reason: 'a message kept already is no new one');
+        await store.addIncoming(pratId, onChannel('nytt', time: 2), title: '#prat');
+        expect((await store.conversation(pratId))!.archived, isFalse);
+      });
+
+      test('archiving what is not there makes nothing, and archiving twice says one change', () async {
+        await store.setArchived(pratId, archived: true);
+        expect(await store.conversation(pratId), isNull);
+        await store.keepConversation(pratId, title: '#prat');
+        var events = 0;
+        final listening = store.changes.listen((_) => events++);
+        await store.setArchived(pratId, archived: true);
+        await store.setArchived(pratId, archived: true);
+        await pumpEventQueue();
+        expect(events, 1);
+        await listening.cancel();
       });
     });
 

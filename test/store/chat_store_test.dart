@@ -156,8 +156,8 @@ void main() {
   });
 
   group('the schema', () {
-    test('is version 6, and a new database gets exactly its tables and indexes', () async {
-      expect(schemaVersion, 6);
+    test('is version 7, and a new database gets exactly its tables and indexes', () async {
+      expect(schemaVersion, 7);
       final db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath, options: OpenDatabaseOptions(singleInstance: false));
       for (final statement in migration(0, schemaVersion)) {
         await db.execute(statement);
@@ -186,8 +186,8 @@ void main() {
     });
 
     test('a step that is not written, and a database newer than the app, are errors', () {
-      expect(() => migration(6, 7), throwsStateError);
-      expect(() => migration(0, 7), throwsStateError);
+      expect(() => migration(7, 8), throwsStateError);
+      expect(() => migration(0, 8), throwsStateError);
       expect(() => migration(2, 1), throwsStateError);
     });
 
@@ -197,6 +197,14 @@ void main() {
       expect(first, contains('unread INTEGER NOT NULL DEFAULT 0\n)'));
       expect(schemaSteps[1], ['ALTER TABLE conversations ADD COLUMN muted INTEGER NOT NULL DEFAULT 0']);
       expect(schemaSteps[2], ['ALTER TABLE messages ADD COLUMN path INTEGER'], reason: 'a column that may be empty: old messages keep none');
+    });
+
+    test('version 7 adds the end of a mute and the archived flag, and leaves the released steps as they were', () {
+      expect(schemaSteps[6], [
+        'ALTER TABLE conversations ADD COLUMN muted_until INTEGER',
+        'ALTER TABLE conversations ADD COLUMN archived INTEGER NOT NULL DEFAULT 0',
+      ]);
+      expect(schemaSteps[5], ['ALTER TABLE messages ADD COLUMN snr REAL', 'ALTER TABLE messages ADD COLUMN rssi INTEGER']);
     });
 
     test('the database itself refuses a second copy of an incoming message, and a message without its conversation', () async {
@@ -345,6 +353,34 @@ void main() {
       await store.close();
       final again = await open();
       expect(await again.keptNames(), [KeptName(key: hex(ada.publicKey), name: 'Ada', firstSeen: at, lastSeen: at)]);
+      await again.close();
+    });
+
+    test('a file from version 6 is taken to this version: a muted chat stays muted with no end, and nothing is archived', () async {
+      final old = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: 6,
+          singleInstance: false,
+          onCreate: (db, _) async {
+            for (final statement in migration(0, 6)) {
+              await db.execute(statement);
+            }
+          },
+        ),
+      );
+      await old.execute('INSERT INTO conversations (id, title, last_message_at, unread, muted) VALUES (?, ?, ?, ?, 1)', [pratId.value, '#prat', 5000, 1]);
+      await old.close();
+
+      final store = await open();
+      final kept = (await store.conversation(pratId))!;
+      expect(kept.muted, isTrue);
+      expect(kept.mutedUntil, isNull);
+      expect(kept.archived, isFalse);
+      await store.setArchived(pratId, archived: true);
+      await store.close();
+      final again = await open();
+      expect((await again.conversation(pratId))!.archived, isTrue, reason: 'kept across a restart');
       await again.close();
     });
 

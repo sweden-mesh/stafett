@@ -8,7 +8,7 @@ import '../strings.dart';
 import '../theme/stafett_theme.dart';
 import 'sheet.dart';
 
-/// "Region for this group", from the three dots of a group's chat (backlog NEWCOMER-APP-15).
+/// "Region for this group", from a group's page (backlog NEWCOMER-APP-15, NEWCOMER-APP-52).
 ///
 /// The sheet says the region the group's messages carry now and why: from the group's name, chosen
 /// here, or the same as the app. Under it the choices, a ring before each and a dot in the one that
@@ -17,6 +17,22 @@ import 'sheet.dart';
 /// the radio until a message is.
 Future<void> showGroupRegionSheet(BuildContext context, {required AppState app, required ConversationId group, required String name}) =>
     showSheet<void>(context, (_) => GroupRegionSheet(app: app, group: group, name: name), tall: true);
+
+/// The region [group]'s messages carry now and why, in a sentence: from its [name], chosen, or the
+/// same as the app.
+String groupRegionInUse(AppState app, ConversationId group, String name) {
+  final inUse = app.groupRegions.of(group).inUse(name);
+  final region = inUse.region;
+  switch (inUse.why) {
+    case GroupRegionWhy.name:
+      return strings.groupRegionFromName(region!);
+    case GroupRegionWhy.chosen:
+      return region == null ? strings.regionChosenNone : strings.regionChosen(region);
+    case GroupRegionWhy.app:
+      final scope = app.status.scope.scope;
+      return scope == null ? strings.groupRegionSameAsAppNone : strings.groupRegionSameAsApp(scope);
+  }
+}
 
 class GroupRegionSheet extends StatefulWidget {
   const GroupRegionSheet({super.key, required this.app, required this.group, required this.name});
@@ -60,19 +76,6 @@ class _GroupRegionSheetState extends State<GroupRegionSheet> {
     _choose(GroupRegion.named(name));
   }
 
-  String _inUseWords(GroupRegionInUse inUse) {
-    final region = inUse.region;
-    switch (inUse.why) {
-      case GroupRegionWhy.name:
-        return strings.groupRegionFromName(region!);
-      case GroupRegionWhy.chosen:
-        return region == null ? strings.regionChosenNone : strings.regionChosen(region);
-      case GroupRegionWhy.app:
-        final app = widget.app.status.scope.scope;
-        return app == null ? strings.groupRegionSameAsAppNone : strings.groupRegionSameAsApp(app);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = StafettColors.of(context);
@@ -108,7 +111,7 @@ class _GroupRegionSheetState extends State<GroupRegionSheet> {
               const SizedBox(height: Space.s),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: Space.m),
-                child: Text(_inUseWords(chosen.inUse(widget.name)), key: const Key('group-region-in-use'), style: body),
+                child: Text(groupRegionInUse(widget.app, widget.group, widget.name), key: const Key('group-region-in-use'), style: body),
               ),
               const SizedBox(height: Space.s),
               if (fromName != null)

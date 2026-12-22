@@ -18,11 +18,12 @@ import '../../store/chat_store.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
 import 'group_code_screen.dart';
+import 'group_screen.dart';
 import 'person_screen.dart';
 import '../widgets/delivery_mark.dart';
 import '../widgets/sender_picture.dart';
 import '../widgets/fold.dart';
-import '../widgets/group_region_sheet.dart';
+import '../widgets/mute_sheet.dart';
 import '../widgets/name_clash_mark.dart';
 import '../widgets/sheet.dart';
 
@@ -42,10 +43,13 @@ import '../widgets/sheet.dart';
 /// person by that name; when it knows nobody by it but one person by a close name, it asks "Did you
 /// mean" that person and offers a chat with them.
 ///
+/// A tap on the top bar's name and picture opens the person's page ([PersonScreen]) in a direct
+/// chat, and the group's page ([GroupScreen]) in a group, where its region, notes, notifications,
+/// invitation and "Archive" are.
+///
 /// The three dots in the top bar hold what every chat app has there and what is possible here:
-/// "Mute" or "Unmute" (no notifications for this chat), in a group "Region for this group" (the
-/// region its messages carry, see [GroupRegionSheet]), and "Delete chat", which asks once, in a
-/// sentence that says what goes and what stays, and then takes the chat off this phone only.
+/// "Mute", which asks for how long ([askMute]), or "Unmute"; and "Delete chat", which asks once, in
+/// a sentence that says what goes and what stays, and then takes the chat off this phone only.
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key, required this.app, required this.id, required this.title, this.now = DateTime.now});
 
@@ -476,10 +480,35 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  /// The top bar's name and picture: in a direct chat with a person the radio knows, a tap on them
-  /// opens the person's page.
+  /// The group's page ([GroupScreen]). What it asks of the chat when it closes, the chat does: an
+  /// archived chat or a deleted one closes, and the list is shown.
+  Future<void> _openGroup(String title) async {
+    final navigator = Navigator.of(context);
+    final channel = _chat.channel;
+    final left = await navigator.push(
+      GroupScreen.route(widget.app, widget.id, name: channel?.name ?? title, invitation: channel?.invitation, now: widget.now),
+    );
+    if (left == null || !mounted) return;
+    if (left == GroupLeft.deleted) {
+      await _chat.delete();
+    } else {
+      await _chat.close();
+      await widget.app.store.setArchived(widget.id, archived: true);
+    }
+    if (mounted) navigator.pop();
+  }
+
+  /// The top bar's name and picture: a tap on them opens the group's page in a group, and the
+  /// person's page in a direct chat with a person the radio knows.
   Widget _toPage(String title, Widget child) {
-    final person = widget.id.isChannel ? null : _chat.contact;
+    if (widget.id.isChannel) {
+      return Semantics(
+        button: true,
+        label: strings.personAbout(title),
+        child: InkWell(key: const Key('bar-group'), onTap: () => _openGroup(title), child: child),
+      );
+    }
+    final person = _chat.contact;
     if (person == null) return child;
     return Semantics(
       button: true,
@@ -630,17 +659,10 @@ class _ChatScreenState extends State<ChatScreen> {
             onSelected: (act) => act(),
             itemBuilder: (_) => [
               PopupMenuItem<VoidCallback>(
-                value: () => _chat.setMuted(!_muted),
+                value: _muted ? () => _chat.setMuted(false) : () => askMute(context, store: widget.app.store, id: widget.id, now: widget.now),
                 height: Shape.touch,
                 child: Text(_muted ? strings.unmute : strings.mute),
               ),
-              if (widget.id.isChannel)
-                PopupMenuItem<VoidCallback>(
-                  key: const Key('group-region'),
-                  value: () => showGroupRegionSheet(context, app: widget.app, group: widget.id, name: _chat.channel?.name ?? title),
-                  height: Shape.touch,
-                  child: Text(strings.groupRegion),
-                ),
               // A private group can be handed on: its code is shown plainly, as MeshCore's app does.
               if (_chat.channel?.invitation case final invitation?)
                 PopupMenuItem<VoidCallback>(

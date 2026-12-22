@@ -309,15 +309,16 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     }
   }
 
-  /// The Groups tab's list: its rows, or what to do while it has none.
+  /// The Groups tab's list: its rows, or what to do while it has none. An archived group is not
+  /// in it: "Add a group" lists it first.
   Widget _groups(List<ConversationRow> all, List<ConversationRow> found) {
     final tabRows = [
       for (final row in all)
-        if (row.conversation.id.isChannel) row,
+        if (row.conversation.id.isChannel && !row.conversation.archived) row,
     ];
     final shown = [
       for (final row in found)
-        if (row.conversation.id.isChannel) row,
+        if (row.conversation.id.isChannel && !row.conversation.archived) row,
     ];
     if (tabRows.isEmpty) {
       // A radio and no group chat: the radio's own first group to write in when it has one.
@@ -570,10 +571,12 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     );
   }
 
-  /// A group the radio has already, from the empty list: kept, so that it is in the list from now on.
+  /// A group the radio has already, from the empty list: kept, and no longer archived, so that it is
+  /// in the list from now on.
   Future<void> _openGroup(ChannelSlot slot) async {
     final id = ConversationId.channel(slot);
     await widget.app.store.keepConversation(id, title: slot.name);
+    await widget.app.store.setArchived(id, archived: false);
     if (!mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(

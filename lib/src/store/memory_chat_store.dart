@@ -12,6 +12,8 @@ class _Kept {
   int? lastMessageAt;
   int unread = 0;
   bool muted = false;
+  int? mutedUntil;
+  bool archived = false;
 }
 
 /// The store in memory, for tests of what stands on it. It follows the same rules as the SQLite
@@ -40,13 +42,18 @@ class MemoryChatStore implements ChatStore {
 
   _Kept _keep(ConversationId id, String title) => (_conversations[id] ??= _Kept(title))..title = title;
 
-  Conversation _conversation(ConversationId id, _Kept kept) => Conversation(
-    id: id,
-    title: kept.title,
-    lastMessageAt: kept.lastMessageAt == null ? null : DateTime.fromMillisecondsSinceEpoch(kept.lastMessageAt!),
-    unread: kept.unread,
-    muted: kept.muted,
-  );
+  Conversation _conversation(ConversationId id, _Kept kept) {
+    final muted = muteHolds(kept.muted, kept.mutedUntil, _now());
+    return Conversation(
+      id: id,
+      title: kept.title,
+      lastMessageAt: kept.lastMessageAt == null ? null : DateTime.fromMillisecondsSinceEpoch(kept.lastMessageAt!),
+      unread: kept.unread,
+      muted: muted,
+      mutedUntil: muted && kept.mutedUntil != null ? DateTime.fromMillisecondsSinceEpoch(kept.mutedUntil!) : null,
+      archived: kept.archived,
+    );
+  }
 
   @override
   Future<void> keepConversation(ConversationId id, {required String title}) async {
@@ -118,6 +125,7 @@ class MemoryChatStore implements ChatStore {
     );
     kept.lastMessageAt = at.millisecondsSinceEpoch;
     kept.unread++;
+    kept.archived = false;
     _changed();
     return true;
   }
@@ -206,7 +214,10 @@ class MemoryChatStore implements ChatStore {
       }
     }
     kept.unread += old.unread;
-    kept.muted = kept.muted || old.muted;
+    final (muted, until) = mergedMute((old.muted, old.mutedUntil), (kept.muted, kept.mutedUntil), _now());
+    kept
+      ..muted = muted
+      ..mutedUntil = until;
     final a = old.lastMessageAt, b = kept.lastMessageAt;
     kept.lastMessageAt = a == null || (b != null && b > a) ? b : a;
     _conversations.remove(from);
@@ -223,10 +234,20 @@ class MemoryChatStore implements ChatStore {
   }
 
   @override
-  Future<void> setMuted(ConversationId id, {required bool muted}) async {
+  Future<void> setMuted(ConversationId id, {required bool muted, DateTime? until}) async {
     final kept = _conversations[id];
-    if (kept == null || kept.muted == muted) return;
+    final end = until?.millisecondsSinceEpoch;
+    if (kept == null || (kept.muted == muted && kept.mutedUntil == end)) return;
     kept.muted = muted;
+    kept.mutedUntil = end;
+    _changed();
+  }
+
+  @override
+  Future<void> setArchived(ConversationId id, {required bool archived}) async {
+    final kept = _conversations[id];
+    if (kept == null || kept.archived == archived) return;
+    kept.archived = archived;
     _changed();
   }
 

@@ -81,6 +81,8 @@ class Conversation {
     required this.lastMessageAt,
     required this.unread,
     this.muted = false,
+    this.mutedUntil,
+    this.archived = false,
   });
 
   final ConversationId id;
@@ -94,12 +96,20 @@ class Conversation {
   /// Incoming messages stored since the conversation was last opened.
   final int unread;
 
-  /// The owner asked for no notifications from this conversation. Its messages are kept and
-  /// counted as any other's.
+  /// The owner asked for no notifications from this conversation, and the mute has not ended. Its
+  /// messages are kept and counted as any other's.
   final bool muted;
 
+  /// When a [muted] conversation notifies again by itself. Null for a mute that lasts until it is
+  /// lifted, and when not muted.
+  final DateTime? mutedUntil;
+
+  /// The owner put the conversation out of the list until its next incoming message. A later
+  /// ticket also stops copying an archived group to radios (NEWCOMER-APP-55): this is the one flag.
+  final bool archived;
+
   @override
-  String toString() => 'Conversation($id, $unread unread${muted ? ', muted' : ''})';
+  String toString() => 'Conversation($id, $unread unread${muted ? ', muted' : ''}${archived ? ', archived' : ''})';
 }
 
 /// One message as it is kept.
@@ -227,7 +237,11 @@ void checkNameKey(String key) {
 ///   dropped; the unread counts are added and the later of the two latest times is kept; the result
 ///   is muted when either was;
 /// - a conversation is not muted until [setMuted] says so, and stays as it was set through every
-///   message, title and opening;
+///   message, title and opening. A mute with an end is over by itself once the store's clock has
+///   reached it: the conversation reads as not muted from then on. A merge is muted when either
+///   was, until the later end, or with no end when either had none;
+/// - a conversation is not archived until [setArchived] says so. A stored incoming message brings
+///   it back; an outgoing one does not;
 /// - [deleteConversation] takes a conversation and all its messages away, from this phone only:
 ///   nothing is said to the radio. What the radio hands over afterwards is new: a message makes the
 ///   conversation again, unmuted and with nothing unread but that message, and a message that was
@@ -280,9 +294,13 @@ abstract interface class ChatStore {
   /// The conversation was opened: its unread count becomes 0.
   Future<void> markRead(ConversationId id);
 
-  /// Mutes the conversation or lets it notify again. Nothing happens when there is no such
+  /// Mutes the conversation, until [until] when given, or lets it notify again. Nothing happens when
+  /// there is no such conversation, or it is that way already.
+  Future<void> setMuted(ConversationId id, {required bool muted, DateTime? until});
+
+  /// Puts the conversation out of the list, or back. Nothing happens when there is no such
   /// conversation, or it is that way already.
-  Future<void> setMuted(ConversationId id, {required bool muted});
+  Future<void> setArchived(ConversationId id, {required bool archived});
 
   /// Takes the conversation and its messages away. False when there is no such conversation:
   /// nothing changes then.
@@ -322,6 +340,18 @@ void checkMerge(ConversationId from, ConversationId into) {
 String? senderNameOf(IncomingMessage message) {
   final name = message is ChannelMessage ? message.senderName : null;
   return name == null || name.isEmpty ? null : name;
+}
+
+/// Whether a mute kept as [muted] and [until] (milliseconds, null for no end) still holds at [now].
+bool muteHolds(bool muted, int? until, DateTime now) => muted && (until == null || until > now.millisecondsSinceEpoch);
+
+/// The mute of two merged conversations, each kept as a flag and an end: muted when either holds,
+/// until the later end, or with no end when either had none.
+(bool, int?) mergedMute((bool, int?) a, (bool, int?) b, DateTime now) {
+  final holding = [a, b].where((m) => muteHolds(m.$1, m.$2, now)).toList();
+  if (holding.isEmpty) return (false, null);
+  if (holding.any((m) => m.$2 == null)) return (true, null);
+  return (true, holding.map((m) => m.$2!).reduce((x, y) => x > y ? x : y));
 }
 
 /// The states [ChatStore.settleOutgoing] ends: nothing more will be said about them.

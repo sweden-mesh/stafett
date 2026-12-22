@@ -310,7 +310,7 @@
   "problemGroupTwice": "The message went out twice and no relay was heard passing it on. There may be none in reach.",
   "problemPersonOnce": "No answer came back to the message. The other radio may be off or out of reach.",
   "problemPersonTwice": "The message went out twice and no answer came back. The other radio may be off or out of reach.",
-  "@@x-part-group-region": "The chat: \"Region for this group\", behind a group's three dots, and the sheet it opens (operator 2026-12-19). Beside the part on Settings, the one place that says \"region\".",
+  "@@x-part-group-region": "The chat: \"Region for this group\", on a group's page, and the sheet it opens (operator 2026-12-19). Beside the part on Settings, the one place that says \"region\".",
   "groupRegion": "Region for this group",
   "groupRegionWhat": "Messages you send in this group can be marked with a region of their own. Other chats keep the region set in Settings.",
   "groupRegionFromName": "In use now: {region}, from the group's name.",
@@ -384,7 +384,7 @@
   "@@x-part-person": "A person's page: from a tap on a direct chat's top bar, or a long press on a person's name. The address of their radio is under the fold, as your own is on Settings.",
   "personAbout": "About {name}",
   "@personAbout": {
-    "description": "For a screen reader: what a tap on a direct chat's top bar, or a long press on a person's name, opens.",
+    "description": "For a screen reader: what a tap on a chat's top bar, or a long press on a person's name, opens: a person's page or a group's.",
     "placeholders": {
       "name": {
         "type": "String"
@@ -436,6 +436,52 @@
       }
     }
   },
+  "@@x-part-group-page": "A group's page, from a tap on a group chat's top bar (NEWCOMER-APP-52): who can read it, notes, notifications, how to invite someone, and archiving or deleting the chat. It looks as a person's page does.",
+  "groupOpenWhat": "Anyone who knows the group's name can join it and read what is written here.",
+  "groupNotesHint": "Anything you want to remember about this group",
+  "groupNotifications": "Notifications",
+  "notMuted": "A notification comes with each new message.",
+  "mutedUntil": "Muted until {time}.",
+  "@mutedUntil": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "mutedUntilTomorrow": "Muted until tomorrow at {time}.",
+  "@mutedUntilTomorrow": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "mutedForever": "Muted until you unmute it.",
+  "muteHow": "Mute for how long?",
+  "muteForHours": "{n, plural, one{For 1 hour} other{For {n} hours}}",
+  "@muteForHours": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "muteForever": "Until I unmute it",
+  "groupInvite": "Invite someone",
+  "groupShareName": "Tell them the group's name: {name}",
+  "@groupShareName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "groupLinkCopy": "Copy the group's link",
+  "groupLinkWhat": "Anyone who has the link or the QR code can read and write in the group.",
+  "archiveChat": "Archive",
+  "archiveWhat": "The group leaves the list until a new message comes in it, and stays on your radio. Archived groups are also under Add a group.",
+  "archivedGroups": "Archived",
   "@@x-part-message-way": "The sheet that a long press on any message leads to, by its button of the same name: how the message travelled, in plain sentences.",
   "wayTitle": "How this message travelled",
   "wayClose": "Close",
