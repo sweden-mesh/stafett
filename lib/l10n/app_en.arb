@@ -57,7 +57,7 @@
   "statusNotAllowed": "Stafett cannot use Bluetooth.",
   "@@x-part-list": "The conversations list.",
   "newChat": "New chat",
-  "newGroupChat": "Open a group",
+  "newGroupChat": "Add a group",
   "tabPeople": "People",
   "tabGroups": "Groups",
   "tabUnread": "{tab}, new messages",

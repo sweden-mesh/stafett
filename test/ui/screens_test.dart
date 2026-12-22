@@ -856,6 +856,9 @@ void main() {
       expect(Theme.of(tester.element(newChatButton)).filledButtonTheme.style!.backgroundColor!.resolve({}), StafettColors.light.accent);
       expect(find.bySemanticsLabel('New chat'), findsOneWidget);
       expect(find.text('New chat'), findsNothing, reason: 'the button has a drawing, not words');
+      await showGroups(tester);
+      expect(find.bySemanticsLabel('Add a group'), findsOneWidget, reason: 'on Groups it only adds groups (NEWCOMER-APP-47)');
+      expect(find.bySemanticsLabel('New chat'), findsNothing);
       handle.dispose();
     });
 
@@ -1063,7 +1066,7 @@ void main() {
 
     testWidgets('from the groups tab it offers only new groups, by name or private: no group the radio has, and no person (NEWCOMER-APP-47)', (tester) async {
       await opened(tester, people: false);
-      expect(find.descendant(of: find.byType(AppBar), matching: find.text('Open a group')), findsOneWidget);
+      expect(find.descendant(of: find.byType(AppBar), matching: find.text('Add a group')), findsOneWidget);
       final order = ['Join a group by name', 'Join', 'Join a private group'];
       final tops = [for (final words in order) tester.getTopLeft(find.text(words)).dy];
       expect(tops, [...tops]..sort());

@@ -585,7 +585,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         // The button is there at once: nothing grows into place.
         floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
         // A repeater is added by the radio when it hears one: no button on that tab.
-        floatingActionButton: widget.hasRadio && _tab != 2 ? _NewChatButton(onPressed: _newChat) : null,
+        floatingActionButton: widget.hasRadio && _tab != 2 ? _NewChatButton(onPressed: _newChat, label: _tab == 0 ? strings.newGroupChat : strings.newChat) : null,
         ),
       ),
     );
@@ -1221,16 +1221,20 @@ class _Empty extends StatelessWidget {
   }
 }
 
-/// The round button that opens "New chat": the accent, with a plus drawn in the app's own lines.
+/// The round button that opens "New chat", or "Add a group" on the Groups tab: the accent, with a
+/// plus drawn in the app's own lines.
 class _NewChatButton extends StatelessWidget {
-  const _NewChatButton({required this.onPressed});
+  const _NewChatButton({required this.onPressed, required this.label});
 
   final VoidCallback onPressed;
+
+  /// What a screen reader says for it.
+  final String label;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: strings.newChat,
+      label: label,
       button: true,
       child: SizedBox(
         width: Shape.floating,

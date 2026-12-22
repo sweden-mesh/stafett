@@ -69,3 +69,19 @@ lib/src/ui/l10n/app_localizations_en.dart
   String get autoAddContactsOn => 'Every person your radio knows is in People, as in the standard MeshCore app.';
 ----
 test/ui/my_radio_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+  String get newGroupChat => 'Add a group';
+----
+  String get newGroupChat => 'Open a group';
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+label: _tab == 0 ? strings.newGroupChat : strings.newChat)
+----
+label: strings.newChat)
+----
+test/ui/screens_test.dart
