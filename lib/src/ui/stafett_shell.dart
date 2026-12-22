@@ -60,7 +60,7 @@ class StafettShell extends StatefulWidget {
   /// The kept report and "Report a problem". Null where there are none.
   final Reports? reports;
 
-  /// The phone's browser, for "See where radios are". Null where there is none.
+  /// The phone's browser, for "See where relays are". Null where there is none.
   final Outside? outside;
 
   /// The private-group links the phone opens the app with. Null where there are none.

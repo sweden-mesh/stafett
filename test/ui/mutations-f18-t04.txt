@@ -125,3 +125,291 @@ lib/src/ui/l10n/app_localizations_en.dart
   String get showRepeaters => 'Show the repeaters';
 ----
 test/ui/my_radio_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      other: 'Connected · $radios relays nearby',
+----
+      other: 'Connected · $radios radios nearby',
+----
+test/ui/status_line_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      one: 'Connected · $radios relay nearby',
+----
+      one: 'Connected · $radios radio nearby',
+----
+test/ui/status_line_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      other: 'Connected. $radios relays nearby pass messages on.',
+----
+      other: 'Connected. $radios radios nearby pass messages on.',
+----
+test/ui/status_line_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      zero: 'Connected. Waiting to hear a relay.',
+----
+      zero: 'Connected. Waiting to hear other radios.',
+----
+test/ui/status_line_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+          'No relay heard for over $minutes minutes. There may be none within reach.',
+----
+          'No other radio heard for over $minutes minutes. There may be none within reach.',
+----
+test/ui/report_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+  String get seeRadios => 'See where relays are';
+----
+  String get seeRadios => 'See where radios are';
+----
+test/ui/report_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      'No relay was heard passing the message on. There may be none in reach.';
+----
+      'No other radio was heard passing the message on. There may be none in reach.';
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      'The message went out twice and no relay was heard passing it on. There may be none in reach.';
+----
+      'The message went out twice and no other radio was heard passing it on. There may be none in reach.';
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+    return 'Relay $number';
+----
+    return 'Radio $number';
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+  String get wayRadioUnknown => 'A relay your radio has not heard of';
+----
+  String get wayRadioUnknown => 'A radio yours has not heard of';
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+    return '$latitude, $longitude · $km km from the one before';
+----
+    return '$latitude, $longitude · $km km from the radio before';
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+  String get wayStepsRead => 'The relays it passed, in order';
+----
+  String get wayStepsRead => 'The radios it passed, in order';
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      'It came from relay to relay along a way they had learned.';
+----
+      'It came from radio to radio along a way the radios had learned.';
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      'It came straight from the sender\'s radio to yours. No relay passed it on.';
+----
+      'It came straight from the sender\'s radio to yours. No other radio passed it on.';
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      other: '$radios relays passed it on before it reached yours.',
+----
+      other: '$radios radios passed it on before it reached yours.',
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      'Your radio has sent it. So far no relay was heard passing it on.';
+----
+      'Your radio has sent it. So far no other radio was heard passing it on.';
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      'A relay nearby was heard passing it on. That does not say who has got it.';
+----
+      'Another radio nearby was heard passing it on. That does not say who has got it.';
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      'Your radio reaches the other radio straight, with no relay between them.';
+----
+      'Your radio reaches the other radio straight, with no radio between them.';
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      other: 'The way there goes through $radios relays.',
+----
+      other: 'The way there goes through $radios other radios.',
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      'Your radio knows no set way there, so it asks every relay nearby to pass the message on.';
+----
+      'Your radio knows no set way there, so it asks every radio nearby to pass the message on.';
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      'Your radio sends the message, and relays nearby pass it on. No mobile coverage and no internet is used.';
+----
+      'Your radio sends the message, and other radios nearby pass it on. No mobile coverage and no internet is used.';
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      'In a group: a relay has passed it on. That does not say who has got it.';
+----
+      'In a group: another radio has passed it on. That does not say who has got it.';
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      zero: 'Waiting to hear a relay.',
+----
+      zero: 'Waiting to hear other radios.',
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      other: '$radios relays nearby pass messages on.',
+----
+      other: '$radios radios nearby pass messages on.',
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      'In one area, the relays share a name, the region. A message marked with it stays in that area.';
+----
+      'In one area, the radios that pass messages on share a name, the region. A message marked with it stays in that area.';
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+    return 'In use now: $region, heard from the relays nearby.';
+----
+    return 'In use now: $region, heard from the radios nearby.';
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      'In use now: none. No relay nearby has said one.';
+----
+      'In use now: none. No radio nearby has said one.';
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+    return 'The radio decides: $region, heard from the relays nearby.';
+----
+    return 'The radio decides: $region, heard from the radios nearby.';
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      'Stafett listens to the relays nearby and uses their region, or the usual one in this country when they say none.';
+----
+      'Stafett listens to the radios nearby and uses their region, or the usual one in this country when they say none.';
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      'Messages are not marked, and relays that ask for a region do not pass them on.';
+----
+      'Messages are not marked, and radios that ask for a region do not pass them on.';
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+  String get askRadios => 'Ask the relays now';
+----
+  String get askRadios => 'Ask the radios now';
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+    return 'People and relays your radio remembers: $count of $room';
+----
+    return 'People and radios your radio remembers: $count of $room';
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+Stafett removes the oldest ones you never wrote to. Relays go first.';
+----
+Stafett removes the oldest ones you never wrote to. Radios that pass messages on go first.';
+----
+test/ui/my_radio_test.dart
+====
+lib/l10n/app_en.arb
+----
+one{Connected. {radios} relay nearby passes messages on.}
+----
+one{Connected. {radios} radio nearby passes messages on.}
+----
+test/ui/vocabulary_test.dart
+====
+lib/l10n/app_en.arb
+----
+"tickPassedOn": "In a group: a relay has passed it on.
+----
+"tickPassedOn": "In a group: another radio has passed it on.
+----
+test/ui/vocabulary_test.dart
+====
+lib/l10n/app_en.arb
+----
+"wayInStraight": "It came straight from the sender's radio to yours. No relay passed it on.
+----
+"wayInStraight": "It came straight from the sender's radio to yours. No other radio passed it on.
+----
+test/ui/vocabulary_test.dart

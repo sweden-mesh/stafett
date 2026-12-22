@@ -38,7 +38,7 @@ class StafettApp extends StatelessWidget {
   /// "Tell people nearby I am here", for "New chat". Null where there is none.
   final NearbyHello? hello;
 
-  /// The kept report, "Report a problem", and "See where radios are": see [ConversationsScreen].
+  /// The kept report, "Report a problem", and "See where relays are": see [ConversationsScreen].
   final Reports? reports;
   final Outside? outside;
   final Uri? mapLink;

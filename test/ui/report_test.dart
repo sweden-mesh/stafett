@@ -130,7 +130,7 @@ Future<void> pass(WidgetTester tester, Shown shown, Duration span) async {
 String reportOnScreen(WidgetTester tester) => tester.widget<Text>(find.byKey(const Key('report-text'))).data!;
 
 const waitingWords = 'Stafett stopped working last time. Send a report?';
-const noRadiosWords = 'No other radio heard for over 10 minutes. There may be none within reach.';
+const noRadiosWords = 'No relay heard for over 10 minutes. There may be none within reach.';
 
 void main() {
   setUpAll(loadFonts);
@@ -308,7 +308,7 @@ void main() {
       expect(sentence.style!.fontSize, StafettType.meta.fontSize, reason: 'calm: smaller than the line over it');
       expect(sentence.style!.fontWeight, StafettType.regular);
       expect(tester.getTopLeft(find.byKey(const Key('no-radios'))).dy, greaterThanOrEqualTo(tester.getBottomLeft(find.byKey(const Key('status-line'))).dy));
-      final link = find.widgetWithText(OutlinedButton, 'See where radios are');
+      final link = find.widgetWithText(OutlinedButton, 'See where relays are');
       expect(tester.getSize(link).height, greaterThanOrEqualTo(kMinInteractiveDimension));
       expect(shown.outside.opened, isEmpty);
       await tester.tap(link);
@@ -320,7 +320,7 @@ void main() {
       final (_, shown) = await connected(tester, country: 'NO');
       await pass(tester, shown, const Duration(minutes: 10));
       expect(find.text(noRadiosWords), findsOneWidget);
-      await tester.tap(find.widgetWithText(OutlinedButton, 'See where radios are'));
+      await tester.tap(find.widgetWithText(OutlinedButton, 'See where relays are'));
       await tester.pump();
       expect(shown.outside.opened, [Uri.parse('https://meshmapper.net/')]);
     });
@@ -331,8 +331,8 @@ void main() {
       expect(find.byKey(const Key('no-radios')), findsOneWidget);
       await really(tester, () => scene.bench.hear(heardFrame(path: [0x4c], payload: [1, 2])));
       expect(find.byKey(const Key('no-radios')), findsNothing);
-      expect(find.text('See where radios are'), findsNothing);
-      expect(tester.widget<Text>(find.byKey(const Key('status-line'))).data, 'Connected · 1 radio nearby');
+      expect(find.text('See where relays are'), findsNothing);
+      expect(tester.widget<Text>(find.byKey(const Key('status-line'))).data, 'Connected · 1 relay nearby');
     });
 
     testWidgets('it can be closed, and is said again only after a radio was heard and none again for 10 minutes', (tester) async {

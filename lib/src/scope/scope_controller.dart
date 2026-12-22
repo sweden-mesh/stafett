@@ -293,7 +293,7 @@ class ScopeController {
   static const List<Duration> askedRereads = [Duration(seconds: 30), Duration(seconds: 65)];
   final List<Timer> _askedTimers = [];
 
-  /// "Ask the radios now" (operator 2026-12-19): sends `<auto>` once, which has a learning radio ask
+  /// "Ask the relays now" (operator 2026-12-19): sends `<auto>` once, which has a learning radio ask
   /// the radios nearby for their region with one transmission that no one passes on (the radio asks
   /// at most once a minute). The radio keeps what it holds until a better answer comes. What it holds
   /// is read at once, and again after [askedRereads], so that an answer shows without waiting for

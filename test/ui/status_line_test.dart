@@ -41,10 +41,10 @@ void main() {
 
     test('connected: the radios heard passing messages on, none, one and several', () {
       StatusWords at(int n) => statusWords(status(LinkState.connected, name: 'Kanot-7', repeaters: n));
-      expect(at(0), const StatusWords('Connected. Waiting to hear other radios.'));
-      expect(at(1), const StatusWords('Connected. 1 radio nearby passes messages on.'));
-      expect(at(2), const StatusWords('Connected. 2 radios nearby pass messages on.'));
-      expect(at(12), const StatusWords('Connected. 12 radios nearby pass messages on.'));
+      expect(at(0), const StatusWords('Connected. Waiting to hear a relay.'));
+      expect(at(1), const StatusWords('Connected. 1 relay nearby passes messages on.'));
+      expect(at(2), const StatusWords('Connected. 2 relays nearby pass messages on.'));
+      expect(at(12), const StatusWords('Connected. 12 relays nearby pass messages on.'));
     });
 
     test('closed on purpose is no fault', () {
@@ -101,12 +101,12 @@ void main() {
       expect(head(status(LinkState.connecting, name: 'Ann-Charlotte Bergman Sundqvist')), const HeaderWords('Connecting…'));
     });
 
-    test('connected: alone while no other radio is heard, else with the count of radios nearby', () {
+    test('connected: alone while no other radio is heard, else with the count of relays nearby', () {
       HeaderWords at(int n) => head(status(LinkState.connected, name: 'Kanot-7', repeaters: n));
       expect(at(0), const HeaderWords('Connected'));
-      expect(at(1), const HeaderWords('Connected · 1 radio nearby'));
-      expect(at(2), const HeaderWords('Connected · 2 radios nearby'));
-      expect(at(120), const HeaderWords('Connected · 120 radios nearby'));
+      expect(at(1), const HeaderWords('Connected · 1 relay nearby'));
+      expect(at(2), const HeaderWords('Connected · 2 relays nearby'));
+      expect(at(120), const HeaderWords('Connected · 120 relays nearby'));
     });
 
     test('closed on purpose is no fault', () {

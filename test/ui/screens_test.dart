@@ -230,9 +230,9 @@ void main() {
       expect(statusLine(tester), 'Connected');
 
       await really(tester, () => scene.bench.hear(heardFrame(path: [0x4c], payload: [1, 2])));
-      expect(statusLine(tester), 'Connected · 1 radio nearby');
+      expect(statusLine(tester), 'Connected · 1 relay nearby');
       await really(tester, () => scene.bench.hear(heardFrame(path: [0x5a], payload: [1, 2])));
-      expect(statusLine(tester), 'Connected · 2 radios nearby');
+      expect(statusLine(tester), 'Connected · 2 relays nearby');
 
       await really(tester, () => scene.bench.pass(const Duration(minutes: 30)));
       expect(statusLine(tester), 'Connected');
@@ -387,7 +387,7 @@ void main() {
       );
       expect(find.text('Your message is on its way.'), findsOneWidget);
       expect(find.text('To one person: your radio has sent it. Their radio has not answered yet.'), findsOneWidget);
-      expect(find.text('In a group: another radio has passed it on. That does not say who has got it.'), findsOneWidget);
+      expect(find.text('In a group: a relay has passed it on. That does not say who has got it.'), findsOneWidget);
       expect(find.text('The other person\'s radio has got it. Two ticks never mean anything else.'), findsOneWidget);
       expect(find.text('Your radio did not send it. Check that it is connected.'), findsOneWidget);
       final notRead = find.byKey(const Key('ticks-not-read'));
@@ -450,7 +450,7 @@ void main() {
             await scene.bench.hear(heardFrame(path: [repeater], payload: [1, 2]));
           }
         });
-        isOneLine('Connected · 12 radios nearby');
+        isOneLine('Connected · 12 relays nearby');
         final header = find.ancestor(of: line, matching: find.byType(InkWell));
         expect(tester.getSize(header).height, greaterThanOrEqualTo(Shape.touch));
         expect(tester.getSize(header).width, 390);
@@ -514,7 +514,7 @@ void main() {
           await scene.bench.hear(heardFrame(path: [repeater], payload: [1, 2]));
         }
       });
-      expect(statusLine(tester), 'Connected · 12 radios nearby');
+      expect(statusLine(tester), 'Connected · 12 relays nearby');
       expect(tester.getSize(header).height, high);
       await really(tester, () async {
         scene.bench.link.drop(LinkFault.bluetoothOff);
@@ -1758,7 +1758,7 @@ void main() {
           }
         });
         await show(tester, scene.bench.app, onOpenRadio: () {}, mode: mode);
-        expect(statusLine(tester), 'Connected · 3 radios nearby');
+        expect(statusLine(tester), 'Connected · 3 relays nearby');
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/list_five_${mode.name}.png'));
         await showGroups(tester);
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/list_five_groups_${mode.name}.png'));

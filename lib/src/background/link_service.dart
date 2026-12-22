@@ -9,7 +9,7 @@ import '../ui/strings.dart';
 import 'notifier.dart';
 
 /// What the service's notification says: one short line while all is well, where the status line
-/// counts the radios nearby; else the link's state in the status line's words, and for a fault what
+/// counts the relays nearby; else the link's state in the status line's words, and for a fault what
 /// to do about it.
 NoticeWords serviceWords(AppStatus status) {
   if (status.link == LinkState.connected && status.isStarted) return NoticeWords(strings.serviceConnected);

@@ -3,7 +3,7 @@
   "@@x-part-header": "The one short line under the app's name on the list of chats. It never wraps, so each is a few words, with no full stop. The sentence that explains a state is on \"Settings\".",
   "headNoRadio": "No radio connected",
   "headConnecting": "Connecting…",
-  "headConnected": "{radios, plural, =0{Connected} one{Connected · {radios} radio nearby} other{Connected · {radios} radios nearby}}",
+  "headConnected": "{radios, plural, =0{Connected} one{Connected · {radios} relay nearby} other{Connected · {radios} relays nearby}}",
   "@headConnected": {
     "placeholders": {
       "radios": {
@@ -41,7 +41,7 @@
       }
     }
   },
-  "statusConnected": "{radios, plural, =0{Connected. Waiting to hear other radios.} one{Connected. {radios} radio nearby passes messages on.} other{Connected. {radios} radios nearby pass messages on.}}",
+  "statusConnected": "{radios, plural, =0{Connected. Waiting to hear a relay.} one{Connected. {radios} relay nearby passes messages on.} other{Connected. {radios} relays nearby pass messages on.}}",
   "@statusConnected": {
     "placeholders": {
       "radios": {
@@ -120,7 +120,7 @@
   },
   "unreadBadgeMost": "99+",
   "@@x-part-no-radios": "The conversations list: connected, and no other radio heard for a while. One calm band under the header, with a link to the country's own site where there is one.",
-  "noRadiosHint": "{minutes, plural, one{No other radio heard for over {minutes} minute. There may be none within reach.} other{No other radio heard for over {minutes} minutes. There may be none within reach.}}",
+  "noRadiosHint": "{minutes, plural, one{No relay heard for over {minutes} minute. There may be none within reach.} other{No relay heard for over {minutes} minutes. There may be none within reach.}}",
   "@noRadiosHint": {
     "placeholders": {
       "minutes": {
@@ -128,7 +128,7 @@
       }
     }
   },
-  "seeRadios": "See where radios are",
+  "seeRadios": "See where relays are",
   "@@x-part-report": "The report: offered on the conversations list after Stafett stopped working, and behind the three dots as \"Report a problem\". The text of a report itself is not here: it is written for whoever mends the app.",
   "reportWaiting": "Stafett stopped working last time. Send a report?",
   "reportSend": "Send report",
@@ -306,8 +306,8 @@
   "notSentChannelGone": "This group is not on the radio any more, so the message was not sent. Join it again under New chat.",
   "notSentTooLong": "The message is too long for the radio, so it was not sent. Write a shorter one.",
   "problemNotSent": "Your radio did not send the message. Check that it is connected.",
-  "problemGroupOnce": "No other radio was heard passing the message on. There may be none in reach.",
-  "problemGroupTwice": "The message went out twice and no other radio was heard passing it on. There may be none in reach.",
+  "problemGroupOnce": "No relay was heard passing the message on. There may be none in reach.",
+  "problemGroupTwice": "The message went out twice and no relay was heard passing it on. There may be none in reach.",
   "problemPersonOnce": "No answer came back to the message. The other radio may be off or out of reach.",
   "problemPersonTwice": "The message went out twice and no answer came back. The other radio may be off or out of reach.",
   "@@x-part-group-region": "The chat: \"Region for this group\", behind a group's three dots, and the sheet it opens (operator 2026-12-19). Beside the part on Settings, the one place that says \"region\".",
@@ -448,7 +448,7 @@
     }
   },
   "waySenderUnnamed": "From the sender's radio",
-  "wayRadio": "Radio {number}",
+  "wayRadio": "Relay {number}",
   "@wayRadio": {
     "placeholders": {
       "number": {
@@ -457,7 +457,7 @@
     }
   },
   "wayRadioOneOf": "One of these",
-  "wayRadioUnknown": "A radio yours has not heard of",
+  "wayRadioUnknown": "A relay your radio has not heard of",
   "wayYou": "To your radio",
   "wayPlace": "{latitude}, {longitude}",
   "@wayPlace": {
@@ -470,7 +470,7 @@
       }
     }
   },
-  "wayPlaceFar": "{latitude}, {longitude} · {km} km from the radio before",
+  "wayPlaceFar": "{latitude}, {longitude} · {km} km from the one before",
   "@wayPlaceFar": {
     "placeholders": {
       "latitude": {
@@ -484,7 +484,7 @@
       }
     }
   },
-  "wayStepsRead": "The radios it passed, in order",
+  "wayStepsRead": "The relays it passed, in order",
   "waySignalAbove": "Your radio heard it {db} dB above the noise.",
   "@waySignalAbove": {
     "placeholders": {
@@ -550,9 +550,9 @@
   },
   "wayRawRssiUnknown": "RSSI unknown",
   "wayInUnknown": "Stafett did not keep how this message came.",
-  "wayInLearned": "It came from radio to radio along a way the radios had learned.",
-  "wayInStraight": "It came straight from the sender's radio to yours. No other radio passed it on.",
-  "wayInPassed": "{radios, plural, one{{radios} radio passed it on before it reached yours.} other{{radios} radios passed it on before it reached yours.}}",
+  "wayInLearned": "It came from relay to relay along a way they had learned.",
+  "wayInStraight": "It came straight from the sender's radio to yours. No relay passed it on.",
+  "wayInPassed": "{radios, plural, one{{radios} relay passed it on before it reached yours.} other{{radios} relays passed it on before it reached yours.}}",
   "@wayInPassed": {
     "placeholders": {
       "radios": {
@@ -562,12 +562,12 @@
   },
   "wayOutSending": "Your radio is sending it.",
   "wayOutSent": "Your radio has sent it. The other radio has not answered so far.",
-  "wayOutGroupWaiting": "Your radio has sent it. So far no other radio was heard passing it on.",
-  "wayOutPassedOn": "Another radio nearby was heard passing it on. That does not say who has got it.",
+  "wayOutGroupWaiting": "Your radio has sent it. So far no relay was heard passing it on.",
+  "wayOutPassedOn": "A relay nearby was heard passing it on. That does not say who has got it.",
   "wayOutDelivered": "The other person's radio answered: it has the message.",
   "wayOutTwice": "Your radio sent it twice.",
-  "wayToStraight": "Your radio reaches the other radio straight, with no radio between them.",
-  "wayToVia": "{radios, plural, one{The way there goes through {radios} other radio.} other{The way there goes through {radios} other radios.}}",
+  "wayToStraight": "Your radio reaches the other radio straight, with no relay between them.",
+  "wayToVia": "{radios, plural, one{The way there goes through {radios} relay.} other{The way there goes through {radios} relays.}}",
   "@wayToVia": {
     "placeholders": {
       "radios": {
@@ -575,7 +575,7 @@
       }
     }
   },
-  "wayToNone": "Your radio knows no set way there, so it asks every radio nearby to pass the message on.",
+  "wayToNone": "Your radio knows no set way there, so it asks every relay nearby to pass the message on.",
   "@@x-part-welcome": "The welcome: the first screen while there is no radio and no chat.",
   "welcome": "Chat with people nearby through small radios, with no mobile coverage and no internet.",
   "welcomeReady": "Have your radio switched on and next to the phone.",
@@ -765,10 +765,10 @@
   },
   "@@x-part-ticks": "\"What the ticks mean\", behind the three dots. It took the place of the first run's three steps: nothing has to be read before the first message.",
   "ticksTitle": "What the ticks mean",
-  "ticksHow": "Your radio sends the message, and other radios nearby pass it on. No mobile coverage and no internet is used.",
+  "ticksHow": "Your radio sends the message, and relays nearby pass it on. No mobile coverage and no internet is used.",
   "tickSending": "Your message is on its way.",
   "tickSent": "To one person: your radio has sent it. Their radio has not answered yet.",
-  "tickPassedOn": "In a group: another radio has passed it on. That does not say who has got it.",
+  "tickPassedOn": "In a group: a relay has passed it on. That does not say who has got it.",
   "tickDelivered": "The other person's radio has got it. Two ticks never mean anything else.",
   "tickMaybe": "No answer came back. It may still have arrived.",
   "tickFailed": "Your radio did not send it. Check that it is connected.",
@@ -846,7 +846,7 @@
   "saveName": "Save the name",
   "cancel": "Cancel",
   "connected": "Connected.",
-  "radiosNearby": "{radios, plural, =0{Waiting to hear other radios.} one{{radios} radio nearby passes messages on.} other{{radios} radios nearby pass messages on.}}",
+  "radiosNearby": "{radios, plural, =0{Waiting to hear a relay.} one{{radios} relay nearby passes messages on.} other{{radios} relays nearby pass messages on.}}",
   "@radiosNearby": {
     "placeholders": {
       "radios": {
@@ -1060,8 +1060,8 @@
   "show": "Show",
   "hide": "Hide",
   "region": "Region",
-  "regionWhat": "In one area, the radios that pass messages on share a name, the region. A message marked with it stays in that area.",
-  "regionLearned": "In use now: {region}, heard from the radios nearby.",
+  "regionWhat": "In one area, the relays share a name, the region. A message marked with it stays in that area.",
+  "regionLearned": "In use now: {region}, heard from the relays nearby.",
   "@regionLearned": {
     "placeholders": {
       "region": {
@@ -1077,7 +1077,7 @@
       }
     }
   },
-  "regionNoneHeard": "In use now: none. No radio nearby has said one.",
+  "regionNoneHeard": "In use now: none. No relay nearby has said one.",
   "regionChosenNone": "In use now: none, chosen by you.",
   "regionChosen": "In use now: {region}, chosen by you.",
   "@regionChosen": {
@@ -1088,7 +1088,7 @@
     }
   },
   "regionRadioHadNone": "The radio decides. It has not heard a region yet.",
-  "regionRadioHad": "The radio decides: {region}, heard from the radios nearby.",
+  "regionRadioHad": "The radio decides: {region}, heard from the relays nearby.",
   "@regionRadioHad": {
     "placeholders": {
       "region": {
@@ -1099,7 +1099,7 @@
   "regionPick": "Choose how the region is picked",
   "chosen": "Chosen",
   "regionAutomatic": "Decide for me",
-  "regionAutomaticWhat": "Stafett listens to the radios nearby and uses their region, or the usual one in this country when they say none.",
+  "regionAutomaticWhat": "Stafett listens to the relays nearby and uses their region, or the usual one in this country when they say none.",
   "regionNamed": "A region you type",
   "regionNamedWhat": "Every message is marked with the name you type here.",
   "regionNameHint": "Region name",
@@ -1107,11 +1107,11 @@
   "regionNameForm": "A region name has letters a to z, digits and single hyphens, at most 30.",
   "regionNameBad": "That is not a region name. Use letters a to z, digits and single hyphens, at most 30.",
   "regionNone": "No region",
-  "regionNoneWhat": "Messages are not marked, and radios that ask for a region do not pass them on.",
+  "regionNoneWhat": "Messages are not marked, and relays that ask for a region do not pass them on.",
   "regionRadio": "Let the radio decide",
   "regionRadioWhat": "The radio picks the region by itself, also while Stafett is closed.",
   "regionRadioCannot": "This radio cannot pick a region by itself.",
-  "askRadios": "Ask the radios now",
+  "askRadios": "Ask the relays now",
   "askedRadios": "Asked. Answers come within a minute.",
   "askRefused": "The radio said no. Try again in a minute.",
   "askNoRadio": "The radio is not connected.",
@@ -1119,7 +1119,7 @@
   "publicKeyWhat": "It is safe to share, and it is how other radios tell yours from the rest.",
   "copyKey": "Copy the address",
   "keyCopied": "Copied.",
-  "rememberedOf": "People and radios your radio remembers: {count} of {room}",
+  "rememberedOf": "People and relays your radio remembers: {count} of {room}",
   "@rememberedOf": {
     "placeholders": {
       "count": {
@@ -1130,7 +1130,7 @@
       }
     }
   },
-  "remembered": "People and radios your radio remembers: {count}",
+  "remembered": "People and relays your radio remembers: {count}",
   "@remembered": {
     "placeholders": {
       "count": {
@@ -1138,7 +1138,7 @@
       }
     }
   },
-  "contactsTidy": "When the list is {percent} % full, Stafett removes the oldest ones you never wrote to. Radios that pass messages on go first.",
+  "contactsTidy": "When the list is {percent} % full, Stafett removes the oldest ones you never wrote to. Relays go first.",
   "@contactsTidy": {
     "placeholders": {
       "percent": {

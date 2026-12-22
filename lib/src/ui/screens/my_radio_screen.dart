@@ -61,7 +61,7 @@ String keyHex(List<int> key) => key.map((b) => b.toRadixString(16).padLeft(2, '0
 /// needs them; the rare things last.
 ///
 /// The order: the name (a tap changes it); whether the radio is connected, in the status line's
-/// words; how many radios nearby pass messages on; a radio set for another area, only when it is;
+/// words; how many relays nearby pass messages on; a radio set for another area, only when it is;
 /// the switch for staying connected in the background; notifications, only when they are off;
 /// "Use another radio".
 ///
@@ -157,7 +157,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
   String? _nameProblem;
   String? _settingsProblem;
 
-  /// "Ask the radios now": what the last tap gave, and the 60 seconds the button rests after it.
+  /// "Ask the relays now": what the last tap gave, and the 60 seconds the button rests after it.
   String? _askNote;
   bool _askResting = false;
   Timer? _askRest;

@@ -662,7 +662,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('May not have arrived'));
       await tester.pump();
-      expect(find.text('No other radio was heard passing the message on. There may be none in reach.'), findsOneWidget);
+      expect(find.text('No relay was heard passing the message on. There may be none in reach.'), findsOneWidget);
     });
   });
 
@@ -1861,13 +1861,14 @@ void main() {
     testWidgets('the sheet lists the radios the message passed by name, in order, between its sender and this radio', (tester) async {
       await passedThree(tester);
       expect(find.byKey(const Key('way-steps')), findsOneWidget);
+      expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'The relays it passed, in order'), findsOneWidget);
       final order = [
         'From $lake',
         mast,
         'One of these',
         'SE-XXX-Harbour-5A77',
         'SE-XXX-Ridge-5A01',
-        'A radio yours has not heard of',
+        'A relay your radio has not heard of',
         'To your radio',
       ];
       final tops = [for (final words in order) tester.getTopLeft(find.text(words)).dy];
@@ -1875,7 +1876,7 @@ void main() {
       expect(find.text(tall), findsNothing, reason: 'a person\'s radio passes nothing on');
       // Names only: the codes, the positions and the distances are under "Advanced", closed.
       expect(find.byKey(const Key('way-codes')), findsNothing);
-      for (final code in ['Radio 1', '78', '0E', '57.0000', 'km']) {
+      for (final code in ['Relay 1', '78', '0E', '57.0000', 'km']) {
         expect(find.textContaining(code, findRichText: true), findsNothing, reason: code);
       }
       expect(find.text('Advanced'), findsOneWidget);
@@ -1888,12 +1889,12 @@ void main() {
       final codes = find.byKey(const Key('way-codes'));
       expect(codes, findsOneWidget);
       String all() => tester.widgetList<RichText>(find.descendant(of: codes, matching: find.byType(RichText))).map((t) => t.text.toPlainText()).join('\n');
-      expect(all(), contains('Radio 1  78'));
-      expect(all(), contains('Radio 2: One of these  5A'), reason: 'the byte fits two radios, and both are named');
-      expect(all(), contains('Radio 3  0E'), reason: 'the bytes are all that is certain of a radio with no name');
+      expect(all(), contains('Relay 1  78'));
+      expect(all(), contains('Relay 2: One of these  5A'), reason: 'the byte fits two radios, and both are named');
+      expect(all(), contains('Relay 3  0E'), reason: 'the bytes are all that is certain of a radio with no name');
       expect(all(), contains('57.0000, 14.0000'), reason: 'where the first radio says it is');
-      expect(all(), contains('57.0000, 14.5000 · 30.3 km from the radio before'));
-      expect(all(), contains('55.0000, 14.0000 · 222.4 km from the radio before'), reason: 'the distance tells the two apart');
+      expect(all(), contains('57.0000, 14.5000 · 30.3 km from the one before'));
+      expect(all(), contains('55.0000, 14.0000 · 222.4 km from the one before'), reason: 'the distance tells the two apart');
       expect(tester.getTopLeft(codes).dy, greaterThan(tester.getTopLeft(find.byKey(const Key('way-advanced'))).dy), reason: 'under the fold');
       await tester.tap(find.byKey(const Key('way-advanced')));
       await tester.pumpAndSettle();
@@ -1916,7 +1917,7 @@ void main() {
       await openChat(tester, scene, '#vandring');
       await openWay(tester, 'Over one radio');
       expect(find.text('MeshCore-1A2B'), findsOneWidget);
-      expect(find.textContaining('Radio 1A2B'), findsNothing);
+      expect(find.textContaining('Relay 1A2B'), findsNothing);
     });
 
     testWidgets('a message whose path the radio did not report has no list, only the sentence', (tester) async {
@@ -2031,11 +2032,11 @@ void main() {
         Contact.parse(Uint8List.fromList(contactFrame(seed: 1, name: hill, pathLength: pathLength, path: List.filled(pathLength == 0xFF ? 0 : pathLength, 7))));
 
     test('one that came in: the radios that passed it on, a learned way, or not kept', () {
-      expect(wayWords(message(path: 0), channel: true), ["It came straight from the sender's radio to yours. No other radio passed it on."]);
-      expect(wayWords(message(path: 1), channel: true), ['1 radio passed it on before it reached yours.']);
-      expect(wayWords(message(path: 3), channel: true), ['3 radios passed it on before it reached yours.']);
-      expect(wayWords(message(path: 0x42), channel: true), ['2 radios passed it on before it reached yours.'], reason: 'two bytes for each radio: still two radios');
-      expect(wayWords(message(path: 0xFF), channel: false), ['It came from radio to radio along a way the radios had learned.']);
+      expect(wayWords(message(path: 0), channel: true), ["It came straight from the sender's radio to yours. No relay passed it on."]);
+      expect(wayWords(message(path: 1), channel: true), ['1 relay passed it on before it reached yours.']);
+      expect(wayWords(message(path: 3), channel: true), ['3 relays passed it on before it reached yours.']);
+      expect(wayWords(message(path: 0x42), channel: true), ['2 relays passed it on before it reached yours.'], reason: 'two bytes for each radio: still two radios');
+      expect(wayWords(message(path: 0xFF), channel: false), ['It came from relay to relay along a way they had learned.']);
       expect(wayWords(message(), channel: false), ['Stafett did not keep how this message came.']);
       expect(wayWords(message(path: 3), channel: false, contact: hillVia(2)), hasLength(1), reason: 'the way out is said under your own messages only');
     });
@@ -2043,11 +2044,11 @@ void main() {
     test('one of yours in a group: how far it got', () {
       List<String> said(DeliveryState state, {int attempts = 1}) => wayWords(message(outgoing: true, state: state, attempts: attempts), channel: true);
       expect(said(DeliveryState.sending), ['Your radio is sending it.']);
-      expect(said(DeliveryState.sent), ['Your radio has sent it. So far no other radio was heard passing it on.']);
-      expect(said(DeliveryState.repeated), ['Another radio nearby was heard passing it on. That does not say who has got it.']);
+      expect(said(DeliveryState.sent), ['Your radio has sent it. So far no relay was heard passing it on.']);
+      expect(said(DeliveryState.repeated), ['A relay nearby was heard passing it on. That does not say who has got it.']);
       expect(said(DeliveryState.repeated, attempts: 2), hasLength(2));
       expect(said(DeliveryState.repeated, attempts: 2).last, 'Your radio sent it twice.');
-      expect(said(DeliveryState.notConfirmed, attempts: 2), ['The message went out twice and no other radio was heard passing it on. There may be none in reach.']);
+      expect(said(DeliveryState.notConfirmed, attempts: 2), ['The message went out twice and no relay was heard passing it on. There may be none in reach.']);
       expect(said(DeliveryState.failed), ['Your radio did not send the message. Check that it is connected.']);
     });
 
@@ -2055,14 +2056,14 @@ void main() {
       List<String> said(DeliveryState state, Contact? contact) => wayWords(message(outgoing: true, state: state), channel: false, contact: contact);
       expect(said(DeliveryState.sent, hillVia(0xFF)), [
         'Your radio has sent it. The other radio has not answered so far.',
-        'Your radio knows no set way there, so it asks every radio nearby to pass the message on.',
+        'Your radio knows no set way there, so it asks every relay nearby to pass the message on.',
       ]);
       expect(said(DeliveryState.delivered, hillVia(0)), [
         "The other person's radio answered: it has the message.",
-        'Your radio reaches the other radio straight, with no radio between them.',
+        'Your radio reaches the other radio straight, with no relay between them.',
       ]);
-      expect(said(DeliveryState.delivered, hillVia(1)).last, 'The way there goes through 1 other radio.');
-      expect(said(DeliveryState.delivered, hillVia(3)).last, 'The way there goes through 3 other radios.');
+      expect(said(DeliveryState.delivered, hillVia(1)).last, 'The way there goes through 1 relay.');
+      expect(said(DeliveryState.delivered, hillVia(3)).last, 'The way there goes through 3 relays.');
       expect(said(DeliveryState.delivered, null), hasLength(1), reason: 'a person the radio no longer holds: no way is known or said');
       expect(said(DeliveryState.failed, hillVia(3)), hasLength(1), reason: 'it never left: no way to speak of');
     });
@@ -2102,7 +2103,7 @@ void main() {
       await tester.tap(way);
       await tester.pump();
       expect(tester.widget<Text>(find.byKey(const Key('way-title'))).data, 'How this message travelled');
-      expect(tester.widget<Text>(find.byKey(const Key('way-0'))).data, '3 radios passed it on before it reached yours.');
+      expect(tester.widget<Text>(find.byKey(const Key('way-0'))).data, '3 relays passed it on before it reached yours.');
       expect(find.byKey(const Key('copy-text')), findsNothing, reason: 'the long-press sheet has closed');
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
@@ -2120,7 +2121,7 @@ void main() {
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
       await openWay(tester, 'Are you there?');
-      expect(tester.widget<Text>(find.byKey(const Key('way-0'))).data, 'It came from radio to radio along a way the radios had learned.');
+      expect(tester.widget<Text>(find.byKey(const Key('way-0'))).data, 'It came from relay to relay along a way they had learned.');
     });
 
     testWidgets('a tap on a sender\'s picture offers the person, not the message: no way, no copy', (tester) async {

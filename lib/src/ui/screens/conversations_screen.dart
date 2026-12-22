@@ -79,7 +79,7 @@ List<ConversationRow> rowsNamed(List<ConversationRow> rows, String typed) {
 /// and [onOpenRadio] opens "Settings"; while either is null, nothing offers it.
 ///
 /// A person who has chats always sees them. The header is the app's name and under it one short
-/// line that never wraps: "Connected · 3 radios nearby", "Radio out of reach". The sentence that
+/// line that never wraps: "Connected · 3 relays nearby", "Radio out of reach". The sentence that
 /// explains a state is on "Settings", which a tap on the header opens. Only an app with no radio
 /// and no chat shows the welcome instead of the list.
 ///
@@ -99,7 +99,7 @@ List<ConversationRow> rowsNamed(List<ConversationRow> rows, String typed) {
 /// to connect a radio when none is chosen; what to do about a radio that is away, with "Search for
 /// radios"; the offer to send the report an earlier run kept, which either answer takes away for
 /// good; and, when the radio is connected and has heard no other radio for [NothingHeard.after],
-/// one sentence that says so, with "See where radios are" when the phone's country has a [mapLink]
+/// one sentence that says so, with "See where relays are" when the phone's country has a [mapLink]
 /// and there is an [outside] to open it. The second and the last can be closed.
 class ConversationsScreen extends StatefulWidget {
   const ConversationsScreen({

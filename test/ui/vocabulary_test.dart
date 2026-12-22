@@ -98,8 +98,8 @@ void main() {
   });
 
   test('no sentence anywhere has a radio person\'s word, or a second word for the same thing', () {
-    // The radio is "radio", a channel is a "group", a repeater is a "radio nearby that passes
-    // messages on", a contact is a "person", and what the person does to a radio is "connect".
+    // The radio is "radio", a channel is a "group", a repeater is a "relay", a contact is a
+    // "person", and what the person does to a radio is "connect".
     const never = [
       'repeater', 'preset', 'flood', 'advert', 'scope', 'mesh', 'node', 'companion', 'contact', 'channel',
       'pair', 'device', 'android', 'bond', 'gatt', 'lora', 'packet', 'peer',
@@ -113,6 +113,22 @@ void main() {
         }
       }
     }
+  });
+
+  // A beta tester: "det kanske inte är så bra att blanda begreppen när du även kallar repeaters för
+  // 'nearby radios'" (NEWCOMER-APP-45). A radio is a person's own; what passes messages on is a relay.
+  test('what passes messages on is a relay, never a radio', () {
+    final passing = RegExp(r'(radios|other radio|another radio|no radio|radio nearby)\b[^.]*\bpass');
+    var relays = 0;
+    for (final part in parts) {
+      if (forOwners(part)) continue;
+      for (final sentence in part.sentences) {
+        final said = sentence.toLowerCase();
+        expect(passing.hasMatch(said), isFalse, reason: '"$sentence" (${part.head})');
+        if (said.contains('relay')) relays++;
+      }
+    }
+    expect(relays, greaterThan(20), reason: 'the header, the status, Settings, the ticks and the way of a message say it');
   });
 
   // A group's own region is chosen in its menu (operator 2026-12-19, NEWCOMER-APP-15): that part says

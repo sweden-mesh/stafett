@@ -1,4 +1,4 @@
-/// Where a country's own MeshCore community shows its radios, for "See where radios are".
+/// Where a country's own MeshCore community shows its radios, for "See where relays are".
 ///
 /// A country is here when its community's own site covers the country. The link is the site's
 /// front page. Two sites are written in the country's language and have their English pages under

@@ -76,12 +76,12 @@ void main() {
 
   group('the words', () {
     test('the region in use and why, for every source', () {
-      expect(strings.regionInUse(const ScopeChoice('se-xxx', ScopeSource.learned)), 'In use now: se-xxx, heard from the radios nearby.');
+      expect(strings.regionInUse(const ScopeChoice('se-xxx', ScopeSource.learned)), 'In use now: se-xxx, heard from the relays nearby.');
       expect(strings.regionInUse(const ScopeChoice('se', ScopeSource.country)), 'In use now: se, the usual one in this country.');
-      expect(strings.regionInUse(const ScopeChoice(null, ScopeSource.none)), 'In use now: none. No radio nearby has said one.');
+      expect(strings.regionInUse(const ScopeChoice(null, ScopeSource.none)), 'In use now: none. No relay nearby has said one.');
       expect(strings.regionInUse(const ScopeChoice('se-xxx', ScopeSource.chosen)), 'In use now: se-xxx, chosen by you.');
       expect(strings.regionInUse(const ScopeChoice(null, ScopeSource.chosen)), 'In use now: none, chosen by you.');
-      expect(strings.regionInUse(const ScopeChoice('se-xxx', ScopeSource.radio)), 'The radio decides: se-xxx, heard from the radios nearby.');
+      expect(strings.regionInUse(const ScopeChoice('se-xxx', ScopeSource.radio)), 'The radio decides: se-xxx, heard from the relays nearby.');
       expect(strings.regionInUse(const ScopeChoice(null, ScopeSource.radio)), 'The radio decides. It has not heard a region yet.');
     });
 
@@ -95,22 +95,22 @@ void main() {
     });
 
     test('the radios nearby that pass messages on, in plain words', () {
-      expect(strings.radiosNearby(0), 'Waiting to hear other radios.');
+      expect(strings.radiosNearby(0), 'Waiting to hear a relay.');
       expect(strings.radiosNearby(0), strings.statusConnected(0).substring('Connected. '.length), reason: 'the notification\'s words');
       expect(strings.radiosNearbyWhy(0), 'Until one is heard, your messages reach only the radios close to yours.');
       expect(strings.radiosNearbyWhy(1), 'It carries your messages further than your own radio reaches.');
       expect(strings.radiosNearbyWhy(3), 'They carry your messages further than your own radio reaches.');
       // A sentence, as the notification says it, not a label and a number.
-      expect(strings.radiosNearby(1), '1 radio nearby passes messages on.');
-      expect(strings.radiosNearby(12), '12 radios nearby pass messages on.');
+      expect(strings.radiosNearby(1), '1 relay nearby passes messages on.');
+      expect(strings.radiosNearby(12), '12 relays nearby pass messages on.');
       for (final n in [0, 1, 2, 3, 12, 40]) {
         expect(strings.radiosNearby(n), strings.statusConnected(n).substring('Connected. '.length), reason: 'the notification\'s words, $n');
       }
     });
 
     test('the radio\'s list, with and without a known room', () {
-      expect(strings.contactsOnRadio(41, 350), 'People and radios your radio remembers: 41 of 350');
-      expect(strings.contactsOnRadio(41, 0), 'People and radios your radio remembers: 41');
+      expect(strings.contactsOnRadio(41, 350), 'People and relays your radio remembers: 41 of 350');
+      expect(strings.contactsOnRadio(41, 0), 'People and relays your radio remembers: 41');
       expect(strings.contactsTidy(80), startsWith('When the list is 80 % full, Stafett removes'));
     });
 
@@ -159,7 +159,7 @@ void main() {
       expect(find.descendant(of: find.byKey(const Key('profile')), matching: find.text('IL')), findsOneWidget);
       expect(find.text('The name others see.\nTap to change it.'), findsOneWidget);
       expect(words(tester, 'link'), 'Connected.');
-      expect(words(tester, 'radios-nearby'), 'Waiting to hear other radios.');
+      expect(words(tester, 'radios-nearby'), 'Waiting to hear a relay.');
       expect(words(tester, 'radios-why'), 'Until one is heard, your messages reach only the radios close to yours.');
       expect(find.byKey(const Key('edit-name')), findsOneWidget, reason: 'a pencil says the row can be changed');
       expect(find.text('Search for radios'), findsNothing, reason: 'the radio is here');
@@ -279,10 +279,10 @@ void main() {
       final rig = await openRig(tester, kept: kept);
       await openMyRadio(tester, rig);
       await hearRegion(tester, rig, 'se-xxx', repeater: 1);
-      expect(words(tester, 'radios-nearby'), '1 radio nearby passes messages on.');
+      expect(words(tester, 'radios-nearby'), '1 relay nearby passes messages on.');
       expect(words(tester, 'radios-why'), 'It carries your messages further than your own radio reaches.', reason: 'what the list\'s short line leaves out');
       await hearRegion(tester, rig, 'se-xxx', repeater: 2);
-      expect(words(tester, 'radios-nearby'), '2 radios nearby pass messages on.');
+      expect(words(tester, 'radios-nearby'), '2 relays nearby pass messages on.');
     });
 
     testWidgets('no word of the plain part is a radio person\'s: they are in "Advanced" only, also with it open', (tester) async {
@@ -454,7 +454,7 @@ void main() {
       await hearRegion(tester, rig, 'se-xxx', repeater: 1);
       expect(find.byKey(const Key('area')), findsNothing);
       expect(find.text('Set it for Sweden'), findsNothing);
-      expect(words(tester, 'radios-nearby'), '1 radio nearby passes messages on.');
+      expect(words(tester, 'radios-nearby'), '1 relay nearby passes messages on.');
     });
 
     testWidgets('not the country\'s: the first run\'s words and its one button, which sets them', (tester) async {
@@ -685,7 +685,7 @@ void main() {
       }
       expect(find.byKey(const Key('contacts')), findsOneWidget);
       expect(
-        find.text('In one area, the radios that pass messages on share a name, the region. A message marked with it stays in that area.'),
+        find.text('In one area, the relays share a name, the region. A message marked with it stays in that area.'),
         findsOneWidget,
       );
       expect(find.byKey(const Key('advanced')), findsOneWidget, reason: 'no second corner inside');
@@ -694,14 +694,14 @@ void main() {
       expect(find.text('Show'), findsOneWidget);
     });
 
-    testWidgets('the region in use and why: the country\'s, then heard from the radios nearby', (tester) async {
+    testWidgets('the region in use and why: the country\'s, then heard from the relays nearby', (tester) async {
       final rig = await openRig(tester, kept: kept);
       await openMyRadio(tester, rig);
       await openAdvanced(tester);
       expect(words(tester, 'region-in-use'), 'In use now: se, the usual one in this country.');
       expect(chosenOf(tester), ['region-automatic']);
       await hearRegion(tester, rig, 'se-xxx', repeater: 1);
-      expect(words(tester, 'region-in-use'), 'In use now: se-xxx, heard from the radios nearby.');
+      expect(words(tester, 'region-in-use'), 'In use now: se-xxx, heard from the relays nearby.');
       expect(chosenOf(tester), ['region-automatic']);
       for (final what in [strings.regionAutomaticWhat, strings.regionNoneWhat, strings.regionRadioCannot, strings.regionNamedWhat]) {
         expect(find.text(what), findsOneWidget);
@@ -712,7 +712,7 @@ void main() {
       final rig = await openRig(tester, kept: kept, country: null);
       await openMyRadio(tester, rig);
       await openAdvanced(tester);
-      expect(words(tester, 'region-in-use'), 'In use now: none. No radio nearby has said one.');
+      expect(words(tester, 'region-in-use'), 'In use now: none. No relay nearby has said one.');
     });
 
     testWidgets('"No region" takes the scope off the radio and is remembered', (tester) async {
@@ -811,7 +811,7 @@ void main() {
       await tapKey(tester, 'region-radio');
       expect(rig.sent.where((f) => f[0] == cmdSetScope).last, setScope('<auto>'));
       expect(rig.radio.learning, isTrue);
-      expect(words(tester, 'region-in-use'), 'The radio decides: se, heard from the radios nearby.');
+      expect(words(tester, 'region-in-use'), 'The radio decides: se, heard from the relays nearby.');
       expect(chosenOf(tester), ['region-radio']);
       await tester.runAsync(() => rig.app.settled);
       expect(await rig.store.loadOwnerScope(), const OwnerScope.radioDecides());
@@ -918,16 +918,16 @@ void main() {
         expect(rig.count(cmdSetScope), sets + 1);
         expect(rig.sent.where((f) => f[0] == cmdSetScope).last, setScope('<auto>'));
         expect(words(tester, 'ask-note'), 'Asked. Answers come within a minute.');
-        expect(enabled(tester, 'Ask the radios now'), isFalse);
+        expect(enabled(tester, 'Ask the relays now'), isFalse);
         // The radio hears an answer; the app asks it again 30 seconds after the tap.
         rig.radio.scope = 'se-xxx';
         await tester.runAsync(() async => rig.timers.elapse(const Duration(seconds: 30)));
         await settle(tester);
-        expect(words(tester, 'region-in-use'), 'The radio decides: se-xxx, heard from the radios nearby.');
+        expect(words(tester, 'region-in-use'), 'The radio decides: se-xxx, heard from the relays nearby.');
         await tester.pump(const Duration(seconds: 59));
-        expect(enabled(tester, 'Ask the radios now'), isFalse);
+        expect(enabled(tester, 'Ask the relays now'), isFalse);
         await tester.pump(const Duration(seconds: 1));
-        expect(enabled(tester, 'Ask the radios now'), isTrue);
+        expect(enabled(tester, 'Ask the relays now'), isTrue);
         expect(rig.count(cmdSetScope), sets + 1, reason: 'nothing more is sent');
       });
 
@@ -965,9 +965,9 @@ void main() {
       rig.radio.rest.contacts = [contactFrame(seed: 1, name: hill), contactFrame(seed: 40, name: lake)];
       await openMyRadio(tester, rig);
       await openAdvanced(tester);
-      expect(words(tester, 'contacts'), 'People and radios your radio remembers: 2 of 350');
+      expect(words(tester, 'contacts'), 'People and relays your radio remembers: 2 of 350');
       expect(
-        find.text('When the list is 80 % full, Stafett removes the oldest ones you never wrote to. Radios that pass messages on go first.'),
+        find.text('When the list is 80 % full, Stafett removes the oldest ones you never wrote to. Relays go first.'),
         findsOneWidget,
       );
       expect(find.textContaining('epeater'), findsNWidgets(2), reason: 'in "Advanced" only the switch for the Repeaters tab says it');
@@ -1061,7 +1061,7 @@ void main() {
         await toTop(tester, find.byKey(const Key('advanced')));
         await tester.tap(find.byKey(const Key('ask-radios')));
         await settle(tester);
-        expect(enabled(tester, 'Ask the radios now'), isFalse);
+        expect(enabled(tester, 'Ask the relays now'), isFalse);
         // The button's colour turns to the resting one over a moment.
         await tester.pump(const Duration(seconds: 1));
         await golden(tester, 'advanced_asked');
