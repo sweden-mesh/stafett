@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zxing2/qrcode.dart';
 import 'package:stafett/src/app/android_version.dart';
+import 'package:stafett/src/app/app_state.dart';
 import 'package:stafett/src/link/link.dart';
 import 'package:stafett/src/radio/channel_list.dart';
 import 'package:stafett/src/radio/contact.dart';
@@ -1675,28 +1676,24 @@ void main() {
       expect(scene.bench.app.contacts.people.map((p) => p.name), contains(hill), reason: 'the person is still in the radio\'s list');
     });
 
-    testWidgets('deleting a group says that the group stays on the radio and that a new message brings the chat back, and both are true', (tester) async {
+    testWidgets('deleting a group says that it leaves this phone and the radios, and asks for it (NEWCOMER-APP-55)', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await threeSenders(scene);
       await openChat(tester, scene, '#vandring');
-      final sent = scene.bench.link.sent.length;
       await pick(tester, 'Delete chat');
       expect(
         tester.widget<Text>(find.byKey(const Key('delete-what'))).data,
-        'The chat and its messages are removed from this phone only. The group stays on your radio, and a new message in it brings the chat back.',
+        'The chat and its messages are removed from this phone and from your radio. Your other radios lose the group the next time they connect. You can add it again under Add a group.',
       );
       await tester.tap(find.byKey(const Key('delete-yes')));
-      await really(tester, pumpEventQueue);
-      await tester.pumpAndSettle();
+      for (var i = 0; i < 2; i++) {
+        await really(tester, pumpEventQueue);
+        await tester.pumpAndSettle();
+      }
       expect(find.byType(ConversationsScreen), findsOneWidget);
       expect(find.text('#vandring'), findsNothing);
-      expect(scene.bench.link.sent, hasLength(sent));
-      expect(scene.bench.app.channels.inUse.map((slot) => slot.name), contains('#vandring'));
-      await really(tester, () => scene.bench.receive(channelMessageFrame(channel: 2, text: '$lake: Anyone still up there?', time: 1700009000)));
-      await tester.pumpAndSettle();
-      expect(find.text('#vandring'), findsOneWidget);
-      expect(find.text('$lake: Anyone still up there?'), findsOneWidget);
-      expect((await scene.store.messages(trailId)).map((m) => m.text), ['Anyone still up there?'], reason: 'the old messages stay gone');
+      // The radio's part is AppState's (app_state_test): here, that it was asked for.
+      expect(await really(tester, () => scene.store.setting(AppState.deletedGroupsKey)), trailId.value);
     });
 
     testWidgets('a long press on a row in the list offers the same: "Mute" for a time chosen, then "Unmute", for that chat only, and nothing is sent', (tester) async {
@@ -1757,6 +1754,21 @@ void main() {
       expect(rowOf(hill), findsOneWidget, reason: 'the radio knows her still: All lists her, with no chat (NEWCOMER-APP-49)');
       expect(find.text(lake), findsOneWidget, reason: 'the other chat is as it was');
       expect(scene.bench.link.sent, hasLength(sent), reason: 'nothing is said to the radio');
+    });
+
+    testWidgets('"Delete chat" on a group\'s row has it leave the radios too (NEWCOMER-APP-55)', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.heardOnChannel(trailSlot, '$hill: Trail is clear');
+      await show(tester, scene.bench.app, people: false);
+      await tester.longPress(rowOf('#vandring'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('row-delete')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('delete-yes')));
+      await really(tester, pumpEventQueue);
+      await tester.pumpAndSettle();
+      expect(await scene.store.conversation(trailId), isNull);
+      expect(await really(tester, () => scene.store.setting(AppState.deletedGroupsKey)), trailId.value);
     });
   });
 

@@ -284,7 +284,7 @@ void main() {
       expect(b.link.sent, hasLength(sent));
     });
 
-    test('deleting takes the chat and its messages off the phone, sends nothing, and leaves a group on the radio', () async {
+    test('deleting takes the chat and its messages off the phone, and a group off the radio (NEWCOMER-APP-55)', () async {
       final b = await bench();
       final chat = Chat(b.app, pratId);
       await chat.open();
@@ -296,8 +296,8 @@ void main() {
       await b.settle();
       expect(await b.app.store.conversation(pratId), isNull);
       expect(await b.texts(pratId), isEmpty);
-      expect(b.link.sent, hasLength(sent), reason: 'nothing is said to the radio');
-      expect(b.app.channels.inUse.map((slot) => slot.name), contains('#prat'), reason: 'the group itself stays on the radio');
+      expect(b.link.sent.skip(sent).where((f) => f[0] == cmdSetChannel), hasLength(1), reason: 'its place on the radio is emptied');
+      expect(b.app.channels.inUse.map((slot) => slot.name), isNot(contains('#prat')));
       expect(b.app.attention.onScreen, isNull, reason: 'it is no longer the chat on the screen');
       expect(await chat.delete(), isFalse, reason: 'gone already');
     });

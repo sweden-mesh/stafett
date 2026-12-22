@@ -34,7 +34,9 @@ enum GroupLeft { archived, deleted }
 /// - the notes are kept on this phone only ([GroupNotes]), saved at every change, and never sent;
 /// - "Archive" takes the group out of the Groups list until a new message comes in it, and "Delete
 ///   chat" asks first ([askDeleteChat]). Either closes the page with a [GroupLeft], and the chat does
-///   the rest. Neither says anything to the radio: the group stays on it.
+///   the rest: an archived group stays on the radio and is not put on other radios, a deleted one
+///   leaves the radios too (`AppState.forgetGroup`);
+/// - a private group says that it stays on this radio only (NEWCOMER-APP-55).
 class GroupScreen extends StatefulWidget {
   const GroupScreen({super.key, required this.app, required this.id, required this.name, this.invitation, this.now = DateTime.now});
 
@@ -148,6 +150,9 @@ class _GroupScreenState extends State<GroupScreen> {
                         child: Text(widget.name, key: const Key('group-name'), style: StafettType.title.copyWith(color: colors.ink)),
                       ),
                       if (invitation == null) Text(strings.groupOpenWhat, key: const Key('group-open'), style: muted),
+                      // The phone copies a group to its other radios from its name; a private
+                      // group's secret is never kept, so it cannot be (NEWCOMER-APP-55).
+                      if (invitation != null) Text(strings.groupOneRadio, key: const Key('group-one-radio'), style: muted),
                     ],
                   ),
                 ),

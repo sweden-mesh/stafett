@@ -146,6 +146,15 @@ class ChannelList {
 
   static final RegExp _hashtag = RegExp(r'^#[a-z0-9]+(-[a-z0-9]+)*$');
 
+  /// The [ChannelSlot.id] that the hashtag channel [typed] has in any slot, worked out from its name
+  /// alone, as [joinHashtag] works out its secret. Null when [typed] is no hashtag name.
+  static String? hashtagId(String typed) {
+    final name = hashtagName(typed);
+    return name == null ? null : sha256.convert(_hashtagSecret(name)).toString().substring(0, 16);
+  }
+
+  static Uint8List _hashtagSecret(String name) => Uint8List.fromList(sha256.convert(utf8.encode(name)).bytes.sublist(0, 16));
+
   /// Puts the hashtag channel [typed] in the first empty slot (command 32: the slot, the name in 32
   /// bytes, the secret in 16) and gives the slot. A hashtag channel's secret is the first 16 bytes
   /// of the SHA-256 of its name, `#` included, so anyone who knows the name can read it. The secret
@@ -157,7 +166,7 @@ class ChannelList {
   Future<ChannelSlot> joinHashtag(String typed) async {
     final name = hashtagName(typed);
     if (name == null) throw ArgumentError.value(typed, 'typed', 'not a hashtag channel name');
-    return _join(name, Uint8List.fromList(sha256.convert(utf8.encode(name)).bytes.sublist(0, 16)));
+    return _join(name, _hashtagSecret(name));
   }
 
   /// Joins a private group from its name and key, in a free slot. One the radio already has (the
@@ -181,6 +190,20 @@ class ChannelList {
     _slots = List.unmodifiable([..._slots]..[free] = set);
     _changed.add(null);
     return set;
+  }
+
+  /// Empties the slot that holds [channel] (command 32 with no name and a secret of zeros, which is
+  /// how a slot reads when empty) and reads the slot back. Nothing is sent when no slot holds it.
+  /// Throws a [RadioException] when the radio fails; [slots] is then as it was.
+  Future<void> leave(ChannelSlot channel) async {
+    if (!session.isStarted) throw const RadioNotStarted();
+    final at = _slots.indexWhere((slot) => !slot.isEmpty && slot.id == channel.id);
+    if (at < 0) return;
+    final index = _slots[at].index;
+    await session.request(buildSetChannelFrame(index, '', Uint8List(16)), expect: const {respCodeOk});
+    final read = ChannelSlot.parse(await session.request(buildGetChannelFrame(index), expect: const {respCodeChannelInfo}));
+    _slots = List.unmodifiable([..._slots]..[at] = read);
+    _changed.add(null);
   }
 
   Future<void> dispose() => _changed.close();

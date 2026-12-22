@@ -1,0 +1,316 @@
+lib/src/app/app_state.dart
+----
+      if (group.archived || !copiesGroup(group.id, group.title)) continue;
+----
+      if (!copiesGroup(group.id, group.title)) continue;
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+      if (group.archived || !copiesGroup(group.id, group.title)) continue;
+----
+      if (group.archived) continue;
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    _withoutRoom = List.unmodifiable(withoutRoom);
+    _tell();
+----
+    _withoutRoom = List.unmodifiable(withoutRoom);
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+      other.heldByYou == heldByYou &&
+      other.groupsWithoutRoom.join('\n') == groupsWithoutRoom.join('\n');
+----
+      other.heldByYou == heldByYou;
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+        groupsWithoutRoom: _withoutRoom,
+
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+          streams: [app.statuses],
+----
+          streams: const [],
+----
+test/ui/screens_test.dart
+====
+lib/src/app/app_state.dart
+----
+        withoutRoom.add(ChannelList.hashtagName(group.title)!);
+----
+        // no room: said nowhere
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+  static bool copiesGroup(ConversationId id, String title) => id.isChannel && 'c:${ChannelList.hashtagId(title)}' == id.value;
+----
+  static bool copiesGroup(ConversationId id, String title) => id.isChannel && title.startsWith('#');
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+  static bool copiesGroup(ConversationId id, String title) => id.isChannel && 'c:${ChannelList.hashtagId(title)}' == id.value;
+----
+  static bool copiesGroup(ConversationId id, String title) => 'c:${ChannelList.hashtagId(title)}' == id.value || !id.isChannel;
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+  bool lists(ConversationId id, String title) => !id.isChannel || (_radioGroups?.contains(id) ?? true) || copiesGroup(id, title);
+----
+  bool lists(ConversationId id, String title) => !id.isChannel || (_radioGroups?.contains(id) ?? true);
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+      if (_deletedGroups.contains(id) && !keptIds.contains(id)) await channels.leave(slot);
+----
+      if (_deletedGroups.contains(id)) await channels.leave(slot);
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+      if (_deletedGroups.contains(id) && !keptIds.contains(id)) await channels.leave(slot);
+----
+      if (!keptIds.contains(id)) await channels.leave(slot);
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    if (_deletedGroups.any(keptIds.contains)) await _keepDeleted(_deletedGroups.difference(keptIds));
+----
+    // a deleted group stays deleted
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+      if (!kept.contains(id) && !_deletedGroups.contains(id)) await store.keepConversation(id, title: slot.name);
+----
+      if (!kept.contains(id)) await store.keepConversation(id, title: slot.name);
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    app._deletedGroups = {for (final id in (deleted ?? '').split(' ')) if (id.isNotEmpty) ConversationId.parse(id)};
+----
+    app._deletedGroups = {};
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    if (!id.isChannel) return;
+    await _inCopy(() => _keepDeleted({..._deletedGroups, id}));
+----
+    await _inCopy(() => _keepDeleted({..._deletedGroups, id}));
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    await _inCopy(() => _keepDeleted({..._deletedGroups, id}));
+----
+    await _inCopy(() async {});
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+      await _quietly(_askLou);
+      await copyGroups();
+----
+      await _quietly(_askLou);
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+      if (session.isStarted) await _quietly(_copyGroups);
+----
+      // copied at the next start only
+----
+test/app/app_state_test.dart
+====
+lib/src/radio/channel_list.dart
+----
+    await session.request(buildSetChannelFrame(index, '', Uint8List(16)), expect: const {respCodeOk});
+----
+    await session.request(buildSetChannelFrame(index, '-', Uint8List(16)), expect: const {respCodeOk});
+----
+test/app/app_state_test.dart
+====
+lib/src/radio/channel_list.dart
+----
+    _slots = List.unmodifiable([..._slots]..[at] = read);
+    _changed.add(null);
+  }
+
+  Future<void> dispose()
+----
+    _slots = List.unmodifiable([..._slots]..[at] = read);
+  }
+
+  Future<void> dispose()
+----
+test/app/app_state_test.dart
+====
+lib/src/radio/channel_list.dart
+----
+    return name == null ? null : sha256.convert(_hashtagSecret(name)).toString().substring(0, 16);
+----
+    return name == null ? null : sha256.convert(utf8.encode(name)).toString().substring(0, 16);
+----
+test/app/app_state_test.dart
+====
+lib/src/app/chat.dart
+----
+    unawaited(app.forgetGroup(id));
+----
+    // nothing more
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+                unawaited(widget.app.forgetGroup(id));
+----
+                // nothing more
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+      noRoom: withoutRoom.isNotEmpty,
+----
+      noRoom: false,
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+    if (withoutRoom.isEmpty) _hidden.remove(HeaderBand.noRoom);
+----
+    // a hidden band stays hidden
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+          onHide: () => hide(HeaderBand.noRoom),
+----
+          onHide: () {},
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+          await app.store.setArchived(conversation.id, archived: true);
+----
+          await app.store.setArchived(conversation.id, archived: false);
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+      await app.copyGroups();
+    }
+----
+    }
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/status_line.dart
+----
+  if (noRoom && !hidden.contains(HeaderBand.noRoom)) return HeaderBand.noRoom;
+----
+  if (noRoom) return HeaderBand.noRoom;
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/group_screen.dart
+----
+                      if (invitation != null) Text(strings.groupOneRadio, key: const Key('group-one-radio'), style: muted),
+----
+                      Text(strings.groupOneRadio, key: const Key('group-one-radio'), style: muted),
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/screens/new_chat_screen.dart
+----
+    unawaited(_app.copyGroups());
+----
+    // copied at the next start only
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+    return 'No room on your radio for $groups.';
+----
+    return 'No room for $groups.';
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+  String get noRoomAsk => 'Groups that did not fit';
+----
+  String get noRoomAsk => 'Groups that do not fit';
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      'Your radio has room for no more groups. Archive the ones you do not need on this radio, or delete a group you no longer read to make room.';
+----
+      'Your radio is full. Archive the ones you do not need on this radio, or delete a group you no longer read to make room.';
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      'The chat and its messages are removed from this phone and from your radio. Your other radios lose the group the next time they connect. You can add it again under Add a group.';
+----
+      'The chat and its messages are removed from this phone only. The group stays on your radio, and a new message in it brings the chat back.';
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      'A private group stays on this radio only. Groups anyone can join by name are added to every radio you connect.';
+----
+      'A private group stays on this radio.';
+----
+test/ui/group_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      'The group leaves the list until a new message comes in it. It stays on this radio and is not added to your other radios. Archived groups are also under Add a group.';
+----
+      'The group leaves the list until a new message comes in it, and stays on your radio. Archived groups are also under Add a group.';
+----
+test/ui/group_screen_test.dart

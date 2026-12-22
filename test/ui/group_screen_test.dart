@@ -1,7 +1,10 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/app/app_state.dart';
 import 'package:stafett/src/radio/channel_list.dart';
 import 'package:stafett/src/store/chat_store.dart';
 import 'package:stafett/src/store/group_notes.dart';
@@ -16,7 +19,7 @@ import 'package:stafett/src/ui/widgets/group_region_sheet.dart';
 import '../radio/support.dart';
 import 'chat_screen_test.dart' show openChat, rowOf, threeSenders, trailId;
 import 'person_screen_test.dart' show clipboard;
-import 'screens_test.dart' show newChatButton, really;
+import 'screens_test.dart' show newChatButton, really, show;
 import 'support.dart';
 
 /// An invented key: no real group's.
@@ -211,6 +214,7 @@ void main() {
       expect(wordsOf(tester, 'group-share-name'), 'Tell them the group\'s name: #vandring');
       expect(find.byKey(const Key('group-page-code')), findsNothing);
       expect(find.byKey(const Key('group-link-copy')), findsNothing);
+      expect(find.byKey(const Key('group-one-radio')), findsNothing, reason: 'a group by name goes to every radio');
     });
 
     testWidgets('a private group: its QR code, and its link to copy', (tester) async {
@@ -223,6 +227,15 @@ void main() {
       expect(wordsOf(tester, 'group-link-copied'), 'Copied.');
       await tapOn(tester, 'group-page-code');
       expect(tester.widget<GroupCodeScreen>(find.byType(GroupCodeScreen)).group.link, copied.single);
+    });
+
+    testWidgets('a private group says it stays on this radio (NEWCOMER-APP-55)', (tester) async {
+      final scene = await withFamily(tester);
+      await openPage(tester, scene, 'Family');
+      expect(
+        wordsOf(tester, 'group-one-radio'),
+        'A private group stays on this radio only. Groups anyone can join by name are added to every radio you connect.',
+      );
     });
   });
 
@@ -271,6 +284,29 @@ void main() {
       expect(rowOf('#vandring'), findsOneWidget);
     });
 
+    testWidgets('a group by name brought back from the archive is put on the radio again (NEWCOMER-APP-55)', (tester) async {
+      final testSlot = ChannelSlot.parse(Uint8List.fromList(channelFrame(1, '#test', secret: sha256.convert(utf8.encode('#test')).bytes.sublist(0, 16))));
+      final testId = ConversationId.channel(testSlot);
+      final scene = await really(tester, () async {
+        final scene = await Scene.open(connect: false, radio: meshRadio()..slots = {0: channelFrame(0, 'Public', secret: publicSecret)});
+        await scene.store.keepConversation(testId, title: '#test');
+        await scene.store.setArchived(testId, archived: true);
+        await scene.bench.app.connect();
+        await scene.bench.settle();
+        return scene;
+      });
+      expect(scene.bench.app.channels.inUse.map((slot) => slot.name), ['Public'], reason: 'an archived group is not put on a radio');
+      await show(tester, scene.bench.app, people: false);
+      await tester.tap(newChatButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('archived-$testId')));
+      for (var i = 0; i < 4; i++) {
+        await really(tester, pumpEventQueue);
+        await tester.pumpAndSettle();
+      }
+      expect(scene.bench.app.channels.inUse.map((slot) => slot.name), ['Public', '#test']);
+    });
+
     testWidgets('archiving the only group leaves the Groups list empty, and its "Open" brings the group back', (tester) async {
       final scene = await really(tester, () => Scene.open(radio: meshRadio()..slots = {2: channelFrame(2, '#vandring', secret: trailSecret)}));
       await threeSenders(scene);
@@ -283,13 +319,16 @@ void main() {
       expect((await scene.store.conversation(trailId))!.archived, isFalse);
     });
 
-    testWidgets('"Delete chat" asks first; "Cancel" keeps it, yes deletes it and leaves the group on the radio', (tester) async {
+    testWidgets('"Delete chat" asks first; "Cancel" keeps it, yes deletes it, from the radio too (NEWCOMER-APP-55)', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await threeSenders(scene);
       await openPage(tester, scene, '#vandring');
-      final sent = scene.bench.link.sent.length;
       await tapOn(tester, 'group-delete');
       expect(find.text('Delete this chat?'), findsOneWidget);
+      expect(
+        wordsOf(tester, 'delete-what'),
+        'The chat and its messages are removed from this phone and from your radio. Your other radios lose the group the next time they connect. You can add it again under Add a group.',
+      );
       await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
       await tester.pumpAndSettle();
       expect(find.byType(GroupScreen), findsOneWidget);
@@ -299,8 +338,10 @@ void main() {
       expect(find.byType(ConversationsScreen), findsOneWidget);
       expect(find.byType(ChatScreen), findsNothing);
       expect(await scene.store.conversation(trailId), isNull);
-      expect(scene.bench.link.sent, hasLength(sent));
-      expect(scene.bench.app.channels.inUse.map((slot) => slot.name), contains('#vandring'));
+      // The radio's part is AppState's (app_state_test): here, that it was asked for.
+      await really(tester, pumpEventQueue);
+      await tester.pumpAndSettle();
+      expect(await really(tester, () => scene.store.setting(AppState.deletedGroupsKey)), trailId.value);
     });
   });
 

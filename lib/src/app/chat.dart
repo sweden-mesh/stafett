@@ -169,10 +169,13 @@ class Chat {
   Future<void> setMuted(bool muted) => app.store.setMuted(id, muted: muted);
 
   /// "Delete chat": the conversation and its messages go from this phone, and it is no longer the
-  /// one on the screen. Nothing is sent. False when it was gone already.
+  /// one on the screen. A group goes from the radios too ([AppState.forgetGroup]); for a person
+  /// nothing is sent. False when it was gone already.
   Future<bool> delete() async {
     await close();
-    return app.store.deleteChat(id);
+    final deleted = await app.store.deleteChat(id);
+    unawaited(app.forgetGroup(id));
+    return deleted;
   }
 
   /// The conversation's screen was opened. It is read at once when it is on the screen.

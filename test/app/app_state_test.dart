@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/app/app_state.dart';
 import 'package:stafett/src/app/secrets.dart';
@@ -489,18 +491,18 @@ void main() {
       final b = await bench(store: store, connect: false);
       await store.addIncoming(pratId, IncomingMessage.parse(Uint8List.fromList(channelMessageFrame(channel: 2, text: 'Bo: hej'))), title: '#prat');
       expect(b.app.radioGroups, isNull);
-      expect(b.app.lists(pratId), isTrue, reason: 'no radio has said what it has');
+      expect(b.app.lists(pratId, '#prat'), isTrue, reason: 'no radio has said what it has');
       await b.app.connect();
       await b.settle();
       expect(b.app.radioGroups, {publicId, pratId});
       await switchTo(b, onlyPublic());
       expect(b.app.radioGroups, {publicId});
-      expect(b.app.lists(pratId), isFalse);
-      expect(b.app.lists(publicId), isTrue);
-      expect(b.app.lists(adaId), isTrue, reason: 'people are not groups');
+      expect(b.app.lists(pratId, '#prat'), isFalse);
+      expect(b.app.lists(publicId, 'Public'), isTrue);
+      expect(b.app.lists(adaId, 'Ada'), isTrue, reason: 'people are not groups');
       expect(await b.texts(pratId), ['hej'], reason: "the other radio's group is kept");
       await switchTo(b, b.radio);
-      expect(b.app.lists(pratId), isTrue);
+      expect(b.app.lists(pratId, '#prat'), isTrue);
       expect(await b.texts(pratId), ['hej']);
     });
 
@@ -511,10 +513,10 @@ void main() {
       await b.app.dispose();
       final again = await bench(store: store, connect: false);
       expect(again.app.radioGroups, {publicId});
-      expect(again.app.lists(pratId), isFalse);
+      expect(again.app.lists(pratId, '#prat'), isFalse);
       await again.app.connect();
       await again.settle();
-      expect(again.app.lists(pratId), isTrue);
+      expect(again.app.lists(pratId, '#prat'), isTrue);
       expect((await store.setting(AppState.radioGroupsKey))!.split(' ').toSet(), {publicId.value, pratId.value});
     });
 
@@ -525,7 +527,182 @@ void main() {
       expect(await store.setting(AppState.radioGroupsKey), '');
       await b.app.dispose();
       final again = await bench(store: store, connect: false);
-      expect(again.app.lists(publicId), isFalse);
+      expect(again.app.lists(publicId, 'Public'), isFalse);
+    });
+  });
+
+  group('the phone keeps the groups and copies them to every radio it connects to (NEWCOMER-APP-55)', () {
+    List<int> hashtagSecret(String name) => sha256.convert(utf8.encode(name)).bytes.sublist(0, 16);
+    List<int> hashtag(int index, String name) => channelFrame(index, name, secret: hashtagSecret(name));
+    ConversationId idOf(List<int> frame) => ConversationId.channel(ChannelSlot.parse(Uint8List.fromList(frame)));
+    final publicFrame = channelFrame(0, 'Public', secret: otherSecret);
+    final testId = idOf(hashtag(1, '#test'));
+    final fiskeId = idOf(hashtag(1, '#fiske'));
+
+    /// The names the radio has in its slots, in slot order.
+    List<String> names(Radio radio) => [
+      for (final index in radio.slots.keys.toList()..sort())
+        if (!ChannelSlot.parse(Uint8List.fromList(radio.slots[index]!)).isEmpty) ChannelSlot.parse(Uint8List.fromList(radio.slots[index]!)).name,
+    ];
+
+    /// The radio on the link is now [radio], as when the owner connects another one.
+    Future<void> switchTo(Bench b, Radio radio) async {
+      b.link.drop();
+      await b.settle();
+      b.link.onSend = radio.answer;
+      await b.link.open();
+      await b.settle();
+    }
+
+    /// "Add a group" with the name [name], as its screen does it: on the radio, then kept.
+    Future<ConversationId> addGroup(Bench b, String name) async {
+      final slot = await b.app.channels.joinHashtag(name);
+      await b.store.keepConversation(ConversationId.channel(slot), title: slot.name);
+      await b.settle();
+      return ConversationId.channel(slot);
+    }
+
+    Future<Set<ConversationId>> kept(Bench b) async => {for (final c in await b.store.conversations()) c.id};
+
+    test('the four steps: #test added on radio 1 is put on radio 2, and radio 2\'s own groups join the phone', () async {
+      final radio1 = Radio()..slots = {0: publicFrame};
+      final radio2 = Radio()..slots = {0: publicFrame, 1: hashtag(1, '#fiske')};
+      final b = await bench(radio: radio1);
+      expect(await addGroup(b, '#test'), testId);
+      expect(names(radio1), ['Public', '#test']);
+      await switchTo(b, radio2);
+      expect(names(radio2), ['Public', '#fiske', '#test'], reason: 'step 3: #test is written to a free place on radio 2');
+      expect(radio2.slots[2]!.sublist(34, 50), hashtagSecret('#test'), reason: "the key worked out from the name, nothing kept");
+      expect(b.app.channels.inUse.map((slot) => slot.name), contains('#test'));
+      expect(b.app.lists(testId, '#test'), isTrue);
+      expect(await kept(b), containsAll([testId, fiskeId]), reason: "step 4: radio 2's own group is on the phone");
+      expect(b.app.lists(fiskeId, '#fiske'), isTrue);
+      expect(b.app.groupsWithoutRoom, isEmpty);
+      await switchTo(b, radio1);
+      expect(names(radio1), ['Public', '#test', '#fiske'], reason: "radio 1 gets radio 2's group in turn");
+    });
+
+    test('a group the radio has already is not written again, and a used place is never written over', () async {
+      final radio1 = Radio()..slots = {0: publicFrame, 1: hashtag(1, '#test')};
+      final b = await bench(radio: radio1);
+      expect(await kept(b), contains(testId));
+      final radio2 = Radio()..slots = {0: publicFrame, 1: hashtag(1, '#fiske'), 2: hashtag(2, '#test')};
+      final sentBefore = b.count(cmdSetChannel);
+      await switchTo(b, radio2);
+      expect(b.count(cmdSetChannel), sentBefore + 0);
+      expect(names(radio2), ['Public', '#fiske', '#test']);
+    });
+
+    test('a full radio: nothing is written over, the groups that did not fit are named, latest message first', () async {
+      final b = await bench(radio: Radio()..slots = {0: publicFrame});
+      await addGroup(b, '#test');
+      b.timers.elapse(const Duration(minutes: 1));
+      await b.receive(channelMessageFrame(channel: 1, text: 'Bo: hej'));
+      final ostId = await addGroup(b, '#ost');
+      b.timers.elapse(const Duration(minutes: 1));
+      await b.receive(channelMessageFrame(channel: 2, text: 'Bo: senare'));
+      final full = Radio()
+        ..slots = {
+          0: publicFrame,
+          1: hashtag(1, '#a'),
+          2: hashtag(2, '#b'),
+          3: channelFrame(3, 'Hemlig', secret: otherSecret.reversed.toList()),
+        };
+      final sentBefore = b.count(cmdSetChannel);
+      await switchTo(b, full);
+      expect(b.count(cmdSetChannel), sentBefore, reason: 'no place was free');
+      expect(names(full), ['Public', '#a', '#b', 'Hemlig']);
+      expect(b.app.groupsWithoutRoom, ['#ost', '#test']);
+      expect(b.statuses.last.groupsWithoutRoom, ['#ost', '#test'], reason: 'the status says it');
+      expect(b.app.lists(testId, '#test'), isTrue, reason: 'the phone lists it, though this radio has not got it');
+      // The owner chooses: #ost is archived, so it is no longer put on radios.
+      await b.store.setArchived(ostId, archived: true);
+      await b.app.copyGroups();
+      await b.settle();
+      expect(b.app.groupsWithoutRoom, ['#test']);
+      expect(b.statuses.last.groupsWithoutRoom, ['#test']);
+      // Or a group is deleted to make room: its place takes the one that waited.
+      final aId = idOf(hashtag(1, '#a'));
+      await b.store.deleteConversation(aId);
+      unawaited(b.app.forgetGroup(aId));
+      await b.settle();
+      expect(names(full), ['Public', '#test', '#b', 'Hemlig']);
+      expect(b.app.groupsWithoutRoom, isEmpty);
+    });
+
+    test('a private group stays on its radio: it is not written to another, and is listed only with it', () async {
+      final hemlig = channelFrame(1, 'Hemlig', secret: otherSecret.reversed.toList());
+      final hemligId = idOf(hemlig);
+      final radio1 = Radio()..slots = {0: publicFrame, 1: hemlig, 2: channelFrame(2, '#prat', secret: secret)};
+      final b = await bench(radio: radio1);
+      expect(await kept(b), containsAll([hemligId, pratId]));
+      final radio2 = Radio()..slots = {0: publicFrame};
+      final sentBefore = b.count(cmdSetChannel);
+      await switchTo(b, radio2);
+      expect(b.count(cmdSetChannel), sentBefore, reason: 'a private group, and a # name whose key is not its name');
+      expect(names(radio2), ['Public']);
+      expect(b.app.lists(hemligId, 'Hemlig'), isFalse);
+      expect(b.app.lists(pratId, '#prat'), isFalse);
+      expect(AppState.copiesGroup(testId, '#test'), isTrue);
+      expect(AppState.copiesGroup(testId, '#TEST'), isTrue, reason: 'a name the radio wrote in capitals is the same group');
+      expect(AppState.copiesGroup(pratId, '#prat'), isFalse);
+      expect(AppState.copiesGroup(adaId, '#test'), isFalse);
+    });
+
+    test('an archived group is not written to a radio, and is once it is brought back', () async {
+      final b = await bench(radio: Radio()..slots = {0: publicFrame});
+      await addGroup(b, '#test');
+      await b.store.setArchived(testId, archived: true);
+      final radio2 = Radio()..slots = {0: publicFrame};
+      await switchTo(b, radio2);
+      expect(names(radio2), ['Public']);
+      expect(b.app.groupsWithoutRoom, isEmpty);
+      await b.store.setArchived(testId, archived: false);
+      await b.app.copyGroups();
+      expect(names(radio2), ['Public', '#test']);
+    });
+
+    test('a group deleted in Stafett leaves the radio connected at once, the next radio at its connect, and comes back only when added again', () async {
+      final radio1 = Radio()..slots = {0: publicFrame, 1: hashtag(1, '#test')};
+      final radio2 = Radio()..slots = {0: publicFrame, 2: hashtag(2, '#test')};
+      final store = MemoryChatStore();
+      final b = await bench(store: store, radio: radio1);
+      expect(await kept(b), contains(testId));
+      await store.deleteConversation(testId);
+      await b.app.forgetGroup(testId);
+      await b.settle();
+      expect(names(radio1), ['Public'], reason: 'the radio connected loses it at once');
+      expect(b.app.radioGroups, isNot(contains(testId)));
+      expect(await store.setting(AppState.deletedGroupsKey), testId.value);
+      await b.app.dispose();
+      final again = await bench(store: store, radio: radio2);
+      expect(names(radio2), ['Public'], reason: 'the next radio loses it at its connect, after a restart too');
+      expect(await kept(again), isNot(contains(testId)), reason: 'auto-add does not bring it back');
+      expect(again.app.channels.inUse.map((slot) => slot.name), ['Public']);
+      await addGroup(again, '#test');
+      final sentBefore = again.count(cmdSetChannel);
+      await again.app.copyGroups();
+      expect(again.count(cmdSetChannel), sentBefore, reason: 'nothing is taken off or written again');
+      expect(names(radio2), ['Public', '#test'], reason: 'added again, it is no longer taken off');
+      await switchTo(again, radio1);
+      expect(names(radio1), ['Public', '#test'], reason: 'added again, it is put on radios again');
+      expect(await store.setting(AppState.deletedGroupsKey), isNull);
+    });
+
+    test('with "Auto-add groups" off, the radio keeps the groups the phone does not list', () async {
+      final radio = Radio()..slots = {0: publicFrame, 1: hashtag(1, '#fiske')};
+      final b = await bench(radio: radio, autoGroups: false);
+      expect(await kept(b), isEmpty);
+      expect(names(radio), ['Public', '#fiske']);
+    });
+
+    test('a person deleted is not a group: nothing is sent', () async {
+      final b = await bench();
+      final sentBefore = b.link.sent.length;
+      await b.app.forgetGroup(adaId);
+      await b.settle();
+      expect(b.link.sent.length, sentBefore);
+      expect(await b.store.setting(AppState.deletedGroupsKey), isNull);
     });
   });
 

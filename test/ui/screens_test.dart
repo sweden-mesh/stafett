@@ -9,6 +9,7 @@ import 'package:stafett/src/app/app_state.dart';
 import 'package:stafett/src/firstrun/nearby_hello.dart';
 import 'package:stafett/src/link/link.dart';
 import 'package:stafett/src/link/no_link.dart';
+import 'package:stafett/src/radio/channel_list.dart';
 import 'package:stafett/src/radio/contact.dart';
 import 'package:stafett/src/radio/outbox.dart';
 import 'package:stafett/src/store/chat_store.dart';
@@ -1539,6 +1540,93 @@ void main() {
       expect(rowOf('#vandring'), findsOneWidget);
       expect(find.textContaining('Trail is clear', findRichText: true), findsOneWidget);
     });
+  });
+
+  group('groups that do not fit on the radio (NEWCOMER-APP-55)', () {
+    List<int> hashtag(int index, String name) => channelFrame(index, name, secret: sha256.convert(utf8.encode(name)).bytes.sublist(0, 16));
+    ConversationId idOf(String name) => ConversationId.channel(ChannelSlot.parse(Uint8List.fromList(hashtag(1, name))));
+
+    /// A radio whose four places are taken, and a phone that keeps #test and #fika.
+    Future<Scene> full(WidgetTester tester) => really(tester, () async {
+      final radio = meshRadio()
+        ..slots = {
+          0: channelFrame(0, 'Public', secret: publicSecret),
+          1: hashtag(1, '#a'),
+          2: channelFrame(2, '#vandring', secret: trailSecret),
+          3: hashtag(3, '#b'),
+        };
+      final scene = await Scene.open(connect: false, radio: radio);
+      await scene.store.keepConversation(idOf('#test'), title: '#test');
+      await scene.store.keepConversation(idOf('#fika'), title: '#fika');
+      await scene.bench.app.connect();
+      await scene.bench.settle();
+      return scene;
+    });
+
+    testWidgets('the band names them, and "Choose" offers to archive each', (tester) async {
+      final scene = await full(tester);
+      await show(tester, scene.bench.app, people: false);
+      final names = scene.bench.app.groupsWithoutRoom;
+      expect(names, unorderedEquals(['#test', '#fika']));
+      expect(tester.widget<Text>(find.byKey(const Key('no-room'))).data, 'No room on your radio for ${names.join(', ')}.');
+      expect(rowOf('#test'), findsOneWidget, reason: 'the phone still lists it');
+      await tester.tap(find.byKey(const Key('no-room-choose')));
+      await tester.pumpAndSettle();
+      expect(find.text('Groups that did not fit'), findsOneWidget);
+      await really(tester, () async {
+        await tester.tap(find.byKey(const Key('no-room-archive-#test')));
+        await pumpEventQueue();
+        await scene.bench.settle();
+      });
+      await tester.pumpAndSettle();
+      expect((await really(tester, () => scene.store.conversation(idOf('#test'))))!.archived, isTrue);
+      expect(find.byKey(const Key('no-room-archive-#test')), findsNothing);
+      expect(find.byKey(const Key('no-room-archive-#fika')), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(find.byKey(const Key('no-room'))).data, 'No room on your radio for #fika.');
+      await really(tester, () async {
+        await scene.store.setArchived(idOf('#fika'), archived: true);
+        await scene.bench.app.copyGroups();
+        await scene.bench.settle();
+      });
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('no-room')), findsNothing);
+    });
+
+    testWidgets('the band can be hidden', (tester) async {
+      final scene = await full(tester);
+      await show(tester, scene.bench.app, people: false);
+      await tester.tap(find.byKey(const Key('band-hide')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('no-room')), findsNothing);
+      // All fit once both are archived; a group that does not fit later is said again.
+      await really(tester, () async {
+        await scene.store.setArchived(idOf('#test'), archived: true);
+        await scene.store.setArchived(idOf('#fika'), archived: true);
+        await scene.bench.app.copyGroups();
+        await scene.bench.settle();
+      });
+      await tester.pumpAndSettle();
+      await really(tester, () async {
+        await scene.store.setArchived(idOf('#fika'), archived: false);
+        await scene.bench.app.copyGroups();
+        await scene.bench.settle();
+      });
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(find.byKey(const Key('no-room'))).data, 'No room on your radio for #fika.');
+    });
+
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      testWidgets('how the band and its sheet look, ${mode.name}', (tester) async {
+        final scene = await full(tester);
+        await show(tester, scene.bench.app, people: false, mode: mode);
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/list_no_room_${mode.name}.png'));
+        await tester.tap(find.byKey(const Key('no-room-choose')));
+        await tester.pumpAndSettle();
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/no_room_sheet_${mode.name}.png'));
+      });
+    }
   });
 
   group('People: the favourites and All (NEWCOMER-APP-49)', () {

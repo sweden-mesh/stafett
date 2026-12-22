@@ -39,6 +39,7 @@ class AppStatus {
     required this.scope,
     this.repeatersHeard = 0,
     this.heldByYou = false,
+    this.groupsWithoutRoom = const [],
   });
 
   final LinkState link;
@@ -60,6 +61,9 @@ class AppStatus {
   /// to reconnect. See [AppState.disconnect].
   final bool heldByYou;
 
+  /// See [AppState.groupsWithoutRoom].
+  final List<String> groupsWithoutRoom;
+
   /// The link is up and the radio answered the start.
   bool get isStarted => radioName != null;
 
@@ -71,10 +75,11 @@ class AppStatus {
       other.radioName == radioName &&
       other.scope == scope &&
       other.repeatersHeard == repeatersHeard &&
-      other.heldByYou == heldByYou;
+      other.heldByYou == heldByYou &&
+      other.groupsWithoutRoom.join('\n') == groupsWithoutRoom.join('\n');
 
   @override
-  int get hashCode => Object.hash(link, fault, radioName, scope, repeatersHeard, heldByYou);
+  int get hashCode => Object.hash(link, fault, radioName, scope, repeatersHeard, heldByYou, Object.hashAll(groupsWithoutRoom));
 
   @override
   String toString() => 'AppStatus(${link.name}, ${radioName ?? 'not started'}, $scope)';
@@ -132,6 +137,17 @@ class Arrival {
 ///   too. Switched off, nothing is taken away (NEWCOMER-APP-40, NEWCOMER-APP-47);
 /// - whenever the channels change, the radio's groups become [radioGroups], kept across restarts
 ///   (NEWCOMER-APP-44);
+/// - the phone keeps the groups and copies them to every radio it connects to (NEWCOMER-APP-55): at
+///   every start, once the channels are read and before a waiting message is placed, every group the
+///   phone keeps that anyone can join by its name ([copiesGroup]) and that is not archived is put in
+///   a free slot of a radio that lacks it, the group with the latest message first. A used slot is
+///   never written over: the groups that find no free slot are [groupsWithoutRoom], part of
+///   [status]. A private group needs its secret, which the phone never keeps: it stays on its
+///   radio, and is listed only while that radio's groups are [radioGroups];
+/// - a group deleted in Stafett ([forgetGroup]) leaves the radio connected at once and every other
+///   radio at its next start, until the phone keeps it again (it is added again, or a message
+///   brings it back); its freed slot takes a group that had no room. Until then auto-add does not
+///   bring it back;
 /// - a person is a favourite ([isFavourite]) when the radio's contact has the favourite bit, or when
 ///   the phone keeps them as one. [setFavourite] writes the bit on the radio when the person is among
 ///   its contacts, and keeps the favourite on the phone only when they are not or the radio fails.
@@ -208,6 +224,8 @@ class AppState {
     app._repeatersTab = await store.setting(repeatersTabKey);
     final groups = await store.setting(radioGroupsKey);
     app._radioGroups = groups == null ? null : {for (final id in groups.split(' ')) if (id.isNotEmpty) ConversationId.parse(id)};
+    final deleted = await store.setting(deletedGroupsKey);
+    app._deletedGroups = {for (final id in (deleted ?? '').split(' ')) if (id.isNotEmpty) ConversationId.parse(id)};
     app._last = app.status;
     app._subscriptions = [
       session.starts.listen((_) => app._onStart()),
@@ -307,6 +325,7 @@ class AppState {
         scope: scope.choice,
         repeatersHeard: _repeaters.count,
         heldByYou: _held,
+        groupsWithoutRoom: _withoutRoom,
       );
 
   /// Every change of [status].
@@ -370,7 +389,79 @@ class AppState {
   /// Whether the lists show [id]: a group only when it is one of [radioGroups], or before any radio's
   /// channels were read. A group of another radio stays kept, with its messages, and is listed again
   /// when that radio is (NEWCOMER-APP-44).
-  bool lists(ConversationId id) => !id.isChannel || (_radioGroups?.contains(id) ?? true);
+  /// A group the phone copies to every radio ([copiesGroup]) is listed whatever radio is connected
+  /// (NEWCOMER-APP-55). [title] is the conversation's.
+  bool lists(ConversationId id, String title) => !id.isChannel || (_radioGroups?.contains(id) ?? true) || copiesGroup(id, title);
+
+  /// Whether the group of [id], called [title], is one anyone can join by its name: its id is the one
+  /// its name gives ([ChannelList.hashtagId]), so it can be put on any radio from its name alone.
+  static bool copiesGroup(ConversationId id, String title) => id.isChannel && 'c:${ChannelList.hashtagId(title)}' == id.value;
+
+  /// The setting that keeps the groups deleted in Stafett that radios still have to lose: their ids,
+  /// a space between two.
+  static const String deletedGroupsKey = 'chats.deleted-groups';
+  Set<ConversationId> _deletedGroups = {};
+
+  /// The names of the groups that found no free slot on the radio at the last copy, latest message
+  /// first. Empty when all fitted.
+  List<String> get groupsWithoutRoom => _withoutRoom;
+  List<String> _withoutRoom = const [];
+  Future<void> _copying = Future<void>.value();
+
+  /// Puts the phone's groups on the radio connected, as at every start: after a group came back from
+  /// the archive, was deleted, or was archived to make room. Nothing while no radio is started; a
+  /// radio that fails is tried again at the next start.
+  Future<void> copyGroups() => _inCopy(() async {});
+
+  /// "Delete chat" for a group, after the store took it: the group leaves the radio connected and,
+  /// at their next start, every other radio ([copyGroups]). Nothing for a person. The chat need not
+  /// wait for it.
+  Future<void> forgetGroup(ConversationId id) async {
+    if (!id.isChannel) return;
+    await _inCopy(() => _keepDeleted({..._deletedGroups, id}));
+  }
+
+  /// [first], then a copy to the radio when one is started: one at a time, in the order asked.
+  Future<void> _inCopy(Future<void> Function() first) {
+    final copy = _copying.then((_) async {
+      await first();
+      if (session.isStarted) await _quietly(_copyGroups);
+    });
+    _copying = copy.catchError((Object error) {
+      if (!_errors.isClosed) _errors.add(error);
+    });
+    return _copying;
+  }
+
+  Future<void> _keepDeleted(Set<ConversationId> deleted) async {
+    _deletedGroups = deleted;
+    await store.putSetting(deletedGroupsKey, deleted.isEmpty ? null : [for (final id in deleted) id.value].join(' '));
+  }
+
+  /// Takes the groups deleted in Stafett off the radio, then puts every group the phone copies and
+  /// the radio lacks in a free slot, and says which had none.
+  Future<void> _copyGroups() async {
+    final kept = await store.conversations();
+    final keptIds = {for (final conversation in kept) conversation.id};
+    for (final slot in channels.inUse) {
+      final id = ConversationId.channel(slot);
+      if (_deletedGroups.contains(id) && !keptIds.contains(id)) await channels.leave(slot);
+    }
+    // A deleted group the phone keeps again was added again: radios keep it from now on.
+    if (_deletedGroups.any(keptIds.contains)) await _keepDeleted(_deletedGroups.difference(keptIds));
+    final withoutRoom = <String>[];
+    for (final group in kept) {
+      if (group.archived || !copiesGroup(group.id, group.title)) continue;
+      // One the radio has already is given back as it is, and nothing is sent.
+      try {
+        await channels.joinHashtag(group.title);
+      } on RadioNoRoom {
+        withoutRoom.add(ChannelList.hashtagName(group.title)!);
+      }
+    }
+    _withoutRoom = List.unmodifiable(withoutRoom);
+    _tell();
+  }
 
   /// The setting that keeps the favourites the radio does not hold: their ids, a space between two.
   static const String favouritesKey = 'people.favourites';
@@ -555,6 +646,7 @@ class AppState {
       final read = await _quietly(contacts.refresh);
       await _quietly(channels.read);
       await _quietly(_askLou);
+      await copyGroups();
       if (read) _tidy();
     }();
   }
@@ -714,13 +806,14 @@ class AppState {
     }
   }
 
-  /// Keeps a conversation for each channel in use that has none, while [autoAddChannels] is on.
+  /// Keeps a conversation for each channel in use that has none, while [autoAddChannels] is on. A
+  /// group deleted in Stafett is not one of them: the radio is still to lose it.
   Future<void> _keepChannels() async {
     if (!_autoChannels) return;
     final kept = {for (final conversation in await store.conversations()) conversation.id};
     for (final slot in channels.inUse) {
       final id = ConversationId.channel(slot);
-      if (!kept.contains(id)) await store.keepConversation(id, title: slot.name);
+      if (!kept.contains(id) && !_deletedGroups.contains(id)) await store.keepConversation(id, title: slot.name);
     }
   }
 

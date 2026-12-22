@@ -30,7 +30,8 @@ Future<T?> showSheet<T>(BuildContext context, WidgetBuilder builder, {bool tall 
 }
 
 /// "Delete chat": one question, one sentence on what goes and what stays, and the two answers. True
-/// when the person said yes. Nothing is said to the radio here or by the caller.
+/// when the person said yes. Nothing is said to the radio here; for a group the caller has it leave
+/// the radios (`AppState.forgetGroup`).
 Future<bool> askDeleteChat(BuildContext context, {required bool group}) async {
   final colors = StafettColors.of(context);
   final yes = await showSheet<bool>(

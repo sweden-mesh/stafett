@@ -137,13 +137,17 @@ enum HeaderBand {
   /// An earlier run kept a report of something that went wrong: the offer to send it.
   report,
 
+  /// Groups the phone keeps found no free place on the radio (NEWCOMER-APP-55): which, and a way to
+  /// choose what to do.
+  noRoom,
+
   /// Connected, and no other radio heard for a while: the hint, and the map where there is one.
   noRadios,
 }
 
 /// The one band to show, or null for none. Only one stands under the header at a time, the most
 /// pressing first: the way to connect a radio, then the report that waits for an answer, then the
-/// hint. A newer beta is a toast above the tabs instead (NEWCOMER-APP-50). A radio that is away has no band: the header says so, and a band that came
+/// groups that did not fit on the radio, then the hint. A newer beta is a toast above the tabs instead (NEWCOMER-APP-50). A radio that is away has no band: the header says so, and a band that came
 /// and went with every try to reconnect pushed the list up and down (NEWCOMER-APP-38). [hidden] holds the bands the person has closed; [HeaderBand.connect] cannot be closed,
 /// because nothing else on the list leads to a radio, and the report goes with either of its answers.
 HeaderBand? headerBand({
@@ -151,10 +155,12 @@ HeaderBand? headerBand({
   required bool canPair,
   required bool reportWaiting,
   required bool nothingHeard,
+  bool noRoom = false,
   Set<HeaderBand> hidden = const {},
 }) {
   if (!hasRadio && canPair) return HeaderBand.connect;
   if (reportWaiting) return HeaderBand.report;
+  if (noRoom && !hidden.contains(HeaderBand.noRoom)) return HeaderBand.noRoom;
   if (hasRadio && nothingHeard && !hidden.contains(HeaderBand.noRadios)) return HeaderBand.noRadios;
   return null;
 }

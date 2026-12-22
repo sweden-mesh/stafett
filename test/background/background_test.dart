@@ -356,7 +356,9 @@ void main() {
       await chat.close();
       await back.receive(onPrat('Bo: one'));
       expect(back.notifier.messages.keys, [pratId]);
-      expect(await chat.delete(), isTrue);
+      // Deleted on the phone while the radio could not be told: the group is still on it.
+      await chat.close();
+      expect(await back.app.store.deleteChat(pratId), isTrue);
       expect(await back.app.store.chatOpened(pratId), isFalse);
       back.notifier.messages.clear();
       await back.receive(onPrat('Bo: two', time: 1700000301));

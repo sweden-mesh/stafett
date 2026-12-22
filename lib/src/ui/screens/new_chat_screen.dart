@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../app/app_state.dart';
@@ -92,13 +94,15 @@ class _NewChatScreenState extends State<NewChatScreen> {
     if (!mounted) return;
     setState(() => _archived = [
       for (final conversation in all)
-        if (conversation.archived && conversation.id.isChannel && _app.lists(conversation.id)) conversation,
+        if (conversation.archived && conversation.id.isChannel && _app.lists(conversation.id, conversation.title)) conversation,
     ]);
   }
 
-  /// An archived group back in the list, and open.
+  /// An archived group back in the list, on the radio again when it can be ([AppState.copyGroups]),
+  /// and open.
   Future<void> _bringBack(Conversation group) async {
     await _app.store.setArchived(group.id, archived: false);
+    unawaited(_app.copyGroups());
     await _open(group.id, group.title);
   }
 

@@ -99,9 +99,10 @@ List<ConversationRow> rowsNamed(List<ConversationRow> rows, String typed) {
 /// Under the header stands at most one quiet band, the most pressing first ([headerBand]): the way
 /// to connect a radio when none is chosen; what to do about a radio that is away, with "Search for
 /// radios"; the offer to send the report an earlier run kept, which either answer takes away for
-/// good; and, when the radio is connected and has heard no other radio for [NothingHeard.after],
+/// good; the groups that found no room on the radio, with "Choose", which offers to archive each
+/// (NEWCOMER-APP-55); and, when the radio is connected and has heard no other radio for [NothingHeard.after],
 /// one sentence that says so, with "See where relays are" when the phone's country has a [mapLink]
-/// and there is an [outside] to open it. The second and the last can be closed.
+/// and there is an [outside] to open it. The last two can be closed.
 class ConversationsScreen extends StatefulWidget {
   const ConversationsScreen({
     super.key,
@@ -239,11 +240,14 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     final nothingHeard = _nothingHeard.isTime;
     // What a closed band was about has ended: the next time is a new one, and is said again.
     if (!nothingHeard) _hidden.remove(HeaderBand.noRadios);
+    final withoutRoom = widget.app.status.groupsWithoutRoom;
+    if (withoutRoom.isEmpty) _hidden.remove(HeaderBand.noRoom);
     final band = headerBand(
       hasRadio: widget.hasRadio,
       canPair: widget.onPairRadio != null,
       reportWaiting: _report != null,
       nothingHeard: nothingHeard,
+      noRoom: withoutRoom.isNotEmpty,
       hidden: _hidden,
     );
     void hide(HeaderBand band) => setState(() => _hidden.add(band));
@@ -265,6 +269,13 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
             _BandAction(strings.reportNoThanks, key: const Key('report-no-thanks'), onPressed: () => _answerReport(send: false)),
           ],
         );
+      case HeaderBand.noRoom:
+        return _Band(
+          strings.noRoomBand(withoutRoom.join(', ')),
+          wordsKey: const Key('no-room'),
+          actions: [_BandAction(strings.noRoomChoose, key: const Key('no-room-choose'), onPressed: _askNoRoom)],
+          onHide: () => hide(HeaderBand.noRoom),
+        );
       case HeaderBand.noRadios:
         final link = widget.mapLink;
         final outside = widget.outside;
@@ -280,11 +291,61 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     }
   }
 
+  /// The groups that did not fit on the radio, each with "Archive": an archived group is no longer
+  /// put on radios. The sheet follows the list as it shrinks.
+  Future<void> _askNoRoom() {
+    final app = widget.app;
+    final colors = StafettColors.of(context);
+    Future<void> archive(String name) async {
+      for (final conversation in await app.store.conversations()) {
+        if (conversation.id.isChannel && ChannelList.hashtagName(conversation.title) == name) {
+          await app.store.setArchived(conversation.id, archived: true);
+        }
+      }
+      await app.copyGroups();
+    }
+
+    return showSheet<void>(
+      context,
+      (sheet) => SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, Space.m),
+        child: RebuildOn(
+          streams: [app.statuses],
+          builder: (_) {
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(strings.noRoomAsk, style: StafettType.bodyBold.copyWith(color: colors.ink)),
+                ),
+                const SizedBox(height: Space.s),
+                Text(strings.noRoomWhat, style: StafettType.body.copyWith(color: colors.ink)),
+                const SizedBox(height: Space.s),
+                for (final name in app.groupsWithoutRoom)
+                  Row(
+                    children: [
+                      Expanded(child: Text(name, style: StafettType.bodyBold.copyWith(color: colors.ink))),
+                      OutlinedButton(key: Key('no-room-archive-$name'), onPressed: () => archive(name), child: Text(strings.archiveChat)),
+                    ],
+                  ),
+                const SizedBox(height: Space.xs),
+                TextButton(onPressed: () => Navigator.of(sheet).pop(), child: Text(strings.noRoomClose)),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   /// Reads the rows of the conversations the lists show (`AppState.lists`). An answer that a later
   /// reading has overtaken is dropped.
   Future<void> _load() async {
     final asked = ++_asked;
-    final rows = [for (final row in await loadRows(widget.app.store)) if (widget.app.lists(row.conversation.id)) row];
+    final rows = [for (final row in await loadRows(widget.app.store)) if (widget.app.lists(row.conversation.id, row.conversation.title)) row];
     if (!mounted || asked != _asked) return;
     // The Repeaters tab switched off while in view: Groups instead, and [_tab] follows the page.
     if (_tab == 2 && !widget.app.showsRepeaters && _pages.hasClients) _pages.jumpToPage(0);
@@ -491,7 +552,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   }
 
   /// What a long press on a row offers, as in every chat app: the chat's own "Mute" or "Unmute" and
-  /// "Delete chat", the same as under the three dots in the chat. Nothing is said to the radio.
+  /// "Delete chat", the same as under the three dots in the chat. A deleted group leaves the radios too.
   void _hold(Conversation conversation) {
     final colors = StafettColors.of(context);
     final id = conversation.id;
@@ -537,7 +598,9 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
               key: const Key('row-delete'),
               onPressed: () async {
                 Navigator.of(sheet).pop();
-                if (await askDeleteChat(context, group: id.isChannel)) await widget.app.store.deleteChat(id);
+                if (!await askDeleteChat(context, group: id.isChannel)) return;
+                await widget.app.store.deleteChat(id);
+                unawaited(widget.app.forgetGroup(id));
               },
               child: Text(strings.deleteChat),
             ),

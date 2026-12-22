@@ -31,6 +31,18 @@
   },
   "bandConnect": "Messages are sent and received through your radio.",
   "bandHide": "Hide",
+  "noRoomBand": "No room on your radio for {groups}.",
+  "@noRoomBand": {
+    "placeholders": {
+      "groups": {
+        "type": "String"
+      }
+    }
+  },
+  "noRoomChoose": "Choose",
+  "noRoomClose": "Close",
+  "noRoomAsk": "Groups that did not fit",
+  "noRoomWhat": "Your radio has room for no more groups. Archive the ones you do not need on this radio, or delete a group you no longer read to make room.",
   "@@x-part-status": "The state of the connection as a sentence: on \"Settings\" and in the notification while Stafett stays connected.",
   "statusConnecting": "Connecting…",
   "statusConnectingTo": "Connecting to {radio}…",
@@ -284,7 +296,7 @@
   "understood": "OK",
   "deleteChatAsk": "Delete this chat?",
   "deleteChatPerson": "The chat and its messages are removed from this phone only.",
-  "deleteChatGroup": "The chat and its messages are removed from this phone only. The group stays on your radio, and a new message in it brings the chat back.",
+  "deleteChatGroup": "The chat and its messages are removed from this phone and from your radio. Your other radios lose the group the next time they connect. You can add it again under Add a group.",
   "roomLeft": "{left, plural, =0{No room for more.} one{Room for about {left} more letter.} other{Room for about {left} more letters.}}",
   "@roomLeft": {
     "placeholders": {
@@ -439,6 +451,7 @@
   },
   "@@x-part-group-page": "A group's page, from a tap on a group chat's top bar (NEWCOMER-APP-52): who can read it, notes, notifications, how to invite someone, and archiving or deleting the chat. It looks as a person's page does.",
   "groupOpenWhat": "Anyone who knows the group's name can join it and read what is written here.",
+  "groupOneRadio": "A private group stays on this radio only. Groups anyone can join by name are added to every radio you connect.",
   "groupNotesHint": "Anything you want to remember about this group",
   "groupNotifications": "Notifications",
   "notMuted": "A notification comes with each new message.",
@@ -481,7 +494,7 @@
   "groupLinkCopy": "Copy the group's link",
   "groupLinkWhat": "Anyone who has the link or the QR code can read and write in the group.",
   "archiveChat": "Archive",
-  "archiveWhat": "The group leaves the list until a new message comes in it, and stays on your radio. Archived groups are also under Add a group.",
+  "archiveWhat": "The group leaves the list until a new message comes in it. It stays on this radio and is not added to your other radios. Archived groups are also under Add a group.",
   "archivedGroups": "Archived",
   "@@x-part-message-way": "The sheet that a long press on any message leads to, by its button of the same name: how the message travelled, in plain sentences.",
   "wayTitle": "How this message travelled",
