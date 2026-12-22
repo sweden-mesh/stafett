@@ -85,7 +85,8 @@ class UpdateOfferView extends StatelessWidget {
   }
 }
 
-/// A newer beta, in a toast at the bottom of every screen (backlog NEWCOMER-APP-50). Swiped away in
+/// A newer beta, in a toast just above the list's tabs (backlog NEWCOMER-APP-50), in the place of
+/// the band the list had for it. Swiped away in
 /// any of the four directions, it stays away for that version, and comes back for a newer one. A tap
 /// puts it away too, and opens Settings at the update ([onOpen]). Nothing while there is no
 /// [Updates.toast].
@@ -150,22 +151,19 @@ class _UpdateToastState extends State<UpdateToast> {
           ),
         );
         // Two of them, one for each axis: a Dismissible takes one.
-        return SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.all(Space.m),
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, Space.s),
+          child: Dismissible(
+            key: ValueKey('update-toast-across-${offer.version}'),
+            direction: DismissDirection.horizontal,
+            resizeDuration: null,
+            onDismissed: (_) => _putAway(),
             child: Dismissible(
-              key: ValueKey('update-toast-across-${offer.version}'),
-              direction: DismissDirection.horizontal,
+              key: ValueKey('update-toast-up-down-${offer.version}'),
+              direction: DismissDirection.vertical,
               resizeDuration: null,
               onDismissed: (_) => _putAway(),
-              child: Dismissible(
-                key: ValueKey('update-toast-up-down-${offer.version}'),
-                direction: DismissDirection.vertical,
-                resizeDuration: null,
-                onDismissed: (_) => _putAway(),
-                child: card,
-              ),
+              child: card,
             ),
           ),
         );

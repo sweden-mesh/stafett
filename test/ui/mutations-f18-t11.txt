@@ -146,17 +146,17 @@ test/ui/update_test.dart
 ====
 lib/src/ui/widgets/update_offer.dart
 ----
-              direction: DismissDirection.horizontal,
+            direction: DismissDirection.horizontal,
 ----
-              direction: DismissDirection.endToStart,
+            direction: DismissDirection.endToStart,
 ----
 test/ui/update_test.dart
 ====
 lib/src/ui/widgets/update_offer.dart
 ----
-                direction: DismissDirection.vertical,
+              direction: DismissDirection.vertical,
 ----
-                direction: DismissDirection.up,
+              direction: DismissDirection.up,
 ----
 test/ui/update_test.dart
 ====
@@ -250,3 +250,35 @@ lib/src/app/meshmapper_areas.dart
   'LV': 'lv',
 ----
 test/app/radio_map_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [toast, tabs]);
+----
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [tabs, toast]);
+----
+test/ui/update_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [toast, tabs]);
+----
+    return Column(mainAxisSize: MainAxisSize.min, children: [toast, tabs]);
+----
+test/ui/update_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+    if (updates == null || open == null) return tabs;
+----
+    if (true) return tabs;
+----
+test/ui/update_test.dart
+====
+lib/src/ui/stafett_app.dart
+----
+        onOpenUpdate: onOpenUpdate,
+----
+        onOpenUpdate: null,
+----
+test/ui/update_test.dart

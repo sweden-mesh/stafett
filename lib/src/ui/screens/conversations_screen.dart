@@ -114,6 +114,7 @@ class ConversationsScreen extends StatefulWidget {
     this.outside,
     this.mapLink,
     this.updates,
+    this.onOpenUpdate,
     this.now = DateTime.now,
   });
 
@@ -134,9 +135,10 @@ class ConversationsScreen extends StatefulWidget {
   /// Where the country's own community shows its radios. Null for a country that has no such place.
   final Uri? mapLink;
 
-  /// A newer beta, offered in a band. Null where there is no such offer: in a Play build's place,
-  /// and in tests that are not about it.
+  /// A newer beta, offered in a toast above the tabs (NEWCOMER-APP-50) that a tap on opens Settings
+  /// at the update ([onOpenUpdate]). Without either there is no toast: in tests that are not about it.
   final Updates? updates;
+  final VoidCallback? onOpenUpdate;
   final DateTime Function() now;
 
   @override
@@ -146,7 +148,6 @@ class ConversationsScreen extends StatefulWidget {
 class _ConversationsScreenState extends State<ConversationsScreen> {
   late final StreamSubscription<void> _changes;
   late final StreamSubscription<AppStatus> _statuses;
-  StreamSubscription<void>? _updates;
   late final NothingHeard _nothingHeard = NothingHeard(now: widget.now);
   Timer? _untilHint;
   List<ConversationRow>? _rows;
@@ -173,9 +174,6 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   void initState() {
     super.initState();
     _changes = widget.app.store.changes.listen((_) => _load());
-    _updates = widget.updates?.changes.listen((_) {
-      if (mounted) setState(() {});
-    });
     _statuses = widget.app.statuses.listen(_look);
     _look(widget.app.status);
     _load();
@@ -184,7 +182,6 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   @override
   void dispose() {
     _changes.cancel();
-    _updates?.cancel();
     _statuses.cancel();
     _untilHint?.cancel();
     _search.dispose();
@@ -227,6 +224,16 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       ? null
       : _ReportWaiting(onSend: () => _answerReport(send: true), onNoThanks: () => _answerReport(send: false));
 
+  /// The foot of the screen: [tabs] with the toast of a newer beta above them, either alone, or
+  /// nothing.
+  Widget? _foot(Widget? tabs) {
+    final updates = widget.updates, open = widget.onOpenUpdate;
+    if (updates == null || open == null) return tabs;
+    final toast = UpdateToast(key: ObjectKey(updates), updates: updates, onOpen: open);
+    if (tabs == null) return SafeArea(top: false, child: toast);
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [toast, tabs]);
+  }
+
   /// The one band under the header, or null: see [headerBand].
   Widget? _band(HeaderWords words) {
     final nothingHeard = _nothingHeard.isTime;
@@ -237,7 +244,6 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       canPair: widget.onPairRadio != null,
       reportWaiting: _report != null,
       nothingHeard: nothingHeard,
-      updateOffered: widget.updates?.offer != null,
       hidden: _hidden,
     );
     void hide(HeaderBand band) => setState(() => _hidden.add(band));
@@ -270,19 +276,6 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
               _BandAction(strings.seeRadios, key: const Key('see-radios'), onPressed: () => outside.open(link)),
           ],
           onHide: () => hide(HeaderBand.noRadios),
-        );
-      case HeaderBand.update:
-        final updates = widget.updates!;
-        return _Band(
-          updateWords(updates.offer!, updates.state),
-          wordsKey: const Key('band-update'),
-          actions: [
-            if (updates.state == UpdateState.downloading)
-              SizedBox(width: double.infinity, child: UpdateProgressBar(progress: updates.progress))
-            else
-              _BandAction(strings.updateNow, key: const Key('band-update-now'), onPressed: updates.update),
-          ],
-          onHide: () => hide(HeaderBand.update),
         );
     }
   }
@@ -693,18 +686,21 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                   ),
                 ],
               ),
-        bottomNavigationBar: !widget.hasRadio && rows != null && rows.isEmpty || rows == null
-            ? null
-            : _Tabs(
-                tab: _tab,
-                repeaters: widget.app.showsRepeaters,
-                unread: [
-                  for (final groups in [true, false])
-                    rows.any((row) => row.conversation.id.isChannel == groups && row.conversation.unread > 0 && !row.conversation.muted),
-                  false,
-                ],
-                onTab: _showTab,
-              ),
+        // A newer beta: a toast just above the tabs, which the button stands above in turn.
+        bottomNavigationBar: _foot(
+          !widget.hasRadio && rows != null && rows.isEmpty || rows == null
+              ? null
+              : _Tabs(
+                  tab: _tab,
+                  repeaters: widget.app.showsRepeaters,
+                  unread: [
+                    for (final groups in [true, false])
+                      rows.any((row) => row.conversation.id.isChannel == groups && row.conversation.unread > 0 && !row.conversation.muted),
+                    false,
+                  ],
+                  onTab: _showTab,
+                ),
+        ),
         // The button is there at once: nothing grows into place.
         floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
         // Only Groups has the button: People lists everyone the radio knows (NEWCOMER-APP-49), and a

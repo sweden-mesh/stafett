@@ -211,7 +211,7 @@ void main() {
     });
 
     test('a closed band makes room for the next', () {
-      expect(band(reportWaiting: true, nothingHeard: true, hidden: {HeaderBand.update}), HeaderBand.report);
+      expect(band(reportWaiting: true, nothingHeard: true, hidden: {HeaderBand.noRadios}), HeaderBand.report);
       expect(band(nothingHeard: true, hidden: {HeaderBand.noRadios}), isNull);
     });
 

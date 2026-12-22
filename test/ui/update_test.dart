@@ -8,6 +8,7 @@ import 'package:stafett/src/app/app_update.dart';
 import 'package:stafett/src/background/app_lifecycle.dart';
 import 'package:stafett/src/firstrun/kept_radio.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
+import 'package:stafett/src/ui/theme/stafett_theme.dart';
 import 'package:stafett/src/store/memory_chat_store.dart';
 
 import '../app/app_update_test.dart' show FakeInstaller, FakeWeb, answer, release;
@@ -56,10 +57,14 @@ void main() {
   setUpAll(loadFonts);
 
   group('a newer beta (NEWCOMER-APP-22)', () {
-    testWidgets('a band on the list says so, and "Update" hands the checked APK to the installer', (tester) async {
+    testWidgets('the list has no band for it, the toast instead; "Update" in Settings hands the checked APK to the installer', (tester) async {
       final (_, installer) = await openWith(tester, [release('0.1.0-beta.9')]);
-      expect(tester.widget<Text>(find.byKey(const Key('band-update'))).data, 'Stafett 0.1.0-beta.9 is available');
-      await tester.tap(find.byKey(const Key('band-update-now')));
+      expect(find.byKey(const Key('band-update')), findsNothing, reason: 'the toast replaced the band (NEWCOMER-APP-50)');
+      expect(find.byKey(const Key('band-update-now')), findsNothing);
+      expect(find.byKey(const Key('update-toast')), findsOneWidget);
+      await openSettings(tester);
+      await tester.scrollUntilVisible(find.byKey(const Key('update-now')), 200);
+      await tester.tap(find.byKey(const Key('update-now')));
       for (var i = 0; i < 3; i++) {
         await settle(tester);
       }
@@ -67,11 +72,11 @@ void main() {
       expect(installer.installed.single, endsWith('stafett-0.1.0-beta.9.apk'));
     });
 
-    testWidgets('the same version, an older one, or GitHub out of reach: no band', (tester) async {
+    testWidgets('the same version, an older one, or GitHub out of reach: no toast', (tester) async {
       await openWith(tester, [release('0.1.0-beta.8'), release('0.1.0-beta.7')]);
-      expect(find.byKey(const Key('band-update')), findsNothing);
+      expect(find.byKey(const Key('update-toast')), findsNothing);
       await openWith(tester, []);
-      expect(find.byKey(const Key('band-update')), findsNothing);
+      expect(find.byKey(const Key('update-toast')), findsNothing);
     });
 
     testWidgets('Settings offers it under the version; a damaged download is refused and said so', (tester) async {
@@ -90,21 +95,19 @@ void main() {
       );
     });
 
-    testWidgets('while it runs, a bar stands in the place of "Update", on the list and in Settings (NEWCOMER-APP-37)', (tester) async {
+    testWidgets('while it runs, a bar stands in the place of "Update" in Settings (NEWCOMER-APP-37)', (tester) async {
       final hold = Completer<void>();
       final (updates, installer) = await openWith(tester, [release('0.1.0-beta.9')], hold: hold);
-      await tester.tap(find.byKey(const Key('band-update-now')));
+      await openSettings(tester);
+      await tester.scrollUntilVisible(find.byKey(const Key('update-now')), 200);
+      await tester.tap(find.byKey(const Key('update-now')));
       await tester.runAsync(pumpEventQueue);
       await tester.pump();
       expect(updates.state, UpdateState.downloading);
-      expect(find.byKey(const Key('band-update-now')), findsNothing, reason: 'the button is gone');
+      expect(find.byKey(const Key('update-now')), findsNothing, reason: 'the button is gone');
       final bar = tester.widget<LinearProgressIndicator>(find.byKey(const Key('update-progress')));
       expect(bar.value, closeTo(0.5, 0.1), reason: 'filled as far as the download has come');
-      expect(find.bySemanticsLabel('Download of the update'), findsOneWidget);
-      await openSettings(tester);
-      await tester.scrollUntilVisible(find.byKey(const Key('update-words')), 200);
-      expect(find.byKey(const Key('update-now')), findsNothing);
-      expect(find.byKey(const Key('update-progress')), findsWidgets);
+      expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Download of the update'), findsOneWidget);
       hold.complete();
       for (var i = 0; i < 3; i++) {
         await settle(tester);
@@ -137,7 +140,6 @@ void main() {
     testWidgets('the Play build: no toast, no band, and GitHub never asked (NEWCOMER-APP-50)', (tester) async {
       final (updates, _) = await openWith(tester, [release('0.1.0-beta.9')], play: true);
       expect(find.byKey(const Key('update-toast')), findsNothing);
-      expect(find.byKey(const Key('band-update')), findsNothing);
       await openSettings(tester);
       expect(find.byKey(const Key('update-words')), findsNothing);
       expect((updates.check.web as FakeWeb).asked, isEmpty);
@@ -177,7 +179,13 @@ void main() {
       expect(toast(), findsOneWidget);
       expect(find.descendant(of: toast(), matching: find.text('Stafett 0.1.0-beta.9 is available')), findsOneWidget);
       expect(find.descendant(of: toast(), matching: find.text('Tap to see it in Settings.')), findsOneWidget);
-      expect(tester.getRect(toast()).bottom, greaterThan(844 - 120), reason: 'at the bottom');
+      // Just above the tabs: their names stay in view, and the button for a new chat stands above it.
+      final tabs = tester.getRect(find.byWidgetPredicate((w) => '${w.runtimeType}' == '_Tabs'));
+      expect(tester.getRect(toast()).bottom, lessThanOrEqualTo(tabs.top));
+      expect(tester.getRect(toast()).bottom, greaterThan(tabs.top - Space.m), reason: 'right above them');
+      expect(find.text('Groups').hitTestable(), findsOneWidget);
+      expect(find.text('People').hitTestable(), findsOneWidget);
+      expect(tester.getRect(find.byKey(const Key('new-chat'))).bottom, lessThanOrEqualTo(tester.getRect(toast()).top));
       await openWith(tester, [release('0.1.0-beta.8')]);
       expect(toast(), findsNothing);
     });
@@ -190,7 +198,6 @@ void main() {
         await settle(tester);
         await tester.pump(const Duration(seconds: 1));
         expect(toast(), findsNothing);
-        expect(find.byKey(const Key('band-update')), findsOneWidget, reason: 'the band stays');
         expect(await store.setting(Updates.toastGoneKey), '0.1.0-beta.9');
         await openWith(tester, [release('0.1.0-beta.9')], store: store);
         expect(toast(), findsNothing, reason: 'the app started again');
