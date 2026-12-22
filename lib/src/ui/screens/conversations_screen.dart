@@ -279,10 +279,11 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     }
   }
 
-  /// Reads the rows. An answer that a later reading has overtaken is dropped.
+  /// Reads the rows of the conversations the lists show (`AppState.lists`). An answer that a later
+  /// reading has overtaken is dropped.
   Future<void> _load() async {
     final asked = ++_asked;
-    final rows = await loadRows(widget.app.store);
+    final rows = [for (final row in await loadRows(widget.app.store)) if (widget.app.lists(row.conversation.id)) row];
     if (mounted && asked == _asked) setState(() => _rows = rows);
   }
 

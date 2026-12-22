@@ -1,0 +1,71 @@
+lib/src/app/app_state.dart
+----
+  bool lists(ConversationId id) => !id.isChannel || (_radioGroups?.contains(id) ?? true);
+----
+  bool lists(ConversationId id) => true;
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+  bool lists(ConversationId id) => !id.isChannel || (_radioGroups?.contains(id) ?? true);
+----
+  bool lists(ConversationId id) => !id.isChannel || (_radioGroups?.contains(id) ?? false);
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+  bool lists(ConversationId id) => !id.isChannel || (_radioGroups?.contains(id) ?? true);
+----
+  bool lists(ConversationId id) => _radioGroups?.contains(id) ?? true;
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+      channels.changed.listen((_) => app._inTurn(app._followGroups)),
+----
+      // gone
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    if (had != null && had.length == now.length && had.containsAll(now)) return;
+----
+    if (had != null && had.containsAll(now)) return;
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    await store.putSetting(radioGroupsKey, [for (final id in now) id.value].join(' '));
+----
+    // gone
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    app._radioGroups = groups == null ? null : {for (final id in groups.split(' ')) if (id.isNotEmpty) ConversationId.parse(id)};
+----
+    app._radioGroups = null;
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    app._radioGroups = groups == null ? null : {for (final id in groups.split(' ')) if (id.isNotEmpty) ConversationId.parse(id)};
+----
+    app._radioGroups = groups == null ? null : {for (final id in groups.split(' ')) ConversationId.parse(id)};
+----
+test/app/app_state_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+    final rows = [for (final row in await loadRows(widget.app.store)) if (widget.app.lists(row.conversation.id)) row];
+----
+    final rows = await loadRows(widget.app.store);
+----
+test/ui/screens_test.dart

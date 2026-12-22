@@ -451,6 +451,65 @@ void main() {
     });
   });
 
+  group("the groups listed are the connected radio's (NEWCOMER-APP-44)", () {
+    final publicId = ConversationId.channel(ChannelSlot.parse(Uint8List.fromList(channelFrame(0, 'Public', secret: otherSecret))));
+
+    /// A second radio, which has only Public.
+    Radio onlyPublic() => Radio()..slots = {0: channelFrame(0, 'Public', secret: otherSecret)};
+
+    Future<void> switchTo(Bench b, Radio radio) async {
+      b.link.drop();
+      await b.settle();
+      b.link.onSend = radio.answer;
+      await b.link.open();
+      await b.settle();
+    }
+
+    test('before any radio, every group; then only the groups of the radio connected, back and forth', () async {
+      final store = MemoryChatStore();
+      final b = await bench(store: store, connect: false);
+      await store.addIncoming(pratId, IncomingMessage.parse(Uint8List.fromList(channelMessageFrame(channel: 2, text: 'Bo: hej'))), title: '#prat');
+      expect(b.app.radioGroups, isNull);
+      expect(b.app.lists(pratId), isTrue, reason: 'no radio has said what it has');
+      await b.app.connect();
+      await b.settle();
+      expect(b.app.radioGroups, {publicId, pratId});
+      await switchTo(b, onlyPublic());
+      expect(b.app.radioGroups, {publicId});
+      expect(b.app.lists(pratId), isFalse);
+      expect(b.app.lists(publicId), isTrue);
+      expect(b.app.lists(adaId), isTrue, reason: 'people are not groups');
+      expect(await b.texts(pratId), ['hej'], reason: "the other radio's group is kept");
+      await switchTo(b, b.radio);
+      expect(b.app.lists(pratId), isTrue);
+      expect(await b.texts(pratId), ['hej']);
+    });
+
+    test('with no radio connected, the groups of the last radio, across a restart', () async {
+      final store = MemoryChatStore();
+      final b = await bench(store: store, radio: onlyPublic());
+      expect(await store.setting(AppState.radioGroupsKey), publicId.value);
+      await b.app.dispose();
+      final again = await bench(store: store, connect: false);
+      expect(again.app.radioGroups, {publicId});
+      expect(again.app.lists(pratId), isFalse);
+      await again.app.connect();
+      await again.settle();
+      expect(again.app.lists(pratId), isTrue);
+      expect((await store.setting(AppState.radioGroupsKey))!.split(' ').toSet(), {publicId.value, pratId.value});
+    });
+
+    test('a radio with no group lists none', () async {
+      final store = MemoryChatStore();
+      final b = await bench(store: store, radio: Radio()..slots = {});
+      expect(b.app.radioGroups, isEmpty);
+      expect(await store.setting(AppState.radioGroupsKey), '');
+      await b.app.dispose();
+      final again = await bench(store: store, connect: false);
+      expect(again.app.lists(publicId), isFalse);
+    });
+  });
+
   group('the status', () {
     test('is said at every change, and only then', () async {
       final b = await bench(connect: false);

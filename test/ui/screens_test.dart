@@ -1507,6 +1507,38 @@ void main() {
     });
   });
 
+  group("Groups follows the connected radio (NEWCOMER-APP-44)", () {
+    /// Another radio on the link: the same one with [slots].
+    Future<void> switchTo(WidgetTester tester, Scene scene, Map<int, List<int>> slots) async {
+      await really(tester, () async {
+        scene.bench.link.drop();
+        await scene.bench.settle();
+        scene.bench.radio.slots = slots;
+        await scene.bench.link.open();
+        await scene.bench.settle();
+      });
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets("another radio's groups go from the list, and come back with their messages with that radio", (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await really(tester, () async {
+        await scene.heardOnChannel(publicSlot, '$mast: Anyone on?');
+        await scene.heardOnChannel(trailSlot, '$hill: Trail is clear', time: 1700000400);
+      });
+      await show(tester, scene.bench.app, people: false);
+      expect(rowOf('Public'), findsOneWidget);
+      expect(rowOf('#vandring'), findsOneWidget);
+      final first = scene.bench.radio.slots;
+      await switchTo(tester, scene, {0: channelFrame(0, 'Public', secret: publicSecret)});
+      expect(rowOf('Public'), findsOneWidget);
+      expect(find.text('#vandring'), findsNothing);
+      await switchTo(tester, scene, first);
+      expect(rowOf('#vandring'), findsOneWidget);
+      expect(find.textContaining('Trail is clear', findRichText: true), findsOneWidget);
+    });
+  });
+
   group('"Auto-add contacts" (NEWCOMER-APP-41)', () {
     Future<Scene> withLake(WidgetTester tester) async {
       final scene = await really(tester, () => Scene.open());

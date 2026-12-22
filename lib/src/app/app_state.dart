@@ -130,6 +130,8 @@ class Arrival {
 /// - while [autoAddChannels] is on, every channel the radio has in a slot is kept as a conversation,
 ///   as the standard app lists them: when it is switched on and whenever the channels change.
 ///   Switched off, nothing is taken away (NEWCOMER-APP-40);
+/// - whenever the channels change, the radio's groups become [radioGroups], kept across restarts
+///   (NEWCOMER-APP-44);
 /// - while [autoAddContacts] is on, every person among the radio's contacts (not a repeater, a room
 ///   or a sensor) is kept as a conversation, in the same way (NEWCOMER-APP-41);
 /// - every frame the radio pushes is shown to [RepeatersHeard]. The count is part of [status], and
@@ -196,6 +198,8 @@ class AppState {
     app._held = await store.setting(heldKey) != null;
     app._autoChannels = await store.setting(autoChannelsKey) != null;
     app._autoContacts = await store.setting(autoContactsKey) != null;
+    final groups = await store.setting(radioGroupsKey);
+    app._radioGroups = groups == null ? null : {for (final id in groups.split(' ')) if (id.isNotEmpty) ConversationId.parse(id)};
     app._last = app.status;
     app._subscriptions = [
       session.starts.listen((_) => app._onStart()),
@@ -207,6 +211,7 @@ class AppState {
       contacts.changed.listen((_) => app._inTurn(() => app.names.follow(app.contacts.contacts))),
       channels.changed.listen((_) => app._inTurn(app._retitle)),
       channels.changed.listen((_) => app._inTurn(app._keepChannels)),
+      channels.changed.listen((_) => app._inTurn(app._followGroups)),
       scope.choices.listen((_) => app._tell()),
       lifecycle.changes.listen((inFront) => scope.inFront = inFront),
       session.pushes.listen((frame) {
@@ -343,6 +348,19 @@ class AppState {
     await store.putSetting(autoChannelsKey, on ? 'on' : null);
     if (on) _inTurn(_keepChannels);
   }
+
+  /// The setting that keeps [radioGroups] across a restart: their ids, a space between two.
+  static const String radioGroupsKey = 'chats.radio-groups';
+  Set<ConversationId>? _radioGroups;
+
+  /// The groups of the radio whose channels were read last: the connected radio's once they are
+  /// read, and while no radio is connected the last one's. Null until a radio's channels were read.
+  Set<ConversationId>? get radioGroups => _radioGroups;
+
+  /// Whether the lists show [id]: a group only when it is one of [radioGroups], or before any radio's
+  /// channels were read. A group of another radio stays kept, with its messages, and is listed again
+  /// when that radio is (NEWCOMER-APP-44).
+  bool lists(ConversationId id) => !id.isChannel || (_radioGroups?.contains(id) ?? true);
 
   static const String autoContactsKey = 'chats.auto-contacts';
   bool _autoContacts = false;
@@ -638,6 +656,15 @@ class AppState {
       final id = ConversationId.channel(slot);
       if (!kept.contains(id)) await store.keepConversation(id, title: slot.name);
     }
+  }
+
+  /// Makes the radio's channels in use [radioGroups], and keeps them when they changed.
+  Future<void> _followGroups() async {
+    final now = {for (final slot in channels.inUse) ConversationId.channel(slot)};
+    final had = _radioGroups;
+    if (had != null && had.length == now.length && had.containsAll(now)) return;
+    _radioGroups = now;
+    await store.putSetting(radioGroupsKey, [for (final id in now) id.value].join(' '));
   }
 
   /// Keeps a conversation for each person on the radio that has none, while [autoAddContacts] is on.
