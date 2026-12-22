@@ -1,13 +1,15 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:stafett/src/app/map_tiles.dart';
 import 'package:stafett/src/app/message_hops.dart';
+import 'package:stafett/src/firstrun/phone_country.dart';
 import 'package:stafett/src/radio/incoming_message.dart';
+import 'package:stafett/src/store/chat_store.dart' show ConversationId;
 import 'package:stafett/src/ui/screens/map_screen.dart';
 import 'package:stafett/src/ui/screens/person_screen.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
@@ -31,6 +33,10 @@ void main() {
   setUp(() {
     dir = Directory.systemTemp.createTempSync('stafett-places-map');
     web = FakeTileWeb(body: fakeTile);
+    // A tile an earlier test left loading stays pending in the image cache, and never comes.
+    imageCache
+      ..clear()
+      ..clearLiveImages();
   });
   tearDown(() => dir.deleteSync(recursive: true));
 
@@ -44,6 +50,30 @@ void main() {
       ...layer.polylines,
   ];
   final full = find.byKey(const Key('map-full'));
+
+  /// The tiles are read from disk and drawn on the real event loop: a golden waits until every
+  /// tile on the map has its picture. Now and then a tile's picture never comes in a widget test,
+  /// whatever the wait; then the map is closed and opened again by [reopen], at most three times.
+  Future<void> tilesIn(WidgetTester tester, Future<void> Function() reopen) async {
+    bool drawn() {
+      final images = tester.widgetList<RawImage>(find.descendant(of: full, matching: find.byType(RawImage)));
+      return images.isNotEmpty && images.every((image) => image.image != null);
+    }
+
+    for (var attempt = 0; attempt < 3 && !drawn(); attempt++) {
+      for (var i = 0; i < 20 && !drawn(); i++) {
+        await really(tester, () => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      if (drawn()) break;
+      await tester.pageBack();
+      await changed(tester);
+      imageCache.clear();
+      await reopen();
+    }
+    expect(drawn(), isTrue, reason: 'the tiles came');
+    await changed(tester);
+  }
 
   group('a person\'s page', () {
     Future<Scene> withPlace(WidgetTester tester, {bool tiles = true, ThemeMode mode = ThemeMode.light}) async {
@@ -112,10 +142,20 @@ void main() {
     const mastAt = LatLng(57.0, 14.0), ridgeAt = LatLng(57.0, 14.5), townAt = LatLng(57.5, 14.2);
 
     /// A group message that passed [hops], with the tiles given or not, and "Advanced" open.
-    Future<Scene> passed(WidgetTester tester, List<int> hops, {bool tiles = true, ThemeMode mode = ThemeMode.light}) async {
+    Future<Scene> passed(
+      WidgetTester tester,
+      List<int> hops, {
+      bool tiles = true,
+      ThemeMode mode = ThemeMode.light,
+      bool lakePlaced = false,
+      bool twoLakes = false,
+      (double, double)? phoneAt,
+    }) async {
       final radio = meshRadio()
-        ..contacts.removeWhere((c) => c[1] == 120)
+        ..contacts.removeWhere((c) => c[1] == 120 || (lakePlaced && c[1] == 40))
         ..contacts.addAll([
+          if (lakePlaced) contactFrame(seed: 40, name: lake, lat: 57300000, lon: 13800000),
+          if (twoLakes) contactFrame(seed: 41, name: lake, lat: 56000000, lon: 13000000),
           contactFrame(seed: 120, name: mast, type: 2, lat: 57000000, lon: 14000000),
           contactFrame(seed: 0x5B, name: 'SE-XXX-Ridge-5B01', type: 2, lat: 57000000, lon: 14500000),
           contactFrame(seed: 0x5A, name: 'SE-XXX-Lake-5A01', type: 2, lat: 57200000, lon: 14100000),
@@ -125,6 +165,7 @@ void main() {
         ]);
       final scene = await really(tester, () => Scene.open(radio: radio));
       if (tiles) giveTiles(scene);
+      scene.bench.app.phonePosition = () async => phoneAt;
       await really(
         tester,
         () => scene.store.addIncoming(
@@ -207,11 +248,149 @@ void main() {
       expect(find.byKey(const Key('way-place-0-0')), findsNothing);
     });
 
+    group('from the sender to your phone (NEWCOMER-APP-57)', () {
+      const lakeAt = LatLng(57.3, 13.8), phoneAt = LatLng(57.6, 14.6);
+      String? pinWords(WidgetTester tester, int i) {
+        final words = tester.widgetList<Text>(find.descendant(of: find.byKey(Key('map-pin-$i')), matching: find.byType(Text)));
+        return [for (final text in words) text.data].join(' ');
+      }
+
+      test('the stops in travel order: sender, the relays on the map, the phone; each end unknown is left out and said', () {
+        const a = WayHop('77', [WayRadio('A', latitude: 57, longitude: 14)]);
+        const b = WayHop('5B', [WayRadio('B', latitude: 57, longitude: 14.5)]);
+        const none = WayHop('0E', []);
+        final way = wayMapOf([a, none, b], sender: (57.3, 13.8), phone: (57.6, 14.6));
+        expect(way.stops, [(WayStop.sender, 57.3, 13.8), (WayStop.relay, 57.0, 14.0), (WayStop.relay, 57.0, 14.5), (WayStop.phone, 57.6, 14.6)]);
+        expect((way.leftOut, way.senderLeftOut, way.phoneLeftOut), (1, false, false));
+        final ends = wayMapOf([a, none, b]);
+        expect(ends.stops, [(WayStop.relay, 57.0, 14.0), (WayStop.relay, 57.0, 14.5)]);
+        expect((ends.leftOut, ends.senderLeftOut, ends.phoneLeftOut), (1, true, true), reason: 'relays counted as before');
+        expect(wayMapOf([a], phone: (1.0, 2.0)).stops.last.$1, WayStop.phone, reason: 'the phone is last');
+        expect(wayMapOf([a], sender: (1.0, 2.0)).stops.first.$1, WayStop.sender, reason: 'the sender is first');
+        expect(placeOfContact(null), isNull);
+        expect(placeOfContact(lakeContact), isNull, reason: '0, 0 is no position');
+      });
+
+      testWidgets('both known: the line runs sender, relays, phone, with pins 1 to 5 and the two ends marked apart', (tester) async {
+        await passed(tester, all, lakePlaced: true, phoneAt: (phoneAt.latitude, phoneAt.longitude));
+        await tester.tap(find.byKey(const Key('way-place-0-0')));
+        await changed(tester);
+        expect(pins(tester, full), [lakeAt, mastAt, ridgeAt, townAt, phoneAt]);
+        expect(lines(tester, full).single.points, [lakeAt, mastAt, ridgeAt, townAt, phoneAt]);
+        expect([for (var i = 0; i < 5; i++) pinWords(tester, i)], ['1 Sender', '2', '3', '4', '5 Your phone']);
+        expect(find.descendant(of: find.byKey(const Key('map-pin-0')), matching: find.byKey(const Key('map-pin-shape-sender'))), findsOneWidget);
+        expect(find.descendant(of: find.byKey(const Key('map-pin-4')), matching: find.byKey(const Key('map-pin-shape-phone'))), findsOneWidget);
+        expect(find.byKey(const Key('map-pin-shape-relay')), findsNWidgets(3));
+        final square = tester.widget<Container>(find.byKey(const Key('map-pin-shape-sender'))).decoration! as BoxDecoration;
+        final circle = tester.widget<Container>(find.byKey(const Key('map-pin-shape-relay')).first).decoration! as BoxDecoration;
+        expect((square.shape, circle.shape), (BoxShape.rectangle, BoxShape.circle), reason: 'told apart by shape, not by colour alone');
+        expect(find.byKey(const Key('map-sender-left-out')), findsNothing);
+        expect(find.byKey(const Key('map-phone-left-out')), findsNothing);
+        expect(tester.widget<Text>(find.byKey(const Key('map-left-out'))).data, '3 relays on the way have no known position and are not on the map.');
+      });
+
+      testWidgets('neither known: the relays only, numbered from 1, and both ends said to be left out', (tester) async {
+        await passed(tester, all);
+        await tester.tap(find.byKey(const Key('way-place-0-0')));
+        await changed(tester);
+        expect(pins(tester, full), [mastAt, ridgeAt, townAt]);
+        expect([for (var i = 0; i < 3; i++) pinWords(tester, i)], ['1', '2', '3']);
+        expect(tester.widget<Text>(find.byKey(const Key('map-sender-left-out'))).data, '$lake is not on the map: where they are is not known.');
+        expect(
+          tester.widget<Text>(find.byKey(const Key('map-phone-left-out'))).data,
+          'Your phone is not on the map: its position is not known. Stafett shows it only when the phone already allows location, and never sends it.',
+        );
+        expect(tester.widget<Text>(find.byKey(const Key('map-left-out'))).data, '3 relays on the way have no known position and are not on the map.');
+      });
+
+      testWidgets('two people with the sender\'s name: neither is guessed', (tester) async {
+        await passed(tester, [120], lakePlaced: true, twoLakes: true);
+        await tester.tap(find.byKey(const Key('way-place-0-0')));
+        await changed(tester);
+        expect(pins(tester, full), [mastAt]);
+        expect(find.byKey(const Key('map-sender-left-out')), findsOneWidget);
+      });
+
+      testWidgets('in a direct chat the sender is the person the chat is with', (tester) async {
+        final radio = meshRadio()
+          ..contacts.removeWhere((c) => c[1] == 40 || c[1] == 120)
+          ..contacts.addAll([
+            contactFrame(seed: 40, name: lake, lat: 57300000, lon: 13800000),
+            contactFrame(seed: 120, name: mast, type: 2, lat: 57000000, lon: 14000000),
+          ]);
+        final scene = await really(tester, () => Scene.open(radio: radio));
+        giveTiles(scene);
+        await really(
+          tester,
+          () => scene.store.addIncoming(
+            ConversationId.contact(lakeContact),
+            IncomingMessage.parse(Uint8List.fromList(directFrame(seed: 40, text: 'Straight to you', time: 9, pathLength: 1))),
+            title: lake,
+            hops: Uint8List.fromList([120]),
+          ),
+        );
+        await openChat(tester, scene, lake);
+        await openWay(tester, 'Straight to you');
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('way-advanced')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('way-place-0-0')));
+        await changed(tester);
+        expect(pins(tester, full), [lakeAt, mastAt]);
+        expect(pinWords(tester, 0), '1 Sender');
+      });
+
+      testWidgets('the phone\'s position is never asked for: only what Android already allows is read', (tester) async {
+        final phoneCalls = <String>[], permissionCalls = <String>[];
+        final messenger = tester.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(const MethodChannel('stafett/phone'), (call) async {
+          phoneCalls.add(call.method);
+          return null; // as Android answers when location is not allowed
+        });
+        messenger.setMockMethodCallHandler(const MethodChannel('flutter.baseflow.com/permissions/methods'), (call) async {
+          permissionCalls.add(call.method);
+          return null;
+        });
+        addTearDown(() {
+          messenger.setMockMethodCallHandler(const MethodChannel('stafett/phone'), null);
+          messenger.setMockMethodCallHandler(const MethodChannel('flutter.baseflow.com/permissions/methods'), null);
+        });
+        final scene = await passed(tester, all);
+        scene.bench.app.phonePosition = PhoneCountry.lastPosition;
+        expect(phoneCalls, isEmpty, reason: 'not read before the map is opened');
+        await tester.tap(find.byKey(const Key('way-place-0-0')));
+        await changed(tester);
+        expect(phoneCalls, ['lastPosition']);
+        expect(permissionCalls, isEmpty, reason: 'no question about location');
+        expect(pins(tester, full), [mastAt, ridgeAt, townAt]);
+        expect(find.byKey(const Key('map-phone-left-out')), findsOneWidget);
+      });
+    });
+
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      testWidgets('how the map of the way from the sender to your phone looks, ${mode.name}', (tester) async {
+        await passed(tester, [0x5A, 120, 0x5B, 0x5D], lakePlaced: true, phoneAt: (57.6, 14.6), mode: mode);
+        Future<void> open() async {
+          await tester.tap(find.byKey(const Key('way-place-1-0')));
+          await changed(tester);
+        }
+
+        await open();
+        await tilesIn(tester, open);
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/way_map_ends_${mode.name}.png'));
+      });
+    }
+
     for (final mode in [ThemeMode.light, ThemeMode.dark]) {
       testWidgets('how the map of the way looks, ${mode.name}', (tester) async {
         await passed(tester, all, mode: mode);
-        await tester.tap(find.byKey(const Key('way-place-0-0')));
-        await changed(tester);
+        Future<void> open() async {
+          await tester.tap(find.byKey(const Key('way-place-0-0')));
+          await changed(tester);
+        }
+
+        await open();
+        await tilesIn(tester, open);
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/way_map_${mode.name}.png'));
       });
     }

@@ -1,0 +1,173 @@
+lib/src/app/message_hops.dart
+----
+      if (sender != null) (WayStop.sender, sender.$1, sender.$2),
+----
+
+----
+test/ui/places_map_test.dart
+====
+lib/src/app/message_hops.dart
+----
+      if (phone != null) (WayStop.phone, phone.$1, phone.$2),
+----
+
+----
+test/ui/places_map_test.dart
+====
+lib/src/app/message_hops.dart
+----
+(WayStop.sender, sender.$1, sender.$2)
+----
+(WayStop.relay, sender.$1, sender.$2)
+----
+test/ui/places_map_test.dart
+====
+lib/src/app/message_hops.dart
+----
+(WayStop.phone, phone.$1, phone.$2)
+----
+(WayStop.relay, phone.$1, phone.$2)
+----
+test/ui/places_map_test.dart
+====
+lib/src/app/message_hops.dart
+----
+    leftOut: relays.leftOut,
+    senderLeftOut
+----
+    leftOut: 0,
+    senderLeftOut
+----
+test/ui/places_map_test.dart
+====
+lib/src/app/message_hops.dart
+----
+senderLeftOut: sender == null,
+----
+senderLeftOut: false,
+----
+test/ui/places_map_test.dart
+====
+lib/src/app/message_hops.dart
+----
+phoneLeftOut: phone == null,
+----
+phoneLeftOut: false,
+----
+test/ui/places_map_test.dart
+====
+lib/src/app/message_hops.dart
+----
+contact == null || !_hasPosition(contact) ? null
+----
+contact == null ? null
+----
+test/ui/places_map_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+(named.length == 1 ? named.single : null)
+----
+(named.isNotEmpty ? named.first : null)
+----
+test/ui/places_map_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+: _chat.contact;
+    final VoidCallback? openMap
+----
+: null;
+    final VoidCallback? openMap
+----
+test/ui/places_map_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+final phone = await widget.app.phonePosition();
+----
+final (double, double)? phone = null;
+----
+test/ui/places_map_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+senderLeftOut: way.senderLeftOut ? from ?? strings.wayMapSender : null,
+----
+senderLeftOut: null,
+----
+test/ui/places_map_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+phoneLeftOut: way.phoneLeftOut,
+----
+phoneLeftOut: false,
+----
+test/ui/places_map_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+stops: [for (final (stop, _, _) in way.stops) stop],
+----
+stops: null,
+----
+test/ui/places_map_test.dart
+====
+lib/src/ui/widgets/position_map.dart
+----
+child: _NumberedPin(number: i + 1, stop: stops[i]),
+----
+child: _NumberedPin(number: i, stop: stops[i]),
+----
+test/ui/places_map_test.dart
+====
+lib/src/ui/widgets/position_map.dart
+----
+            shape: end ? BoxShape.rectangle : BoxShape.circle,
+            borderRadius: end ? BorderRadius.circular(4) : null,
+----
+            shape: BoxShape.circle,
+----
+test/ui/places_map_test.dart
+====
+lib/src/ui/widgets/position_map.dart
+----
+WayStop.sender => strings.wayMapSender,
+----
+WayStop.sender => null,
+----
+test/ui/places_map_test.dart
+====
+lib/src/ui/widgets/position_map.dart
+----
+WayStop.phone => strings.wayMapPhone,
+----
+WayStop.phone => null,
+----
+test/ui/places_map_test.dart
+====
+lib/src/ui/screens/map_screen.dart
+----
+if (sender != null) _Note(
+----
+if (sender != null && sender.isEmpty) _Note(
+----
+test/ui/places_map_test.dart
+====
+lib/src/ui/screens/map_screen.dart
+----
+if (phoneLeftOut) _Note(
+----
+if (!phoneLeftOut) _Note(
+----
+test/ui/places_map_test.dart
+====
+lib/src/firstrun/phone_country.dart
+----
+  static Future<(double, double)?> lastPosition() async {
+----
+  static Future<(double, double)?> lastPosition() async {
+    await handler.Permission.locationWhenInUse.request();
+----
+test/ui/places_map_test.dart

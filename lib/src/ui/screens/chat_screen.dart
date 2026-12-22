@@ -394,20 +394,33 @@ class _ChatScreenState extends State<ChatScreen> {
         : hopsOf(path, message.bytesPerHop, widget.app.contacts.contacts);
     final from = widget.id.isChannel ? message.senderName : widget.title;
     final incoming = !message.outgoing;
-    // The positions under "Advanced" open the way on a map when at least one relay is on it.
+    // The positions under "Advanced" open the way on a map when at least one relay is on it. The
+    // way runs from the sender, where their advert says they are (in a group the one person by that
+    // name), to the phone, where Android already knows it is: never asked for, never sent.
     final tiles = widget.app.mapTiles;
     final onMap = wayOnMap(steps);
+    final senderName = message.senderName;
+    final named = widget.id.isChannel && senderName != null ? _chat.peopleNamed(senderName) : const <Contact>[];
+    final sender = widget.id.isChannel ? (named.length == 1 ? named.single : null) : _chat.contact;
     final VoidCallback? openMap = tiles == null || onMap.radios.isEmpty
         ? null
-        : () => Navigator.of(context).push(
+        : () async {
+            final phone = await widget.app.phonePosition();
+            if (!mounted) return;
+            final way = wayMapOf(steps, sender: placeOfContact(sender), phone: phone);
+            await Navigator.of(context).push(
               MapScreen.route(
                 tiles,
                 strings.wayTitle,
-                [for (final radio in onMap.radios) LatLng(radio.latitude!, radio.longitude!)],
+                [for (final (_, latitude, longitude) in way.stops) LatLng(latitude, longitude)],
                 line: true,
-                leftOut: onMap.leftOut,
+                leftOut: way.leftOut,
+                stops: [for (final (stop, _, _) in way.stops) stop],
+                senderLeftOut: way.senderLeftOut ? from ?? strings.wayMapSender : null,
+                phoneLeftOut: way.phoneLeftOut,
               ),
             );
+          };
     final now = widget.now();
     final use24Hour = MediaQuery.alwaysUse24HourFormatOf(context);
     final meta = StafettType.meta.copyWith(color: colors.inkMuted);

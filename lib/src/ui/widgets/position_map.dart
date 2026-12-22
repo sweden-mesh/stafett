@@ -6,6 +6,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../app/map_tiles.dart';
+import '../../app/message_hops.dart' show WayStop;
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
 
@@ -97,8 +98,12 @@ class PositionMap extends StatelessWidget {
 ///
 /// With [onTap] it is a small map in a page that scrolls: the map does not move under a finger, and
 /// a tap anywhere on it is [onTap]. Without, it fills its place and moves and zooms.
+///
+/// With [stops], one for each place, the pins are numbered 1..n in their order (backlog
+/// NEWCOMER-APP-57): a relay's is a circle, the sender's and the phone's a square with the words
+/// under it. A pin does nothing on a tap.
 class PlacesMap extends StatelessWidget {
-  const PlacesMap({super.key, required this.tiles, required this.places, this.line = false, this.onTap});
+  const PlacesMap({super.key, required this.tiles, required this.places, this.line = false, this.onTap, this.stops});
 
   final MapTiles tiles;
 
@@ -106,6 +111,7 @@ class PlacesMap extends StatelessWidget {
   final List<LatLng> places;
   final bool line;
   final VoidCallback? onTap;
+  final List<WayStop>? stops;
 
   @override
   Widget build(BuildContext context) {
@@ -130,14 +136,23 @@ class PlacesMap extends StatelessWidget {
         MarkerLayer(
           markers: [
             for (final (i, place) in places.indexed)
-              Marker(
-                key: Key('map-pin-$i'),
-                point: place,
-                width: 40,
-                height: 40,
-                alignment: Alignment.topCenter,
-                child: const Icon(Icons.location_on, size: 40, color: _pin),
-              ),
+              if (stops case final stops?)
+                Marker(
+                  key: Key('map-pin-$i'),
+                  point: place,
+                  width: _NumberedPin.width,
+                  height: _NumberedPin.height,
+                  child: _NumberedPin(number: i + 1, stop: stops[i]),
+                )
+              else
+                Marker(
+                  key: Key('map-pin-$i'),
+                  point: place,
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.topCenter,
+                  child: const Icon(Icons.location_on, size: 40, color: _pin),
+                ),
           ],
         ),
         const Align(alignment: Alignment.bottomRight, child: _Attribution()),
@@ -150,6 +165,52 @@ class PlacesMap extends StatelessWidget {
 }
 
 const Color _pin = Color(0xFFB3261E);
+
+/// A numbered pin of the way: its number in a circle for a relay, in a square for the sender and
+/// the phone, which also have their words under it. The point is the middle of the circle or square.
+class _NumberedPin extends StatelessWidget {
+  const _NumberedPin({required this.number, required this.stop});
+
+  static const double width = 110, height = 64, _badge = 28, _words = 18;
+
+  final int number;
+  final WayStop stop;
+
+  @override
+  Widget build(BuildContext context) {
+    final end = stop != WayStop.relay;
+    final words = switch (stop) {
+      WayStop.sender => strings.wayMapSender,
+      WayStop.phone => strings.wayMapPhone,
+      WayStop.relay => null,
+    };
+    return Column(
+      children: [
+        const SizedBox(height: _words),
+        Container(
+          key: Key('map-pin-shape-${stop.name}'),
+          width: _badge,
+          height: _badge,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: end ? const Color(0xFF1A1A1A) : _pin,
+            shape: end ? BoxShape.rectangle : BoxShape.circle,
+            borderRadius: end ? BorderRadius.circular(4) : null,
+            border: Border.all(color: const Color(0xFFFFFFFF), width: 2),
+          ),
+          child: Text('$number', style: StafettType.small.copyWith(color: const Color(0xFFFFFFFF), fontWeight: FontWeight.bold)),
+        ),
+        if (words != null)
+          Container(
+            height: _words,
+            color: const Color(0xCCFFFFFF),
+            padding: const EdgeInsets.symmetric(horizontal: Space.xs),
+            child: Text(words, maxLines: 1, style: StafettType.small.copyWith(color: const Color(0xFF1A1A1A))),
+          ),
+      ],
+    );
+  }
+}
 
 /// What the tile server asks to be shown on every map of its tiles.
 class _Attribution extends StatelessWidget {

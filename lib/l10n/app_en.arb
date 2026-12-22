@@ -528,6 +528,17 @@
       }
     }
   },
+  "wayMapSender": "Sender",
+  "wayMapPhone": "Your phone",
+  "wayMapSenderLeftOut": "{name} is not on the map: where they are is not known.",
+  "@wayMapSenderLeftOut": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "wayMapPhoneLeftOut": "Your phone is not on the map: its position is not known. Stafett shows it only when the phone already allows location, and never sends it.",
   "wayPlace": "{latitude}, {longitude}",
   "@wayPlace": {
     "placeholders": {

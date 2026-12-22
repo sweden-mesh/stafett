@@ -84,6 +84,35 @@ List<WayHop> hopsOf(Uint8List hops, int bytesPerHop, Iterable<Contact> contacts)
   return (radios: radios, leftOut: steps.length - radios.length);
 }
 
+/// Which stop of the way a pin on its map stands for (backlog NEWCOMER-APP-57).
+enum WayStop { sender, relay, phone }
+
+/// The whole way a message travelled on a map (backlog NEWCOMER-APP-57), in travel order: [sender]
+/// where their advert says they are, the relays as [wayOnMap] gives them, then [phone] where the
+/// phone is. Each of the three is left out when its position is unknown, and said to be: [leftOut]
+/// counts the relays, [senderLeftOut] and [phoneLeftOut] the two ends.
+({List<(WayStop, double, double)> stops, int leftOut, bool senderLeftOut, bool phoneLeftOut}) wayMapOf(
+  List<WayHop> steps, {
+  (double, double)? sender,
+  (double, double)? phone,
+}) {
+  final relays = wayOnMap(steps);
+  return (
+    stops: [
+      if (sender != null) (WayStop.sender, sender.$1, sender.$2),
+      for (final radio in relays.radios) (WayStop.relay, radio.latitude!, radio.longitude!),
+      if (phone != null) (WayStop.phone, phone.$1, phone.$2),
+    ],
+    leftOut: relays.leftOut,
+    senderLeftOut: sender == null,
+    phoneLeftOut: phone == null,
+  );
+}
+
+/// Where [contact]'s advert says it is, or null when it gave no position.
+(double, double)? placeOfContact(Contact? contact) =>
+    contact == null || !_hasPosition(contact) ? null : (contact.latitude, contact.longitude);
+
 /// A radio with no position sends 0, 0: a point in the sea that no radio is at.
 bool _hasPosition(Contact contact) => contact.latitude != 0 || contact.longitude != 0;
 
