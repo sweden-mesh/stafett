@@ -38,6 +38,7 @@ Future<CardRig> openCard(WidgetTester tester, {ThemeMode mode = ThemeMode.light,
   rig.radio.rest.before = far.answer;
   final card = CardRig(rig, far);
   if (remembered != null) card.secrets.kept[card.name] = remembered;
+  await tester.runAsync(() => rig.app.setShowsRepeaters(true));
   await showShell(tester, rig, mode: mode);
   await tester.tap(find.byKey(const Key('tab-2')));
   await changed(tester);

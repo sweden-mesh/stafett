@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/app/app_state.dart';
+import 'package:stafett/src/app/secrets.dart';
 import 'package:stafett/src/link/link.dart';
 import 'package:stafett/src/link/scripted_link.dart';
 import 'package:stafett/src/radio/channel_list.dart';
@@ -170,14 +171,28 @@ class Bench {
 
 /// [autoGroups] false: "Auto-add groups" was switched off, so the only conversations are the ones a
 /// test makes.
-Future<Bench> bench({ChatStore? store, String? country, bool connect = true, Radio? radio, bool autoGroups = true}) async {
+Future<Bench> bench({
+  ChatStore? store,
+  String? country,
+  bool connect = true,
+  Radio? radio,
+  bool autoGroups = true,
+  Secrets? secrets,
+}) async {
   final timers = FakeTimers();
   final link = ScriptedLink();
   radio ??= Radio();
   link.onSend = radio.answer;
   store ??= MemoryChatStore(now: () => phoneTime.add(timers.time));
   if (!autoGroups) await store.putSetting(AppState.autoChannelsKey, 'off');
-  final app = await AppState.open(link, store, now: () => phoneTime.add(timers.time), newTimer: timers.call, countryCode: country);
+  final app = await AppState.open(
+    link,
+    store,
+    now: () => phoneTime.add(timers.time),
+    newTimer: timers.call,
+    countryCode: country,
+    secrets: secrets,
+  );
   final b = Bench(link, radio, timers, store, app);
   if (connect) {
     expect(await app.connect(), isTrue);
@@ -511,6 +526,49 @@ void main() {
       await b.app.dispose();
       final again = await bench(store: store, connect: false);
       expect(again.app.lists(publicId), isFalse);
+    });
+  });
+
+  group('the Repeaters tab is off until switched on (NEWCOMER-APP-51)', () {
+    final mastFrame = contactFrame(seed: 2, name: 'SE-JKG-Söder', type: 2);
+    final mast = Contact.parse(Uint8List.fromList(mastFrame));
+    Radio withMast() => Radio()..contacts = [contactFrame(seed: 1, name: 'Ada'), mastFrame];
+
+    test('a new install: off, and kept off once the radio lists a repeater with no password remembered', () async {
+      final store = MemoryChatStore();
+      final b = await bench(store: store, radio: withMast());
+      expect(b.app.showsRepeaters, isFalse);
+      expect(await store.setting(AppState.repeatersTabKey), 'off');
+    });
+
+    test('an owner from before, with a password remembered for a repeater the radio lists, has it on', () async {
+      final store = MemoryChatStore();
+      final secrets = MemorySecrets()..kept[adminPasswordName(mast)] = 'hemligt';
+      final b = await bench(store: store, radio: withMast(), secrets: secrets);
+      expect(b.app.showsRepeaters, isTrue);
+      expect(await store.setting(AppState.repeatersTabKey), 'on');
+    });
+
+    test('a radio that lists people only decides nothing yet', () async {
+      final store = MemoryChatStore();
+      final b = await bench(store: store);
+      expect(b.app.showsRepeaters, isFalse);
+      expect(await store.setting(AppState.repeatersTabKey), isNull);
+    });
+
+    test('a choice stays across a restart, and a remembered password does not undo it', () async {
+      final store = MemoryChatStore();
+      final b = await bench(store: store, connect: false);
+      await b.app.setShowsRepeaters(true);
+      await b.app.dispose();
+      final again = await bench(store: store, radio: withMast());
+      expect(again.app.showsRepeaters, isTrue);
+      await again.app.setShowsRepeaters(false);
+      await again.app.dispose();
+      final secrets = MemorySecrets()..kept[adminPasswordName(mast)] = 'hemligt';
+      final third = await bench(store: store, radio: withMast(), secrets: secrets);
+      expect(third.app.showsRepeaters, isFalse);
+      expect(await store.setting(AppState.repeatersTabKey), 'off');
     });
   });
 

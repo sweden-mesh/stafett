@@ -67,7 +67,8 @@ String keyHex(List<int> key) => key.map((b) => b.toRadixString(16).padLeft(2, '0
 ///
 /// "Advanced" comes next, one level, closed until it is opened, and says that nothing in it is needed
 /// to chat: the region in use with the owner's four choices, the radio's public key, how full the
-/// radio's own list is, the switch for what the Groups list adds by itself, and at its end
+/// radio's own list is, the switch for what the Groups list adds by itself, the switch for the
+/// Repeaters tab, and at its end
 /// "About this radio": the model, the firmware, how it is connected and the radio settings, for
 /// whoever helps and asks. It is there while the radio is
 /// connected; a radio that is away has nothing to show in it.
@@ -770,7 +771,14 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
         key: const Key('auto-channels-what'),
         style: muted,
       ),
+      _Switch(name: 'repeaters-tab', title: strings.showRepeaters, on: _app.showsRepeaters, onTap: _switchRepeatersTab),
+      _Words(strings.showRepeatersWhat, style: muted),
     ];
+  }
+
+  Future<void> _switchRepeatersTab() async {
+    await _app.setShowsRepeaters(!_app.showsRepeaters);
+    if (mounted) setState(() {});
   }
 
   Future<void> _switchAutoChannels() async {

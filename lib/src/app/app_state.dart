@@ -136,6 +136,9 @@ class Arrival {
 ///   the phone keeps them as one. [setFavourite] writes the bit on the radio when the person is among
 ///   its contacts, and keeps the favourite on the phone only when they are not or the radio fails.
 ///   People shows the favourites or everyone ([showsFavourites]) (NEWCOMER-APP-49);
+/// - the Repeaters tab is off until it is switched on ([showsRepeaters]). Before any choice, the first
+///   time the contacts list a repeater or a room, the phone looks for a password it remembers for one:
+///   with one the tab is on, else off, and that is kept as if chosen (NEWCOMER-APP-51);
 /// - every frame the radio pushes is shown to [RepeatersHeard]. The count is part of [status], and
 ///   it is said again when a repeater leaves the 30 minutes without anything being heard;
 /// - [status] is said again on [statuses] whenever it changes;
@@ -202,6 +205,7 @@ class AppState {
     final favourites = await store.setting(favouritesKey);
     app._favourites = {for (final id in (favourites ?? '').split(' ')) if (id.isNotEmpty) ConversationId.parse(id)};
     app._peopleView = await store.setting(peopleViewKey);
+    app._repeatersTab = await store.setting(repeatersTabKey);
     final groups = await store.setting(radioGroupsKey);
     app._radioGroups = groups == null ? null : {for (final id in groups.split(' ')) if (id.isNotEmpty) ConversationId.parse(id)};
     app._last = app.status;
@@ -212,6 +216,7 @@ class AppState {
       contacts.changed.listen((_) => app._inTurn(app._mergeKnown)),
       contacts.changed.listen((_) => app._inTurn(app._retitle)),
       contacts.changed.listen((_) => app._inTurn(() => app.names.follow(app.contacts.contacts))),
+      contacts.changed.listen((_) => app._inTurn(app._firstRepeatersTab)),
       channels.changed.listen((_) => app._inTurn(app._retitle)),
       channels.changed.listen((_) => app._inTurn(app._keepChannels)),
       channels.changed.listen((_) => app._inTurn(app._followGroups)),
@@ -399,6 +404,32 @@ class AppState {
   Future<void> setShowsFavourites(bool favourites) async {
     _peopleView = favourites ? 'favourites' : 'all';
     await store.putSetting(peopleViewKey, _peopleView);
+  }
+
+  /// The setting that keeps [showsRepeaters]: 'on' or 'off'.
+  static const String repeatersTabKey = 'tabs.repeaters';
+  String? _repeatersTab;
+
+  /// Whether the Repeaters tab is in the list's foot, as switched under "Advanced". Off at first.
+  bool get showsRepeaters => _repeatersTab == 'on';
+
+  /// Switches [showsRepeaters], and keeps it across restarts.
+  Future<void> setShowsRepeaters(bool on) async {
+    _repeatersTab = on ? 'on' : 'off';
+    await store.putSetting(repeatersTabKey, _repeatersTab);
+  }
+
+  /// An owner who logged in to a repeater before the tab could be switched keeps it: a password this
+  /// phone remembers for a repeater or a room the radio lists turns it on. A login with the phone's
+  /// key alone leaves nothing to find.
+  Future<void> _firstRepeatersTab() async {
+    if (_repeatersTab != null) return;
+    final repeaters = [for (final contact in contacts.contacts) if (contact.type != ContactType.chat) contact];
+    if (repeaters.isEmpty) return;
+    for (final repeater in repeaters) {
+      if (await secrets.read(adminPasswordName(repeater)) != null) return setShowsRepeaters(true);
+    }
+    await setShowsRepeaters(false);
   }
 
   bool get _hasFavourite => _favourites.isNotEmpty || contacts.people.any((person) => person.isFavourite);

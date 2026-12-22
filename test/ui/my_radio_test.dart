@@ -309,7 +309,7 @@ void main() {
         }
       }
       expect(read, greaterThan(8), reason: 'the plain part was read: the name, the state, the area, the switch');
-      expect(find.textContaining('epeater'), findsNothing, reason: 'nor in "Advanced"');
+      expect(find.textContaining('epeater'), findsNWidgets(2), reason: 'in "Advanced" only the switch for the Repeaters tab says it');
     });
 
     testWidgets('with the phone\'s text set large, every part still fits the width', (tester) async {
@@ -970,7 +970,7 @@ void main() {
         find.text('When the list is 80 % full, Stafett removes the oldest ones you never wrote to. Radios that pass messages on go first.'),
         findsOneWidget,
       );
-      expect(find.textContaining('epeater'), findsNothing, reason: 'not in "Advanced" either');
+      expect(find.textContaining('epeater'), findsNWidgets(2), reason: 'in "Advanced" only the switch for the Repeaters tab says it');
       expect(find.textContaining('ontacts'), findsNothing);
     });
 
@@ -985,6 +985,19 @@ void main() {
       expect(words(tester, 'auto-channels-what'), 'Groups lists only the groups you have opened or written in.');
       expect(rig.app.autoAddChannels, isFalse);
       expect(await tester.runAsync(() => rig.store.setting(AppState.autoChannelsKey)), 'off');
+    });
+
+    testWidgets('"Show repeaters": off at first, a tap turns it on and keeps that (NEWCOMER-APP-51)', (tester) async {
+      final rig = await openRig(tester, kept: kept);
+      await openMyRadio(tester, rig);
+      await openAdvanced(tester);
+      expect(find.byKey(const Key('repeaters-tab-off')), findsOneWidget);
+      expect(find.text('Show repeaters'), findsOneWidget);
+      expect(find.text('Adds a Repeaters tab, for anyone who looks after a repeater of their own.'), findsOneWidget);
+      await tapKey(tester, 'repeaters-tab-switch');
+      expect(find.byKey(const Key('repeaters-tab-on')), findsOneWidget);
+      expect(rig.app.showsRepeaters, isTrue);
+      expect(await tester.runAsync(() => rig.store.setting(AppState.repeatersTabKey)), 'on');
     });
 
     testWidgets('"Auto-add people" is gone: People lists everyone the radio knows (NEWCOMER-APP-49)', (tester) async {

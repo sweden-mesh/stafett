@@ -158,8 +158,8 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   bool _searching = false;
   final TextEditingController _search = TextEditingController();
 
-  /// The tab in view: 0 the groups, 1 the chats with people, 2 the repeaters. They are never mixed
-  /// in one list.
+  /// The tab in view: 0 the groups, 1 the chats with people, 2 the repeaters while
+  /// [AppState.showsRepeaters]. They are never mixed in one list.
   /// The app always opens on the groups, where a newcomer's first message goes.
   int _tab = 0;
   final PageController _pages = PageController();
@@ -291,7 +291,10 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   Future<void> _load() async {
     final asked = ++_asked;
     final rows = [for (final row in await loadRows(widget.app.store)) if (widget.app.lists(row.conversation.id)) row];
-    if (mounted && asked == _asked) setState(() => _rows = rows);
+    if (!mounted || asked != _asked) return;
+    // The Repeaters tab switched off while in view: Groups instead, and [_tab] follows the page.
+    if (_tab == 2 && !widget.app.showsRepeaters && _pages.hasClients) _pages.jumpToPage(0);
+    setState(() => _rows = rows);
   }
 
   /// A tap on a tab: the lists slide, as they do under a finger. With the phone's "remove
@@ -675,7 +678,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                               children: [
                                 _groups(rows, found!),
                                 _people(rows),
-                                _repeaters(),
+                                if (widget.app.showsRepeaters) _repeaters(),
                               ],
                             ),
                     ),
@@ -686,6 +689,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
             ? null
             : _Tabs(
                 tab: _tab,
+                repeaters: widget.app.showsRepeaters,
                 unread: [
                   for (final groups in [true, false])
                     rows.any((row) => row.conversation.id.isChannel == groups && row.conversation.unread > 0 && !row.conversation.muted),
@@ -704,13 +708,16 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   }
 }
 
-/// The three tabs at the foot of the list: "Groups", "People" and "Repeaters". The one in view has its picture on
+/// The tabs at the foot of the list: "Groups", "People" and, once switched on, "Repeaters". The one in view has its picture on
 /// a pill in the accent and its name in bold. A tab with a new message in a chat that is not muted
 /// has a dot at its picture, so that a message in the other list is not missed.
 class _Tabs extends StatelessWidget {
-  const _Tabs({required this.tab, required this.unread, required this.onTab});
+  const _Tabs({required this.tab, required this.repeaters, required this.unread, required this.onTab});
 
   final int tab;
+
+  /// Whether "Repeaters" is there ([AppState.showsRepeaters]).
+  final bool repeaters;
 
   /// For each tab: whether a chat in it has a new message.
   final List<bool> unread;
@@ -733,7 +740,7 @@ class _Tabs extends StatelessWidget {
         top: false,
         child: Row(
           children: [
-            for (final i in [0, 1, 2])
+            for (final i in [0, 1, if (repeaters) 2])
               Expanded(
                 child: Semantics(
                   container: true,

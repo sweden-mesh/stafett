@@ -60,6 +60,7 @@ void main() {
       contactFrame(seed: 4, name: 'Väder Bråneryd', type: 4, lastAdvert: now - 90000),
       contactFrame(seed: 5, name: 'SE-JKG-Söder', type: 2, pathLength: 1, lastAdvert: now - 3000),
     ];
+    await tester.runAsync(() => rig.app.setShowsRepeaters(true));
     await showShell(tester, rig, mode: mode);
     await tester.tap(find.byKey(const Key('tab-2')));
     await changed(tester);
@@ -68,6 +69,42 @@ void main() {
     await tester.pump();
     return rig;
   }
+
+  group('off until switched on (NEWCOMER-APP-51)', () {
+    testWidgets('a new install has Groups and People only', (tester) async {
+      final rig = (await tester.runAsync(() => Rig.open(kept: kept)))!;
+      await showShell(tester, rig);
+      expect(find.byKey(const Key('tab-0')), findsOneWidget);
+      expect(find.byKey(const Key('tab-1')), findsOneWidget);
+      expect(find.byKey(const Key('tab-2')), findsNothing);
+      expect(find.text('Repeaters'), findsNothing);
+      await tester.tap(find.byKey(const Key('tab-1')));
+      await changed(tester);
+      await tester.drag(find.byKey(const Key('tabs-view')), const Offset(-300, 0));
+      await tester.pumpAndSettle();
+      expect(tester.getSemantics(find.byKey(const Key('tab-1'))), isSemantics(isSelected: true, isButton: true), reason: 'no list past People');
+    });
+
+    testWidgets('switched on, the tab is there at once', (tester) async {
+      final rig = (await tester.runAsync(() => Rig.open(kept: kept)))!;
+      await showShell(tester, rig);
+      await tester.runAsync(() => rig.app.setShowsRepeaters(true));
+      await changed(tester);
+      expect(find.byKey(const Key('tab-2')), findsOneWidget);
+    });
+
+    testWidgets('switched off while it is in view, Groups is', (tester) async {
+      final rig = await openTab(tester);
+      await tester.runAsync(() => rig.app.setShowsRepeaters(false));
+      await changed(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const Key('tab-2')), findsNothing);
+      expect(find.byKey(const Key('repeater-SE-JKG-Söder')), findsNothing);
+      expect(find.byKey(const Key('new-chat')), findsOneWidget, reason: 'the button is on Groups only');
+      expect(tester.getSemantics(find.byKey(const Key('tab-0'))), isSemantics(isSelected: true, isButton: true));
+      expect(tester.widget<PageView>(find.byKey(const Key('tabs-view'))).controller!.page, 0, reason: 'the Groups list is in view');
+    });
+  });
 
   testWidgets('the tab lists the repeaters, the room and the sensor, with no button to add one', (tester) async {
     await openTab(tester);

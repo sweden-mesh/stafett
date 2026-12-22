@@ -1,0 +1,127 @@
+lib/src/app/app_state.dart
+----
+  bool get showsRepeaters => _repeatersTab == 'on';
+----
+  bool get showsRepeaters => _repeatersTab != 'off';
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    app._repeatersTab = await store.setting(repeatersTabKey);
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    await store.putSetting(repeatersTabKey, _repeatersTab);
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    if (_repeatersTab != null) return;
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    if (repeaters.isEmpty) return;
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+      if (await secrets.read(adminPasswordName(repeater)) != null) return setShowsRepeaters(true);
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    await setShowsRepeaters(false);
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+      contacts.changed.listen((_) => app._inTurn(app._firstRepeatersTab)),
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+            for (final i in [0, 1, if (repeaters) 2])
+----
+            for (final i in [0, 1, 2])
+----
+test/ui/repeaters_tab_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+                repeaters: widget.app.showsRepeaters,
+----
+                repeaters: true,
+----
+test/ui/repeaters_tab_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+                                if (widget.app.showsRepeaters) _repeaters(),
+----
+                                _repeaters(),
+----
+test/ui/repeaters_tab_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+    if (_tab == 2 && !widget.app.showsRepeaters && _pages.hasClients) _pages.jumpToPage(0);
+----
+
+----
+test/ui/repeaters_tab_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+    if (_tab == 2 && !widget.app.showsRepeaters && _pages.hasClients) _pages.jumpToPage(0);
+----
+    if (_tab == 2 && widget.app.showsRepeaters && _pages.hasClients) _pages.jumpToPage(0);
+----
+test/ui/repeaters_tab_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+      _Switch(name: 'repeaters-tab', title: strings.showRepeaters, on: _app.showsRepeaters, onTap: _switchRepeatersTab),
+----
+      _Switch(name: 'repeaters-tab', title: strings.showRepeaters, on: false, onTap: _switchRepeatersTab),
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+    await _app.setShowsRepeaters(!_app.showsRepeaters);
+----
+    await _app.setShowsRepeaters(_app.showsRepeaters);
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+  String get showRepeaters => 'Show repeaters';
+----
+  String get showRepeaters => 'Show the repeaters';
+----
+test/ui/my_radio_test.dart
