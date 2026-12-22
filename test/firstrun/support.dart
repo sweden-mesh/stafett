@@ -19,6 +19,7 @@ import '../radio/support.dart';
 
 const cmdSelfAdvert = 7;
 const cmdSetRadio = 11;
+const cmdSetTxPower = 12;
 const cmdSetScope = 63;
 const cmdGetScope = 64;
 
@@ -86,6 +87,15 @@ class SetupRadio {
   int spreadingFactor = 8;
   int codingRate = 8;
 
+  /// dBm, and where the radio says it stands (0, 0 for nowhere), in millionths of a degree.
+  int txPower = -2;
+  int latitude = 0;
+  int longitude = 0;
+
+  /// The radio says OK to a new power and keeps the old one.
+  bool ignoreTx = false;
+  bool refuseTx = false;
+
   /// The scope the radio holds; null for none.
   String? scope;
 
@@ -108,8 +118,8 @@ class SetupRadio {
   String get factoryName => key.take(4).map((b) => b.toRadixString(16).padLeft(2, '0')).join().toUpperCase();
 
   List<int> get selfInfo => [
-    5, 1, 0xFE, 22, ...key,
-    ...i32(0), ...i32(0),
+    5, 1, txPower & 0xFF, 22, ...key,
+    ...i32(latitude), ...i32(longitude),
     3, 1, 0x25, 1,
     ...u32(frequencyKhz), ...u32(bandwidthHz), spreadingFactor, codingRate,
     ...utf8.encode(name),
@@ -133,6 +143,10 @@ class SetupRadio {
         bandwidthHz = data.getUint32(5, Endian.little);
         spreadingFactor = f[9];
         codingRate = f[10];
+        return [ok];
+      case cmdSetTxPower:
+        if (refuseTx) return [refused];
+        if (!ignoreTx) txPower = f[1].toSigned(8);
         return [ok];
       case cmdGetScope:
         final held = scope;

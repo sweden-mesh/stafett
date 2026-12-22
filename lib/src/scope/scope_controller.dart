@@ -245,6 +245,10 @@ class ScopeController {
     return region == null ? const SendScope.none() : SendScope.region(region);
   }
 
+  /// Done when the work on the radio's scope asked for so far is done: what a choice sent has
+  /// reached the radio, so that a read of the scope after it reads what the choice set.
+  Future<void> get settled => _work;
+
   /// The owner chooses a region. A `#` in front, spaces around and capital letters are taken away.
   /// Throws [ArgumentError] when what is left is not a region's name.
   void chooseScope(String name) {

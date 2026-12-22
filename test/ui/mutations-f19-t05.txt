@@ -1,0 +1,223 @@
+lib/src/app/national_guidelines.dart
+----
+      if (json is! Map || json['format'] != 1) return null;
+----
+      if (json is! Map) return null;
+----
+test/app/companion_guidelines_test.dart
+====
+lib/src/app/national_guidelines.dart
+----
+etag: kept == null ? null : await store.setting(etagKey));
+----
+etag: null);
+----
+test/app/companion_guidelines_test.dart
+====
+lib/src/app/national_guidelines.dart
+----
+        await store.putSetting(bodyKey, utf8.decode(answer.body!));
+----
+
+----
+test/app/companion_guidelines_test.dart
+====
+lib/src/app/national_guidelines.dart
+----
+    if (answer.status != 304) _fetch = null;
+----
+    if (answer.status == 0) _fetch = null;
+----
+test/app/companion_guidelines_test.dart
+====
+lib/src/app/companion_guidelines.dart
+----
+  final asIf = county != null && own == null ? check(rules, settings(county.scope)) : real;
+----
+  final asIf = real;
+----
+test/app/companion_guidelines_test.dart
+====
+lib/src/app/companion_guidelines.dart
+----
+readings.txPower > (rules.txPowerMax ?? readings.txPower) ? 'above' : 'amplified'
+----
+'above'
+----
+test/app/companion_guidelines_test.dart
+====
+lib/src/app/companion_guidelines.dart
+----
+    CompanionRow.name: county == null
+----
+    CompanionRow.name: false
+----
+test/app/companion_guidelines_test.dart
+====
+lib/src/app/companion_guidelines.dart
+----
+      _ when readings.region == stillLearning => CompanionVerdict(Verdict.info, expected: county?.scope ?? ''),
+----
+
+----
+test/app/companion_guidelines_test.dart
+====
+lib/src/app/companion_guidelines.dart
+----
+reason: readings.region == null ? 'missing' : 'outside'
+----
+reason: 'outside'
+----
+test/app/companion_guidelines_test.dart
+====
+lib/src/app/companion_guidelines.dart
+----
+  if (judged.verdict != Verdict.fault) return null;
+----
+  if (judged.verdict == Verdict.ok) return null;
+----
+test/app/companion_guidelines_test.dart
+====
+lib/src/app/companion_guidelines.dart
+----
+value >= 1 && limits.every((top) => value <= top)
+----
+limits.any((top) => value <= top)
+----
+test/app/companion_guidelines_test.dart
+====
+lib/src/app/companion_guidelines.dart
+----
+          value == value.trim() &&
+----
+
+----
+test/app/companion_guidelines_test.dart
+====
+lib/src/app/companion_guidelines.dart
+----
+          !value.codeUnits.any((c) => c < 0x20);
+----
+          true;
+----
+test/app/companion_guidelines_test.dart
+====
+lib/src/app/companion_guidelines.dart
+----
+      return county != null && value == county.scope &&
+----
+      return county != null &&
+----
+test/app/companion_guidelines_test.dart
+====
+lib/src/app/companion_guidelines.dart
+----
+  if (own != null) {
+----
+  if (false) {
+----
+test/app/companion_guidelines_test.dart
+====
+lib/src/app/companion_guidelines.dart
+----
+  if (picked != null && rules.counties.containsKey(picked)) return
+----
+  if (picked != null) return
+----
+test/app/companion_guidelines_test.dart
+====
+lib/src/app/companion_guidelines.dart
+----
+const double countyNear = 15 / 111.2;
+----
+const double countyNear = 0;
+----
+test/app/companion_guidelines_test.dart
+====
+lib/src/ui/screens/companion_check.dart
+----
+          if (widget.countryCode != 'SE') ...[
+----
+          if (false) ...[
+----
+test/ui/companion_check_test.dart
+====
+lib/src/ui/screens/companion_check.dart
+----
+      _phoneAt ??= await _app.phonePosition();
+----
+
+----
+test/ui/companion_check_test.dart
+====
+lib/src/ui/screens/companion_check.dart
+----
+      (now == Verdict.ok ? _fixed : _notFixed).add(row);
+----
+      _fixed.add(row);
+----
+test/ui/companion_check_test.dart
+====
+lib/src/ui/screens/companion_check.dart
+----
+        _failed.add(row);
+----
+
+----
+test/ui/companion_check_test.dart
+====
+lib/src/ui/screens/companion_check.dart
+----
+      _pick(rules, back, null);
+----
+
+----
+test/ui/companion_check_test.dart
+====
+lib/src/ui/screens/companion_check.dart
+----
+          await _app.session.setTxPower(value as int);
+----
+          await _app.session.setTxPower(30);
+----
+test/ui/companion_check_test.dart
+====
+lib/src/ui/screens/companion_check.dart
+----
+    final fix = fixFor(rules, r, row, picked: _stand);
+----
+    final fix = fixFor(rules, r, row);
+----
+test/ui/companion_check_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      'There are recommended settings only for Sweden so far.';
+----
+      'There are recommended settings so far.';
+----
+test/ui/companion_check_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+    return 'Fault: above the legal limit. Recommended: $dbm dBm.';
+----
+    return 'Fault: above the limit. Recommended: $dbm dBm.';
+----
+test/ui/companion_check_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+  String get ccNameCounty => 'Not checked: pick your county first.';
+----
+  String get ccNameCounty => 'Not checked.';
+----
+test/ui/companion_check_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+  String get ccFixed => 'Fixed. Read back from the radio.';
+----
+  String get ccFixed => 'Fixed.';
+----
+test/ui/companion_check_test.dart

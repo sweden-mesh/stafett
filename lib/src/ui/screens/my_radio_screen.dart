@@ -32,6 +32,7 @@ import '../widgets/sender_picture.dart';
 import '../widgets/swipe_back.dart';
 import '../widgets/update_offer.dart';
 import 'about_screen.dart';
+import 'companion_check.dart';
 
 part 'my_radio_lou.dart';
 
@@ -432,6 +433,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
                   return null;
                 },
               ),
+            CompanionCheck(app: _app, countryCode: widget.countryCode),
             ..._aboutParts(RadioParameters.of(info), device?.model, device?.version, kept),
           ],
         ],

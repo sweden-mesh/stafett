@@ -78,8 +78,8 @@ class MainActivity : FlutterActivity() {
                             )
                         )
                     }
-                    // The last position Android knows, for the country only, when coarse location is
-                    // allowed; null otherwise. Nothing is asked of the GPS and nothing is kept.
+                    // The last position Android knows, for the country and the radio check's county, when
+                    // coarse location is allowed; null otherwise. Nothing is asked of the GPS and nothing is kept.
                     "lastPosition" -> result.success(lastPosition())
                     // For a problem report: the app's version, the Android version, the phone's model.
                     "about" -> result.success(

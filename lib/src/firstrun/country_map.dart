@@ -24,15 +24,16 @@ class CountryMap {
   /// phone on a shore or an island must still be found.
   static const double nearEnough = 0.5;
 
-  /// The ISO 3166-1 alpha-2 code of the country at [lat], [lon] (degrees), or null at sea.
-  String? countryAt(double lat, double lon) {
+  /// The ISO 3166-1 alpha-2 code of the country at [lat], [lon] (degrees), or null at sea. [near]
+  /// replaces [nearEnough] for a finer map (the counties').
+  String? countryAt(double lat, double lon, {double near = nearEnough}) {
     for (final entry in _rings.entries) {
       for (final ring in entry.value) {
         if (_inside(ring, lat, lon)) return entry.key;
       }
     }
     String? nearest;
-    var best = nearEnough;
+    var best = near;
     final scale = math.cos(lat * math.pi / 180);
     for (final entry in _rings.entries) {
       for (final ring in entry.value) {

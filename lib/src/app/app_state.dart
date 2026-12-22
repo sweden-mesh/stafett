@@ -277,6 +277,10 @@ class AppState {
   /// a web reader: main does, a test gives a fake one.
   NationalGuidelines guidelines = NationalGuidelines(null);
 
+  /// The phone's last known position, for the radio check's county (NEWCOMER-APP-58): never
+  /// asked for, null unless Android already allows location. None until main gives it.
+  Future<(double, double)?> Function() phonePosition = () async => null;
+
   /// The map's pictures, for a repeater's position (NEWCOMER-APP-35). None until the app gives
   /// them: main does, a test gives a fake web. Without them the position is the two numbers only.
   MapTiles? mapTiles;

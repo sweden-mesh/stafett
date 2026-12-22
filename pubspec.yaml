@@ -38,4 +38,5 @@ flutter:
   generate: true
   assets:
     - assets/countries.json
+    - assets/counties.json
     - assets/presets.json

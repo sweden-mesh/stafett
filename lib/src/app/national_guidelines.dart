@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../radio/preset.dart';
+import '../store/chat_store.dart';
 import 'app_update.dart' show UpdateWeb;
 
 /// Where the national guidelines for repeaters are published (meshcoresverige.se,
@@ -20,7 +21,11 @@ class County {
     required this.homeRegions,
     required this.municipalityPrefix,
     required this.namePrefixes,
+    this.name = '',
   });
+
+  /// "Jönköpings län", for the owner to pick the county by.
+  final String name;
 
   /// The county's region, which is also the home region the guidelines expect: "se-jkp".
   final String scope;
@@ -72,6 +77,7 @@ class County {
       homeRegions: strings(json['home_regions']).map((r) => r.toLowerCase()).toList(),
       municipalityPrefix: '${json['municipality_prefix'] ?? ''}'.toLowerCase(),
       namePrefixes: prefixes.isEmpty ? [scope.toUpperCase()] : prefixes,
+      name: '${json['name'] ?? ''}',
     );
   }
 }
@@ -443,19 +449,48 @@ List<Finding> _national(Guidelines rules, RepeaterSettings settings) => [
 /// The guidelines, fetched once a run through the app's one anonymous web reader ([UpdateWeb],
 /// the update check's): a GET with no account and nothing of the phone's in it. Without a reader
 /// (and in tests that give none) there are none, and the card shows no check.
+///
+/// With a [store] (NEWCOMER-APP-58) the last rule set the app could read is kept there with its
+/// ETag: the GET sends the ETag, a 304 or no answer gives the kept copy, so the check works
+/// offline once it has worked online. A rule set this app cannot read (another format) is not
+/// kept, and the kept one stays in use.
 class NationalGuidelines {
-  NationalGuidelines(this._web);
+  NationalGuidelines(this._web, {ChatStore? store}) : _store = store;
 
   final UpdateWeb? _web;
+  final ChatStore? _store;
   Future<Guidelines?>? _fetch;
+
+  /// The kept rule set's text and its ETag.
+  static const String bodyKey = 'guidelines.body';
+  static const String etagKey = 'guidelines.etag';
 
   Future<Guidelines?> get() {
     final web = _web;
     if (web == null) return Future.value();
+    final store = _store;
+    if (store != null) return _fetch ??= _kept(web, store);
     return _fetch ??= web.read(nationalGuidelinesUri).then((bytes) {
       final rules = bytes == null ? null : Guidelines.parse(bytes);
       if (rules == null) _fetch = null; // offline now is not offline for the whole run
       return rules;
     });
+  }
+
+  Future<Guidelines?> _kept(UpdateWeb web, ChatStore store) async {
+    final text = await store.setting(bodyKey);
+    final kept = text == null ? null : Guidelines.parse(utf8.encode(text));
+    final answer = await web.ask(nationalGuidelinesUri, etag: kept == null ? null : await store.setting(etagKey));
+    if (answer.status == 200 && answer.body != null) {
+      final fresh = Guidelines.parse(answer.body!);
+      if (fresh != null) {
+        await store.putSetting(bodyKey, utf8.decode(answer.body!));
+        await store.putSetting(etagKey, answer.etag ?? '');
+        return fresh;
+      }
+    }
+    // Asked again at the next check unless the server said the kept copy is the latest.
+    if (answer.status != 304) _fetch = null;
+    return kept;
   }
 }

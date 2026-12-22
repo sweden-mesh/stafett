@@ -1210,6 +1210,97 @@
   "autoAddChannels": "Auto-add groups",
   "autoAddChannelsOn": "Every group on your radio is in Groups.",
   "autoAddChannelsOff": "Groups lists only the groups you have opened or written in.",
+  "ccTitle": "Check my radio's settings",
+  "ccWhat": "Compares your radio with the settings recommended for your county. Your position stays on the phone.",
+  "ccStart": "Check my radio",
+  "ccNoRules": "Could not get the recommended settings. Try again when the phone is online.",
+  "ccNotSweden": "There are recommended settings only for Sweden so far.",
+  "ccFrom": "Recommended settings from {date}",
+  "@ccFrom": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "ccCounty": "Your county",
+  "ccPickCounty": "Pick your county",
+  "ccCountyFrom": "{source, select, region{From your radio's region.} radio{From your radio's position.} phone{From the phone's position.} picked{Picked by you.} other{Stafett does not know your county. Pick it to check the name and the region.}}",
+  "@ccCountyFrom": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "ccRadio": "Radio settings",
+  "ccName": "Name",
+  "ccRegion": "Region",
+  "ccNoRegion": "none",
+  "ccLearning": "still learning",
+  "ccOk": "Follows the recommended setting.",
+  "ccRadioFault": "Fault: radios here use {preset}. On other settings your radio cannot hear them.",
+  "@ccRadioFault": {
+    "placeholders": {
+      "preset": {
+        "type": "String"
+      }
+    }
+  },
+  "ccTxAbove": "Fault: above the legal limit. Recommended: {dbm} dBm.",
+  "@ccTxAbove": {
+    "placeholders": {
+      "dbm": {
+        "type": "String"
+      }
+    }
+  },
+  "ccTxAmplified": "Advice: this board has an amplifier. {dbm} dBm keeps it inside the legal limit.",
+  "@ccTxAmplified": {
+    "placeholders": {
+      "dbm": {
+        "type": "String"
+      }
+    }
+  },
+  "ccNameAdvice": "Advice: names here start with {start}, so others can tell where you are. For example {example}.",
+  "@ccNameAdvice": {
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "example": {
+        "type": "String"
+      }
+    }
+  },
+  "ccNameCounty": "Not checked: pick your county first.",
+  "ccRegionMissing": "Fault: no region. Relays here may not pass your messages on without one.",
+  "ccRegionOutside": "Fault: this is not a county's region. Relays here may not pass your messages on.",
+  "ccRegionWant": "Recommended: {region}.",
+  "@ccRegionWant": {
+    "placeholders": {
+      "region": {
+        "type": "String"
+      }
+    }
+  },
+  "ccRegionPick": "Pick your county to see which region.",
+  "ccRegionFixNote": "Fix makes it your chosen region under Region above.",
+  "ccLearningNote": "Your radio is still learning its region from the relays nearby.",
+  "ccAbsent": "Your radio does not say its region.",
+  "ccUnreadable": "Could not read it from the radio.",
+  "ccInfo": "Not part of the recommended settings.",
+  "ccFixed": "Fixed. Read back from the radio.",
+  "ccNotFixed": "Not fixed: the radio still reports {value}.",
+  "@ccNotFixed": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "ccFixFailed": "The radio refused the change. Try again.",
   "@@x-part-repeaters": "Repeaters tab and remote control (NEWCOMER-APP-27): the third tab, a repeater's card, and what its owner can do over the mesh. Its reader for the controls is a repeater's owner, who knows the radio words: this part alone may say repeater, mesh, advert, flood, node, region, firmware and model (operator 2026-12-20, the reviewed mockups).",
   "tabRepeaters": "Repeaters",
   "showRepeaters": "Show repeaters",

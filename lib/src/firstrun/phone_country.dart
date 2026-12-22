@@ -50,6 +50,14 @@ class PhoneCountry {
     return map.countryAt((at[0] as num).toDouble(), (at[1] as num).toDouble());
   }
 
+  /// The last position Android knows, (latitude, longitude), without asking for location: null
+  /// unless it is allowed already. For the radio check's county; it is not kept or sent.
+  static Future<(double, double)?> lastPosition() async {
+    final at = await _call<List<Object?>>('lastPosition');
+    if (at == null || at.length != 2) return null;
+    return ((at[0] as num).toDouble(), (at[1] as num).toDouble());
+  }
+
   static Future<T?> _call<T>(String method) async {
     try {
       return await _phone.invokeMethod<T>(method);

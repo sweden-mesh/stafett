@@ -192,6 +192,19 @@ class RadioSession {
     );
   }
 
+  /// Sets the radio's transmit power in dBm (command 12, MyMesh.cpp CMD_SET_RADIO_TX_POWER). The
+  /// radio uses it at once; [selfInfo] has it after [reread]. Nothing in the app sends it but the
+  /// owner's Fix in the radio check.
+  Future<void> setTxPower(int dbm) => request(buildSetRadioTxPowerFrame(dbm), expect: const {respCodeOk});
+
+  /// Asks the radio again who it is and how it is set (app start, as [start] does) and keeps the
+  /// answer in [selfInfo]: the read-back after a change. Fails as [request] does.
+  Future<SelfInfo> reread() async {
+    final self = SelfInfo.parse(await request(buildAppStartFrame(appName: appName), expect: const {respCodeSelfInfo}));
+    _selfInfo = self;
+    return self;
+  }
+
   /// Stops listening to the link. The link itself stays as it is.
   Future<void> dispose() async {
     _started = false;

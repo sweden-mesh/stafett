@@ -82,7 +82,8 @@ Future<void> _start() async {
     lifecycle: WidgetsLifecycle(),
     secrets: PhoneSecrets(),
   );
-  opened.guidelines = NationalGuidelines(HttpUpdateWeb());
+  opened.guidelines = NationalGuidelines(HttpUpdateWeb(), store: store);
+  opened.phonePosition = PhoneCountry.lastPosition;
   opened.mapTiles = MapTiles(HttpTileWeb(), store, '${(await getApplicationSupportDirectory()).path}/map-tiles');
   final background = await Background.start(opened, link, PhoneNotifier());
   // A private group's link, from a QR code read by the phone's camera or tapped in another app:
