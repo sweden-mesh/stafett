@@ -70,6 +70,19 @@ void main() {
     return rig;
   }
 
+  testWidgets('no repeater heard yet: the empty tab says how an owner starts (NEWCOMER-APP-59)', (tester) async {
+    final rig = (await tester.runAsync(() => Rig.open(kept: kept)))!;
+    rig.radio.rest.contacts = [contactFrame(seed: 1, name: hill)];
+    await tester.runAsync(() => rig.app.setShowsRepeaters(true));
+    await showShell(tester, rig);
+    await tester.tap(find.byKey(const Key('tab-2')));
+    await changed(tester);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('empty-repeaters'))).data,
+      'No repeaters yet. Your radio lists each one it hears. To check your own, open it here, log in as owner, then check its settings.',
+    );
+  });
+
   group('off until switched on (NEWCOMER-APP-51)', () {
     testWidgets('a new install has Groups and People only', (tester) async {
       final rig = (await tester.runAsync(() => Rig.open(kept: kept)))!;
