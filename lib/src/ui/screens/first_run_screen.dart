@@ -106,6 +106,10 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
   bool _needsLocation = false;
   String _target = '';
   bool _targetUsb = false;
+
+  /// The phone pairs with the radio for the first time and asks for the PIN, maybe only in a notification.
+  bool _pairing = false;
+  StreamSubscription<bool>? _pairingSubscription;
   _Fault? _fault;
   String? _problem;
   PresetMismatch? _mismatch;
@@ -132,6 +136,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
     _scanEnds?.cancel();
     _sayHoldClose?.cancel();
     _foundSubscription?.cancel();
+    _pairingSubscription?.cancel();
     _scanner.stop();
     _name.dispose();
     super.dispose();
@@ -255,6 +260,12 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
     _targetUsb = radio.kind == RadioKind.usb;
     _show(_Stage.connecting);
     await widget.link.choose(widget.firstRun.radios.linkFor(radio));
+    final chosen = widget.link.chosen;
+    if (chosen is BleLink) {
+      _pairingSubscription = chosen.pairingChanges.listen((now) {
+        if (mounted) setState(() => _pairing = now);
+      });
+    }
     LinkException? failed;
     var answered = false;
     try {
@@ -262,6 +273,9 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
     } on LinkException catch (error) {
       failed = error;
     }
+    await _pairingSubscription?.cancel();
+    _pairingSubscription = null;
+    _pairing = false;
     if (answered) {
       await _app.store.saveKeptRadio(radio);
       await _afterConnect();
@@ -464,6 +478,10 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
           // Right under the title, at the top of the screen: the phone's own PIN question opens over
           // the middle, and this has to be read while it is up.
           if (!_targetUsb) _Words(strings.pinWhere, key: const Key('pin-where'), strong: pinWithoutScreen, style: body),
+          if (_pairing) ...[
+            const SizedBox(height: Space.m),
+            _Words(strings.pinNotification, key: const Key('pin-notification'), style: body),
+          ],
         ],
         busy: strings.busyConnecting,
       ),

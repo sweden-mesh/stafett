@@ -1,0 +1,220 @@
+lib/src/link/ble_link.dart
+----
+      if (_bonded) {
+        await _setUp(device, () => _stillWanted(run));
+----
+      if (true) {
+        await _setUp(device, () => _stillWanted(run));
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+      if (_bonded) {
+        await _setUp(device, () => _stillWanted(run));
+----
+      if (true) {
+        await _setUp(device, () => _stillWanted(run));
+----
+test/ui/first_run_test.dart
+====
+lib/src/link/ble_link.dart
+----
+      if (_bonded) {
+        await _setUp(device, () => _stillWanted(run));
+----
+      if (false) {
+        await _setUp(device, () => _stillWanted(run));
+----
+test/ui/first_run_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    await device.connect(limit ?? connectTimeout);
+----
+    await device.connect(connectTimeout);
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    await device.connect(limit ?? connectTimeout);
+----
+    await device.connect(connectTimeout);
+----
+test/ui/first_run_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    await device.discover(timeout: limit);
+----
+    await device.discover();
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    await device.subscribe(timeout: limit);
+----
+    await device.subscribe();
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+  static const Duration pairingTimeout = Duration(seconds: 60);
+----
+  static const Duration pairingTimeout = Duration(seconds: 30);
+----
+test/ui/first_run_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    final limit = _newPairingTimer(pairingTimeout, unfinished);
+----
+    final limit = _newPairingTimer(pairingTimeout, () {});
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    final limit = _newPairingTimer(pairingTimeout, unfinished);
+----
+    final limit = _newPairingTimer(pairingTimeout, () {});
+----
+test/ui/first_run_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    final pairings = device.pairings.listen((made) => made ? _setPairing(false) : unfinished());
+----
+    final pairings = device.pairings.listen((made) => made ? _setPairing(true) : unfinished());
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    final pairings = device.pairings.listen((made) => made ? _setPairing(false) : unfinished());
+----
+    final pairings = device.pairings.listen((made) => made ? _setPairing(false) : _setPairing(false));
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    final pairings = device.pairings.listen((made) => made ? _setPairing(false) : unfinished());
+----
+    final pairings = device.pairings.listen((made) => made ? _setPairing(false) : _setPairing(false));
+----
+test/ui/first_run_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    _setPairing(true);
+    try {
+----
+    try {
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    _setPairing(true);
+    try {
+----
+    try {
+----
+test/ui/first_run_test.dart
+====
+lib/src/link/ble_link.dart
+----
+      limit.cancel();
+----
+      // limit.cancel();
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+      _setPairing(false);
+    }
+  }
+----
+    }
+  }
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+          if (over) throw const BleFailure(BleFailureKind.other, text: 'closed');
+----
+          if (false) throw const BleFailure(BleFailureKind.other, text: 'closed');
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    _run++;
+    _stopPairing();
+    _cancelTimer();
+    final adapter
+----
+    _run++;
+    _cancelTimer();
+    final adapter
+----
+test/link/ble_link_test.dart
+====
+lib/src/link/ble_link.dart
+----
+    _run++;
+    _stopPairing();
+    _cancelTimer();
+    unawaited
+----
+    _run++;
+    _cancelTimer();
+    unawaited
+----
+test/link/ble_link_test.dart
+====
+lib/src/ui/screens/first_run_screen.dart
+----
+          if (_pairing) ...[
+----
+          if (true) ...[
+----
+test/ui/first_run_test.dart
+====
+lib/src/ui/screens/first_run_screen.dart
+----
+        if (mounted) setState(() => _pairing = now);
+----
+        if (mounted) setState(() => _pairing = true);
+----
+test/ui/first_run_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      'No question on the screen? Swipe down from the top of the phone and tap the Bluetooth notification there.';
+----
+      'No question on the screen? Swipe down from the top of the phone and tap the notification there.';
+----
+test/ui/first_run_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+  String get faultPinTitle => 'The PIN step did not finish';
+----
+  String get faultPinTitle => 'The phone and the radio did not connect';
+----
+test/ui/first_run_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+or the phone\'s question was closed or not answered in time.
+----
+or the phone\'s question was closed.
+----
+test/ui/first_run_test.dart

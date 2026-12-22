@@ -125,8 +125,9 @@ class _UniversalDevice implements BleDevice {
       _mtu = await _translated(() => ub.UniversalBle.requestMtu(_id, wanted), down: () => _downCode);
 
   @override
-  Future<void> discover() async {
-    final services = await _translated(() => ub.UniversalBle.discoverServices(_id), down: () => _downCode);
+  Future<void> discover({Duration? timeout}) async {
+    final services =
+        await _translated(() => ub.UniversalBle.discoverServices(_id, timeout: timeout), down: () => _downCode);
     bool same(String a, String b) => ub.BleUuidParser.compareStrings(a, b);
     var toRadio = false, fromRadio = false;
     for (final service in services.where((s) => same(s.uuid, MeshCoreUuids.service))) {
@@ -142,10 +143,19 @@ class _UniversalDevice implements BleDevice {
   }
 
   @override
-  Future<void> subscribe() => _translated(
-    () => ub.UniversalBle.subscribeNotifications(_id, MeshCoreUuids.service, MeshCoreUuids.txCharacteristic),
+  Future<void> subscribe({Duration? timeout}) => _translated(
+    () => ub.UniversalBle.subscribeNotifications(
+      _id,
+      MeshCoreUuids.service,
+      MeshCoreUuids.txCharacteristic,
+      timeout: timeout,
+    ),
     down: () => _downCode,
   );
+
+  /// The package reports the end of a pairing only (made, or failed), not its start.
+  @override
+  Stream<bool> get pairings => ub.UniversalBle.pairingStateStream(_id);
 
   @override
   Stream<Uint8List> get notifications =>

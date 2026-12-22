@@ -65,7 +65,10 @@ class FakeBleDevice implements BleDevice {
   bool connected = false;
   int agreedMtu = 185;
   int? askedMtu;
-  Duration? connectTimeout;
+  Duration? connectTimeout, discoverTimeout, subscribeTimeout;
+
+  /// When set, connect takes this long, and fails as a timeout when its limit is shorter: for fake time.
+  Duration? connectTakes;
 
   /// Set to make the next call of that kind fail; it stays until cleared.
   Object? connectError, mtuError, discoverError, subscribeError, writeError;
@@ -79,6 +82,16 @@ class FakeBleDevice implements BleDevice {
   final List<Uint8List> written = [];
   final Set<MultiStreamController<Uint8List>> notificationListeners = {};
   final Set<MultiStreamController<BleConnection>> connectionListeners = {};
+  final StreamController<bool> _pairings = StreamController<bool>.broadcast(sync: true);
+
+  /// The phone reports the end of a pairing: made, or failed.
+  void paired(bool made) {
+    if (made) isBonded = true;
+    _pairings.add(made);
+  }
+
+  @override
+  Stream<bool> get pairings => _pairings.stream;
 
   /// The radio notifies.
   void notify(List<int> bytes) {
@@ -102,6 +115,11 @@ class FakeBleDevice implements BleDevice {
   Future<void> connect(Duration timeout) async {
     calls.add('connect');
     connectTimeout = timeout;
+    final takes = connectTakes;
+    if (takes != null) {
+      await Future<void>.delayed(takes < timeout ? takes : timeout);
+      if (takes >= timeout) throw const BleFailure(BleFailureKind.timeout);
+    }
     await connectGate?.future;
     if (connectError != null) throw connectError!;
     connected = true;
@@ -125,14 +143,16 @@ class FakeBleDevice implements BleDevice {
   }
 
   @override
-  Future<void> discover() async {
+  Future<void> discover({Duration? timeout}) async {
     calls.add('discover');
+    discoverTimeout = timeout;
     if (discoverError != null) throw discoverError!;
   }
 
   @override
-  Future<void> subscribe() async {
+  Future<void> subscribe({Duration? timeout}) async {
     calls.add('subscribe');
+    subscribeTimeout = timeout;
     duringSubscribe?.call();
     if (subscribeError != null) throw subscribeError!;
   }

@@ -523,7 +523,9 @@ void main() {
 
     testWidgets('while it connects, the screen says to which radio and where the PIN is', (tester) async {
       final rig = await openRig(tester);
-      rig.box.connectGate = Completer<void>();
+      rig.box
+        ..isBonded = true
+        ..connectGate = Completer<void>();
       await pairBox(tester, rig);
       expect(find.text('Connecting to $boxName…'), findsOneWidget);
       final pin = tester.widget<Text>(find.descendant(of: find.byKey(const Key('pin-where')), matching: find.byType(Text)));
@@ -584,15 +586,88 @@ void main() {
       final rig = await openRig(tester);
       rig.box.subscribeError = const BleFailure(BleFailureKind.gatt, code: 5);
       await pairBox(tester, rig);
-      expect(words(tester, 'fault-happened'), 'The phone and the radio did not connect');
+      expect(words(tester, 'fault-happened'), 'The PIN step did not finish');
       expect(
         words(tester, 'fault-todo'),
-        'The PIN may have been wrong, or the phone\'s question was closed. '
+        'The PIN may have been wrong, or the phone\'s question was closed or not answered in time. '
         'The PIN is the number on the radio\'s screen, or 123456 if your radio has no screen.',
       );
       expect(find.text('Open Bluetooth settings'), findsNothing);
       expect(find.widgetWithText(FilledButton, 'Try again'), findsOneWidget);
       expect(find.byType(TextButton), findsNothing);
+    });
+
+    const notification =
+        'No question on the screen? Swipe down from the top of the phone and tap the Bluetooth notification there.';
+
+    testWidgets('a first pairing: while the phone pairs the screen says where its question is, and a PIN typed after 28 s connects', (
+      tester,
+    ) async {
+      final rig = await openRig(tester);
+      rig.box.connectTakes = const Duration(seconds: 28);
+      await pairBox(tester, rig);
+      expect(words(tester, 'pin-notification'), notification);
+      expect(
+        tester.getTopLeft(find.byKey(const Key('pin-notification'))).dy,
+        greaterThan(tester.getBottomLeft(find.byKey(const Key('pin-where'))).dy),
+        reason: 'under the PIN',
+      );
+      await tester.pump(const Duration(seconds: 20));
+      await settle(tester);
+      expect(find.text('Connecting to $boxName…'), findsOneWidget, reason: 'past the 15 s of a radio already paired');
+      expect(find.byKey(const Key('pin-notification')), findsOneWidget);
+      rig.box.paired(true);
+      await settle(tester);
+      expect(find.byKey(const Key('pin-notification')), findsNothing, reason: 'the PIN is typed');
+      await tester.pump(const Duration(seconds: 8));
+      await closed(tester);
+      expect(find.text('Connecting to $boxName…'), findsNothing);
+      expect(find.byKey(const Key('fault-happened')), findsNothing);
+      expect((await tester.runAsync(rig.store.loadKeptRadio))?.id, boxId);
+    });
+
+    testWidgets('a radio already paired gives up after 15 s as before, and says nothing of a notification', (tester) async {
+      final rig = await openRig(tester);
+      rig.box
+        ..isBonded = true
+        ..connectTakes = const Duration(seconds: 28);
+      await pairBox(tester, rig);
+      expect(find.byKey(const Key('pin-notification')), findsNothing);
+      await tester.pump(const Duration(seconds: 14));
+      await settle(tester);
+      expect(find.text('Connecting to $boxName…'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+      expect(words(tester, 'fault-happened'), 'The radio did not answer');
+    });
+
+    testWidgets('a pairing that fails: the PIN step did not finish, and Try again', (tester) async {
+      final rig = await openRig(tester);
+      rig.box.connectGate = Completer<void>();
+      await pairBox(tester, rig);
+      expect(words(tester, 'pin-notification'), notification);
+      rig.box.paired(false);
+      await settle(tester);
+      expect(words(tester, 'fault-happened'), 'The PIN step did not finish');
+      expect(find.byKey(const Key('pin-notification')), findsNothing);
+      expect(find.widgetWithText(FilledButton, 'Try again'), findsOneWidget);
+      rig.box.connectGate!.complete();
+      await settle(tester);
+    });
+
+    testWidgets('a pairing not made in 60 s: the PIN step did not finish, not "did not answer"', (tester) async {
+      final rig = await openRig(tester);
+      rig.box.connectGate = Completer<void>();
+      await pairBox(tester, rig);
+      await tester.pump(const Duration(seconds: 59));
+      await settle(tester);
+      expect(find.byKey(const Key('pin-notification')), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+      expect(words(tester, 'fault-happened'), 'The PIN step did not finish');
+      expect(find.widgetWithText(FilledButton, 'Try again'), findsOneWidget);
+      rig.box.connectGate!.complete();
+      await settle(tester);
     });
 
     testWidgets('a radio that is not found', (tester) async {
@@ -703,7 +778,7 @@ void main() {
         strings.refusedForGood(location: true), strings.refusedForGood(location: false),
         strings.locationOffTitle, strings.locationOff,
         strings.lookingForRadio, strings.whichRadio, strings.holdClose, strings.noRadioTitle, strings.noRadioFound,
-        strings.pinWhere, strings.usbRadio, strings.usbDetail('Heltec V3'), strings.usbHint,
+        strings.pinWhere, strings.pinNotification, strings.usbRadio, strings.usbDetail('Heltec V3'), strings.usbHint,
         strings.signalStrong, strings.signalGood, strings.signalWeak,
         strings.faultAwayTitle, strings.faultAway, strings.faultPinTitle, strings.faultPin,
         strings.faultForgottenTitle, strings.faultBluetoothOffTitle, strings.faultBluetoothOff,
@@ -1356,10 +1431,24 @@ void main() {
 
       testWidgets('connecting: where the PIN is, at the top, while the phone asks for it, ${mode.name}', (tester) async {
         final rig = await openRig(tester);
-        rig.box.connectGate = Completer<void>();
+        rig.box
+          ..isBonded = true
+          ..connectGate = Completer<void>();
         await pairBox(tester, rig, mode: mode);
         await tester.pump(const Duration(milliseconds: 450));
         await golden(tester, 'connecting');
+        rig.box.connectGate!.complete();
+        await closed(tester);
+      });
+
+      testWidgets('connecting for the first time: where the phone\'s question is when it is only a notification, ${mode.name}', (
+        tester,
+      ) async {
+        final rig = await openRig(tester);
+        rig.box.connectGate = Completer<void>();
+        await pairBox(tester, rig, mode: mode);
+        await tester.pump(const Duration(milliseconds: 450));
+        await golden(tester, 'connecting_pairing');
         rig.box.connectGate!.complete();
         await closed(tester);
       });

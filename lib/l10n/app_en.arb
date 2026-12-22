@@ -665,6 +665,7 @@
       }
     }
   },
+  "pinNotification": "No question on the screen? Swipe down from the top of the phone and tap the Bluetooth notification there.",
   "pickClosestSays": "The radio that says “{label}” is most likely yours.",
   "@pickClosestSays": {
     "placeholders": {
@@ -700,8 +701,8 @@
   "@@x-part-first-run-fault": "The first run: what went wrong. The title says what happened, the sentence what to do.",
   "faultAwayTitle": "The radio did not answer",
   "faultAway": "It may be switched off or too far away. Switch it on, hold it near your phone, and try again.",
-  "faultPinTitle": "The phone and the radio did not connect",
-  "faultPinWith": "The PIN may have been wrong, or the phone's question was closed. The PIN is the number on the radio's screen, or {pin} if your radio has no screen.",
+  "faultPinTitle": "The PIN step did not finish",
+  "faultPinWith": "The PIN may have been wrong, or the phone's question was closed or not answered in time. The PIN is the number on the radio's screen, or {pin} if your radio has no screen.",
   "@faultPinWith": {
     "placeholders": {
       "pin": {

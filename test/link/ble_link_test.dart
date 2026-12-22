@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/link/ble_faults.dart';
 import 'package:stafett/src/link/ble_link.dart';
 import 'package:stafett/src/link/ble_radio.dart';
 import 'package:stafett/src/link/link.dart';
@@ -18,14 +19,20 @@ class Bench {
         pauses.add(wait);
         await onPause?.call();
       },
+      pairingTimer: pairingTimers.call,
     );
     link.states.listen(states.add);
+    link.pairingChanges.listen(pairings.add);
     link.frames.listen(frames.add);
   }
 
   final FakeBleRadio phone = FakeBleRadio();
   final FakeTimers timers = FakeTimers();
+
+  /// The limit on a first pairing, apart from the reconnect waits.
+  final FakeTimers pairingTimers = FakeTimers();
   late final BleLink link;
+  final List<bool> pairings = [];
 
   /// The pauses [BleLink.open] took before a second try, and what happens during one.
   final List<Duration> pauses = [];
@@ -50,7 +57,7 @@ const link133 = BleFailure(BleFailureKind.link, code: 133);
 void main() {
   group('connecting', () {
     test('open stops the scan, connects, asks for the MTU, discovers and subscribes, in that order', () async {
-      final b = Bench();
+      final b = Bench()..radio.isBonded = true;
       await b.link.open();
       await pumpEventQueue();
       expect(b.phone.calls, ['stopScan', 'connect', 'requestMtu', 'discover', 'subscribe']);
@@ -59,6 +66,91 @@ void main() {
       expect(b.link.faultWords, isNull);
       expect(b.radio.askedMtu, 185);
       expect(b.radio.connectTimeout, const Duration(seconds: 15));
+      expect(b.radio.discoverTimeout, isNull, reason: 'the phone\'s own limit');
+      expect(b.radio.subscribeTimeout, isNull);
+      expect(b.pairingTimers.asked, isEmpty);
+      expect(b.pairings, isEmpty, reason: 'a radio the phone has paired with asks for no PIN');
+    });
+
+    test('a first pairing: each step may take 60 s, the link says it pairs, and a pairing made connects', () async {
+      final b = Bench();
+      b.radio.connectGate = Completer<void>();
+      final opening = b.link.open();
+      await pumpEventQueue();
+      expect(b.link.pairing, isTrue);
+      expect(b.radio.connectTimeout, const Duration(seconds: 60));
+      expect(b.pairingTimers.asked, [const Duration(seconds: 60)]);
+      expect(b.pairingTimers.waiting, 1);
+      b.radio.paired(true);
+      expect(b.link.pairing, isFalse, reason: 'the PIN is typed: nothing more to ask for');
+      b.radio.connectGate!.complete();
+      await opening;
+      expect(b.link.state, LinkState.connected);
+      expect(b.radio.discoverTimeout, const Duration(seconds: 60));
+      expect(b.radio.subscribeTimeout, const Duration(seconds: 60));
+      expect(b.pairingTimers.waiting, 0);
+      expect(b.pairings, [true, false]);
+      expect(b.timers.asked, isEmpty);
+    });
+
+    test('a pairing the phone reports as failed ends the try at once as a refused pairing, not retried', () async {
+      final b = Bench();
+      b.radio.connectGate = Completer<void>();
+      final failed = expectLater(b.link.open(), throwsFault(LinkFault.pairingRefused));
+      await pumpEventQueue();
+      b.radio.paired(false);
+      await failed;
+      expect(b.link.fault, LinkFault.pairingRefused);
+      expect(b.link.pairing, isFalse);
+      expect(b.pairingTimers.waiting, 0);
+      expect(b.phone.calls, contains('disconnect'));
+      b.radio.connectGate!.complete();
+      await pumpEventQueue();
+      expect(b.states, [LinkState.connecting, LinkState.off]);
+      expect(b.radio.connectionListeners, isEmpty, reason: 'the late connect is left alone');
+      expect(b.phone.calls, isNot(contains('requestMtu')));
+      expect(b.timers.asked, isEmpty);
+      expect(b.pauses, isEmpty);
+    });
+
+    test('a pairing not made within 60 s is a refused pairing too, in words', () async {
+      final b = Bench();
+      b.radio.connectGate = Completer<void>();
+      final failed = expectLater(b.link.open(), throwsFault(LinkFault.pairingRefused));
+      await pumpEventQueue();
+      b.pairingTimers.fire();
+      await failed;
+      expect(b.link.faultWords, pairingRefusedWords);
+      expect(b.link.pairing, isFalse);
+      expect(b.pairings, [true, false]);
+      b.radio.connectGate!.complete();
+      await pumpEventQueue();
+      expect(b.link.state, LinkState.off);
+    });
+
+    test('close while pairing ends the open at once, without a fault', () async {
+      final b = Bench();
+      b.radio.connectGate = Completer<void>();
+      final failed = expectLater(b.link.open(), throwsA(isA<LinkException>()));
+      await pumpEventQueue();
+      await b.link.close();
+      await failed;
+      expect(b.link.fault, isNull);
+      expect(b.link.pairing, isFalse);
+      expect(b.pairingTimers.waiting, 0);
+      b.radio.connectGate!.complete();
+    });
+
+    test('Bluetooth switched off while pairing ends the open at once with that fault', () async {
+      final b = Bench();
+      b.radio.connectGate = Completer<void>();
+      final failed = expectLater(b.link.open(), throwsFault(LinkFault.bluetoothOff));
+      await pumpEventQueue();
+      b.phone.switchAdapter(BleAdapter.off);
+      await failed;
+      expect(b.link.pairing, isFalse);
+      expect(b.pairingTimers.waiting, 0);
+      b.radio.connectGate!.complete();
     });
 
     test('a running scan is stopped when a connect starts', () async {

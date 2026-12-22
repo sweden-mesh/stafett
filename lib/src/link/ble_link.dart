@@ -41,10 +41,16 @@ void _requireOn(BleAdapter adapter) {
 /// After a drop it connects again by itself, waiting [reconnectDelays] between tries: see there
 /// for when the tries end and when they start again.
 class BleLink extends LinkBase {
-  BleLink(this.radioId, {required BleRadio radio, TimerFactory timer = Timer.new, Future<void> Function(Duration)? pause})
-    : _radio = radio,
-      _newTimer = timer,
-      _pause = pause ?? Future<void>.delayed;
+  BleLink(
+    this.radioId, {
+    required BleRadio radio,
+    TimerFactory timer = Timer.new,
+    Future<void> Function(Duration)? pause,
+    TimerFactory pairingTimer = Timer.new,
+  }) : _radio = radio,
+       _newTimer = timer,
+       _pause = pause ?? Future<void>.delayed,
+       _newPairingTimer = pairingTimer;
 
   /// The waits between tries to connect: 1, 2, 5, 10 and 30 seconds, and then 30 seconds again
   /// for as long as it takes. There is no last try. This is the one schedule of the app, and the
@@ -81,6 +87,13 @@ class BleLink extends LinkBase {
   static const int wantedMtu = 185;
   static const Duration connectTimeout = Duration(seconds: 15);
 
+  /// How long a try may take when the phone holds no pairing for the radio yet, in place of
+  /// [connectTimeout]: the phone asks for the PIN, and the person may first have to find that question
+  /// among the phone's notifications (NEWCOMER-APP-48: a bond finished 28 s after the request). Android
+  /// gives up on its own question after about 30 s; twice that lets a question that comes late still
+  /// run its full time, and waiting longer buys nothing once the phone has given up itself.
+  static const Duration pairingTimeout = Duration(seconds: 60);
+
   /// Bytes of each write that the link itself uses.
   static const int _writeOverhead = 3;
 
@@ -88,6 +101,8 @@ class BleLink extends LinkBase {
   final BleRadio _radio;
   final TimerFactory _newTimer;
   final Future<void> Function(Duration) _pause;
+  final TimerFactory _newPairingTimer;
+  final StreamController<bool> _pairingChanges = StreamController<bool>.broadcast();
 
   BleDevice? _device;
   StreamSubscription<BleAdapter>? _adapterSubscription;
@@ -103,12 +118,20 @@ class BleLink extends LinkBase {
   bool _bonded = false;
   bool _droppedInSetup = false;
   int? _dropCode;
+  bool _pairing = false;
+  Completer<void>? _pairingEnd;
 
   /// The sentence for [fault], or null when there is none.
   String? get faultWords => fault == null ? null : _words;
 
   /// The longest frame [send] takes on the link as it is now.
   int get maxFrame => _mtu - _writeOverhead;
+
+  /// A try waits while the phone pairs with the radio for the first time: the person is asked for the PIN.
+  bool get pairing => _pairing;
+
+  /// Every change of [pairing].
+  Stream<bool> get pairingChanges => _pairingChanges.stream;
 
   /// A try to reconnect is waiting.
   bool get reconnecting => _timer != null;
@@ -148,19 +171,11 @@ class BleLink extends LinkBase {
       final device = _device = _radio.device(radioId);
       _bonded = await device.bonded();
       _stillWanted(run);
-      await device.connect(connectTimeout);
-      _stillWanted(run);
-      _connectionSubscription = device.connection.listen(_onConnection);
-      try {
-        _mtu = await device.requestMtu(wantedMtu);
-      } on BleFailure {
-        _mtu = device.mtu;
+      if (_bonded) {
+        await _setUp(device, () => _stillWanted(run));
+      } else {
+        await _whilePairing(device, run);
       }
-      _stillWanted(run);
-      await device.discover();
-      _stillWanted(run);
-      _notifySubscription = device.notifications.listen(_onNotification);
-      await device.subscribe();
       _stillWanted(run);
       if (_droppedInSetup) throw BleFailure(BleFailureKind.link, code: _dropCode);
       setState(LinkState.connected);
@@ -181,6 +196,66 @@ class BleLink extends LinkBase {
       _fail(fault);
       return fault;
     }
+  }
+
+  /// Connect, MTU, discover, subscribe. [check] throws when the try is over; with [limit] (a first
+  /// pairing) every step that may wait for the PIN gets that much time.
+  Future<void> _setUp(BleDevice device, void Function() check, {Duration? limit}) async {
+    await device.connect(limit ?? connectTimeout);
+    check();
+    _connectionSubscription = device.connection.listen(_onConnection);
+    try {
+      _mtu = await device.requestMtu(wantedMtu);
+    } on BleFailure {
+      _mtu = device.mtu;
+    }
+    check();
+    await device.discover(timeout: limit);
+    check();
+    _notifySubscription = device.notifications.listen(_onNotification);
+    await device.subscribe(timeout: limit);
+  }
+
+  /// [_setUp] while the phone pairs: it may take [pairingTimeout]. A pairing the phone reports as failed,
+  /// or one not made by then, ends the try as a refused pairing, not as a radio out of reach.
+  Future<void> _whilePairing(BleDevice device, int run) async {
+    final end = _pairingEnd = Completer<void>();
+    var over = false;
+    void unfinished() {
+      if (!end.isCompleted) end.completeError(const BleFailure(BleFailureKind.pairing, text: 'pairing did not finish'));
+    }
+
+    final limit = _newPairingTimer(pairingTimeout, unfinished);
+    final pairings = device.pairings.listen((made) => made ? _setPairing(false) : unfinished());
+    _setPairing(true);
+    try {
+      await Future.any([
+        _setUp(device, () {
+          _stillWanted(run);
+          if (over) throw const BleFailure(BleFailureKind.other, text: 'closed');
+        }, limit: pairingTimeout),
+        end.future,
+      ]);
+    } finally {
+      over = true;
+      limit.cancel();
+      if (identical(_pairingEnd, end)) _pairingEnd = null;
+      unawaited(pairings.cancel());
+      _setPairing(false);
+    }
+  }
+
+  void _setPairing(bool next) {
+    if (next == _pairing) return;
+    _pairing = next;
+    _pairingChanges.add(next);
+  }
+
+  /// Ends a wait for a pairing at once, when the try is stopped from outside.
+  void _stopPairing() {
+    final end = _pairingEnd;
+    _pairingEnd = null;
+    if (end != null && !end.isCompleted) end.completeError(const BleFailure(BleFailureKind.other, text: 'closed'));
   }
 
   static bool _retried(Object cause) =>
@@ -221,6 +296,7 @@ class BleLink extends LinkBase {
     if (adapter != BleAdapter.off) return;
     if (state == LinkState.off && _timer == null) return;
     _run++;
+    _stopPairing();
     _cancelTimer();
     unawaited(_letGo());
     _fail(const BleFault(LinkFault.bluetoothOff, bluetoothOffWords));
@@ -290,6 +366,7 @@ class BleLink extends LinkBase {
   Future<void> close() async {
     _wanted = false;
     _run++;
+    _stopPairing();
     _cancelTimer();
     final adapter = _adapterSubscription;
     _adapterSubscription = null;

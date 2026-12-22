@@ -50,11 +50,14 @@ abstract class BleDevice {
   /// Asks for a larger size and returns what was agreed.
   Future<int> requestMtu(int wanted);
 
-  /// Finds the MeshCore service and its two characteristics.
-  Future<void> discover();
+  /// Finds the MeshCore service and its two characteristics. [timeout] null: the phone's own limit.
+  Future<void> discover({Duration? timeout});
 
-  /// Turns notifications on. This is where a phone asks for the PIN.
-  Future<void> subscribe();
+  /// Turns notifications on. This is where a phone asks for the PIN. [timeout] null: the phone's own limit.
+  Future<void> subscribe({Duration? timeout});
+
+  /// How each pairing the phone makes with this radio ends: true when it was made, false when it failed.
+  Stream<bool> get pairings;
 
   /// What the radio notifies, one event per notification.
   Stream<Uint8List> get notifications;
