@@ -132,8 +132,10 @@ class Arrival {
 ///   too. Switched off, nothing is taken away (NEWCOMER-APP-40, NEWCOMER-APP-47);
 /// - whenever the channels change, the radio's groups become [radioGroups], kept across restarts
 ///   (NEWCOMER-APP-44);
-/// - while [autoAddContacts] is on, every person among the radio's contacts (not a repeater, a room
-///   or a sensor) is kept as a conversation, in the same way (NEWCOMER-APP-41);
+/// - a person is a favourite ([isFavourite]) when the radio's contact has the favourite bit, or when
+///   the phone keeps them as one. [setFavourite] writes the bit on the radio when the person is among
+///   its contacts, and keeps the favourite on the phone only when they are not or the radio fails.
+///   People shows the favourites or everyone ([showsFavourites]) (NEWCOMER-APP-49);
 /// - every frame the radio pushes is shown to [RepeatersHeard]. The count is part of [status], and
 ///   it is said again when a repeater leaves the 30 minutes without anything being heard;
 /// - [status] is said again on [statuses] whenever it changes;
@@ -197,7 +199,9 @@ class AppState {
     app.names = await NameHistory.load(store, now: now);
     app._held = await store.setting(heldKey) != null;
     app._autoChannels = await store.setting(autoChannelsKey) != 'off';
-    app._autoContacts = await store.setting(autoContactsKey) != null;
+    final favourites = await store.setting(favouritesKey);
+    app._favourites = {for (final id in (favourites ?? '').split(' ')) if (id.isNotEmpty) ConversationId.parse(id)};
+    app._peopleView = await store.setting(peopleViewKey);
     final groups = await store.setting(radioGroupsKey);
     app._radioGroups = groups == null ? null : {for (final id in groups.split(' ')) if (id.isNotEmpty) ConversationId.parse(id)};
     app._last = app.status;
@@ -207,7 +211,6 @@ class AppState {
       outbox.updates.listen((message) => app._inTurn(() => app._follow(message))),
       contacts.changed.listen((_) => app._inTurn(app._mergeKnown)),
       contacts.changed.listen((_) => app._inTurn(app._retitle)),
-      contacts.changed.listen((_) => app._inTurn(app._keepPeople)),
       contacts.changed.listen((_) => app._inTurn(() => app.names.follow(app.contacts.contacts))),
       channels.changed.listen((_) => app._inTurn(app._retitle)),
       channels.changed.listen((_) => app._inTurn(app._keepChannels)),
@@ -364,17 +367,47 @@ class AppState {
   /// when that radio is (NEWCOMER-APP-44).
   bool lists(ConversationId id) => !id.isChannel || (_radioGroups?.contains(id) ?? true);
 
-  static const String autoContactsKey = 'chats.auto-contacts';
-  bool _autoContacts = false;
+  /// The setting that keeps the favourites the radio does not hold: their ids, a space between two.
+  static const String favouritesKey = 'people.favourites';
+  Set<ConversationId> _favourites = {};
 
-  /// "Auto-add contacts": every person on the radio is in the People list. Off at first.
-  bool get autoAddContacts => _autoContacts;
+  /// Whether the person of [id] is a favourite: their contact on the radio has the favourite bit, or
+  /// the phone keeps them as one.
+  bool isFavourite(ConversationId id) => _favourites.contains(id) || (_contactOf(id)?.isFavourite ?? false);
 
-  /// Switches [autoAddContacts], and keeps it across restarts.
-  Future<void> setAutoAddContacts(bool on) async {
-    _autoContacts = on;
-    await store.putSetting(autoContactsKey, on ? 'on' : null);
-    if (on) _inTurn(_keepPeople);
+  /// Makes the person of [id] a favourite, or no longer one. On the radio when they are among its
+  /// contacts and it says OK; else on this phone, kept across restarts. Clearing clears both.
+  Future<void> setFavourite(ConversationId id, {required bool on}) async {
+    final contact = _contactOf(id);
+    final onRadio = contact != null && await _quietly(() => contacts.setFavourite(contact, on: on));
+    final keep = on && !onRadio;
+    if (keep == _favourites.contains(id)) return;
+    _favourites = keep ? {..._favourites, id} : ({..._favourites}..remove(id));
+    await store.putSetting(favouritesKey, _favourites.isEmpty ? null : [for (final id in _favourites) id.value].join(' '));
+  }
+
+  /// The setting that keeps the owner's last choice on People: 'favourites' or 'all'.
+  static const String peopleViewKey = 'people.view';
+  String? _peopleView;
+
+  /// Whether People shows only the favourites: as the owner last chose, and before any choice when
+  /// there is a favourite. Without one, People shows everyone, so that nobody chatted with is out of
+  /// view after an update.
+  bool get showsFavourites => _peopleView == null ? _hasFavourite : _peopleView == 'favourites';
+
+  /// Shows the favourites or everyone on People, and keeps the choice across restarts.
+  Future<void> setShowsFavourites(bool favourites) async {
+    _peopleView = favourites ? 'favourites' : 'all';
+    await store.putSetting(peopleViewKey, _peopleView);
+  }
+
+  bool get _hasFavourite => _favourites.isNotEmpty || contacts.people.any((person) => person.isFavourite);
+
+  Contact? _contactOf(ConversationId id) {
+    for (final contact in contacts.contacts) {
+      if (ConversationId.contact(contact) == id) return contact;
+    }
+    return null;
   }
 
   /// "Disconnect": closes the link on purpose, which ends a Bluetooth link's own tries, and
@@ -667,16 +700,6 @@ class AppState {
     if (had != null && had.length == now.length && had.containsAll(now)) return;
     _radioGroups = now;
     await store.putSetting(radioGroupsKey, [for (final id in now) id.value].join(' '));
-  }
-
-  /// Keeps a conversation for each person on the radio that has none, while [autoAddContacts] is on.
-  Future<void> _keepPeople() async {
-    if (!_autoContacts) return;
-    final kept = {for (final conversation in await store.conversations()) conversation.id};
-    for (final person in contacts.people) {
-      final id = ConversationId.contact(person);
-      if (!kept.contains(id)) await store.keepConversation(id, title: person.name);
-    }
   }
 
   Future<void> _retitle() async {

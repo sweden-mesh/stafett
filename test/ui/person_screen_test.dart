@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/app/app_state.dart';
 import 'package:stafett/src/store/chat_store.dart';
 import 'package:stafett/src/store/person_notes.dart';
 import 'package:stafett/src/ui/screens/chat_screen.dart';
@@ -8,11 +9,12 @@ import 'package:stafett/src/ui/screens/conversations_screen.dart';
 import 'package:stafett/src/ui/screens/new_chat_screen.dart';
 import 'package:stafett/src/ui/screens/person_screen.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
+import 'package:stafett/src/ui/theme/stafett_theme.dart';
 import 'package:stafett/src/ui/widgets/sender_picture.dart';
 
 import '../radio/support.dart';
 import 'chat_screen_test.dart' show openChat, picturesInList, threeSenders;
-import 'screens_test.dart' show newChatButton, really, show, showPeople;
+import 'screens_test.dart' show openPeoplePicker, really, show, showPeople;
 import 'support.dart';
 
 /// Tall-7 Mobile with a position: 57.782614 north, 14.1619 east.
@@ -44,8 +46,7 @@ Future<Scene> pageFromPeople(WidgetTester tester, {Scene? scene, String name = t
   final Scene shown = scene ?? await really<Scene>(tester, () => Scene.open());
   await show(tester, shown.bench.app, mode: mode);
   await showPeople(tester);
-  await tester.tap(newChatButton);
-  await tester.pumpAndSettle();
+  await openPeoplePicker(tester, shown.bench.app, null);
   await tester.longPress(find.descendant(of: find.byType(NewChatScreen), matching: find.text(name)));
   await tester.pumpAndSettle();
   return shown;
@@ -257,8 +258,7 @@ void main() {
       await showPeople(tester);
       expect(find.byKey(const Key('name-clash')), findsNWidgets(2), reason: 'the two chats with a Karin');
       expect(find.bySemanticsLabel(RegExp('Another person has the same name')), findsNWidgets(2));
-      await tester.tap(newChatButton);
-      await tester.pumpAndSettle();
+      await openPeoplePicker(tester, scene.bench.app, null);
       final picks = find.descendant(of: find.byType(NewChatScreen), matching: find.byKey(const Key('name-clash')));
       expect(picks, findsNWidgets(2));
       expect(clashOf(find.ancestor(of: find.text(tall), matching: find.byType(InkWell)).first), findsNothing);
@@ -277,8 +277,7 @@ void main() {
       final scene = await twoKarins(tester);
       await show(tester, scene.bench.app);
       await showPeople(tester);
-      await tester.tap(newChatButton);
-      await tester.pumpAndSettle();
+      await openPeoplePicker(tester, scene.bench.app, null);
       final karins = find.descendant(of: find.byType(NewChatScreen), matching: find.text(hill));
       final words = <String>[];
       for (var i = 0; i < 2; i++) {
@@ -319,8 +318,7 @@ void main() {
       final scene = await really(tester, () => Scene.open(radio: meshRadio()..contacts.add(contactFrame(seed: 200, name: '$hill\u200B'))));
       await show(tester, scene.bench.app);
       await showPeople(tester);
-      await tester.tap(newChatButton);
-      await tester.pumpAndSettle();
+      await openPeoplePicker(tester, scene.bench.app, null);
       expect(find.descendant(of: find.byType(NewChatScreen), matching: find.byKey(const Key('name-clash'))), findsNWidgets(2));
       await tester.longPress(find.descendant(of: find.byType(NewChatScreen), matching: find.text(hill)));
       await tester.pumpAndSettle();
@@ -332,8 +330,7 @@ void main() {
         final scene = await twoKarins(tester);
         await show(tester, scene.bench.app, mode: mode);
         await showPeople(tester);
-        await tester.tap(newChatButton);
-        await tester.pumpAndSettle();
+        await openPeoplePicker(tester, scene.bench.app, null);
         final karins = find.descendant(of: find.byType(NewChatScreen), matching: find.text(hill));
         for (var i = 0; i < 2; i++) {
           await tester.longPress(karins.at(i));
@@ -345,6 +342,43 @@ void main() {
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/person_name_clash_${mode.name}.png'));
       });
     }
+  });
+
+  group('the star by the name (NEWCOMER-APP-49)', () {
+    IconButton star(WidgetTester tester) => tester.widget<IconButton>(find.byKey(const Key('person-favourite')));
+
+    Future<void> tapStar(WidgetTester tester, Scene scene) async {
+      await tester.tap(find.byKey(const Key('person-favourite')));
+      await really(tester, scene.bench.settle);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('beside the name; a tap makes the person a favourite on the radio, a second tap clears it', (tester) async {
+      final scene = await pageFromChat(tester);
+      expect(tester.getCenter(find.byKey(const Key('person-favourite'))).dy, closeTo(tester.getCenter(find.byKey(const Key('person-name'))).dy, Space.l));
+      expect(star(tester).tooltip, 'Add to favourites');
+      expect((star(tester).icon as Icon).icon, Icons.star_border);
+      await tapStar(tester, scene);
+      expect(star(tester).tooltip, 'Remove from favourites');
+      expect((star(tester).icon as Icon).icon, Icons.star);
+      expect(star(tester).isSelected, isTrue);
+      expect(scene.bench.radio.contacts.singleWhere((c) => c[1] == 1)[34] & 0x01, 0x01, reason: 'the bit is on the radio');
+      expect(await really(tester, () => scene.store.setting(AppState.favouritesKey)), isNull);
+      await tapStar(tester, scene);
+      expect((star(tester).icon as Icon).icon, Icons.star_border);
+      expect(scene.bench.radio.contacts.singleWhere((c) => c[1] == 1)[34] & 0x01, 0);
+    });
+
+    testWidgets('a person the radio no longer has is a favourite on this phone', (tester) async {
+      final scene = await pageFromChat(tester);
+      await really(tester, () async {
+        scene.bench.radio.contacts.removeWhere((c) => c[1] == 1);
+        await scene.bench.hear([0x8F, ...key(1)]);
+      });
+      await tapStar(tester, scene);
+      expect((star(tester).icon as Icon).icon, Icons.star);
+      expect(await really(tester, () => scene.store.setting(AppState.favouritesKey)), ConversationId.contact(hillContact).value);
+    });
   });
 
   group('how the page looks', () {

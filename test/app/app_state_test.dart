@@ -9,6 +9,7 @@ import 'package:stafett/src/radio/channel_list.dart';
 import 'package:stafett/src/radio/contact.dart';
 import 'package:stafett/src/radio/incoming_message.dart';
 import 'package:stafett/src/radio/outbox.dart';
+import 'package:stafett/src/radio/radio_session.dart';
 import 'package:stafett/src/scope/scope_engine.dart';
 import 'package:stafett/src/store/chat_store.dart';
 import 'package:stafett/src/store/memory_chat_store.dart';
@@ -546,6 +547,101 @@ void main() {
       await b.settle();
       final fiske = ConversationId.channel(b.app.channels.inUse.singleWhere((slot) => slot.name == '#fiske'));
       expect(await kept(store), {publicId, pratId, fiske});
+    });
+  });
+
+  group('favourites (NEWCOMER-APP-49)', () {
+    /// Ada with a path of two hops, a position, and the remote CLI allowed (0x10).
+    List<int> adaFrame({int flags = 0x10}) => contactFrame(
+      seed: 1,
+      name: 'Ada',
+      flags: flags,
+      pathLength: 2,
+      path: [0x4C, 0x5A],
+      lat: 57782614,
+      lon: 14161900,
+      lastAdvert: 1700000050,
+      lastModified: 1700000150,
+    );
+
+    Radio withAda({int flags = 0x10}) => Radio()..contacts = [adaFrame(flags: flags)];
+
+    List<Uint8List> written(Bench b) => [for (final f in b.link.sent) if (f[0] == cmdAddUpdateContact) f];
+
+    test('on the radio: the contact is given back with only the favourite bit set, and the list follows', () async {
+      final b = await bench(radio: withAda());
+      expect(b.app.isFavourite(adaId), isFalse);
+      await b.app.setFavourite(adaId, on: true);
+      await b.settle();
+      final sent = written(b).single;
+      final want = adaFrame(flags: 0x11);
+      expect(sent.length, Contact.frameLength);
+      expect(sent.sublist(1, 38), want.sublist(1, 38), reason: 'key, type, flags, path length and the path');
+      expect(sent.sublist(100), want.sublist(100), reason: 'name, advert, position, last modified');
+      expect(b.app.contacts.people.single.flags, 0x11);
+      expect(b.app.isFavourite(adaId), isTrue);
+      expect(await b.store.setting(AppState.favouritesKey), isNull, reason: 'the radio holds it');
+    });
+
+    test('cleared on the radio: only the favourite bit goes', () async {
+      final b = await bench(radio: withAda(flags: 0x11));
+      expect(b.app.isFavourite(adaId), isTrue);
+      await b.app.setFavourite(adaId, on: false);
+      await b.settle();
+      expect(written(b).single[34], 0x10);
+      expect(b.app.contacts.people.single.flags, 0x10);
+      expect(b.app.isFavourite(adaId), isFalse);
+    });
+
+    test('a person not on the radio is a favourite on this phone only, across a restart; clearing takes it away', () async {
+      final store = MemoryChatStore();
+      final b = await bench(store: store);
+      await b.app.setFavourite(boId, on: true);
+      expect(written(b), isEmpty, reason: 'nothing to write to');
+      expect(b.app.isFavourite(boId), isTrue);
+      expect(b.app.isFavourite(adaId), isFalse);
+      expect(await store.setting(AppState.favouritesKey), boId.value);
+      await b.app.dispose();
+      final again = await bench(store: store, connect: false);
+      expect(again.app.isFavourite(boId), isTrue);
+      await again.app.setFavourite(boId, on: false);
+      expect(again.app.isFavourite(boId), isFalse);
+      expect(await store.setting(AppState.favouritesKey), isNull);
+    });
+
+    test('a radio that does not answer: the favourite is kept on this phone', () async {
+      final b = await bench(radio: withAda());
+      b.radio.silent = true;
+      final setting = b.app.setFavourite(adaId, on: true);
+      await pumpEventQueue();
+      await b.pass(RadioSession.defaultTimeout * 2);
+      await setting;
+      expect(b.app.isFavourite(adaId), isTrue);
+      expect(b.app.contacts.people.single.flags, 0x10);
+      expect(await b.store.setting(AppState.favouritesKey), adaId.value);
+    });
+
+    test('People shows the favourites at first only when there is one; the owner\'s choice wins and is kept', () async {
+      final store = MemoryChatStore();
+      final b = await bench(store: store, radio: withAda());
+      expect(b.app.showsFavourites, isFalse, reason: 'nobody chatted with goes out of view after an update');
+      await b.app.setFavourite(adaId, on: true);
+      expect(b.app.showsFavourites, isTrue);
+      await b.app.setShowsFavourites(false);
+      expect(b.app.showsFavourites, isFalse);
+      expect(await store.setting(AppState.peopleViewKey), 'all');
+      await b.app.dispose();
+      final again = await bench(store: store, radio: withAda(flags: 0x11));
+      expect(again.app.showsFavourites, isFalse);
+      await again.app.setShowsFavourites(true);
+      expect(again.app.showsFavourites, isTrue);
+      await again.app.setFavourite(adaId, on: false);
+      expect(again.app.showsFavourites, isTrue, reason: 'chosen, even with none');
+    });
+
+    test('a favourite on the radio counts only for a person', () async {
+      final b = await bench(radio: Radio()..contacts = [contactFrame(seed: 1, name: 'Berget', type: 2, flags: 0x01)]);
+      expect(b.app.showsFavourites, isFalse);
     });
   });
 

@@ -95,6 +95,28 @@ class ContactBook {
     _remove(contact.publicKey, noLongerFull: true);
   });
 
+  /// Sets or clears the favourite bit of [contact] (0x01 of its flags) on the radio and, when the
+  /// radio says OK, in the list. The radio is given the contact as the list has it, with only that
+  /// bit changed (command 9, CMD_ADD_UPDATE_CONTACT, its last-modified time too). A favourite is one
+  /// the radio never overwrites when its list is full (BaseChatMesh.cpp). Throws a
+  /// [RadioException] and leaves the list as it was when the radio refuses or does not answer.
+  Future<void> setFavourite(Contact contact, {required bool on}) => _inTurn(() async {
+    final command = buildUpdateContactPathFrame(
+      contact.publicKey,
+      contact.outPath,
+      contact.outPathLength,
+      type: contact.typeCode,
+      flags: on ? contact.flags | 0x01 : contact.flags & ~0x01,
+      name: contact.name,
+      lat: contact.latitude,
+      lon: contact.longitude,
+      lastAdvert: DateTime.fromMillisecondsSinceEpoch(contact.lastAdvert * 1000),
+      lastModified: DateTime.fromMillisecondsSinceEpoch(contact.lastModified * 1000),
+    );
+    await session.request(command, expect: const {respCodeOk});
+    _put(Contact.parse(command));
+  });
+
   /// Stops listening to the session.
   Future<void> dispose() async {
     await _pushes.cancel();

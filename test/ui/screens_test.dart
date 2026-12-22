@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
@@ -8,12 +9,14 @@ import 'package:stafett/src/app/app_state.dart';
 import 'package:stafett/src/firstrun/nearby_hello.dart';
 import 'package:stafett/src/link/link.dart';
 import 'package:stafett/src/link/no_link.dart';
+import 'package:stafett/src/radio/contact.dart';
 import 'package:stafett/src/radio/outbox.dart';
 import 'package:stafett/src/store/chat_store.dart';
 import 'package:stafett/src/store/memory_chat_store.dart';
 import 'package:stafett/src/ui/screens/chat_screen.dart';
 import 'package:stafett/src/ui/screens/conversations_screen.dart';
 import 'package:stafett/src/ui/screens/new_chat_screen.dart';
+import 'package:stafett/src/ui/screens/person_screen.dart';
 import 'package:stafett/src/ui/screens/ticks_screen.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
 import 'package:stafett/src/ui/status_line.dart';
@@ -94,6 +97,15 @@ Future<void> showGroups(WidgetTester tester) async {
 }
 
 final newChatButton = find.byKey(const Key('new-chat'));
+
+/// "New chat" with people only, as People's plus opened it before People had no plus
+/// (NEWCOMER-APP-49).
+Future<void> openPeoplePicker(WidgetTester tester, AppState app, NearbyHello? hello) async {
+  Navigator.of(tester.element(find.byType(ConversationsScreen))).push(
+    MaterialPageRoute<void>(builder: (_) => NewChatScreen(app: app, hello: hello, groups: false)),
+  );
+  await tester.pumpAndSettle();
+}
 
 /// The row of the conversation named [title]: the whole of what a tap on it hits.
 Finder rowOf(String title) => find.ancestor(of: find.text(title), matching: find.byType(InkWell));
@@ -535,14 +547,15 @@ void main() {
   });
 
   group('the conversations list', () {
-    testWidgets('with a radio and no conversations: one sentence in the middle that says how to start, and the round button', (tester) async {
-      final scene = await really(tester, () => Scene.open(radio: meshRadio()..slots = {}));
+    testWidgets('with a radio that knows nobody and no conversations: one sentence in the middle, and the round button on Groups only', (tester) async {
+      final scene = await really(tester, () => Scene.open(radio: meshRadio()..slots = {}..contacts = []));
       await show(tester, scene.bench.app);
-      final words = find.text('No chats with people yet.\nTap the plus to start one.');
+      final words = find.text('No people yet.');
       expect(tester.getCenter(words).dx, 195);
       expect(tester.getCenter(words).dy, inInclusiveRange(280, 480));
-      expect(newChatButton, findsOneWidget);
+      expect(newChatButton, findsNothing, reason: 'People has no plus (NEWCOMER-APP-49)');
       await showGroups(tester);
+      expect(newChatButton, findsOneWidget);
       expect(find.text('No group chats yet.\nTap the plus to join a group.'), findsOneWidget);
       expect(find.byKey(const Key('open-group')), findsNothing);
       expect(find.text('Connect your radio'), findsNothing);
@@ -837,7 +850,7 @@ void main() {
 
     testWidgets('the round button opens the picking screen', (tester) async {
       final scene = await really(tester, () => Scene.open());
-      await show(tester, scene.bench.app);
+      await show(tester, scene.bench.app, people: false);
       await tester.tap(newChatButton);
       await tester.pumpAndSettle();
       expect(find.byType(NewChatScreen), findsOneWidget);
@@ -847,18 +860,17 @@ void main() {
       final handle = tester.ensureSemantics();
       final scene = await really(tester, () => Scene.open());
       await scene.fiveConversations();
-      await show(tester, scene.bench.app);
+      await show(tester, scene.bench.app, people: false);
       expect(tester.getSize(newChatButton), const Size(Shape.floating, Shape.floating));
       expect(Shape.floating, greaterThanOrEqualTo(Shape.touch));
       expect(tester.getBottomRight(newChatButton), Offset(390 - Space.m, tester.getTopLeft(find.byKey(const Key('tabs'))).dy - Space.m), reason: 'clear of the tabs');
       final button = tester.widget<FilledButton>(newChatButton);
       expect(button.style!.shape!.resolve({}), isA<CircleBorder>());
       expect(Theme.of(tester.element(newChatButton)).filledButtonTheme.style!.backgroundColor!.resolve({}), StafettColors.light.accent);
-      expect(find.bySemanticsLabel('New chat'), findsOneWidget);
-      expect(find.text('New chat'), findsNothing, reason: 'the button has a drawing, not words');
-      await showGroups(tester);
       expect(find.bySemanticsLabel('Add a group'), findsOneWidget, reason: 'on Groups it only adds groups (NEWCOMER-APP-47)');
-      expect(find.bySemanticsLabel('New chat'), findsNothing);
+      expect(find.text('Add a group'), findsNothing, reason: 'the button has a drawing, not words');
+      await showPeople(tester);
+      expect(newChatButton, findsNothing, reason: 'People has no plus (NEWCOMER-APP-49)');
       handle.dispose();
     });
 
@@ -913,7 +925,7 @@ void main() {
 
     testWidgets('a magnifying glass beside the three dots, once there is a chat to find', (tester) async {
       final scene = await really(tester, () => Scene.open(autoGroups: false));
-      await show(tester, scene.bench.app, onOpenRadio: () {});
+      await show(tester, scene.bench.app, onOpenRadio: () {}, people: false);
       expect(find.byKey(const Key('search')), findsNothing, reason: 'no chat yet: nothing to find');
       await scene.fiveConversations();
       await tester.pumpAndSettle();
@@ -962,7 +974,6 @@ void main() {
       expect(find.text('Elsa'), findsNothing, reason: 'what was written in a chat is not searched');
       final none = tester.widget<Text>(find.byKey(const Key('no-chat-named')));
       expect(none.data, 'No chat by that name.');
-      expect(newChatButton, findsOneWidget, reason: 'a new chat can still be started');
     });
 
     testWidgets('the arrow beside the field ends the search: the header and every chat are back', (tester) async {
@@ -1045,8 +1056,12 @@ void main() {
     Future<Scene> opened(WidgetTester tester, {Scene? scene, NearbyHello? hello, bool people = true}) async {
       final Scene shown = scene ?? await really<Scene>(tester, () => Scene.open());
       await show(tester, shown.bench.app, hello: hello, people: people);
-      await tester.tap(newChatButton);
-      await tester.pumpAndSettle();
+      if (people) {
+        await openPeoplePicker(tester, shown.bench.app, hello);
+      } else {
+        await tester.tap(newChatButton);
+        await tester.pumpAndSettle();
+      }
       return shown;
     }
 
@@ -1526,50 +1541,127 @@ void main() {
     });
   });
 
-  group('"Auto-add contacts" (NEWCOMER-APP-41)', () {
-    Future<Scene> withLake(WidgetTester tester) async {
-      final scene = await really(tester, () => Scene.open());
+  group('People: the favourites and All (NEWCOMER-APP-49)', () {
+    /// The mesh radio with Karin a favourite on it.
+    withFavourite() => meshRadio()
+      ..contacts = [
+        contactFrame(seed: 80, name: tall),
+        contactFrame(seed: 1, name: hill, flags: 0x01),
+        contactFrame(seed: 120, name: mast, type: 2),
+        contactFrame(seed: 40, name: lake),
+      ];
+
+    Future<Scene> withLake(WidgetTester tester, {bool favourite = false}) async {
+      final scene = await really(tester, () => Scene.open(radio: favourite ? withFavourite() : null));
       await really(tester, () => scene.heardFrom(lakeContact, 'Back at the cabin now'));
       await show(tester, scene.bench.app);
       return scene;
     }
 
-    Future<void> switchTo(WidgetTester tester, Scene scene, bool on) async {
-      await really(tester, () async {
-        await scene.bench.app.setAutoAddContacts(on);
-        await scene.bench.settle();
-      });
-      await tester.pumpAndSettle();
-    }
+    void chosen(WidgetTester tester, String key, bool yes) =>
+        expect(tester.getSemantics(find.byKey(Key(key))), isSemantics(isSelected: yes, isButton: true), reason: key);
 
-    testWidgets('off, as at first: only the people chatted with are listed', (tester) async {
-      final scene = await withLake(tester);
-      expect(scene.bench.app.autoAddContacts, isFalse);
-      expect(rowOf(lake), findsOneWidget);
-      expect(find.text(hill), findsNothing);
-      expect(find.text(tall), findsNothing);
-    });
+    List<String> titles(WidgetTester tester) => [
+      for (final row in tester.widgetList<Text>(find.descendant(of: find.byKey(const PageStorageKey('people')), matching: find.byType(Text))))
+        if ([hill, lake, tall, mast, 'Vännen'].contains(row.data)) row.data!,
+    ];
 
-    testWidgets('on: every person on the radio is listed and no repeater, a person heard later too, and off again takes none away', (tester) async {
+    testWidgets('with no favourite it opens on All: the chats with people, then everyone else the radio knows by name, no repeater, and no plus', (tester) async {
       final scene = await withLake(tester);
-      await switchTo(tester, scene, true);
-      expect(rowOf(lake), findsOneWidget);
-      expect(rowOf(hill), findsOneWidget);
-      expect(rowOf(tall), findsOneWidget);
+      chosen(tester, 'people-all', true);
+      chosen(tester, 'people-favourites', false);
+      expect(find.descendant(of: find.byKey(const Key('people-all')), matching: find.text('All')), findsOneWidget);
+      expect(find.bySemanticsLabel('Favourites'), findsOneWidget, reason: 'the star half, for a screen reader');
+      expect(titles(tester), [lake, hill, tall]);
       expect(find.text(mast), findsNothing, reason: 'a repeater is in the Repeaters tab');
-      final titles = [for (final c in await really(tester, () => scene.store.conversations())) c.title];
-      expect(titles, isNot(contains(mast)), reason: 'no chat is kept for a repeater either');
-      expect(await really(tester, () => scene.store.setting(AppState.autoContactsKey)), 'on', reason: 'kept across restarts');
+      expect(newChatButton, findsNothing, reason: 'People has no plus');
+      final kept = [for (final c in await really(tester, () => scene.store.conversations())) c.title];
+      expect(kept, isNot(contains(hill)), reason: 'listing a person keeps no chat for them');
       await really(tester, () async {
         scene.bench.link.fromRadio(contactFrame(code: 0x8A, seed: 6, name: 'Vännen'));
         await scene.bench.settle();
       });
       await tester.pumpAndSettle();
-      expect(rowOf('Vännen'), findsOneWidget);
-      await switchTo(tester, scene, false);
+      expect(titles(tester), [lake, hill, tall, 'Vännen'], reason: 'a person heard later is listed at once');
+    });
+
+    testWidgets('a chat with a repeater is not among the people', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await really(tester, () => scene.heardFrom(Contact.parse(Uint8List.fromList(contactFrame(seed: 120, name: mast, type: 2))), 'Status ok'));
+      await show(tester, scene.bench.app);
       expect(rowOf(hill), findsOneWidget);
-      expect(rowOf('Vännen'), findsOneWidget);
-      expect(await really(tester, () => scene.store.setting(AppState.autoContactsKey)), isNull);
+      expect(find.text(mast), findsNothing);
+    });
+
+    testWidgets('Groups keeps its plus', (tester) async {
+      await withLake(tester);
+      await showGroups(tester);
+      expect(newChatButton, findsOneWidget);
+    });
+
+    testWidgets('with a favourite on the radio it opens on the star and lists the favourites only; All brings everyone back and is kept', (tester) async {
+      final scene = await withLake(tester, favourite: true);
+      chosen(tester, 'people-favourites', true);
+      expect(rowOf(hill), findsOneWidget);
+      expect(find.text(lake), findsNothing, reason: 'a chat with someone who is no favourite is under All');
+      expect(find.text(tall), findsNothing);
+      await tester.tap(find.byKey(const Key('people-all')));
+      await tester.pumpAndSettle();
+      chosen(tester, 'people-all', true);
+      expect(titles(tester), [lake, hill, tall]);
+      expect(await really(tester, () => scene.store.setting(AppState.peopleViewKey)), 'all');
+      expect(scene.bench.app.showsFavourites, isFalse, reason: 'the choice wins over the favourite');
+    });
+
+    testWidgets('the star with no favourite says how to make one, and that choice is kept', (tester) async {
+      final scene = await withLake(tester);
+      await tester.tap(find.byKey(const Key('people-favourites')));
+      await tester.pumpAndSettle();
+      chosen(tester, 'people-favourites', true);
+      expect(find.text("No favourites yet.\nTap the star by a person's name on their page."), findsOneWidget);
+      expect(find.text(lake), findsNothing);
+      expect(await really(tester, () => scene.store.setting(AppState.peopleViewKey)), 'favourites');
+    });
+
+    testWidgets('a tap on a person with no chat opens a chat with them and keeps it; a long press opens their page', (tester) async {
+      final scene = await withLake(tester);
+      await tester.longPress(rowOf(hill));
+      await tester.pumpAndSettle();
+      expect(find.byType(PersonScreen), findsOneWidget);
+      expect(find.byKey(const Key('row-mute')), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(rowOf(hill));
+      await tester.pumpAndSettle();
+      expect(find.byType(ChatScreen), findsOneWidget);
+      final kept = [for (final c in await really(tester, () => scene.store.conversations())) c.title];
+      expect(kept, contains(hill));
+    });
+
+    testWidgets('a long press on a person with a chat still offers "Mute" and "Delete chat"', (tester) async {
+      await withLake(tester);
+      await tester.longPress(rowOf(lake));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('row-mute')), findsOneWidget);
+    });
+
+    testWidgets('with no chat at all, the search is there and finds a person with no chat', (tester) async {
+      final scene = await really(tester, () => Scene.open(autoGroups: false));
+      await show(tester, scene.bench.app);
+      await tester.tap(find.byKey(const Key('search')));
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), 'kar');
+      await tester.pumpAndSettle();
+      expect(rowOf(hill), findsOneWidget);
+      expect(find.text(tall), findsNothing);
+    });
+
+    testWidgets('a radio that knows nobody and no chat: what to wait for, and no switch', (tester) async {
+      final scene = await really(tester, () => Scene.open(radio: meshRadio()..contacts = []));
+      await show(tester, scene.bench.app);
+      expect(find.text('No people yet.'), findsOneWidget);
+      expect(find.byKey(const Key('people-how')), findsOneWidget);
+      expect(find.byKey(const Key('people-all')), findsNothing);
     });
   });
 
@@ -1625,6 +1717,14 @@ void main() {
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/new_group_${mode.name}.png'));
       });
 
+      testWidgets('People on the star, with one favourite, ${mode.name}', (tester) async {
+        final scene = await really(tester, () => Scene.open());
+        await scene.fiveConversations();
+        await really(tester, () => scene.bench.app.setFavourite(ConversationId.contact(hillContact), on: true));
+        await show(tester, scene.bench.app, onOpenRadio: () {}, mode: mode);
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/list_favourites_${mode.name}.png'));
+      });
+
       testWidgets('a long press on a row: "Mute" and "Delete chat", ${mode.name}', (tester) async {
         final scene = await really(tester, () => Scene.open());
         await scene.fiveConversations();
@@ -1670,9 +1770,9 @@ void main() {
       // here is a fake; nothing is sent anywhere.
       testWidgets('new chat, and after "Tell people nearby I am here", ${mode.name}', (tester) async {
         final scene = await really(tester, () => Scene.open(radio: HelloRadio()));
-        await show(tester, scene.bench.app, hello: NearbyHello(enabled: true, now: () => noon), mode: mode);
-        await tester.tap(newChatButton);
-        await tester.pumpAndSettle();
+        final hello = NearbyHello(enabled: true, now: () => noon);
+        await show(tester, scene.bench.app, hello: hello, mode: mode);
+        await openPeoplePicker(tester, scene.bench.app, hello);
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/new_chat_${mode.name}.png'));
         await tester.tap(find.byKey(const Key('tell-nearby')));
         for (var i = 0; i < 3; i++) {
@@ -1684,9 +1784,9 @@ void main() {
 
       testWidgets('new chat with nobody heard yet, ${mode.name}', (tester) async {
         final scene = await really(tester, () => Scene.open(radio: HelloRadio()..contacts = []));
-        await show(tester, scene.bench.app, hello: NearbyHello(enabled: true, now: () => noon), mode: mode);
-        await tester.tap(newChatButton);
-        await tester.pumpAndSettle();
+        final hello = NearbyHello(enabled: true, now: () => noon);
+        await show(tester, scene.bench.app, hello: hello, mode: mode);
+        await openPeoplePicker(tester, scene.bench.app, hello);
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/new_chat_nobody_${mode.name}.png'));
       });
     }

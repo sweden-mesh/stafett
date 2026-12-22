@@ -1655,7 +1655,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(ChatScreen), findsNothing);
       expect(find.byType(ConversationsScreen), findsOneWidget);
-      expect(find.text(hill), findsNothing);
+      expect(find.text('Are you there?'), findsNothing);
+      expect(rowOf(hill), findsOneWidget, reason: 'the radio knows her still: All lists her, with no chat (NEWCOMER-APP-49)');
       expect(find.text(lake), findsOneWidget, reason: 'the other chat is as it was');
       expect(await scene.store.conversation(hillId), isNull);
       expect(await scene.store.messages(hillId), isEmpty);
@@ -1736,7 +1737,8 @@ void main() {
       await really(tester, pumpEventQueue);
       await tester.pumpAndSettle();
       expect(await scene.store.conversation(hillId), isNull);
-      expect(find.text(hill), findsNothing);
+      expect(find.text('Are you there?'), findsNothing);
+      expect(rowOf(hill), findsOneWidget, reason: 'the radio knows her still: All lists her, with no chat (NEWCOMER-APP-49)');
       expect(find.text(lake), findsOneWidget, reason: 'the other chat is as it was');
       expect(scene.bench.link.sent, hasLength(sent), reason: 'nothing is said to the radio');
     });

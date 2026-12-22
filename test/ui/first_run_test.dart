@@ -14,6 +14,7 @@ import 'package:stafett/src/ui/screens/chat_screen.dart';
 import 'package:stafett/src/ui/screens/conversations_screen.dart';
 import 'package:stafett/src/ui/screens/first_run_screen.dart';
 import 'package:stafett/src/ui/screens/my_radio_screen.dart';
+import 'package:stafett/src/ui/screens/new_chat_screen.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
 import 'package:stafett/src/ui/strings.dart';
 import 'package:stafett/src/ui/theme/stafett_theme.dart';
@@ -1242,7 +1243,11 @@ void main() {
         await settle(tester);
         await tester.pump(const Duration(milliseconds: 400));
         await tester.pump();
-        await tester.tap(find.byKey(const Key('new-chat')));
+        // People has no plus (NEWCOMER-APP-49): its picking screen is opened as the plus opened it.
+        final list = tester.widget<ConversationsScreen>(find.byType(ConversationsScreen));
+        Navigator.of(tester.element(find.byType(ConversationsScreen))).push(
+          MaterialPageRoute<void>(builder: (_) => NewChatScreen(app: list.app, hello: list.hello, groups: false)),
+        );
         await settle(tester);
         await tester.pump(const Duration(seconds: 1));
         expect(find.byKey(const Key('people-how')), findsOneWidget);

@@ -68,7 +68,13 @@
       }
     }
   },
-  "emptyPeople": "No chats with people yet.\nTap the plus to start one.",
+  "emptyPeople": "No people yet.",
+  "peopleFavourites": "Favourites",
+  "@peopleFavourites": {
+    "description": "For a screen reader: the star half of the switch at the top of People, which lists the favourites only."
+  },
+  "peopleAll": "All",
+  "emptyFavourites": "No favourites yet.\nTap the star by a person's name on their page.",
   "emptyGroups": "No group chats yet.\nTap the plus to join a group.",
   "emptyGroupsWith": "No group chats yet.\nSay hello in the group {group}.",
   "@emptyGroupsWith": {
@@ -385,6 +391,8 @@
       }
     }
   },
+  "favouriteAdd": "Add to favourites",
+  "favouriteRemove": "Remove from favourites",
   "personPlace": "Where they are",
   "personNoPlace": "No position shared",
   "personNotes": "Your notes",
@@ -1142,9 +1150,6 @@
   "autoAddChannels": "Auto-add groups",
   "autoAddChannelsOn": "Every group on your radio is in Groups.",
   "autoAddChannelsOff": "Groups lists only the groups you have opened or written in.",
-  "autoAddContacts": "Auto-add people",
-  "autoAddContactsOn": "Every person your radio knows is in People.",
-  "autoAddContactsOff": "People lists the people you have chatted with.",
   "@@x-part-repeaters": "Repeaters tab and remote control (NEWCOMER-APP-27): the third tab, a repeater's card, and what its owner can do over the mesh. Its reader for the controls is a repeater's owner, who knows the radio words: this part alone may say repeater, mesh, advert, flood, node, region, firmware and model (operator 2026-12-20, the reviewed mockups).",
   "tabRepeaters": "Repeaters",
   "labelRoom": "room",

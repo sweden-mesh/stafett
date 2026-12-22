@@ -26,6 +26,7 @@ import '../widgets/sheet.dart';
 import '../widgets/update_offer.dart';
 import 'chat_screen.dart';
 import 'new_chat_screen.dart';
+import 'person_screen.dart';
 import 'repeater_screen.dart';
 import 'repeaters_list.dart';
 import 'report_screen.dart';
@@ -68,7 +69,11 @@ List<ConversationRow> rowsNamed(List<ConversationRow> rows, String typed) {
 }
 
 /// The app's first screen, laid out as chat apps lay theirs out: the app's name with the status line
-/// under it, the conversations, and a round "New chat" button that floats at the lower right.
+/// under it, the conversations, and on Groups a round "Add a group" button that floats at the lower
+/// right.
+///
+/// People has no button: it lists every person the radio knows and everyone with a chat, and at its
+/// top a switch shows only the favourites (a star) or all of them ([AppState.showsFavourites]).
 ///
 /// [hasRadio] is false until a radio was chosen. [onPairRadio] opens the pairing of the first run
 /// and [onOpenRadio] opens "Settings"; while either is null, nothing offers it.
@@ -79,7 +84,7 @@ List<ConversationRow> rowsNamed(List<ConversationRow> rows, String typed) {
 /// and no chat shows the welcome instead of the list.
 ///
 /// A long press on a row offers the chat's "Mute" or "Unmute" and "Delete chat", the same two as
-/// under the three dots in the chat.
+/// under the three dots in the chat. On a person with no chat yet it opens their page.
 ///
 /// The three dots are on the list and on the welcome: "Settings" once a radio is chosen, "What the
 /// ticks mean", "Report a problem" where there are [reports], and "Licences".
@@ -299,27 +304,17 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     }
   }
 
-  /// One tab's list: its rows, or what to do while it has none.
-  Widget _list(List<ConversationRow> all, List<ConversationRow> found, {required bool groups}) {
+  /// The Groups tab's list: its rows, or what to do while it has none.
+  Widget _groups(List<ConversationRow> all, List<ConversationRow> found) {
     final tabRows = [
       for (final row in all)
-        if (row.conversation.id.isChannel == groups) row,
+        if (row.conversation.id.isChannel) row,
     ];
     final shown = [
       for (final row in found)
-        if (row.conversation.id.isChannel == groups && (groups || !_notAPerson(row.conversation.id))) row,
+        if (row.conversation.id.isChannel) row,
     ];
     if (tabRows.isEmpty) {
-      if (!groups) {
-        return RebuildOn(
-          streams: [widget.app.contacts.changed],
-          builder: (context) => _Empty(
-            strings.emptyPeople,
-            // Why nobody is here yet, where a newcomer looks for their friend.
-            more: widget.app.contacts.people.isEmpty ? strings.peopleHow : null,
-          ),
-        );
-      }
       // A radio and no group chat: the radio's own first group to write in when it has one.
       // Nothing is joined for the person.
       return RebuildOn(
@@ -335,32 +330,92 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         },
       );
     }
-    if (shown.isEmpty) {
-      return Align(
-        alignment: Alignment.topLeft,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.xl, Space.m),
-          child: Text(
-            strings.noChatNamed,
-            key: Key(groups ? 'no-group-named' : 'no-chat-named'),
-            style: StafettType.body.copyWith(color: StafettColors.of(context).ink),
-          ),
-        ),
+    if (shown.isEmpty) return _noneNamed(const Key('no-group-named'));
+    return _rowList(shown, key: const PageStorageKey('groups'), kept: null, floating: widget.hasRadio);
+  }
+
+  /// What a search that found nothing says.
+  Widget _noneNamed(Key key) => Align(
+    alignment: Alignment.topLeft,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.xl, Space.m),
+      child: Text(strings.noChatNamed, key: key, style: StafettType.body.copyWith(color: StafettColors.of(context).ink)),
+    ),
+  );
+
+  /// [shown] as rows. A row whose id is not in [kept] is a person with no chat yet: a tap makes
+  /// the chat, and a long press opens their page, as it did in "New chat". Null [kept]: every row
+  /// has its chat.
+  Widget _rowList(List<ConversationRow> shown, {required Key key, required Set<ConversationId>? kept, required bool floating}) =>
+      ListView.builder(
+        key: key,
+        // The last row can be scrolled clear of the floating button.
+        padding: EdgeInsets.only(bottom: floating ? Shape.floating + Space.xl : 0),
+        itemCount: shown.length,
+        itemBuilder: (context, i) {
+          final conversation = shown[i].conversation;
+          final isKept = kept?.contains(conversation.id) ?? true;
+          return _Row(
+            shown[i],
+            clash: _clash(conversation.id),
+            now: widget.now(),
+            onTap: () => _open(conversation, kept: isKept),
+            onHold: isKept ? () => _hold(conversation) : () => _openPerson(conversation.id),
+          );
+        },
       );
-    }
-    return ListView.builder(
-      key: PageStorageKey(groups ? 'groups' : 'people'),
-      // The last row can be scrolled clear of the floating button.
-      padding: EdgeInsets.only(bottom: widget.hasRadio ? Shape.floating + Space.xl : 0),
-      itemCount: shown.length,
-      itemBuilder: (context, i) => _Row(
-        shown[i],
-        clash: _clash(shown[i].conversation.id),
-        now: widget.now(),
-        onTap: () => _open(shown[i].conversation),
-        onHold: () => _hold(shown[i].conversation),
-      ),
-    );
+
+  /// Everyone People can list: the chats with people, in the store's order, then each person the
+  /// radio knows who has no chat yet, by name. A chat with a room or a repeater is not one of them.
+  List<ConversationRow> _everyone(List<ConversationRow> all) {
+    final chats = [
+      for (final row in all)
+        if (!row.conversation.id.isChannel && !_notAPerson(row.conversation.id)) row,
+    ];
+    final kept = {for (final row in chats) row.conversation.id};
+    final more = [
+      for (final person in widget.app.contacts.people)
+        if (!kept.contains(ConversationId.contact(person)))
+          ConversationRow(Conversation(id: ConversationId.contact(person), title: person.name, lastMessageAt: null, unread: 0), null),
+    ]..sort((a, b) => a.conversation.title.toLowerCase().compareTo(b.conversation.title.toLowerCase()));
+    return [...chats, ...more];
+  }
+
+  /// The People tab (NEWCOMER-APP-49): the switch between the favourites and everyone at the top,
+  /// and under it the people of the one in view, as the search narrows them.
+  Widget _people(List<ConversationRow> all) => RebuildOn(
+    streams: [widget.app.contacts.changed],
+    builder: (context) {
+      final everyone = _everyone(all);
+      // Why nobody is here yet, where a newcomer looks for their friend.
+      if (everyone.isEmpty) return _Empty(strings.emptyPeople, more: strings.peopleHow);
+      final favourites = widget.app.showsFavourites;
+      final listed = favourites ? [for (final row in everyone) if (widget.app.isFavourite(row.conversation.id)) row] : everyone;
+      final shown = rowsNamed(listed, _searching ? _search.text : '');
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _PeopleView(favourites: favourites, onChoose: _choosePeople),
+          Expanded(
+            child: listed.isEmpty
+                ? _Empty(strings.emptyFavourites)
+                : shown.isEmpty
+                ? _noneNamed(const Key('no-chat-named'))
+                : _rowList(
+                    shown,
+                    key: PageStorageKey(favourites ? 'favourites' : 'people'),
+                    kept: {for (final row in all) row.conversation.id},
+                    floating: false,
+                  ),
+          ),
+        ],
+      );
+    },
+  );
+
+  Future<void> _choosePeople(bool favourites) async {
+    await widget.app.setShowsFavourites(favourites);
+    if (mounted) setState(() {});
   }
 
   /// A chat with a contact that is no person's chat radio: a room or a repeater. Those are in the
@@ -454,7 +509,19 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     );
   }
 
-  void _open(Conversation conversation) {
+  void _openPerson(ConversationId id) {
+    for (final person in widget.app.contacts.people) {
+      if (ConversationId.contact(person) == id) {
+        Navigator.of(context).push(PersonScreen.route(widget.app, person, now: widget.now));
+        return;
+      }
+    }
+  }
+
+  /// Opens the chat. A person with no chat yet gets one first, as "New chat" gives one.
+  Future<void> _open(Conversation conversation, {bool kept = true}) async {
+    if (!kept) await widget.app.store.keepConversation(conversation.id, title: conversation.title);
+    if (!mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => SwipeBack(child: ChatScreen(app: widget.app, id: conversation.id, title: conversation.title, now: widget.now)),
@@ -480,7 +547,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
   void _newChat() {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => NewChatScreen(app: widget.app, hello: widget.hello, groups: _tab == 0)),
+      MaterialPageRoute<void>(builder: (_) => NewChatScreen(app: widget.app, hello: widget.hello, groups: true)),
     );
   }
 
@@ -540,7 +607,12 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                         menu: _menu(),
                         band: _band(words),
                         // Nothing to find until there is a chat, or on the Repeaters tab a repeater.
-                        onSearch: rows == null || (_tab == 2 ? widget.app.contacts.contacts.every((c) => !isListedAsRepeater(c)) : rows.isEmpty)
+                        onSearch: rows == null ||
+                                switch (_tab) {
+                                  2 => widget.app.contacts.contacts.every((c) => !isListedAsRepeater(c)),
+                                  1 => _everyone(rows).isEmpty,
+                                  _ => rows.isEmpty,
+                                }
                             ? null
                             : () => setState(() => _searching = true),
                         search: _searching ? _search : null,
@@ -562,8 +634,8 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                               controller: _pages,
                               onPageChanged: (tab) => setState(() => _tab = tab),
                               children: [
-                                _list(rows, found!, groups: true),
-                                _list(rows, found, groups: false),
+                                _groups(rows, found!),
+                                _people(rows),
                                 _repeaters(),
                               ],
                             ),
@@ -584,8 +656,9 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
               ),
         // The button is there at once: nothing grows into place.
         floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
-        // A repeater is added by the radio when it hears one: no button on that tab.
-        floatingActionButton: widget.hasRadio && _tab != 2 ? _NewChatButton(onPressed: _newChat, label: _tab == 0 ? strings.newGroupChat : strings.newChat) : null,
+        // Only Groups has the button: People lists everyone the radio knows (NEWCOMER-APP-49), and a
+        // repeater is added by the radio when it hears one.
+        floatingActionButton: widget.hasRadio && _tab == 0 ? _NewChatButton(onPressed: _newChat) : null,
         ),
       ),
     );
@@ -1221,20 +1294,83 @@ class _Empty extends StatelessWidget {
   }
 }
 
-/// The round button that opens "New chat", or "Add a group" on the Groups tab: the accent, with a
-/// plus drawn in the app's own lines.
+/// The switch at the top of People between the favourites (a star) and everyone ("All"): two halves
+/// in one outline, round at both ends as the app's buttons are. The half in view is filled with the
+/// accent, as the picture of the tab in view is.
+class _PeopleView extends StatelessWidget {
+  const _PeopleView({required this.favourites, required this.onChoose});
+
+  final bool favourites;
+  final ValueChanged<bool> onChoose;
+
+  /// The least width of one half.
+  static const double half = 72;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = StafettColors.of(context);
+    Widget part(bool forFavourites, String label, Widget Function(Color) child) {
+      final chosen = favourites == forFavourites;
+      return Semantics(
+        container: true,
+        button: true,
+        selected: chosen,
+        label: label,
+        excludeSemantics: true,
+        onTap: () => onChoose(forFavourites),
+        child: InkWell(
+          key: Key(forFavourites ? 'people-favourites' : 'people-all'),
+          customBorder: const StadiumBorder(),
+          onTap: () => onChoose(forFavourites),
+          child: Container(
+            constraints: const BoxConstraints(minWidth: half, minHeight: Shape.pill),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: Space.m),
+            decoration: ShapeDecoration(
+              color: chosen ? colors.accent : null,
+              shape: StadiumBorder(side: chosen ? BorderSide(color: colors.accentEdge, width: Shape.line) : BorderSide.none),
+            ),
+            child: child(chosen ? colors.onAccent : colors.inkMuted),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      // The space above and under it makes up the touch target.
+      padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, Space.s),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(shape: StadiumBorder(side: BorderSide(color: colors.rule, width: Shape.line))),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              part(true, strings.peopleFavourites, (color) => Icon(Icons.star, size: 24, color: color)),
+              part(
+                false,
+                strings.peopleAll,
+                (color) => Text(strings.peopleAll, maxLines: 1, style: (favourites ? StafettType.meta : StafettType.metaBold).copyWith(color: color)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The round button on the Groups tab that opens "Add a group": the accent, with a plus drawn in
+/// the app's own lines.
 class _NewChatButton extends StatelessWidget {
-  const _NewChatButton({required this.onPressed, required this.label});
+  const _NewChatButton({required this.onPressed});
 
   final VoidCallback onPressed;
-
-  /// What a screen reader says for it.
-  final String label;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: label,
+      label: strings.newGroupChat,
       button: true,
       child: SizedBox(
         width: Shape.floating,
@@ -1294,7 +1430,7 @@ class _Row extends StatelessWidget {
   final DateTime now;
   final VoidCallback onTap;
 
-  /// A long press: "Mute" and "Delete chat".
+  /// A long press: "Mute" and "Delete chat", or for a person with no chat yet their page.
   final VoidCallback onHold;
 
   @override

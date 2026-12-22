@@ -19,11 +19,12 @@ import 'my_radio_screen.dart' show keyHex, keyInGroups;
 /// A person's page (backlog NEWCOMER-APP-19): who they are, as far as the radio knows, and what the
 /// person wrote about them on this phone.
 ///
-/// It opens from a tap on a direct chat's top bar, from a long press on a person in "New chat", and
-/// from a long press on a sender's name or picture in a group when the radio knows exactly one person
-/// by that name.
+/// It opens from a tap on a direct chat's top bar, from a long press on a person in "New chat" or on
+/// one with no chat yet in People, and from a long press on a sender's name or picture in a group
+/// when the radio knows exactly one person by that name.
 ///
-/// From the top: the picture and the name, when they were last heard (the words of a direct chat's
+/// From the top: the picture and the name with the star that makes them a favourite, or no longer
+/// one (NEWCOMER-APP-49), when they were last heard (the words of a direct chat's
 /// top bar), when another person has the same name what that means ([NameClashMark]), "Message" with the name,
 /// where they are (three decimals, or that they shared no position), the names
 /// their radio had before this one with the day each changed (only when there were any), the notes,
@@ -107,6 +108,12 @@ class _PersonScreenState extends State<PersonScreen> {
     );
   }
 
+  /// The star by the name: a favourite, or no longer one ([AppState.setFavourite]).
+  Future<void> _favouriteTapped() async {
+    await widget.app.setFavourite(_id, on: !widget.app.isFavourite(_id));
+    if (mounted) setState(() {});
+  }
+
   Future<void> _copyKey(List<int> key) async {
     await Clipboard.setData(ClipboardData(text: keyHex(key)));
     if (mounted) setState(() => _copied = true);
@@ -137,6 +144,7 @@ class _PersonScreenState extends State<PersonScreen> {
     final hasPlace = person.latitude != 0 || person.longitude != 0;
     final earlier = widget.app.names.earlier(person.publicKey, person.name);
     final others = namesakes(person, widget.app.contacts.people);
+    final favourite = widget.app.isFavourite(_id);
     return Scaffold(
       appBar: AppBar(shape: Border(bottom: BorderSide(color: colors.divider, width: Shape.hairline))),
       body: ListView(
@@ -164,6 +172,13 @@ class _PersonScreenState extends State<PersonScreen> {
                         ),
                     ],
                   ),
+                ),
+                IconButton(
+                  key: const Key('person-favourite'),
+                  onPressed: _favouriteTapped,
+                  tooltip: favourite ? strings.favouriteRemove : strings.favouriteAdd,
+                  isSelected: favourite,
+                  icon: Icon(favourite ? Icons.star : Icons.star_border, color: colors.ink),
                 ),
               ],
             ),

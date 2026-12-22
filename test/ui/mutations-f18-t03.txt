@@ -1,0 +1,296 @@
+lib/src/radio/contact_book.dart
+----
+      flags: on ? contact.flags | 0x01 : contact.flags & ~0x01,
+----
+      flags: on ? 0x01 : 0,
+----
+test/app/app_state_test.dart
+====
+lib/src/radio/contact_book.dart
+----
+    _put(Contact.parse(command));
+  });
+
+  /// Stops
+----
+  });
+
+  /// Stops
+----
+test/app/app_state_test.dart
+====
+lib/src/radio/contact_book.dart
+----
+      lastModified: DateTime.fromMillisecondsSinceEpoch(contact.lastModified * 1000),
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/radio/contact_book.dart
+----
+      lat: contact.latitude,
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+  bool isFavourite(ConversationId id) => _favourites.contains(id) || (_contactOf(id)?.isFavourite ?? false);
+----
+  bool isFavourite(ConversationId id) => (_contactOf(id)?.isFavourite ?? false);
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+  bool isFavourite(ConversationId id) => _favourites.contains(id) || (_contactOf(id)?.isFavourite ?? false);
+----
+  bool isFavourite(ConversationId id) => _favourites.contains(id);
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    final keep = on && !onRadio;
+----
+    final keep = on;
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    final onRadio = contact != null && await _quietly(() => contacts.setFavourite(contact, on: on));
+----
+    final onRadio = contact != null;
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+  bool get showsFavourites => _peopleView == null ? _hasFavourite : _peopleView == 'favourites';
+----
+  bool get showsFavourites => _peopleView == null ? false : _peopleView == 'favourites';
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+  bool get showsFavourites => _peopleView == null ? _hasFavourite : _peopleView == 'favourites';
+----
+  bool get showsFavourites => _hasFavourite;
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+contacts.people.any((person) => person.isFavourite)
+----
+contacts.contacts.any((person) => person.isFavourite)
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    app._peopleView = await store.setting(peopleViewKey);
+----
+
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    app._favourites = {for (final id in (favourites ?? '').split(' ')) if (id.isNotEmpty) ConversationId.parse(id)};
+----
+    app._favourites = {};
+----
+test/app/app_state_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+floatingActionButton: widget.hasRadio && _tab == 0 ?
+----
+floatingActionButton: widget.hasRadio && _tab != 2 ?
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+        if (!kept.contains(ConversationId.contact(person)))
+----
+
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+    ]..sort((a, b) => a.conversation.title.toLowerCase().compareTo(b.conversation.title.toLowerCase()));
+----
+    ];
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+if (!row.conversation.id.isChannel && !_notAPerson(row.conversation.id)) row,
+----
+if (!row.conversation.id.isChannel) row,
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+      final listed = favourites ? [for (final row in everyone) if (widget.app.isFavourite(row.conversation.id)) row] : everyone;
+----
+      final listed = everyone;
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+      final shown = rowsNamed(listed, _searching ? _search.text : '');
+----
+      final shown = listed;
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+            onHold: isKept ? () => _hold(conversation) : () => _openPerson(conversation.id),
+----
+            onHold: () => _hold(conversation),
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+    if (!kept) await widget.app.store.keepConversation(conversation.id, title: conversation.title);
+----
+
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+      if (everyone.isEmpty) return _Empty(strings.emptyPeople, more: strings.peopleHow);
+----
+      if (false) return _Empty(strings.emptyPeople, more: strings.peopleHow);
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+            child: listed.isEmpty
+                ? _Empty(strings.emptyFavourites)
+----
+            child: listed.isEmpty
+                ? _Empty(strings.emptyPeople)
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+        selected: chosen,
+----
+        selected: !chosen,
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+  Future<void> _choosePeople(bool favourites) async {
+    await widget.app.setShowsFavourites(favourites);
+----
+  Future<void> _choosePeople(bool favourites) async {
+    await widget.app.setShowsFavourites(!favourites);
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+                                  1 => _everyone(rows).isEmpty,
+----
+                                  1 => rows.isEmpty,
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/person_screen.dart
+----
+                  onPressed: _favouriteTapped,
+----
+                  onPressed: () {},
+----
+test/ui/person_screen_test.dart
+====
+lib/src/ui/screens/person_screen.dart
+----
+                  icon: Icon(favourite ? Icons.star : Icons.star_border, color: colors.ink),
+----
+                  icon: Icon(Icons.star_border, color: colors.ink),
+----
+test/ui/person_screen_test.dart
+====
+lib/src/ui/screens/person_screen.dart
+----
+                  tooltip: favourite ? strings.favouriteRemove : strings.favouriteAdd,
+----
+                  tooltip: strings.favouriteAdd,
+----
+test/ui/person_screen_test.dart
+====
+lib/src/ui/screens/person_screen.dart
+----
+    await widget.app.setFavourite(_id, on: !widget.app.isFavourite(_id));
+----
+    await widget.app.setFavourite(_id, on: true);
+----
+test/ui/person_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+  String get emptyPeople => 'No people yet.';
+----
+  String get emptyPeople => 'No chats with people yet.\nTap the plus to start one.';
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+  String get peopleFavourites => 'Favourites';
+----
+  String get peopleFavourites => 'Star';
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+  String get peopleAll => 'All';
+----
+  String get peopleAll => 'Everyone';
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      'No favourites yet.\nTap the star by a person\'s name on their page.';
+----
+      'No favourites yet.';
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+  String get favouriteAdd => 'Add to favourites';
+----
+  String get favouriteAdd => 'Favourite';
+----
+test/ui/person_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+  String get favouriteRemove => 'Remove from favourites';
+----
+  String get favouriteRemove => 'Favourite';
+----
+test/ui/person_screen_test.dart

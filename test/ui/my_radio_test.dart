@@ -987,18 +987,13 @@ void main() {
       expect(await tester.runAsync(() => rig.store.setting(AppState.autoChannelsKey)), 'off');
     });
 
-    testWidgets('"Auto-add people": off at first, a tap turns it on and keeps it, the sentence says what it means (NEWCOMER-APP-41)', (tester) async {
+    testWidgets('"Auto-add people" is gone: People lists everyone the radio knows (NEWCOMER-APP-49)', (tester) async {
       final rig = await openRig(tester, kept: kept);
       await openMyRadio(tester, rig);
       await openAdvanced(tester);
-      expect(find.byKey(const Key('auto-contacts-off')), findsOneWidget);
-      expect(words(tester, 'auto-contacts-what'), 'People lists the people you have chatted with.');
-      await tapKey(tester, 'auto-contacts-switch');
-      expect(find.byKey(const Key('auto-contacts-on')), findsOneWidget);
-      expect(words(tester, 'auto-contacts-what'), 'Every person your radio knows is in People.');
-      expect(rig.app.autoAddContacts, isTrue);
-      expect(rig.app.autoAddChannels, isTrue, reason: 'the two are switched apart');
-      expect(await tester.runAsync(() => rig.store.setting(AppState.autoContactsKey)), 'on');
+      expect(find.byKey(const Key('auto-channels-switch')), findsOneWidget);
+      expect(find.byKey(const Key('auto-contacts-switch')), findsNothing);
+      expect(find.text('Auto-add people'), findsNothing);
     });
   });
 
