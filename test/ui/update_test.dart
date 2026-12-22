@@ -72,6 +72,15 @@ void main() {
       expect(installer.installed.single, endsWith('stafett-0.1.0-beta.9.apk'));
     });
 
+    testWidgets('"About Stafett" says where updates come from, in a build that looks for them (NEWCOMER-APP-60)', (tester) async {
+      await openWith(tester, [release('0.1.0-beta.9')]);
+      await openSettings(tester);
+      await tester.tap(find.byKey(const Key('about-app')));
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.widget<Text>(find.byKey(const Key('about-updates'))).data, 'GitHub pre-releases');
+    });
+
     testWidgets('the same version, an older one, or GitHub out of reach: no toast', (tester) async {
       await openWith(tester, [release('0.1.0-beta.8'), release('0.1.0-beta.7')]);
       expect(find.byKey(const Key('update-toast')), findsNothing);

@@ -9,7 +9,7 @@ import 'package:stafett/src/ui/stafett_app.dart';
 import '../app/app_update_test.dart' show FakeWeb;
 import '../app/companion_guidelines_test.dart' show vectorRules;
 import 'first_run_support.dart';
-import 'my_radio_test.dart' show kept, openAdvanced, openMyRadio, words;
+import 'my_radio_test.dart' show kept, openMyRadio, openRadio, words;
 import 'support.dart';
 
 /// Settings, Advanced, with the rule set online (or not) and the radio as [setUp] leaves it. The
@@ -29,7 +29,7 @@ Future<Rig> openCheck(
   rig.app.guidelines = NationalGuidelines(web, store: rig.store);
   rig.app.phonePosition = () async => phoneAt;
   await openMyRadio(tester, rig, mode: mode, tall: tall);
-  await openAdvanced(tester);
+  await openRadio(tester);
   await tester.scrollUntilVisible(find.byKey(const Key('companion-check')), 300, scrollable: list);
   await tester.pump();
   return rig;
@@ -194,7 +194,7 @@ void main() {
     await tester.runAsync(() => NationalGuidelines(web, store: rig.store).get());
     rig.app.guidelines = NationalGuidelines(FakeWeb(), store: rig.store);
     await openMyRadio(tester, rig);
-    await openAdvanced(tester);
+    await openRadio(tester);
     await tapCheck(tester, 'cc-start');
     expect(words(tester, 'cc-radio-why'), 'Follows the recommended setting.');
   });

@@ -885,6 +885,10 @@
   "aboutKofi": "Support on Ko-fi",
   "aboutLicence": "Free and open source under the MIT License.",
   "aboutSource": "Source code on GitHub",
+  "aboutPrivacyTitle": "Privacy",
+  "aboutVersion": "Version",
+  "aboutUpdates": "Updates",
+  "aboutUpdatesFrom": "GitHub pre-releases",
   "@@x-part-update": "A newer test version of the app: a toast above the list's tabs that a swipe puts away and a tap opens Settings from, and a line under the version in Settings. The tap on Update fetches it, checks it, and hands it to the phone, which asks before it installs.",
   "updateAvailable": "Stafett {version} is available",
   "@updateAvailable": {
@@ -1125,8 +1129,27 @@
   "gonePairingLostDo": "Open Stafett to fix it.",
   "goneNotAllowed": "Stafett cannot use Bluetooth",
   "goneNotAllowedDo": "Open Stafett and allow it when the phone asks.",
-  "@@x-part-advanced": "Settings: the Advanced part. The one place that says \"region\".",
+  "@@x-part-advanced": "Settings in categories (NEWCOMER-APP-60): the top page's rows, the Advanced page, and the region in use on the Radio page with where to change it. The one place that says \"region\".",
   "advanced": "Advanced",
+  "settingsRadio": "Radio",
+  "settingsRadioWhat": "Connection, name, region, check my radio's settings",
+  "settingsApp": "App",
+  "settingsAdvancedWhat": "For the next step, when you want more control.",
+  "settingsAboutWhat": "Version, privacy, licences",
+  "settingsConnection": "Connection",
+  "connectedTo": "Connected to {model}.",
+  "@connectedTo": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "regionChangeIt": "Change it under Advanced.",
+  "regionPillNone": "none",
+  "regionPillTyped": "your name",
+  "settingsNotifications": "Notifications",
+  "notificationsOnWhat": "On. A notification comes with each new message, also when Stafett is closed.",
   "advancedWhat": "Nothing here is needed to chat.",
   "show": "Show",
   "hide": "Hide",
@@ -1316,6 +1339,7 @@
   "tabRepeaters": "Repeaters",
   "showRepeaters": "Show repeaters",
   "showRepeatersWhat": "Adds a Repeaters tab, for anyone who looks after a repeater of their own. There you log in to your repeater and check its settings.",
+  "settingsAppWhat": "Groups, people, the Repeaters tab",
   "labelRoom": "room",
   "labelSensor": "sensor",
   "routeDirect": "Direct · your radio hears it",

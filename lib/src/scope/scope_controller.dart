@@ -186,6 +186,13 @@ class ScopeController {
           ? _radioScope
           : null;
 
+  /// The region "Decide for me" would use now, whatever the owner chose: on a radio that learns the
+  /// one it learned by itself, else the engine's own. Null for none.
+  String? get automaticScope => (_canLearn ? _learnedByRadio : null) ?? engine.automaticChoice(_now()).scope;
+
+  /// The region the radio holds by its own learning, when this radio can learn and it is known.
+  String? get radioOwnScope => !_canLearn ? null : (_radioHolds ? _radioScope : _learnedByRadio);
+
   /// Whether the engine holds a vote for [region] that still counts.
   bool _voteFor(String region) => engine.heardVotes(_now()).any((v) => v.region == region);
 

@@ -1,0 +1,201 @@
+lib/src/ui/screens/my_radio_screen.dart
+----
+        pill: _app.scope.automaticScope ?? strings.regionPillNone,
+----
+        pill: strings.regionPillNone,
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+        pill: _app.scope.radioOwnScope,
+----
+        pill: null,
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+        pill: named ?? strings.regionPillTyped,
+----
+        pill: owner.name ?? strings.regionPillTyped,
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+        pill: strings.regionPillNone,
+        what: strings.regionNoneWhat,
+----
+        what: strings.regionNoneWhat,
+----
+test/ui/my_radio_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+  String? get automaticScope => (_canLearn ? _learnedByRadio : null) ?? engine.automaticChoice(_now()).scope;
+----
+  String? get automaticScope => (_canLearn ? _learnedByRadio : null) ?? engine.choice(_now()).scope;
+----
+test/ui/my_radio_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+  String? get radioOwnScope => !_canLearn ? null : (_radioHolds ? _radioScope : _learnedByRadio);
+----
+  String? get radioOwnScope => _radioScope;
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+        if (info != null)
+          SettingsRow(
+----
+          SettingsRow(
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+    _toTop();
+    await widget.onUseAnother();
+----
+    await widget.onUseAnother();
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+    _toTop();
+    widget.onSearch();
+----
+    widget.onSearch();
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+        ..._connectParts(status),
+        const SizedBox(height: Space.m),
+----
+        const SizedBox(height: Space.m),
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+                  (states) => states.contains(WidgetState.disabled) ? colors.inkMuted : colors.warning,
+----
+                  (states) => states.contains(WidgetState.disabled) ? colors.inkMuted : colors.ink,
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+      _Words(strings.showRepeatersWhat, key: const Key('repeaters-tab-what'), style: muted),
+----
+      _Words(strings.showRepeaters, key: const Key('repeaters-tab-what'), style: muted),
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/repeaters_list.dart
+----
+            none ? strings.emptyRepeaters : strings.noChatNamed,
+----
+            none ? strings.noChatNamed : strings.noChatNamed,
+----
+test/ui/repeaters_tab_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+        _Words('${strings.regionInUse(status.scope)} ${strings.regionChangeIt}', key: const Key('radio-region'), style: body),
+----
+        _Words(strings.regionInUse(status.scope), key: const Key('radio-region'), style: body),
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+          may ? strings.notificationsOnWhat : strings.notificationsRefused,
+----
+          strings.notificationsRefused,
+----
+test/ui/my_radio_service_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+        _Button(strings.openSettings, key: const Key('open-settings'), onTap: widget.permissions!.openAppSettings),
+----
+        _Button(strings.openSettings, key: const Key('open-settings'), onTap: () {}),
+----
+test/ui/my_radio_service_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+    if (status.link == LinkState.connected && status.isStarted && model != null) return StatusWords(strings.connectedTo(model));
+----
+    if (status.link == LinkState.connected && status.isStarted && model != null) return StatusWords(strings.connected);
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/about_screen.dart
+----
+              onTap: () => showLicensePage(context: context, applicationName: appName),
+----
+              onTap: () {},
+----
+test/ui/about_test.dart
+====
+lib/src/ui/screens/about_screen.dart
+----
+                  if (updates) _Fact(
+----
+                  if (!updates) _Fact(
+----
+test/ui/update_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+          onTap: () => _open(strings.settingsApp, 'app', _appParts),
+----
+          onTap: () => _open(strings.settingsApp, 'app', _advancedParts),
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+                listenable: _changes,
+----
+                listenable: ValueNotifier(0),
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+    super.setState(fn);
+    _changes.value++;
+----
+    super.setState(fn);
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+    if (info == null) return [const SizedBox(height: Space.s), _LinkLine(state: _linkState(_app.status), todo: linkTodo(_app.status))];
+----
+    if (info == null) return [];
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+      if (info != null) ...[
+        const SizedBox(height: Space.l),
+        _Words(strings.contactsOnRadio
+----
+      if (true) ...[
+        const SizedBox(height: Space.l),
+        _Words(strings.contactsOnRadio
+----
+test/ui/my_radio_test.dart

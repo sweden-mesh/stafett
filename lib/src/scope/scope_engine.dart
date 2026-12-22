@@ -156,6 +156,12 @@ class ScopeEngine {
   /// The scope to use now.
   ScopeChoice choice(int now) {
     if (_chosen != null) return ScopeChoice(_chosen, ScopeSource.chosen);
+    return automaticChoice(now);
+  }
+
+  /// What [choice] is with no choice of the owner's: the learned region, else the country's, else
+  /// none. What "Decide for me" would use now.
+  ScopeChoice automaticChoice(int now) {
     _expire(now);
     if (_learned != null) return ScopeChoice(_learned, ScopeSource.learned);
     final country = scopeFor(countryCode);

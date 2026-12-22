@@ -6,7 +6,7 @@ import 'package:stafett/src/link/link.dart';
 
 import '../background/support.dart';
 import 'first_run_support.dart';
-import 'my_radio_service_test.dart' show changed, kept, openMyRadio, openPhone, text;
+import 'my_radio_service_test.dart' show changed, kept, openMyRadio, openPhone, openSettingsPage, text;
 import 'support.dart';
 
 /// "Disconnect" in "Settings" (NEWCOMER-APP-30): the link closes, nothing tries to open it again,
@@ -19,6 +19,7 @@ void main() {
     final rig = phone.rig;
     expect(rig.link.state, LinkState.connected);
     await openMyRadio(tester);
+    await openSettingsPage(tester, 'radio');
     expect(find.byKey(const Key('connect')), findsNothing);
     expect(text(tester, 'disconnect-why'), 'To use the radio in another app, tap Disconnect first.');
     await tester.ensureVisible(find.byKey(const Key('disconnect')));
@@ -64,6 +65,8 @@ void main() {
     expect(rig.link.state, LinkState.connected);
     expect(rig.app.heldByYou, isFalse);
     expect(await tester.runAsync(() => rig.store.setting(AppState.heldKey)), isNull);
+    expect(find.byKey(const Key('connect')), findsNothing);
+    await openSettingsPage(tester, 'radio');
     expect(find.byKey(const Key('disconnect')), findsOneWidget);
     await tester.runAsync(() => background.service.settled);
     expect(notifier.service, isNotNull, reason: 'the service runs again');

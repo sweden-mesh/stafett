@@ -174,8 +174,8 @@ class _LouSectionState extends State<LouSection> {
         ),
         _Words(quiet.from != null ? strings.quietHoursOn : strings.quietHoursOff, key: const Key('quiet-hours-what'), style: muted),
         if (quiet.from != null && quiet.to != null) ...[
-          _Link(strings.quietFrom(quiet.from!), key: const Key('quiet-from'), onTap: () => _pickHour(quiet.from!, (time) => _lou.setQuietHours(time, quiet.to, zone: widget.zone()))),
-          _Link(strings.quietUntil(quiet.to!), key: const Key('quiet-until'), onTap: () => _pickHour(quiet.to!, (time) => _lou.setQuietHours(quiet.from, time, zone: widget.zone()))),
+          _Button(strings.quietFrom(quiet.from!), key: const Key('quiet-from'), onTap: () => _pickHour(quiet.from!, (time) => _lou.setQuietHours(time, quiet.to, zone: widget.zone()))),
+          _Button(strings.quietUntil(quiet.to!), key: const Key('quiet-until'), onTap: () => _pickHour(quiet.to!, (time) => _lou.setQuietHours(quiet.from, time, zone: widget.zone()))),
         ],
       ],
       if (_lou.has('sos')) ..._alarmParts(body, muted),
@@ -195,7 +195,7 @@ class _LouSectionState extends State<LouSection> {
       const SizedBox(height: Space.s),
       _Words(_alarmSaid!, key: const Key('alarm-said'), style: body),
     ],
-    if (_alarmOut) _Link(strings.alarmAllClear, key: const Key('alarm-all-clear'), onTap: () => _alarm(_lou.sendAllClear, strings.alarmAllClearSent, out: false)),
+    if (_alarmOut) _Button(strings.alarmAllClear, key: const Key('alarm-all-clear'), onTap: () => _alarm(_lou.sendAllClear, strings.alarmAllClearSent, out: false)),
   ];
 
   /// The hours the switch sets when it is switched on: a night.
@@ -300,7 +300,7 @@ class _LouSectionState extends State<LouSection> {
                 Expanded(
                   child: Text(_blockedWords(entry), key: Key('blocked-${entry.index}'), style: StafettType.body.copyWith(color: colors.ink)),
                 ),
-                TextButton(
+                OutlinedButton(
                   key: Key('unblock-${entry.index}'),
                   onPressed: () => _change(() => _lou.unblock(entry)),
                   child: Text(strings.unblock),

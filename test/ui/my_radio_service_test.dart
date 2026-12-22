@@ -68,6 +68,13 @@ Future<void> openMyRadio(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 1));
 }
 
+/// A row of the top page of Settings is tapped: `radio`, `app` or `advanced`, and its page slid in.
+Future<void> openSettingsPage(WidgetTester tester, String name) async {
+  await tester.tap(find.byKey(Key('settings-$name')));
+  await settle(tester);
+  await tester.pump(const Duration(seconds: 1));
+}
+
 /// The switch as it is drawn: the knob at the right on a filled track, or at the left.
 bool isOn(WidgetTester tester) {
   final on = find.byKey(const Key('service-on')).evaluate().length;
@@ -92,10 +99,11 @@ Future<void> changed(WidgetTester tester) async {
 void main() {
   setUpAll(loadFonts);
 
-  group('the switch on "Settings"', () {
+  group('the switch on Settings, Radio', () {
     testWidgets('is on from the start, and says what that means and what off would', (tester) async {
       final phone = await openPhone(tester);
       await openMyRadio(tester);
+      await openSettingsPage(tester, 'radio');
       expect(find.text('Keep connected in the background'), findsOneWidget);
       expect(isOn(tester), isTrue);
       expect(
@@ -114,6 +122,7 @@ void main() {
     testWidgets('a tap turns it off: the service stops, and the sentence says what off means', (tester) async {
       final phone = await openPhone(tester);
       await openMyRadio(tester);
+      await openSettingsPage(tester, 'radio');
       await tester.tap(find.byKey(const Key('service-switch')));
       await settle(tester);
       expect(isOn(tester), isFalse);
@@ -129,6 +138,7 @@ void main() {
     testWidgets('it is a row of at least 56, said as a switch to a screen reader', (tester) async {
       await openPhone(tester);
       await openMyRadio(tester);
+      await openSettingsPage(tester, 'radio');
       final handle = tester.ensureSemantics();
       expect(tester.getSize(find.byKey(const Key('service-switch'))).height, greaterThanOrEqualTo(56));
       expect(
@@ -146,6 +156,7 @@ void main() {
       final background = (await tester.runAsync(() => Background.start(rig.app, rig.link, notifier, newTimer: rig.timers.call)))!;
       await showShell(tester, rig, background: background);
       await openMyRadio(tester);
+      await openSettingsPage(tester, 'radio');
       expect(isOn(tester), isTrue);
       expect(notifier.service!.title, 'Radio out of reach. Trying again.');
     });
@@ -155,12 +166,15 @@ void main() {
       await showShell(tester, rig);
       await openMyRadio(tester);
       expect(find.byType(MyRadioScreen), findsOneWidget);
+      await openSettingsPage(tester, 'radio');
+      expect(find.byKey(const Key('page-radio')), findsOneWidget);
       expect(find.byKey(const Key('service-switch')), findsNothing);
     });
 
     testWidgets('"Forget this radio" stops the service', (tester) async {
       final phone = await openPhone(tester);
       await openMyRadio(tester);
+      await openSettingsPage(tester, 'radio');
       await press(tester, 'Use another radio');
       await press(tester, 'Forget this radio');
       await changed(tester);
@@ -174,22 +188,37 @@ void main() {
     testWidgets('one sentence says what that costs, and "Open settings" opens the phone\'s settings', (tester) async {
       final phone = await openPhone(tester, notifications: false);
       await openMyRadio(tester);
+      await openSettingsPage(tester, 'app');
       expect(text(tester, 'notifications-refused'), 'Notifications are off, so you see a new message only when you open Stafett.');
       await press(tester, 'Open settings');
       expect(phone.rig.permissions.calls, ['openAppSettings']);
+      await tester.pageBack();
+      await changed(tester);
+      await openSettingsPage(tester, 'radio');
       expect(isOn(tester), isTrue, reason: 'the app works without them');
     });
 
-    testWidgets('while they are allowed, the screen says nothing about notifications', (tester) async {
-      await openPhone(tester);
+    testWidgets('while they are allowed, the App page says so, with the button to the phone\'s settings (NEWCOMER-APP-60)', (tester) async {
+      final phone = await openPhone(tester);
       await openMyRadio(tester);
-      expect(find.textContaining('otification'), findsOneWidget, reason: 'only the switch\'s sentence');
-      expect(find.text('Open settings'), findsNothing);
+      expect(find.textContaining('otification'), findsNothing, reason: 'nothing on the top page');
+      await openSettingsPage(tester, 'app');
+      expect(find.text('Notifications'), findsOneWidget);
+      expect(text(tester, 'notifications-on'), 'On. A notification comes with each new message, also when Stafett is closed.');
+      expect(find.byKey(const Key('notifications-refused')), findsNothing);
+      expect(find.widgetWithText(OutlinedButton, 'Open settings'), findsOneWidget);
+      await press(tester, 'Open settings');
+      expect(phone.rig.permissions.calls, ['openAppSettings']);
+      await tester.pageBack();
+      await changed(tester);
+      await openSettingsPage(tester, 'radio');
+      expect(find.textContaining('otification'), findsOneWidget, reason: 'on the Radio page only the switch\'s sentence');
     });
 
     testWidgets('allowed in the settings: the sentence goes when the app is in front again', (tester) async {
       final phone = await openPhone(tester, notifications: false);
       await openMyRadio(tester);
+      await openSettingsPage(tester, 'app');
       phone.lifecycle.toBack();
       phone.rig.permissions.notifications = true;
       await settle(tester);
@@ -197,7 +226,7 @@ void main() {
       phone.lifecycle.toFront();
       await settle(tester);
       expect(find.byKey(const Key('notifications-refused')), findsNothing);
-      expect(find.text('Open settings'), findsNothing);
+      expect(find.byKey(const Key('notifications-on')), findsOneWidget);
     });
   });
 
@@ -345,15 +374,24 @@ void main() {
       testWidgets('on, ${mode.name}', (tester) async {
         await openPhone(tester, mode: mode);
         await openMyRadio(tester);
+        await openSettingsPage(tester, 'radio');
         await golden(tester, 'on');
       });
 
-      testWidgets('off, with notifications refused, ${mode.name}', (tester) async {
-        await openPhone(tester, mode: mode, notifications: false);
+      testWidgets('off, ${mode.name}', (tester) async {
+        await openPhone(tester, mode: mode);
         await openMyRadio(tester);
+        await openSettingsPage(tester, 'radio');
         await tester.tap(find.byKey(const Key('service-switch')));
         await settle(tester);
-        await golden(tester, 'off_refused');
+        await golden(tester, 'off');
+      });
+
+      testWidgets('notifications refused, on the App page, ${mode.name}', (tester) async {
+        await openPhone(tester, mode: mode, notifications: false);
+        await openMyRadio(tester);
+        await openSettingsPage(tester, 'app');
+        await golden(tester, 'refused');
       });
     }
   });

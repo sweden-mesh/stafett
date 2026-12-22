@@ -13,7 +13,7 @@ import 'package:stafett/src/ui/widgets/position_map.dart';
 import '../app/map_tiles_test.dart' show FakeTileWeb;
 import 'first_run_support.dart';
 import 'my_radio_service_test.dart' show changed, kept;
-import 'my_radio_test.dart' show openMyRadio;
+import 'my_radio_test.dart' show openApp, openMyRadio;
 import 'repeater_card_test.dart';
 import 'repeater_controls_test.dart' show keepSettings, tapVisible;
 import 'repeater_status_test.dart' show openOwner;
@@ -171,6 +171,7 @@ void main() {
       final rig = await openRig(tester, kept: kept);
       final tiles = rig.app.mapTiles = MapTiles(web, rig.store, '${dir.path}/tiles');
       await openMyRadio(tester, rig);
+      await openApp(tester);
       expect(find.byKey(const Key('map-keep-off')), findsOneWidget);
       expect(find.text('Map tiles are kept only while Stafett is open.'), findsOneWidget);
       expect(find.byKey(const Key('map-clear')), findsNothing, reason: 'nothing is kept');
@@ -185,8 +186,11 @@ void main() {
       await tester.runAsync(() => tiles.tile(14, 1, 2));
       await tester.pageBack();
       await changed(tester);
+      await tester.pageBack();
+      await changed(tester);
       await tester.tap(find.byKey(const Key('status-line')));
       await changed(tester);
+      await openApp(tester);
       expect(find.byKey(const Key('map-keep-on')), findsOneWidget);
       expect(find.text('Clear map tiles (1.2 MB)'), findsOneWidget);
       await tester.tap(find.byKey(const Key('map-clear')));
@@ -199,6 +203,7 @@ void main() {
     testWidgets('a phone with no map shows no such switch', (tester) async {
       final rig = await openRig(tester, kept: kept);
       await openMyRadio(tester, rig);
+      await openApp(tester);
       expect(find.byKey(const Key('map-keep-switch')), findsNothing);
     });
   });

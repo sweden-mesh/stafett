@@ -291,7 +291,7 @@ class _CompanionCheckState extends State<CompanionCheck> {
                   ),
                 ),
                 if (fix != null)
-                  TextButton(key: Key('cc-$id-fix'), onPressed: _busy ? null : () => _fix(row, fix), child: Text(strings.glFix)),
+                  OutlinedButton(key: Key('cc-$id-fix'), onPressed: _busy ? null : () => _fix(row, fix), child: Text(strings.glFix)),
               ],
             ),
           ),
