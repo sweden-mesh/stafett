@@ -52,7 +52,10 @@ choose to share it yourself, for example by email.
 ### Links
 
 The first-run screen links to MeshCore community websites. They open in your browser and have their own
-privacy policies.
+privacy policies. "See where relays are" opens your country's community website or, where there is none,
+MeshMapper. Where MeshMapper has an area for your country, the link names that area (for example
+`vina.meshmapper.net` for Vietnam), so MeshMapper can tell your country from it: never anything more precise
+than the country.
 
 ### Children
 

@@ -316,13 +316,13 @@ void main() {
       expect(shown.outside.opened, [Uri.parse('https://meshcoresverige.se/en/')], reason: 'the site, and nothing after it');
     });
 
-    testWidgets('in a country with no site of its own: the sentence, and the link goes to MeshMapper', (tester) async {
-      final (_, shown) = await connected(tester, country: 'NO');
+    testWidgets('in a country with no site of its own: the sentence, and the link goes to its MeshMapper area (NEWCOMER-APP-46)', (tester) async {
+      final (_, shown) = await connected(tester, country: 'VN');
       await pass(tester, shown, const Duration(minutes: 10));
       expect(find.text(noRadiosWords), findsOneWidget);
       await tester.tap(find.widgetWithText(OutlinedButton, 'See where relays are'));
       await tester.pump();
-      expect(shown.outside.opened, [Uri.parse('https://meshmapper.net/')]);
+      expect(shown.outside.opened, [Uri.parse('https://vina.meshmapper.net/')]);
     });
 
     testWidgets('it goes when a radio is heard', (tester) async {
@@ -406,8 +406,9 @@ void main() {
       expect((await listOf(tester, country: 'SE', phone: const Locale('sv', 'SE'))).mapLink, Uri.parse('https://meshcoresverige.se/'));
     });
 
-    testWidgets('a country with no site, and no country, get MeshMapper', (tester) async {
-      expect((await listOf(tester, country: 'NO')).mapLink, Uri.parse('https://meshmapper.net/'));
+    testWidgets('a country with no site gets its MeshMapper area, and one with no area MeshMapper\'s front page', (tester) async {
+      expect((await listOf(tester, country: 'NO')).mapLink, Uri.parse('https://no.meshmapper.net/'));
+      expect((await listOf(tester, country: 'DE')).mapLink, Uri.parse('https://meshmapper.net/'));
     });
   });
 

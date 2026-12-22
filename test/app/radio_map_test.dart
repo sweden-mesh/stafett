@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/app/meshmapper_areas.dart';
 import 'package:stafett/src/app/radio_map.dart';
 
 void main() {
@@ -26,8 +27,26 @@ void main() {
     expect('${radioMapLink('DK', languageCode: 'sv')}', 'https://meshguide.dk/');
   });
 
-  test('a country that is not in the table, and no country, get MeshMapper\'s front page', () {
-    for (final country in ['DE', 'FR', 'GB', 'US', 'AU', 'NO', 'XX', '']) {
+  test('a country without a site of its own gets its MeshMapper area, by the country only (NEWCOMER-APP-46)', () {
+    expect('${radioMapLink('VN', languageCode: 'vi')}', 'https://vina.meshmapper.net/');
+    expect('${radioMapLink('vn', languageCode: 'en')}', 'https://vina.meshmapper.net/');
+    expect('${radioMapLink('FR', languageCode: 'fr')}', 'https://france.meshmapper.net/');
+    expect('${radioMapLink('NO', languageCode: 'nb')}', 'https://no.meshmapper.net/');
+    // An area shared by several countries is still no more than a country.
+    expect('${radioMapLink('LV', languageCode: 'lv')}', 'https://baltic.meshmapper.net/');
+    for (final MapEntry(key: country, value: area) in meshMapperAreas.entries) {
+      expect(country, matches(RegExp(r'^[A-Z]{2}$')));
+      expect(area, matches(RegExp(r'^[a-z0-9-]+$')), reason: country);
+      if (radioMapCountries.contains(country)) continue;
+      final link = radioMapLink(country, languageCode: 'en');
+      expect(link.host, '$area.meshmapper.net', reason: country);
+      expect(link.path, '/', reason: '$link');
+      expect(link.hasQuery || link.hasFragment || link.userInfo.isNotEmpty, isFalse, reason: '$link');
+    }
+  });
+
+  test('a country with neither, and no country, get MeshMapper\'s front page', () {
+    for (final country in ['DE', 'US', 'AU', 'XX', '']) {
       expect('${radioMapLink(country, languageCode: 'en')}', 'https://meshmapper.net/', reason: country);
     }
     expect('${radioMapLink(null, languageCode: 'sv')}', 'https://meshmapper.net/');

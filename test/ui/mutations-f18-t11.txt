@@ -194,3 +194,59 @@ lib/src/ui/l10n/app_localizations_en.dart
   String get updateToastHint => 'Tap to open Settings.';
 ----
 test/ui/update_test.dart
+====
+lib/src/app/radio_map.dart
+----
+    return area == null ? meshMapper : Uri.parse('https://$area.meshmapper.net/');
+----
+    return meshMapper;
+----
+test/app/radio_map_test.dart
+====
+lib/src/app/radio_map.dart
+----
+    return area == null ? meshMapper : Uri.parse('https://$area.meshmapper.net/');
+----
+    return area == null ? meshMapper : Uri.parse('https://meshmapper.net/$area');
+----
+test/app/radio_map_test.dart
+====
+lib/src/app/radio_map.dart
+----
+    final area = meshMapperAreas[country];
+----
+    final area = meshMapperAreas[countryCode];
+----
+test/app/radio_map_test.dart
+====
+lib/src/app/radio_map.dart
+----
+  final site = _sites[country];
+----
+  final site = meshMapperAreas.containsKey(country) ? null : _sites[country];
+----
+test/app/radio_map_test.dart
+====
+lib/src/app/meshmapper_areas.dart
+----
+  'VN': 'vina',
+----
+  'VN': 'vn',
+----
+test/app/radio_map_test.dart
+====
+lib/src/app/meshmapper_areas.dart
+----
+  'VN': 'vina',
+----
+  'XN': 'vina',
+----
+test/ui/report_test.dart
+====
+lib/src/app/meshmapper_areas.dart
+----
+  'LV': 'baltic',
+----
+  'LV': 'lv',
+----
+test/app/radio_map_test.dart
