@@ -633,9 +633,10 @@ void main() {
   });
 
   group('what the service\'s notification says', () {
-    test('one short line when connected, without the radio\'s name; else the status line\'s words', () {
-      expect(serviceWords(status(LinkState.connected, name: 'Räven', repeaters: 3)), const NoticeWords('Connected to your radio.'));
-      expect(serviceWords(status(LinkState.connected, name: '')), const NoticeWords('Connected to your radio.'));
+    test('one short line when connected, without the radio\'s name, and how to hand the radio to another app; else the status line\'s words', () {
+      const connected = NoticeWords('Connected to your radio.', "To use the radio in another app, tap Disconnect in Stafett's Settings first.");
+      expect(serviceWords(status(LinkState.connected, name: 'Räven', repeaters: 3)), connected);
+      expect(serviceWords(status(LinkState.connected, name: '')), connected);
       expect(serviceWords(status(LinkState.connected)), const NoticeWords('Connecting…'));
       expect(serviceWords(status(LinkState.connecting)), const NoticeWords('Connecting…'));
       expect(serviceWords(status(LinkState.connecting, name: 'Räven')), const NoticeWords('Connecting to Räven…'));
@@ -685,7 +686,7 @@ void main() {
       expect(back.notifier.service, const NoticeWords('Not connected.'));
       expect(await back.app.connect(), isTrue);
       await back.settle();
-      expect(back.notifier.service, const NoticeWords('Connected to your radio.'));
+      expect(back.notifier.service!.title, 'Connected to your radio.');
       back.b.link.drop();
       await back.settle();
       expect(back.notifier.service!.title, 'Radio out of reach. Trying again.');

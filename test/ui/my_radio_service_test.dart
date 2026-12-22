@@ -103,7 +103,11 @@ void main() {
         'Messages come in while the screen is off, and the phone shows one quiet notification for it.',
       );
       expect(phone.notifier.service!.title, 'Connected to your radio.');
-      expect(phone.notifier.service!.text, isNull, reason: 'one short line, and nothing more');
+      expect(
+        phone.notifier.service!.text,
+        "To use the radio in another app, tap Disconnect in Stafett's Settings first.",
+        reason: 'one short line, and under it how to hand the radio over: another app cannot find it while connected',
+      );
       expect(find.byKey(const Key('notifications-refused')), findsNothing);
     });
 

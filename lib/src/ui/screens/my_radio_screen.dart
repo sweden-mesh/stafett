@@ -392,8 +392,11 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
         if (info != null && _app.louSettings != null) LouSection(settings: _app.louSettings!, part: LouPart.plain),
         const SizedBox(height: Space.s),
         // Beside "Use another radio": both let go of the radio, and this one keeps it remembered.
-        if (status.link != LinkState.off && widget.onDisconnect != null && !_forgetting)
+        if (status.link != LinkState.off && widget.onDisconnect != null && !_forgetting) ...[
           _Link(strings.disconnectRadio, key: const Key('disconnect'), onTap: _busy ? null : _disconnect),
+          // While connected the radio does not show itself to other apps.
+          _Words(strings.disconnectForOtherApp, key: const Key('disconnect-why'), style: StafettType.meta.copyWith(color: colors.inkMuted)),
+        ],
         ..._forgetParts(body),
         if (info != null) ...[
           const SizedBox(height: Space.s),

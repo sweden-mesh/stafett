@@ -109,3 +109,43 @@ lib/src/ui/l10n/app_localizations_en.dart
 => 'Your radio heard it faintly.';
 ----
 test/ui/chat_screen_test.dart
+====
+lib/src/background/link_service.dart
+----
+return NoticeWords(strings.serviceConnected, strings.serviceOtherApp);
+----
+return NoticeWords(strings.serviceConnected);
+----
+test/background/background_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+_Words(strings.disconnectForOtherApp, key: const Key('disconnect-why')
+----
+_Words(strings.disconnectRadio, key: const Key('disconnect-why')
+----
+test/ui/disconnect_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+'Disconnected by you. Other apps can use the radio in a few seconds. Stafett does not connect again until you tap Connect.';
+----
+'Disconnected by you. Stafett does not connect again until you tap Connect.';
+----
+test/ui/disconnect_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+'To use the radio in another app, tap Disconnect first.';
+----
+'To use the radio in another app, disconnect first.';
+----
+test/ui/disconnect_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+'To use the radio in another app, tap Disconnect in Stafett\'s Settings first.';
+----
+'To use the radio in another app, tap Disconnect first.';
+----
+test/background/background_test.dart

@@ -9,10 +9,11 @@ import '../ui/strings.dart';
 import 'notifier.dart';
 
 /// What the service's notification says: one short line while all is well, where the status line
-/// counts the relays nearby; else the link's state in the status line's words, and for a fault what
-/// to do about it.
+/// counts the relays nearby, and under it how to hand the radio to another app (a connected radio
+/// does not show itself to other apps); else the link's state in the status line's words, and for a
+/// fault what to do about it. A fault is never connected, so the hint never hides its advice.
 NoticeWords serviceWords(AppStatus status) {
-  if (status.link == LinkState.connected && status.isStarted) return NoticeWords(strings.serviceConnected);
+  if (status.link == LinkState.connected && status.isStarted) return NoticeWords(strings.serviceConnected, strings.serviceOtherApp);
   final line = statusWords(status).words;
   return switch (status.link == LinkState.off ? status.fault : null) {
     null => NoticeWords(line),
