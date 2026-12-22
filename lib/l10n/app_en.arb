@@ -531,23 +531,10 @@
     }
   },
   "wayStepsRead": "The relays it passed, in order",
-  "waySignalAbove": "Your radio heard it {db} dB above the noise.",
-  "@waySignalAbove": {
-    "placeholders": {
-      "db": {
-        "type": "int"
-      }
-    }
-  },
-  "waySignalBelow": "Your radio heard it {db} dB below the noise.",
-  "@waySignalBelow": {
-    "placeholders": {
-      "db": {
-        "type": "int"
-      }
-    }
-  },
-  "waySignalAtNoise": "Your radio heard it at the level of the noise.",
+  "waySignalClear": "Your radio heard it clearly.",
+  "waySignalWell": "Your radio heard it well.",
+  "waySignalFaint": "Your radio heard it faintly.",
+  "waySignalOnlyJust": "Your radio heard it, but only just.",
   "waySignalUnknown": "Your radio did not say how well it heard it.",
   "waySent": "Sent: {time}, by the sender's clock",
   "@waySent": {

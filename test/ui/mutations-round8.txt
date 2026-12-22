@@ -26,6 +26,6 @@ lib/src/ui/screens/chat_screen.dart
 ----
   if (snr == null) return strings.waySignalUnknown;
 ----
-  if (snr == null) return strings.waySignalAtNoise;
+  if (snr == null) return strings.waySignalOnlyJust;
 ----
 test/ui/chat_screen_test.dart

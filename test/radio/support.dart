@@ -26,11 +26,11 @@ List<int> deviceInfoFrame({int halfContacts = 175, int channels = 40, String ver
 ];
 
 /// Response 5 as companion firmware 1.17.1 writes it.
-List<int> selfInfoFrame({String name = 'Räven'}) => [
+List<int> selfInfoFrame({String name = 'Räven', int spreadingFactor = 8}) => [
   5, 1, 0xFE, 22, ...publicKey,
   ...i32(57782614), ...i32(-14161900),
   3, 1, 0x25, 1,
-  ...u32(869618), ...u32(62500), 8, 8,
+  ...u32(869618), ...u32(62500), spreadingFactor, 8,
   ...utf8.encode(name),
 ];
 

@@ -1847,14 +1847,16 @@ void main() {
   group('how a message travelled', () {
     /// A group message that passed three radios: one the radio knows, one whose byte fits two it
     /// knows, and one it has never heard of.
-    Future<Scene> passedThree(WidgetTester tester, {ThemeMode mode = ThemeMode.light}) async {
+    /// [spreadingFactor]: the radio's own.
+    Future<Scene> passedThree(WidgetTester tester, {ThemeMode mode = ThemeMode.light, double snr = 6.25, int spreadingFactor = 8}) async {
       // Invented places: the mast at 57.0 N 14.0 E, the ridge half a degree east, the harbour far south.
       final first = contactFrame(seed: 120, name: mast, type: 2, lat: 57000000, lon: 14000000);
       final second = contactFrame(seed: 0x5A, name: 'SE-XXX-Ridge-5A01', type: 2, lat: 57000000, lon: 14500000);
       final third = contactFrame(seed: 0x5A, name: 'SE-XXX-Harbour-5A77', type: 2, lat: 55000000, lon: 14000000)..[9] = 0xEE;
       final radio = meshRadio()
         ..contacts.removeWhere((c) => c[1] == 120)
-        ..contacts.addAll([first, second, third]);
+        ..contacts.addAll([first, second, third])
+        ..before = (f) => f[0] == cmdAppStart ? [selfInfoFrame(spreadingFactor: spreadingFactor)] : null;
       final scene = await really(tester, () => Scene.open(radio: radio));
       await really(
         tester,
@@ -1864,7 +1866,7 @@ void main() {
           IncomingMessage.parse(Uint8List.fromList(channelMessageFrame(channel: trailSlot.index, text: '$lake: Over three radios', time: noon.millisecondsSinceEpoch ~/ 1000 - 90, pathLength: 3))),
           title: '#vandring',
           hops: Uint8List.fromList([120, 0x5A, 0x0E]),
-          snr: 6.25,
+          snr: snr,
           rssi: -90,
         ),
       );
@@ -1948,7 +1950,8 @@ void main() {
 
     testWidgets('one that came in says how strongly your radio heard it, and the numbers are under "Advanced"', (tester) async {
       await passedThree(tester);
-      expect(tester.widget<Text>(find.byKey(const Key('way-signal'))).data, 'Your radio heard it 6 dB above the noise.');
+      expect(tester.widget<Text>(find.byKey(const Key('way-signal'))).data, 'Your radio heard it clearly.');
+      expect(find.textContaining('dB'), findsNothing, reason: 'no unit outside "Advanced"');
       expect(find.byKey(const Key('way-signal-raw')), findsNothing, reason: 'the numbers are under the fold');
       expect(find.textContaining('SNR'), findsNothing);
       await tester.tap(find.byKey(const Key('way-advanced')));
@@ -2010,11 +2013,34 @@ void main() {
       }
     });
 
-    test('the signal in words: whole dB above or below the noise, at the noise, or that the radio did not say, as a sentence like the others', () {
-      expect(signalWords(6.25), 'Your radio heard it 6 dB above the noise.');
-      expect(signalWords(-7.75), 'Your radio heard it 8 dB below the noise.');
-      expect(signalWords(0.25), 'Your radio heard it at the level of the noise.');
+    testWidgets('the words follow the radio\'s spreading factor: −6 dB is faint at SF8 and heard well at SF12', (tester) async {
+      await passedThree(tester, snr: -6, spreadingFactor: 12);
+      expect(tester.widget<Text>(find.byKey(const Key('way-signal'))).data, 'Your radio heard it well.');
+    });
+
+    test('the signal in words: the margin over the spreading factor\'s floor, at every band edge, SF8 when the radio does not say', () {
+      expect(demodulationFloor(8), -10);
+      expect(demodulationFloor(12), -20);
+      expect(demodulationFloor(7), -7.5);
+      // SF8, and SF8 when not known: +5, −2 and −7 dB are the edges.
+      for (final sf in [8, null]) {
+        expect(signalWords(5, spreadingFactor: sf), 'Your radio heard it clearly.');
+        expect(signalWords(4.75, spreadingFactor: sf), 'Your radio heard it well.');
+        expect(signalWords(-2, spreadingFactor: sf), 'Your radio heard it well.');
+        expect(signalWords(-2.25, spreadingFactor: sf), 'Your radio heard it faintly.');
+        expect(signalWords(-7, spreadingFactor: sf), 'Your radio heard it faintly.');
+        expect(signalWords(-7.25, spreadingFactor: sf), 'Your radio heard it, but only just.');
+        expect(signalWords(-15, spreadingFactor: sf), 'Your radio heard it, but only just.');
+      }
+      // SF12: the floor is 10 dB lower, and so is every edge.
+      expect(signalWords(-5, spreadingFactor: 12), 'Your radio heard it clearly.');
+      expect(signalWords(-5.25, spreadingFactor: 12), 'Your radio heard it well.');
+      expect(signalWords(-12, spreadingFactor: 12), 'Your radio heard it well.');
+      expect(signalWords(-12.25, spreadingFactor: 12), 'Your radio heard it faintly.');
+      expect(signalWords(-17, spreadingFactor: 12), 'Your radio heard it faintly.');
+      expect(signalWords(-17.25, spreadingFactor: 12), 'Your radio heard it, but only just.');
       expect(signalWords(null), 'Your radio did not say how well it heard it.');
+      expect(signalWords(null, spreadingFactor: 12), 'Your radio did not say how well it heard it.');
     });
 
     test('a time in the sheet is the time of day, with the day before it when it is not today', () {

@@ -1,0 +1,111 @@
+lib/src/ui/screens/chat_screen.dart
+----
+double demodulationFloor(int spreadingFactor) => -2.5 * (spreadingFactor - 4);
+----
+double demodulationFloor(int spreadingFactor) => -2.5 * (spreadingFactor - 5);
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+const double signalClearAbove = 15, signalWellAbove = 8, signalFaintAbove = 3;
+----
+const double signalClearAbove = 14, signalWellAbove = 8, signalFaintAbove = 3;
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+const double signalClearAbove = 15, signalWellAbove = 8, signalFaintAbove = 3;
+----
+const double signalClearAbove = 15, signalWellAbove = 7, signalFaintAbove = 3;
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+const double signalClearAbove = 15, signalWellAbove = 8, signalFaintAbove = 3;
+----
+const double signalClearAbove = 15, signalWellAbove = 8, signalFaintAbove = 4;
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+  if (margin >= signalClearAbove) return
+----
+  if (margin > signalClearAbove) return
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+  if (margin >= signalWellAbove) return
+----
+  if (margin > signalWellAbove) return
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+  if (margin >= signalFaintAbove) return
+----
+  if (margin > signalFaintAbove) return
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+const int signalAssumedSpreadingFactor = 8;
+----
+const int signalAssumedSpreadingFactor = 7;
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+signalWords(message.snr, spreadingFactor: widget.app.session.selfInfo?.spreadingFactor)
+----
+signalWords(message.snr)
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+  if (snr == null) return strings.waySignalUnknown;
+----
+  if (snr == null) return strings.waySignalOnlyJust;
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+=> 'Your radio heard it clearly.';
+----
+=> 'Your radio heard it 6 dB above the noise.';
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+=> 'Your radio heard it well.';
+----
+=> 'Your radio heard it.';
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+=> 'Your radio heard it faintly.';
+----
+=> 'Your radio heard it weakly.';
+----
+test/ui/chat_screen_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+=> 'Your radio heard it, but only just.';
+----
+=> 'Your radio heard it faintly.';
+----
+test/ui/chat_screen_test.dart

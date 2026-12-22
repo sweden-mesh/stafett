@@ -417,7 +417,7 @@ class _ChatScreenState extends State<ChatScreen> {
             // How strongly the radio heard one that came in, and when it was sent and came.
             if (incoming) ...[
               const SizedBox(height: Space.s),
-              Text(signalWords(message.snr), key: const Key('way-signal'), style: StafettType.body.copyWith(color: colors.ink)),
+              Text(signalWords(message.snr, spreadingFactor: widget.app.session.selfInfo?.spreadingFactor), key: const Key('way-signal'), style: StafettType.body.copyWith(color: colors.ink)),
               const SizedBox(height: Space.s),
               Text(
                 // A clock that was never set counts from 1970: that is no time either.
@@ -1445,14 +1445,30 @@ class _StopPainter extends CustomPainter {
 /// whose clock was never set sends a time just after 1970, which is said to be unknown.
 final int clockSetSince = DateTime.utc(2000).millisecondsSinceEpoch ~/ 1000;
 
-/// How strongly this radio heard an incoming message, from its [snr] in dB: whole dB above or below
-/// the noise, or that it is not known.
-String signalWords(double? snr) {
+/// The lowest SNR, in dB, at which LoRa still decodes a packet at [spreadingFactor]: −2.5 dB per step
+/// below SF4, so −10 dB at SF8 and −20 dB at SF12 (Semtech's SX1276 and SX1262 datasheets).
+double demodulationFloor(int spreadingFactor) => -2.5 * (spreadingFactor - 4);
+
+/// The bands of "How this message travelled": how far above the radio's [demodulationFloor] a
+/// message was heard, in dB, for each of the words. The floor moves with the spreading factor, so
+/// one fixed dB number would mean "clearly" on one preset and "only just" on another. At SF8 (the
+/// Swedish preset, and what is assumed when the radio is not connected) the edges are +5, −2 and
+/// −7 dB SNR. Below the last edge the radio heard it, but only just.
+const double signalClearAbove = 15, signalWellAbove = 8, signalFaintAbove = 3;
+
+/// The spreading factor [signalWords] assumes when the radio does not say: SF8, the Swedish preset.
+const int signalAssumedSpreadingFactor = 8;
+
+/// How well this radio heard an incoming message, from its [snr] in dB and the radio's
+/// [spreadingFactor] (SF8 when it is not known), in words without a unit, or that it is not known.
+/// The number itself is under "Advanced".
+String signalWords(double? snr, {int? spreadingFactor}) {
   if (snr == null) return strings.waySignalUnknown;
-  final db = snr.round();
-  if (db > 0) return strings.waySignalAbove(db);
-  if (db < 0) return strings.waySignalBelow(-db);
-  return strings.waySignalAtNoise;
+  final margin = snr - demodulationFloor(spreadingFactor ?? signalAssumedSpreadingFactor);
+  if (margin >= signalClearAbove) return strings.waySignalClear;
+  if (margin >= signalWellAbove) return strings.waySignalWell;
+  if (margin >= signalFaintAbove) return strings.waySignalFaint;
+  return strings.waySignalOnlyJust;
 }
 
 /// The numbers under "Advanced": the SNR and the RSSI as the radio gave them, each "unknown" when
