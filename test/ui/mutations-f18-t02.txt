@@ -1,0 +1,71 @@
+lib/src/app/app_state.dart
+----
+    app._autoChannels = await store.setting(autoChannelsKey) != 'off';
+----
+    app._autoChannels = await store.setting(autoChannelsKey) != null;
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    app._autoChannels = await store.setting(autoChannelsKey) != 'off';
+----
+    app._autoChannels = await store.setting(autoChannelsKey) == 'on';
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    await store.putSetting(autoChannelsKey, on ? 'on' : 'off');
+----
+    await store.putSetting(autoChannelsKey, on ? 'on' : null);
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+    if (!_autoChannels) return;
+----
+    // gone
+----
+test/app/app_state_test.dart
+====
+lib/src/app/app_state.dart
+----
+      channels.changed.listen((_) => app._inTurn(app._keepChannels)),
+----
+      // gone
+----
+test/app/app_state_test.dart
+====
+lib/src/ui/screens/new_chat_screen.dart
+----
+    final channels = widget.groups == null ? _app.channels.inUse : const <ChannelSlot>[];
+----
+    final channels = withGroups ? _app.channels.inUse : const <ChannelSlot>[];
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+  String get autoAddChannelsOn => 'Every group on your radio is in Groups.';
+----
+  String get autoAddChannelsOn => 'Every group on your radio is in Groups, as in the standard MeshCore app.';
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+      'Groups lists only the groups you have opened or written in.';
+----
+      'Groups lists the groups you have opened or written in.';
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+  String get autoAddContactsOn => 'Every person your radio knows is in People.';
+----
+  String get autoAddContactsOn => 'Every person your radio knows is in People, as in the standard MeshCore app.';
+----
+test/ui/my_radio_test.dart

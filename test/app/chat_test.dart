@@ -303,7 +303,7 @@ void main() {
     });
 
     test('what the outbox says later about a deleted message brings nothing back', () async {
-      final b = await bench();
+      final b = await bench(autoGroups: false);
       final chat = Chat(b.app, pratId);
       expect(chat.send('hej alla'), isNull);
       await b.settle();

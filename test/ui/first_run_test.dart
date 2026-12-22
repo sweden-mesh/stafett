@@ -1000,25 +1000,21 @@ void main() {
       expect(find.text('No group chats yet.\nTap the plus to join a group.'), findsOneWidget);
     });
 
-    testWidgets('a radio with a group already: the list invites writing there, and joins nothing', (tester) async {
+    testWidgets('a radio with a group already: the group is a row of the list, and nothing is joined (NEWCOMER-APP-47)', (tester) async {
       final rig = await openRig(tester);
       rig.radio.rest.slots = {0: channelFrame(0, 'Public', secret: publicSecret)};
       await pairBox(tester, rig);
       await closed(tester);
       // The radio's groups are read after its people.
       await settle(tester);
-      expect(find.text('No group chats yet.\nSay hello in the group Public.'), findsOneWidget);
+      expect(find.text('Public'), findsOneWidget);
+      expect(find.byKey(const Key('open-group')), findsNothing);
       expect(find.byKey(const Key('new-chat')), findsOneWidget);
-      expect(await tester.runAsync(() => rig.store.conversations()), isEmpty, reason: 'nothing is made before the person asks');
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Open Public'));
+      expect([for (final c in (await tester.runAsync(() => rig.store.conversations()))!) c.title], ['Public']);
+      await tester.tap(find.text('Public'));
       await closed(tester);
       expect(find.byType(ChatScreen), findsOneWidget);
-      expect(find.text('Public'), findsOneWidget);
       expect(rig.count(cmdSetChannel), 0, reason: 'the radio had the group; nothing was joined');
-      await tester.pageBack();
-      await closed(tester);
-      expect(find.text('Public'), findsOneWidget, reason: 'it is a row of the list from now on');
-      expect(find.byKey(const Key('open-group')), findsNothing);
     });
 
     testWidgets('setup can be left by the back arrow, with the radio still paired', (tester) async {

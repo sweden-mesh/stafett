@@ -1035,7 +1035,7 @@ void main() {
       expect(find.text('The radio has heard 2 people named $hill. Stafett cannot tell which of them wrote this.'), findsOneWidget);
       expect(find.textContaining('Message '), findsNothing);
       expect(find.widgetWithText(TextButton, 'Cancel'), findsOneWidget, reason: 'a way out is shown');
-      expect(await scene.store.conversations(), hasLength(1));
+      expect([for (final c in await scene.store.conversations()) if (!c.id.isChannel) c], isEmpty, reason: 'no chat with either');
     });
 
     testWidgets('a screen reader gets it as a named action on the message', (tester) async {

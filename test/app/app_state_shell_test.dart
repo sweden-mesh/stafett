@@ -155,7 +155,7 @@ void main() {
     });
 
     test('a channel moved to another slot keeps its conversation and name', () async {
-      final b = await bench();
+      final b = await bench(autoGroups: false);
       await b.receive(channelMessageFrame(channel: 2, text: 'Ada: hej'));
       b.radio.slots = {0: b.radio.slots[0]!, 3: channelFrame(3, '#prat', secret: secret)};
       await b.app.channels.read();
@@ -197,7 +197,7 @@ void main() {
     });
 
     test('an unknown sender\'s conversation keeps its bytes as title', () async {
-      final b = await bench();
+      final b = await bench(autoGroups: false);
       await b.receive(directFrame(seed: 9, text: 'vem'));
       final unknown = (await b.store.conversations()).single;
       expect(unknown.id.isUnknownSender, isTrue);
@@ -207,7 +207,7 @@ void main() {
     });
 
     test('only the conversation of the renamed one changes', () async {
-      final b = await bench();
+      final b = await bench(autoGroups: false);
       b.radio.contacts = [contactFrame(seed: 1, name: 'Ada'), contactFrame(seed: 9, name: 'Bo')];
       await b.app.contacts.refresh();
       await b.receive(directFrame(text: 'hej'));

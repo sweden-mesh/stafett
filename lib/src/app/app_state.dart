@@ -127,9 +127,9 @@ class Arrival {
 /// - whenever the contacts or the channels change, every conversation whose contact or channel has
 ///   another name than its title gets that name as its title. A name that is empty changes nothing;
 /// - whenever the contacts change, [names] keeps each name a contact's key has not had before;
-/// - while [autoAddChannels] is on, every channel the radio has in a slot is kept as a conversation,
-///   as the standard app lists them: when it is switched on and whenever the channels change.
-///   Switched off, nothing is taken away (NEWCOMER-APP-40);
+/// - while [autoAddChannels] is on, as it is at first, every channel the radio has in a slot is kept
+///   as a conversation: when it is switched on and whenever the channels are read, at every connect
+///   too. Switched off, nothing is taken away (NEWCOMER-APP-40, NEWCOMER-APP-47);
 /// - whenever the channels change, the radio's groups become [radioGroups], kept across restarts
 ///   (NEWCOMER-APP-44);
 /// - while [autoAddContacts] is on, every person among the radio's contacts (not a repeater, a room
@@ -196,7 +196,7 @@ class AppState {
     );
     app.names = await NameHistory.load(store, now: now);
     app._held = await store.setting(heldKey) != null;
-    app._autoChannels = await store.setting(autoChannelsKey) != null;
+    app._autoChannels = await store.setting(autoChannelsKey) != 'off';
     app._autoContacts = await store.setting(autoContactsKey) != null;
     final groups = await store.setting(radioGroupsKey);
     app._radioGroups = groups == null ? null : {for (final id in groups.split(' ')) if (id.isNotEmpty) ConversationId.parse(id)};
@@ -337,15 +337,17 @@ class AppState {
   bool get heldByYou => _held;
 
   static const String autoChannelsKey = 'chats.auto-channels';
-  bool _autoChannels = false;
+  bool _autoChannels = true;
 
-  /// "Auto-add channels": every channel on the radio is in the Groups list. Off at first.
+  /// "Auto-add channels": every channel on the radio is in the Groups list. On at first: only a
+  /// kept 'off' switches it off, so an install from before, when off was the first state and was
+  /// kept as nothing, is on (NEWCOMER-APP-47).
   bool get autoAddChannels => _autoChannels;
 
   /// Switches [autoAddChannels], and keeps it across restarts.
   Future<void> setAutoAddChannels(bool on) async {
     _autoChannels = on;
-    await store.putSetting(autoChannelsKey, on ? 'on' : null);
+    await store.putSetting(autoChannelsKey, on ? 'on' : 'off');
     if (on) _inTurn(_keepChannels);
   }
 

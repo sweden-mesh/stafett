@@ -974,17 +974,17 @@ void main() {
       expect(find.textContaining('ontacts'), findsNothing);
     });
 
-    testWidgets('"Auto-add groups": off at first, a tap turns it on and keeps it, the sentence says what it means (NEWCOMER-APP-40)', (tester) async {
+    testWidgets('"Auto-add groups": on at first, a tap turns it off and keeps that, the sentence says what it means (NEWCOMER-APP-40, NEWCOMER-APP-47)', (tester) async {
       final rig = await openRig(tester, kept: kept);
       await openMyRadio(tester, rig);
       await openAdvanced(tester);
-      expect(find.byKey(const Key('auto-channels-off')), findsOneWidget);
-      expect(words(tester, 'auto-channels-what'), 'Groups lists the groups you have opened or written in.');
-      await tapKey(tester, 'auto-channels-switch');
       expect(find.byKey(const Key('auto-channels-on')), findsOneWidget);
-      expect(words(tester, 'auto-channels-what'), 'Every group on your radio is in Groups, as in the standard MeshCore app.');
-      expect(rig.app.autoAddChannels, isTrue);
-      expect(await tester.runAsync(() => rig.store.setting(AppState.autoChannelsKey)), 'on');
+      expect(words(tester, 'auto-channels-what'), 'Every group on your radio is in Groups.');
+      await tapKey(tester, 'auto-channels-switch');
+      expect(find.byKey(const Key('auto-channels-off')), findsOneWidget);
+      expect(words(tester, 'auto-channels-what'), 'Groups lists only the groups you have opened or written in.');
+      expect(rig.app.autoAddChannels, isFalse);
+      expect(await tester.runAsync(() => rig.store.setting(AppState.autoChannelsKey)), 'off');
     });
 
     testWidgets('"Auto-add people": off at first, a tap turns it on and keeps it, the sentence says what it means (NEWCOMER-APP-41)', (tester) async {
@@ -995,9 +995,9 @@ void main() {
       expect(words(tester, 'auto-contacts-what'), 'People lists the people you have chatted with.');
       await tapKey(tester, 'auto-contacts-switch');
       expect(find.byKey(const Key('auto-contacts-on')), findsOneWidget);
-      expect(words(tester, 'auto-contacts-what'), 'Every person your radio knows is in People, as in the standard MeshCore app.');
+      expect(words(tester, 'auto-contacts-what'), 'Every person your radio knows is in People.');
       expect(rig.app.autoAddContacts, isTrue);
-      expect(rig.app.autoAddChannels, isFalse, reason: 'the two are switched apart');
+      expect(rig.app.autoAddChannels, isTrue, reason: 'the two are switched apart');
       expect(await tester.runAsync(() => rig.store.setting(AppState.autoContactsKey)), 'on');
     });
   });

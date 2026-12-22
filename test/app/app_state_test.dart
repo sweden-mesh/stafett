@@ -167,12 +167,15 @@ class Bench {
   Future<List<String>> texts(ConversationId id) async => [for (final m in await store.messages(id)) m.text];
 }
 
-Future<Bench> bench({ChatStore? store, String? country, bool connect = true, Radio? radio}) async {
+/// [autoGroups] false: "Auto-add groups" was switched off, so the only conversations are the ones a
+/// test makes.
+Future<Bench> bench({ChatStore? store, String? country, bool connect = true, Radio? radio, bool autoGroups = true}) async {
   final timers = FakeTimers();
   final link = ScriptedLink();
   radio ??= Radio();
   link.onSend = radio.answer;
   store ??= MemoryChatStore(now: () => phoneTime.add(timers.time));
+  if (!autoGroups) await store.putSetting(AppState.autoChannelsKey, 'off');
   final app = await AppState.open(link, store, now: () => phoneTime.add(timers.time), newTimer: timers.call, countryCode: country);
   final b = Bench(link, radio, timers, store, app);
   if (connect) {
@@ -510,6 +513,42 @@ void main() {
     });
   });
 
+  group('"Auto-add groups" is on at first (NEWCOMER-APP-47)', () {
+    final publicId = ConversationId.channel(ChannelSlot.parse(Uint8List.fromList(channelFrame(0, 'Public', secret: otherSecret))));
+
+    Future<Set<ConversationId>> kept(ChatStore store) async => {for (final c in await store.conversations()) c.id};
+
+    test('with nothing kept, as in an install from before, it is on and every group on the radio is kept', () async {
+      final store = MemoryChatStore();
+      final b = await bench(store: store);
+      expect(b.app.autoAddChannels, isTrue);
+      expect(await kept(store), {publicId, pratId});
+    });
+
+    test('switched off, it stays off after a restart, and the connect then keeps no group', () async {
+      final store = MemoryChatStore();
+      final b = await bench(store: store, connect: false);
+      await b.app.setAutoAddChannels(false);
+      expect(await store.setting(AppState.autoChannelsKey), 'off');
+      await b.app.dispose();
+      final again = await bench(store: store);
+      expect(again.app.autoAddChannels, isFalse);
+      expect(await kept(store), isEmpty);
+    });
+
+    test('a group added on the radio meanwhile is kept at the next connect', () async {
+      final store = MemoryChatStore();
+      final b = await bench(store: store);
+      b.link.drop();
+      await b.settle();
+      b.radio.slots = {...b.radio.slots, 3: channelFrame(3, '#fiske', secret: List.filled(16, 7))};
+      await b.link.open();
+      await b.settle();
+      final fiske = ConversationId.channel(b.app.channels.inUse.singleWhere((slot) => slot.name == '#fiske'));
+      expect(await kept(store), {publicId, pratId, fiske});
+    });
+  });
+
   group('the status', () {
     test('is said at every change, and only then', () async {
       final b = await bench(connect: false);
@@ -589,7 +628,7 @@ void main() {
     });
 
     test('a channel message goes to the conversation of the channel in its slot', () async {
-      final b = await bench();
+      final b = await bench(autoGroups: false);
       await b.receive(channelMessageFrame(channel: 2, text: 'Bo: hallå', time: 1234));
       final conversation = (await b.store.conversations()).single;
       expect(conversation.id, pratId);
@@ -603,7 +642,7 @@ void main() {
     });
 
     test('a direct message goes to the conversation of the contact whose key starts with its 6 bytes', () async {
-      final b = await bench();
+      final b = await bench(autoGroups: false);
       await b.receive(directFrame(seed: 1, text: 'hej', time: 77));
       final conversation = (await b.store.conversations()).single;
       expect(conversation.id, adaId);
@@ -627,7 +666,7 @@ void main() {
           channelMessageFrame(channel: 2, text: 'Ada: två'),
           directFrame(seed: 1, text: 'tre', time: 1700000201),
         ]);
-      final b = await bench(radio: radio);
+      final b = await bench(radio: radio, autoGroups: false);
       expect(await b.texts(adaId), ['ett', 'tre']);
       expect(await b.texts(pratId), ['två']);
       expect((await b.store.conversations()).map((c) => c.id), unorderedEquals([adaId, pratId]));
@@ -652,7 +691,7 @@ void main() {
     });
 
     test('a channel message in a slot not known makes the channels be read once more', () async {
-      final b = await bench();
+      final b = await bench(autoGroups: false);
       b.radio.slots[3] = channelFrame(3, 'Nytt', secret: List.filled(16, 7));
       await b.receive(channelMessageFrame(channel: 3, text: 'Ada: hej'));
       expect(b.count(cmdGetChannel), 10);
@@ -663,7 +702,7 @@ void main() {
     });
 
     test('a channel message whose slot is still empty or missing is counted and not kept', () async {
-      final b = await bench();
+      final b = await bench(autoGroups: false);
       await b.receive(channelMessageFrame(channel: 3, text: 'Ada: tom plats'));
       await b.receive(channelMessageFrame(channel: 30, text: 'Ada: ingen plats'));
       expect(await b.store.conversations(), isEmpty);
@@ -674,7 +713,7 @@ void main() {
     });
 
     test('a sender not among the contacts makes the contacts be read once more', () async {
-      final b = await bench();
+      final b = await bench(autoGroups: false);
       b.radio.contacts.add(contactFrame(seed: 9, name: 'Bo'));
       await b.receive(directFrame(seed: 9, text: 'hej'));
       expect(b.count(cmdGetContacts), 2);
@@ -684,7 +723,7 @@ void main() {
     });
 
     test('a sender the radio no longer has is kept by its 6 bytes, and merged when the contact is back', () async {
-      final b = await bench();
+      final b = await bench(autoGroups: false);
       await b.receive(directFrame(seed: 9, text: 'ett', time: 1));
       await b.receive(directFrame(seed: 9, text: 'två', time: 2));
       expect(b.count(cmdGetContacts), 3, reason: 'one more reading for each such message');
@@ -708,7 +747,7 @@ void main() {
     });
 
     test('a change of the contacts merges only the senders that are contacts now', () async {
-      final b = await bench();
+      final b = await bench(autoGroups: false);
       await b.receive(directFrame(seed: 9, text: 'från nio'));
       await b.receive(directFrame(seed: 50, text: 'från femtio'));
       b.radio.contacts.add(contactFrame(seed: 50, name: 'Cesar'));
@@ -732,7 +771,7 @@ void main() {
 
   group('outgoing', () {
     test('a channel message is stored in its channel\'s conversation and follows the outbox to "repeated"', () async {
-      final b = await bench();
+      final b = await bench(autoGroups: false);
       final id = b.app.sendChannel(prat, 'hej');
       expect(id, 1);
       await pumpEventQueue();
@@ -798,7 +837,7 @@ void main() {
     });
 
     test('a message given to the outbox directly is not stored', () async {
-      final b = await bench();
+      final b = await bench(autoGroups: false);
       b.app.outbox.sendChannel(prat, 'förbi');
       await b.settle();
       expect(await b.store.conversations(), isEmpty);
@@ -806,7 +845,7 @@ void main() {
     });
 
     test('an empty slot is refused and nothing goes out', () async {
-      final b = await bench();
+      final b = await bench(autoGroups: false);
       final empty = ChannelSlot.parse(Uint8List.fromList(channelFrame(1, '')));
       expect(() => b.app.sendChannel(empty, 'hej'), throwsArgumentError);
       await b.settle();
@@ -882,7 +921,7 @@ void main() {
 
     test('a sender whose message waited on the radio is not taken away: the messages are stored first', () async {
       final radio = crowded()..waiting.add(directFrame(seed: 1, text: 'hej'));
-      final b = await bench(radio: radio);
+      final b = await bench(radio: radio, autoGroups: false);
       expect(radio.removed, [9, 17]);
       final conversation = (await b.store.conversations()).single;
       expect(conversation.id, ConversationId.contactKey(key(1)));
@@ -919,7 +958,7 @@ void main() {
 
     test('a store that is slow with a waiting message is waited for', () async {
       final radio = crowded()..waiting.add(directFrame(seed: 1, text: 'hej'));
-      final b = await bench(radio: radio, store: SlowStore());
+      final b = await bench(radio: radio, store: SlowStore(), autoGroups: false);
       expect(radio.removed, [9, 17]);
       expect((await b.store.conversations()).single.title, 'Nr 0');
     });

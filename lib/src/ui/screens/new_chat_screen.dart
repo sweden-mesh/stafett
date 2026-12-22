@@ -43,7 +43,8 @@ class NewChatScreen extends StatefulWidget {
   final NearbyHello? hello;
 
   /// What is offered: people only (false), groups only (true), as the tab of the list it was
-  /// opened from, or both (null).
+  /// opened from, or both (null). Groups only offers new groups, to join by name or as a private
+  /// group: the radio's own groups are in the Groups list already (NEWCOMER-APP-47).
   final bool? groups;
 
   @override
@@ -205,7 +206,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
   Widget _lists(BuildContext context) {
     final colors = StafettColors.of(context);
     final withPeople = widget.groups != true, withGroups = widget.groups != false;
-    final channels = withGroups ? _app.channels.inUse : const <ChannelSlot>[];
+    final channels = widget.groups == null ? _app.channels.inUse : const <ChannelSlot>[];
     final people = withPeople
         ? ([..._app.contacts.people]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())))
         : const <Contact>[];

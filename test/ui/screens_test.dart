@@ -549,8 +549,8 @@ void main() {
       expect(find.byType(Card), findsNothing);
     });
 
-    testWidgets('with a radio that has groups and no conversations: the first group is offered, in an outline', (tester) async {
-      final scene = await really(tester, () => Scene.open());
+    testWidgets('with a radio that has groups, no conversations and "Auto-add groups" off: the first group is offered, in an outline', (tester) async {
+      final scene = await really(tester, () => Scene.open(autoGroups: false));
       await show(tester, scene.bench.app, people: false);
       final words = find.text('No group chats yet.\nSay hello in the group Public.');
       expect(tester.getCenter(words).dx, 195);
@@ -909,7 +909,7 @@ void main() {
     });
 
     testWidgets('a magnifying glass beside the three dots, once there is a chat to find', (tester) async {
-      final scene = await really(tester, () => Scene.open());
+      final scene = await really(tester, () => Scene.open(autoGroups: false));
       await show(tester, scene.bench.app, onOpenRadio: () {});
       expect(find.byKey(const Key('search')), findsNothing, reason: 'no chat yet: nothing to find');
       await scene.fiveConversations();
@@ -1061,14 +1061,14 @@ void main() {
       expect(find.byType(Card), findsNothing);
     });
 
-    testWidgets('from the groups tab it lists the groups, then joining one, and no person', (tester) async {
+    testWidgets('from the groups tab it offers only new groups, by name or private: no group the radio has, and no person (NEWCOMER-APP-47)', (tester) async {
       await opened(tester, people: false);
       expect(find.descendant(of: find.byType(AppBar), matching: find.text('Open a group')), findsOneWidget);
-      final order = ['Groups', 'Public', '#vandring', 'Join a group by name', 'Join'];
+      final order = ['Join a group by name', 'Join', 'Join a private group'];
       final tops = [for (final words in order) tester.getTopLeft(find.text(words)).dy];
       expect(tops, [...tops]..sort());
-      for (final person in ['People', hill, lake, tall]) {
-        expect(find.text(person), findsNothing, reason: person);
+      for (final other in ['Groups', 'Public', '#vandring', 'People', hill, lake, tall]) {
+        expect(find.descendant(of: find.byType(NewChatScreen), matching: find.text(other)), findsNothing, reason: other);
       }
     });
 
@@ -1209,26 +1209,18 @@ void main() {
       expect(tester.getBottomLeft(words).dy, lessThan(tester.getTopLeft(find.byKey(const Key('channel-name'))).dy));
     });
 
-    testWidgets('a person has their initials on their colour, a group has "#"', (tester) async {
+    testWidgets('a person has their initials on their colour', (tester) async {
       await opened(tester);
-      SenderPicture pictureOf(String name) =>
-          tester.widget<SenderPicture>(find.descendant(of: rowOf(name), matching: find.byType(SenderPicture)));
-      expect(pictureOf(tall).channel, isFalse);
-      expect(pictureOf(tall).name, tall);
+      final picture = tester.widget<SenderPicture>(find.descendant(of: rowOf(tall), matching: find.byType(SenderPicture)));
+      expect(picture.channel, isFalse);
+      expect(picture.name, tall);
       expect(find.descendant(of: rowOf(tall), matching: find.text('TM')), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-      await opened(tester, people: false);
-      expect(pictureOf('Public').channel, isTrue);
-      expect(pictureOf('#vandring').channel, isTrue);
     });
 
     testWidgets('a name to pick is at least a thumb high', (tester) async {
-      for (final name in ['Public', hill]) {
-        await opened(tester, people: name == hill);
-        expect(tester.getSize(rowOf(name)).height, greaterThanOrEqualTo(Shape.touch));
-        expect(tester.getSize(rowOf(name)).width, 390);
-        await tester.pumpWidget(const SizedBox());
-      }
+      await opened(tester);
+      expect(tester.getSize(rowOf(hill)).height, greaterThanOrEqualTo(Shape.touch));
+      expect(tester.getSize(rowOf(hill)).width, 390);
     });
 
     testWidgets('picking a person makes the conversation and opens it in place of this screen', (tester) async {
@@ -1242,14 +1234,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(ConversationsScreen), findsOneWidget);
       expect(find.text(lake), findsOneWidget, reason: 'it is in the list from now on');
-    });
-
-    testWidgets('picking a channel opens its conversation', (tester) async {
-      final scene = await opened(tester, people: false);
-      await tester.tap(find.text('#vandring'));
-      await tester.pumpAndSettle();
-      expect(find.descendant(of: find.byType(AppBar), matching: find.text('#vandring')), findsOneWidget);
-      expect(await scene.store.conversation(ConversationId.channel(trailSlot)), isNotNull);
     });
 
     testWidgets('joining a group by name sets the hashtag channel on the radio and opens it', (tester) async {
@@ -1268,7 +1252,7 @@ void main() {
       expect(sets, hasLength(1));
       expect(sets.single.sublist(34), sha256.convert(utf8.encode('#fiske')).bytes.sublist(0, 16));
       expect(find.descendant(of: find.byType(AppBar), matching: find.text('#fiske')), findsOneWidget);
-      expect((await scene.store.conversations()).single.title, '#fiske');
+      expect([for (final c in await scene.store.conversations()) c.title], contains('#fiske'));
     });
 
     group('a private group', () {
@@ -1310,7 +1294,7 @@ void main() {
         expect(sets.single.sublist(34), keyBytes, reason: 'the key as typed, not one made from the name');
         expect(utf8.decode(sets.single.sublist(2, 8)), 'Family');
         expect(find.descendant(of: find.byType(AppBar), matching: find.text('Family')), findsOneWidget);
-        expect((await scene.store.conversations()).single.title, 'Family');
+        expect([for (final c in await scene.store.conversations()) c.title], contains('Family'));
       });
 
       testWidgets('a pasted link is enough: the key field can stay empty', (tester) async {
@@ -1464,9 +1448,9 @@ void main() {
     });
   });
 
-  group('"Auto-add channels" (NEWCOMER-APP-40)', () {
-    Future<Scene> withPublic(WidgetTester tester) async {
-      final scene = await really(tester, () => Scene.open());
+  group('"Auto-add channels" (NEWCOMER-APP-40, NEWCOMER-APP-47)', () {
+    Future<Scene> withPublic(WidgetTester tester, {bool autoGroups = true}) async {
+      final scene = await really(tester, () => Scene.open(autoGroups: autoGroups));
       await really(tester, () => scene.heardOnChannel(publicSlot, '$mast: Anyone on?'));
       await show(tester, scene.bench.app, people: false);
       return scene;
@@ -1480,19 +1464,11 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('off, as at first: only the groups used are listed, not every channel on the radio', (tester) async {
+    testWidgets('on, as at first: every channel on the radio is listed, a channel added later too', (tester) async {
       final scene = await withPublic(tester);
-      expect(scene.bench.app.autoAddChannels, isFalse);
-      expect(rowOf('Public'), findsOneWidget);
-      expect(find.text('#vandring'), findsNothing);
-    });
-
-    testWidgets('on: every channel on the radio is listed, a channel added later too, and off again takes none away', (tester) async {
-      final scene = await withPublic(tester);
-      await switchTo(tester, scene, true);
+      expect(scene.bench.app.autoAddChannels, isTrue);
       expect(rowOf('Public'), findsOneWidget);
       expect(rowOf('#vandring'), findsOneWidget);
-      expect(await really(tester, () => scene.store.setting(AppState.autoChannelsKey)), 'on', reason: 'kept across restarts');
       await really(tester, () async {
         scene.bench.radio.slots = {...scene.bench.radio.slots, 3: channelFrame(3, '#fiske', secret: List.filled(16, 7))};
         await scene.bench.app.channels.read();
@@ -1500,10 +1476,18 @@ void main() {
       });
       await tester.pumpAndSettle();
       expect(rowOf('#fiske'), findsOneWidget);
+    });
+
+    testWidgets('off: only the groups used are listed, and switching it off takes none away', (tester) async {
+      final off = await withPublic(tester, autoGroups: false);
+      expect(off.bench.app.autoAddChannels, isFalse);
+      expect(rowOf('Public'), findsOneWidget);
+      expect(find.text('#vandring'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      final scene = await withPublic(tester);
       await switchTo(tester, scene, false);
       expect(rowOf('#vandring'), findsOneWidget);
-      expect(rowOf('#fiske'), findsOneWidget);
-      expect(await really(tester, () => scene.store.setting(AppState.autoChannelsKey)), isNull);
+      expect(await really(tester, () => scene.store.setting(AppState.autoChannelsKey)), 'off', reason: 'kept across restarts');
     });
   });
 

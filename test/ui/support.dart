@@ -119,10 +119,15 @@ class Scene {
 
   set time(DateTime at) => _clock[0] = at;
 
-  static Future<Scene> open({bool connect = true, Radio? radio}) async {
+  /// [autoGroups]: as `app_state.bench`'s.
+  static Future<Scene> open({bool connect = true, Radio? radio, bool autoGroups = true}) async {
     final clock = [noon];
     final store = MemoryChatStore(now: () => clock[0]);
-    return Scene(await app_state.bench(store: store, connect: connect, radio: radio ?? meshRadio()), store, clock);
+    return Scene(
+      await app_state.bench(store: store, connect: connect, radio: radio ?? meshRadio(), autoGroups: autoGroups),
+      store,
+      clock,
+    );
   }
 
   /// [hops]: the radios that passed it on before this one heard it.
