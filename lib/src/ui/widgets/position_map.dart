@@ -91,6 +91,78 @@ class PositionMap extends StatelessWidget {
   }
 }
 
+/// Places on a map with a pin at each and, with [line], a line through them in their order (backlog
+/// NEWCOMER-APP-53): where a person is, or the relays a message passed. It opens on all of them,
+/// no closer than [PositionMap.pinZoom]. The tiles come from [tiles] only, as for [PositionMap].
+///
+/// With [onTap] it is a small map in a page that scrolls: the map does not move under a finger, and
+/// a tap anywhere on it is [onTap]. Without, it fills its place and moves and zooms.
+class PlacesMap extends StatelessWidget {
+  const PlacesMap({super.key, required this.tiles, required this.places, this.line = false, this.onTap});
+
+  final MapTiles tiles;
+
+  /// At least one.
+  final List<LatLng> places;
+  final bool line;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final map = FlutterMap(
+      options: MapOptions(
+        initialCenter: places.first,
+        initialZoom: PositionMap.pinZoom,
+        initialCameraFit: places.length < 2
+            ? null
+            : CameraFit.coordinates(coordinates: places, padding: const EdgeInsets.all(48), maxZoom: PositionMap.pinZoom),
+        maxZoom: MapTiles.maxZoom.toDouble(),
+        interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
+      ),
+      children: [
+        TileLayer(
+          tileProvider: _StafettTiles(tiles),
+          maxNativeZoom: MapTiles.maxZoom,
+          tileDisplay: const TileDisplay.instantaneous(),
+        ),
+        if (line && places.length > 1)
+          PolylineLayer(polylines: [Polyline(points: places, strokeWidth: 4, color: _pin)]),
+        MarkerLayer(
+          markers: [
+            for (final (i, place) in places.indexed)
+              Marker(
+                key: Key('map-pin-$i'),
+                point: place,
+                width: 40,
+                height: 40,
+                alignment: Alignment.topCenter,
+                child: const Icon(Icons.location_on, size: 40, color: _pin),
+              ),
+          ],
+        ),
+        const Align(alignment: Alignment.bottomRight, child: _Attribution()),
+      ],
+    );
+    final tap = onTap;
+    if (tap == null) return map;
+    return GestureDetector(behavior: HitTestBehavior.opaque, onTap: tap, child: IgnorePointer(child: map));
+  }
+}
+
+const Color _pin = Color(0xFFB3261E);
+
+/// What the tile server asks to be shown on every map of its tiles.
+class _Attribution extends StatelessWidget {
+  const _Attribution();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    color: const Color(0xCCFFFFFF),
+    padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: 2),
+    child: Text(strings.ctlMapAttribution, style: StafettType.small.copyWith(color: const Color(0xFF1A1A1A))),
+  );
+}
+
 /// flutter_map's way to the tiles, through [MapTiles] and nothing else.
 class _StafettTiles extends TileProvider {
   _StafettTiles(this.tiles);

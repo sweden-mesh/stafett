@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../../app/app_state.dart';
 import '../../app/chat.dart';
@@ -11,9 +12,11 @@ import '../strings.dart';
 import '../theme/stafett_theme.dart';
 import '../widgets/fold.dart';
 import '../widgets/name_clash_mark.dart';
+import '../widgets/position_map.dart';
 import '../widgets/sender_picture.dart';
 import '../widgets/swipe_back.dart';
 import 'chat_screen.dart';
+import 'map_screen.dart';
 import 'my_radio_screen.dart' show keyHex, keyInGroups;
 
 /// A person's page (backlog NEWCOMER-APP-19): who they are, as far as the radio knows, and what the
@@ -26,7 +29,7 @@ import 'my_radio_screen.dart' show keyHex, keyInGroups;
 /// From the top: the picture and the name with the star that makes them a favourite, or no longer
 /// one (NEWCOMER-APP-49), when they were last heard (the words of a direct chat's
 /// top bar), when another person has the same name what that means ([NameClashMark]), "Message" with the name,
-/// where they are (three decimals, or that they shared no position), the names
+/// where they are (three decimals and a small map under them, or that they shared no position), the names
 /// their radio had before this one with the day each changed (only when there were any), the notes,
 /// and under the fold the whole address of their radio, to copy.
 ///
@@ -142,6 +145,8 @@ class _PersonScreenState extends State<PersonScreen> {
     final body = StafettType.body.copyWith(color: colors.ink);
     final muted = StafettType.meta.copyWith(color: colors.inkMuted);
     final hasPlace = person.latitude != 0 || person.longitude != 0;
+    final place = LatLng(person.latitude, person.longitude);
+    final tiles = widget.app.mapTiles;
     final earlier = widget.app.names.earlier(person.publicKey, person.name);
     final others = namesakes(person, widget.app.contacts.people);
     final favourite = widget.app.isFavourite(_id);
@@ -215,6 +220,25 @@ class _PersonScreenState extends State<PersonScreen> {
               style: body,
             ),
           ),
+          // Under the numbers a small map with a pin where they are; a tap opens it the whole screen big.
+          if (hasPlace && tiles != null) ...[
+            const SizedBox(height: Space.s),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.m),
+              child: Semantics(
+                button: true,
+                label: strings.personMapOpen,
+                child: _Framed(
+                  child: PlacesMap(
+                    key: const Key('person-map'),
+                    tiles: tiles,
+                    places: [place],
+                    onTap: () => Navigator.of(context).push(MapScreen.route(tiles, person.name, [place])),
+                  ),
+                ),
+              ),
+            ),
+          ],
           if (earlier.isNotEmpty) ...[
             _Label(strings.personEarlierNames),
             for (final name in earlier)
@@ -291,6 +315,32 @@ class _Label extends StatelessWidget {
         header: true,
         child: Text(words, style: StafettType.metaBold.copyWith(color: StafettColors.of(context).inkMuted)),
       ),
+    );
+  }
+}
+
+/// The small map's frame: the rule colour round it and the corners of a message bubble, as the
+/// repeater owner's map ([PositionMap]).
+class _Framed extends StatelessWidget {
+  const _Framed({required this.child});
+
+  static const double height = 160;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = StafettColors.of(context);
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(Shape.bubble),
+      side: BorderSide(color: colors.rule, width: Shape.line),
+    );
+    return Container(
+      height: height,
+      foregroundDecoration: ShapeDecoration(shape: shape),
+      clipBehavior: Clip.antiAlias,
+      decoration: ShapeDecoration(shape: shape, color: colors.paper),
+      child: child,
     );
   }
 }

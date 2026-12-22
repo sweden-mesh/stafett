@@ -395,6 +395,7 @@
   "favouriteRemove": "Remove from favourites",
   "personPlace": "Where they are",
   "personNoPlace": "No position shared",
+  "personMapOpen": "Show where they are on a bigger map",
   "personNotes": "Your notes",
   "personNotesHint": "Anything you want to remember about them",
   "personNotesWhat": "Kept on this phone only. Nothing here is sent.",
@@ -505,6 +506,15 @@
   "wayRadioOneOf": "One of these",
   "wayRadioUnknown": "A relay your radio has not heard of",
   "wayYou": "To your radio",
+  "wayMapOpen": "Show the way on a map",
+  "wayMapLeftOut": "{count, plural, one{{count} relay on the way has no known position and is not on the map.} other{{count} relays on the way have no known position and are not on the map.}}",
+  "@wayMapLeftOut": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "wayPlace": "{latitude}, {longitude}",
   "@wayPlace": {
     "placeholders": {

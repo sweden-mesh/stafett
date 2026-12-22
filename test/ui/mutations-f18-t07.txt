@@ -1,0 +1,97 @@
+lib/src/app/message_hops.dart
+----
+      if (hop.isKnown && hop.radios.single.hasPosition) hop.radios.single,
+----
+      if (hop.radios.isNotEmpty && hop.radios.first.hasPosition) hop.radios.first,
+----
+test/ui/places_map_test.dart
+====
+lib/src/app/message_hops.dart
+----
+  return (radios: radios, leftOut: steps.length - radios.length);
+----
+  return (radios: radios, leftOut: 0);
+----
+test/ui/places_map_test.dart
+====
+lib/src/app/message_hops.dart
+----
+  return (radios: radios, leftOut: steps.length - radios.length);
+----
+  return (radios: radios.reversed.toList(), leftOut: steps.length - radios.length);
+----
+test/ui/places_map_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+    final VoidCallback? openMap = tiles == null || onMap.radios.isEmpty
+----
+    final VoidCallback? openMap = tiles == null
+----
+test/ui/places_map_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+                line: true,
+                leftOut: onMap.leftOut,
+----
+                line: false,
+                leftOut: onMap.leftOut,
+----
+test/ui/places_map_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+                leftOut: onMap.leftOut,
+----
+                leftOut: 0,
+----
+test/ui/places_map_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+                [for (final radio in onMap.radios) LatLng(radio.latitude!, radio.longitude!)],
+----
+                [for (final radio in onMap.radios) LatLng(radio.longitude!, radio.latitude!)],
+----
+test/ui/places_map_test.dart
+====
+lib/src/ui/screens/map_screen.dart
+----
+          if (leftOut > 0)
+----
+          if (leftOut >= 0)
+----
+test/ui/places_map_test.dart
+====
+lib/src/ui/widgets/position_map.dart
+----
+        if (line && places.length > 1)
+----
+        if (places.isNotEmpty)
+----
+test/ui/places_map_test.dart
+====
+lib/src/ui/screens/person_screen.dart
+----
+          if (hasPlace && tiles != null) ...[
+----
+          if (tiles != null) ...[
+----
+test/ui/places_map_test.dart
+====
+lib/src/ui/screens/person_screen.dart
+----
+    final place = LatLng(person.latitude, person.longitude);
+----
+    final place = LatLng(person.longitude, person.latitude);
+----
+test/ui/places_map_test.dart
+====
+lib/src/ui/screens/person_screen.dart
+----
+                    onTap: () => Navigator.of(context).push(MapScreen.route(tiles, person.name, [place])),
+----
+                    onTap: () {},
+----
+test/ui/places_map_test.dart

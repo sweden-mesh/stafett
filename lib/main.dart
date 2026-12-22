@@ -50,7 +50,8 @@ void _keep(Object error, StackTrace? stack, {String where = ''}) => _reports?.ke
 
 /// Everything runs in one zone, so that an error nobody caught is kept as a report for the next
 /// start. Nothing is sent: the network is used for the sideloaded build's look for a newer beta
-/// (AppUpdate), the national guidelines, and the map tiles a repeater owner's map shows (MapTiles).
+/// (AppUpdate), the national guidelines, and the map tiles that a repeater owner's map, the map of
+/// where a person is and the map of the way a message travelled show (MapTiles).
 void main() {
   runZonedGuarded(_start, (error, stack) {
     _keep(error, stack);

@@ -72,6 +72,18 @@ List<WayHop> hopsOf(Uint8List hops, int bytesPerHop, Iterable<Contact> contacts)
   return found;
 }
 
+/// The relays of [steps] that can stand on a map, in the order the message passed them (backlog
+/// NEWCOMER-APP-53): each hop that is one known radio with a position. A hop whose bytes fit several
+/// radios is left out, never guessed, as is one the radio knows nobody by or one with no position;
+/// [leftOut] counts them.
+({List<WayRadio> radios, int leftOut}) wayOnMap(List<WayHop> steps) {
+  final radios = [
+    for (final hop in steps)
+      if (hop.isKnown && hop.radios.single.hasPosition) hop.radios.single,
+  ];
+  return (radios: radios, leftOut: steps.length - radios.length);
+}
+
 /// A radio with no position sends 0, 0: a point in the sea that no radio is at.
 bool _hasPosition(Contact contact) => contact.latitude != 0 || contact.longitude != 0;
 

@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../../app/android_version.dart';
 import '../../app/lou_settings.dart';
@@ -19,6 +20,7 @@ import '../strings.dart';
 import '../theme/stafett_theme.dart';
 import 'group_code_screen.dart';
 import 'group_screen.dart';
+import 'map_screen.dart';
 import 'person_screen.dart';
 import '../widgets/delivery_mark.dart';
 import '../widgets/sender_picture.dart';
@@ -392,6 +394,20 @@ class _ChatScreenState extends State<ChatScreen> {
         : hopsOf(path, message.bytesPerHop, widget.app.contacts.contacts);
     final from = widget.id.isChannel ? message.senderName : widget.title;
     final incoming = !message.outgoing;
+    // The positions under "Advanced" open the way on a map when at least one relay is on it.
+    final tiles = widget.app.mapTiles;
+    final onMap = wayOnMap(steps);
+    final VoidCallback? openMap = tiles == null || onMap.radios.isEmpty
+        ? null
+        : () => Navigator.of(context).push(
+              MapScreen.route(
+                tiles,
+                strings.wayTitle,
+                [for (final radio in onMap.radios) LatLng(radio.latitude!, radio.longitude!)],
+                line: true,
+                leftOut: onMap.leftOut,
+              ),
+            );
     final now = widget.now();
     final use24Hour = MediaQuery.alwaysUse24HourFormatOf(context);
     final meta = StafettType.meta.copyWith(color: colors.inkMuted);
@@ -449,7 +465,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         const SizedBox(height: Space.s),
                         Text(rawSignal(message), key: const Key('way-signal-raw'), style: meta),
                       ],
-                      if (advanced && steps.isNotEmpty) _WayCodes(steps: steps),
+                      if (advanced && steps.isNotEmpty) _WayCodes(steps: steps, onMap: openMap),
                     ],
                   ),
                 ),
@@ -1360,9 +1376,12 @@ class _WaySteps extends StatelessWidget {
 /// Under "Advanced" in "How this message travelled": each radio the message passed with the bytes
 /// of its key the path carried, and where each radio it may be says it is.
 class _WayCodes extends StatelessWidget {
-  const _WayCodes({required this.steps});
+  const _WayCodes({required this.steps, this.onMap});
 
   final List<WayHop> steps;
+
+  /// What a tap on a position does: the way on a map. Null when no relay can be on one.
+  final VoidCallback? onMap;
 
   @override
   Widget build(BuildContext context) {
@@ -1383,9 +1402,23 @@ class _WayCodes extends StatelessWidget {
             style: label,
           ),
           if (hop.radios.isEmpty) Text(strings.wayRadioUnknown, style: name),
-          for (final radio in hop.radios) ...[
+          for (final (j, radio) in hop.radios.indexed) ...[
             Text(radio.name, style: name, maxLines: 1, overflow: TextOverflow.ellipsis),
-            if (radio.hasPosition) Text(placeOf(radio), style: label),
+            if (radio.hasPosition && onMap == null) Text(placeOf(radio), style: label),
+            if (radio.hasPosition && onMap != null)
+              Semantics(
+                link: true,
+                hint: strings.wayMapOpen,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onMap,
+                  child: Text(
+                    placeOf(radio),
+                    key: Key('way-place-$i-$j'),
+                    style: label.copyWith(decoration: TextDecoration.underline, decorationColor: colors.inkMuted),
+                  ),
+                ),
+              ),
           ],
         ],
       ],
