@@ -19,6 +19,7 @@ import '../status_line.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
 import '../widgets/delivery_mark.dart';
+import '../widgets/mute_sheet.dart';
 import '../widgets/name_clash_mark.dart';
 import '../widgets/rebuild_on.dart';
 import '../widgets/sender_picture.dart';
@@ -83,8 +84,8 @@ List<ConversationRow> rowsNamed(List<ConversationRow> rows, String typed) {
 /// explains a state is on "Settings", which a tap on the header opens. Only an app with no radio
 /// and no chat shows the welcome instead of the list.
 ///
-/// A long press on a row offers the chat's "Mute" or "Unmute" and "Delete chat", the same two as
-/// under the three dots in the chat. On a person with no chat yet it opens their page.
+/// A long press on a row offers the chat's "Mute", which asks for how long ([askMute]), or
+/// "Unmute", and "Delete chat": the same two as under the three dots in the chat. On a person with no chat yet it opens their page.
 ///
 /// The three dots are on the list and on the welcome: "Settings" once a radio is chosen, "What the
 /// ticks mean", "Report a problem" where there are [reports], and "Licences". On People, while the
@@ -530,7 +531,11 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
               key: const Key('row-mute'),
               onPressed: () {
                 Navigator.of(sheet).pop();
-                widget.app.store.setMuted(id, muted: !conversation.muted);
+                if (conversation.muted) {
+                  widget.app.store.setMuted(id, muted: false);
+                } else {
+                  askMute(context, store: widget.app.store, id: id, now: widget.now);
+                }
               },
               child: Text(conversation.muted ? strings.unmute : strings.mute),
             ),

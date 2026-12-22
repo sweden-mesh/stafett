@@ -1699,7 +1699,7 @@ void main() {
       expect((await scene.store.messages(trailId)).map((m) => m.text), ['Anyone still up there?'], reason: 'the old messages stay gone');
     });
 
-    testWidgets('a long press on a row in the list offers the same: "Mute", then "Unmute", for that chat only, and nothing is sent', (tester) async {
+    testWidgets('a long press on a row in the list offers the same: "Mute" for a time chosen, then "Unmute", for that chat only, and nothing is sent', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await scene.heardFrom(hillContact, 'Are you there?');
       await scene.heardFrom(lakeContact, 'Back at the cabin now');
@@ -1711,9 +1711,14 @@ void main() {
       expect(find.widgetWithText(OutlinedButton, 'Delete chat'), findsOneWidget);
       expect(find.widgetWithText(TextButton, 'Cancel'), findsOneWidget);
       await tester.tap(find.widgetWithText(OutlinedButton, 'Mute'));
+      await tester.pumpAndSettle();
+      expect((await scene.store.conversation(hillId))!.muted, isFalse, reason: 'it asks for how long first, as the three dots do');
+      expect(find.text('Mute for how long?'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('mute-8')));
       await really(tester, pumpEventQueue);
       await tester.pumpAndSettle();
       expect((await scene.store.conversation(hillId))!.muted, isTrue);
+      expect((await scene.store.conversation(hillId))!.mutedUntil, noon.add(const Duration(hours: 8)));
       expect((await scene.store.conversation(lakeId))!.muted, isFalse);
       expect(find.descendant(of: rowOf(hill), matching: find.byType(MutedMark)), findsOneWidget);
       await tester.longPress(rowOf(hill));

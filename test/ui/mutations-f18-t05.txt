@@ -337,3 +337,15 @@ lib/src/ui/l10n/app_localizations_en.dart
   String get archivedGroups => 'Old groups';
 ----
 test/ui/group_screen_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+                if (conversation.muted) {
+                  widget.app.store.setMuted(id, muted: false);
+                } else {
+                  askMute(context, store: widget.app.store, id: id, now: widget.now);
+                }
+----
+                widget.app.store.setMuted(id, muted: !conversation.muted);
+----
+test/ui/chat_screen_test.dart
