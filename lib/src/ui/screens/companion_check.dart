@@ -102,7 +102,9 @@ class _CompanionCheckState extends State<CompanionCheck> {
     try {
       switch (row) {
         case CompanionRow.radio:
-          await _app.session.setRadioParameters(value as RadioParameters);
+          // The client-repeat byte is written back as the radio has it now (the website's Mend does
+          // the same): left out, the firmware would turn it off.
+          await _app.session.setRadioParameters(value as RadioParameters, clientRepeat: await _app.session.readClientRepeat());
         case CompanionRow.tx:
           await _app.session.setTxPower(value as int);
         case CompanionRow.name:

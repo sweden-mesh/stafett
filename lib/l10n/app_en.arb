@@ -1288,7 +1288,7 @@
   "ccRegionPick": "Pick your county to see which region.",
   "ccRegionFixNote": "Fix makes it your chosen region under Region above.",
   "ccLearningNote": "Your radio is still learning its region from the relays nearby.",
-  "ccAbsent": "Your radio does not say its region.",
+  "ccAbsent": "Not checked: your radio does not say its region.",
   "ccUnreadable": "Could not read it from the radio.",
   "ccInfo": "Not part of the recommended settings.",
   "ccFixed": "Fixed. Read back from the radio.",

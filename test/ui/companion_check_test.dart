@@ -157,9 +157,36 @@ void main() {
     expect(words(tester, 'cc-radio-why'), 'Fault: radios here use EU/UK (Narrow). On other settings your radio cannot hear them.');
     await tapCheck(tester, 'cc-radio-fix');
     expect(rig.radio.codingRate, 8);
+    expect(rig.radio.clientRepeat, isTrue, reason: 'written back as the radio had it');
+    expect(rig.sent.lastWhere((f) => f[0] == cmdSetRadio).length, 12);
     expect(words(tester, 'cc-radio-value'), 'EU/UK (Narrow)');
     expect(words(tester, 'cc-radio-fixed'), 'Fixed. Read back from the radio.');
   });
+
+  testWidgets('the radio Fix leaves client repeat off when it was off', (tester) async {
+    final rig = await openCheck(tester, setUp: (radio) => radio
+      ..codingRate = 5
+      ..clientRepeat = false);
+    await tapCheck(tester, 'cc-start');
+    await tapCheck(tester, 'cc-radio-fix');
+    expect(rig.sent.lastWhere((f) => f[0] == cmdSetRadio).last, 0);
+    expect(rig.radio.clientRepeat, isFalse);
+  });
+
+  for (final (what, setUp) in [
+    ('a firmware too old to have a region', (SetupRadio radio) => radio.versionCode = 10),
+    ('a firmware that refuses the region read', (SetupRadio radio) => radio.refuseGetScope = true),
+  ]) {
+    testWidgets('$what: the region not checked, with its line, and no Fix', (tester) async {
+      final rig = await openCheck(tester, setUp: setUp);
+      final asked = rig.count(cmdGetScope);
+      await tapCheck(tester, 'cc-start');
+      expect(rig.count(cmdGetScope), what.contains('old') ? asked : asked + 1, reason: 'an old firmware is not asked');
+      expect(words(tester, 'cc-scope-value'), '');
+      expect(words(tester, 'cc-scope-why'), 'Not checked: your radio does not say its region.');
+      expect(find.byKey(const Key('cc-scope-fix')), findsNothing);
+    });
+  }
 
   testWidgets('offline after one check: the kept rule set is used', (tester) async {
     final rig = await openRig(tester, kept: kept);

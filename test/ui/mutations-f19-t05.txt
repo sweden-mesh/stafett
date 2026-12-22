@@ -221,3 +221,45 @@ lib/src/ui/l10n/app_localizations_en.dart
   String get ccFixed => 'Fixed.';
 ----
 test/ui/companion_check_test.dart
+====
+lib/src/ui/screens/companion_check.dart
+----
+value as RadioParameters, clientRepeat: await _app.session.readClientRepeat());
+----
+value as RadioParameters);
+----
+test/ui/companion_check_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+expect: const {respCodeDeviceInfo})).repeats;
+----
+expect: const {respCodeDeviceInfo})).repeats == null;
+----
+test/ui/companion_check_test.dart
+====
+lib/src/app/companion_guidelines.dart
+----
+device.firmwareVersionCode >= 11
+----
+device.firmwareVersionCode >= 0
+----
+test/ui/companion_check_test.dart
+====
+lib/src/app/companion_guidelines.dart
+----
+    } on RadioRefused {
+      scope = ScopeReading.absent;
+----
+    } on RadioRefused {
+      scope = ScopeReading.unreadable;
+----
+test/ui/companion_check_test.dart
+====
+lib/src/ui/l10n/app_localizations_en.dart
+----
+  String get ccAbsent => 'Not checked: your radio does not say its region.';
+----
+  String get ccAbsent => 'Your radio does not say its region.';
+----
+test/ui/companion_check_test.dart

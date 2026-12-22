@@ -96,6 +96,14 @@ class SetupRadio {
   bool ignoreTx = false;
   bool refuseTx = false;
 
+  /// Repeats as a client: said in device info, and set by the radio-settings command's last byte,
+  /// off when that byte is left out (MyMesh.cpp).
+  bool clientRepeat = true;
+
+  /// The firmware's version code in device info; the radio refuses "get scope" when set.
+  int versionCode = 14;
+  bool refuseGetScope = false;
+
   /// The scope the radio holds; null for none.
   String? scope;
 
@@ -132,6 +140,12 @@ class SetupRadio {
     switch (f[0]) {
       case cmdAppStart:
         return [selfInfo];
+      case cmdDeviceQuery:
+        return [
+          rest.answer(f).single.toList()
+            ..[1] = versionCode
+            ..[80] = clientRepeat ? 1 : 0,
+        ];
       case cmdSetName:
         if (refuseName) return [refused];
         name = utf8.decode(f.sublist(1));
@@ -143,12 +157,14 @@ class SetupRadio {
         bandwidthHz = data.getUint32(5, Endian.little);
         spreadingFactor = f[9];
         codingRate = f[10];
+        clientRepeat = f.length > 11 && f[11] != 0;
         return [ok];
       case cmdSetTxPower:
         if (refuseTx) return [refused];
         if (!ignoreTx) txPower = f[1].toSigned(8);
         return [ok];
       case cmdGetScope:
+        if (refuseGetScope) return [refused];
         final held = scope;
         if (learning) {
           return [

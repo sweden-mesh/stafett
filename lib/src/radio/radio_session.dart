@@ -174,13 +174,17 @@ class RadioSession {
   /// firmware reads as off: it allows that mode only on three frequencies that are no country's
   /// preset. The firmware refuses values outside 150 to 2500 MHz, 7 to 500 kHz, SF 5 to 12 and CR 5
   /// to 8 ([RadioRefused]).
-  Future<void> setRadioParameters(RadioParameters parameters) async {
+  ///
+  /// [clientRepeat], when given, is sent as that byte: the radio check passes the value it just read
+  /// ([readClientRepeat]), so that a Fix of the radio settings leaves it as the owner had it.
+  Future<void> setRadioParameters(RadioParameters parameters, {bool? clientRepeat}) async {
     await request(
       buildSetRadioParamsFrame(
         parameters.frequencyKhz,
         parameters.bandwidthHz,
         parameters.spreadingFactor,
         parameters.codingRate,
+        clientRepeat: clientRepeat,
       ),
       expect: const {respCodeOk},
     );
@@ -196,6 +200,11 @@ class RadioSession {
   /// radio uses it at once; [selfInfo] has it after [reread]. Nothing in the app sends it but the
   /// owner's Fix in the radio check.
   Future<void> setTxPower(int dbm) => request(buildSetRadioTxPowerFrame(dbm), expect: const {respCodeOk});
+
+  /// Asks the radio now whether it repeats as a client (device info, version code 9 and later);
+  /// null for a firmware too old to say. Fails as [request] does.
+  Future<bool?> readClientRepeat() async =>
+      DeviceInfo.parse(await request(buildDeviceQueryFrame(), expect: const {respCodeDeviceInfo})).repeats;
 
   /// Asks the radio again who it is and how it is set (app start, as [start] does) and keeps the
   /// answer in [selfInfo]: the read-back after a change. Fails as [request] does.
