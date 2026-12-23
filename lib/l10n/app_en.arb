@@ -1823,6 +1823,15 @@
     }
   },
   "glRadioUsb": "Change it by hand: the phone reaches it on the phone's own radio.",
+  "glUsbOnly": "Change it over USB: Stafett offers no Fix for it over the mesh.",
+  "glEveryMinutes": "Every {minutes} min",
+  "@glEveryMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
   "glFixTitle": "Fix: {setting}?",
   "@glFixTitle": {
     "placeholders": {

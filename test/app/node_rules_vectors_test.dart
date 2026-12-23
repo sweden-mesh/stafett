@@ -36,6 +36,7 @@ RepeaterSettings settingsOf(Map<String, Object?> s) => RepeaterSettings(
   txPower: (s['txPower'] as num?)?.toInt(),
   board: s['board'] as String?,
   floodAdvertInterval: (s['floodAdvertInterval'] as num?)?.toInt(),
+  advertInterval: (s['advertInterval'] as num?)?.toInt(),
   loopDetect: s['loopDetect'] as String?,
   rxGain: s['rxGain'] as String?,
   mqttSlots: (s['mqttSlots'] as List?)?.cast<String?>(),
@@ -69,6 +70,27 @@ void main() {
     expect(rules.amplifiedBoards, {'Heltec V4': 16});
     expect(rules.floodAdvertInterval, 47);
     expect(rules.floodAdvertRange, (3, 168));
+    expect(rules.advertInterval, 0);
+  });
+
+  test('a rule set from before advert_interval still reads, and does not judge it', () {
+    final old = jsonDecode(jsonEncode(vectors['rules'])) as Map<String, Object?>;
+    (old['national']! as Map).remove('advert_interval');
+    (old['checks']! as Map).remove('advert_interval');
+    final before = Guidelines.parse(utf8.encode(jsonEncode(old)))!;
+    expect(before.advertInterval, isNull);
+    expect(check(before, const RepeaterSettings(advertInterval: 2, floodAdvertInterval: 47)).map((f) => f.setting), ['flood_advert_interval']);
+  });
+
+  test('the map code is not judged in a county with no code (CFG-40)', () {
+    final json = jsonDecode(jsonEncode(vectors['rules'])) as Map<String, Object?>;
+    for (final county in (json['counties']! as Map).values) {
+      (county as Map)['iata'] = '';
+    }
+    final noCode = Guidelines.parse(utf8.encode(jsonEncode(json)))!;
+    final home = noCode.counties.values.first.scope;
+    final found = check(noCode, RepeaterSettings(hasHomeRegion: true, homeRegion: home, observerIata: 'ARN'));
+    expect(found.map((f) => f.setting), ['home_region']);
   });
 
   test('the rule set reads loop detection, receive gain and the Observer presets', () {

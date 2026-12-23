@@ -96,6 +96,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     final advert = rules.floodAdvertInterval != null && rules.checks.containsKey('flood_advert_interval')
         ? await read('get flood.advert.interval')
         : null;
+    final localAdvert = rules.advertInterval != null && rules.checks.containsKey('advert_interval') ? await read('get advert.interval') : null;
     // F20: loop detection and receive gain on every repeater the rule set checks them on; the board
     // also when the receive gain depends on it.
     final loop = rules.loopDetect != null && rules.checks.containsKey('loop_detect') ? await read('get loop.detect') : null;
@@ -135,6 +136,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
         txPower: tx != null && tx.startsWith('> ') ? int.tryParse(getValue(tx)) : null,
         board: knownBoard,
         floodAdvertInterval: advert != null && advert.startsWith('> ') ? int.tryParse(getValue(advert)) : null,
+        advertInterval: localAdvert == null ? null : _number(localAdvert),
         loopDetect: loop == null ? null : loopModeIn(loop),
         rxGain: rxGain == null ? null : rxGainIn(rxGain),
         mqttSlots: slots.any((p) => p != null) ? slots : null,
@@ -167,6 +169,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     'flood_max_unscoped' => strings.advFloodMaxUnscoped,
     'tx_power' => strings.advTx,
     'flood_advert_interval' => strings.ctlAdvert,
+    'advert_interval' => strings.advLocalAdvert,
     'loop_detect' => strings.glLoopDetect,
     'rx_gain' => strings.glRxGain,
     'mqtt_slots' => strings.glMqttSlots,
@@ -185,6 +188,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     'flood_max_unscoped' => 'flood.max.unscoped',
     'tx_power' => 'tx',
     'flood_advert_interval' => 'flood.advert.interval',
+    'advert_interval' => 'advert.interval',
     'loop_detect' => 'loop.detect',
     'rx_gain' => 'radio.rxgain',
     'mqtt_slots' => 'mqtt1-6.preset',
@@ -194,6 +198,14 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
   };
 
   String _hours(int hours) => hours == 0 ? strings.ctlAdvertOff : strings.ctlAdvertEvery(hours);
+
+  String _minutes(int minutes) => minutes == 0 ? strings.ctlAdvertOff : strings.glEveryMinutes(minutes);
+
+  /// Settings the site mends over USB only (meshWritable in its report.js leaves them out): the card,
+  /// which reaches the repeater over the mesh, offers no Fix and says so.
+  static const Set<String> _usbOnly = {'advert_interval'};
+
+  static bool _mends(Finding finding) => finding.fix.isNotEmpty && !_usbOnly.contains(finding.setting);
 
   String _radioWords(RadioParameters radio) => radio == europeNarrow ? strings.advPresetEuNarrow : '$radio';
 
@@ -207,6 +219,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     'flood_max_unscoped' => '${s.floodMaxUnscoped}',
     'tx_power' => strings.advTxValue(s.txPower!),
     'flood_advert_interval' => _hours(s.floodAdvertInterval!),
+    'advert_interval' => _minutes(s.advertInterval!),
     'loop_detect' => s.loopDetect!,
     'rx_gain' => s.rxGain!,
     'mqtt_slots' => _slots(s.mqttSlots!),
@@ -232,6 +245,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     'flood_max_unscoped' => strings.glHops(rules.floodMaxUnscoped),
     'tx_power' => strings.advTxValue(int.parse(finding.expected)),
     'flood_advert_interval' => _hours(int.parse(finding.expected)),
+    'advert_interval' => _minutes(int.parse(finding.expected)),
     'loop_detect' || 'rx_gain' => finding.expected,
     'mqtt_slots' => strings.glMqttNational(rules.observerPresets.join(', ')),
     'remote_control' => strings.glRemoteKey,
@@ -441,7 +455,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     final findings = check(rules, settings);
     final faults = findings.where((f) => f.weight == Weight.fault).length;
     final advice = findings.where((f) => f.weight == Weight.advice).length;
-    final fixable = [for (final f in findings) if (f.weight == Weight.fault && f.fix.isNotEmpty) f];
+    final fixable = [for (final f in findings) if (f.weight == Weight.fault && _mends(f)) f];
     final use24 = MediaQuery.alwaysUse24HourFormatOf(context);
     return Column(
       key: const Key('guidelines'),
@@ -558,7 +572,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
                     style: (weight == null ? StafettType.meta : StafettType.metaBold).copyWith(color: markColour),
                   ),
                 ),
-                if (weight != null && finding.fix.isNotEmpty)
+                if (weight != null && _mends(finding))
                   TextButton(
                     key: Key('gl-${finding.setting}-fix'),
                     onPressed: _busy.contains(finding.setting) ? null : () => _fix(finding),
@@ -573,7 +587,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
               key: Key('gl-${finding.setting}-notfixed'),
               style: StafettType.metaBold.copyWith(color: colors.warning),
             ),
-          if (weight != null && finding.fix.isEmpty)
+          if (weight != null && !_mends(finding))
             Text(
               switch (finding.setting) {
                 'home_region' => strings.glHomeByHand,
@@ -582,6 +596,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
                 'remote_control' => strings.glRemoteNoKey,
                 'mqtt_slots' => strings.glMqttOutside(finding.extra.join(', ')),
                 'owner_info' => strings.glOwnerByHand,
+                'advert_interval' => strings.glUsbOnly,
                 _ => strings.glRadioUsb,
               },
               key: Key('gl-${finding.setting}-note'),

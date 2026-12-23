@@ -99,6 +99,7 @@ class Guidelines {
     this.amplifiedBoards = const {},
     this.floodAdvertInterval,
     this.floodAdvertRange,
+    this.advertInterval,
     this.loopDetect,
     this.rxGain,
     this.rxGainOffBoards = const [],
@@ -134,6 +135,9 @@ class Guidelines {
   /// which it is a fault (`flood_advert_interval_range`). Null: not checked.
   final int? floodAdvertInterval;
   final (int, int)? floodAdvertRange;
+
+  /// The minutes between adverts to the radios near it (`advert_interval`: 0, off). Null: not checked.
+  final int? advertInterval;
 
   /// The loop detection mode (`loop_detect`: "moderate"); null: not checked.
   final String? loopDetect;
@@ -227,6 +231,10 @@ class Guidelines {
           [final num lo, final num hi] => (lo.toInt(), hi.toInt()),
           _ => null,
         },
+        advertInterval: switch (national['advert_interval']) {
+          final num n => n.toInt(),
+          _ => null,
+        },
         loopDetect: switch (national['loop_detect']) {
           final String mode => mode,
           _ => null,
@@ -266,6 +274,7 @@ class RepeaterSettings {
     this.txPower,
     this.board,
     this.floodAdvertInterval,
+    this.advertInterval,
     this.loopDetect,
     this.rxGain,
     this.mqttSlots,
@@ -300,6 +309,9 @@ class RepeaterSettings {
 
   /// Hours between adverts to the whole mesh (`get flood.advert.interval`), 0 for off.
   final int? floodAdvertInterval;
+
+  /// Minutes between adverts to the radios near it (`get advert.interval`), 0 for off.
+  final int? advertInterval;
 
   /// The loop detection mode (`get loop.detect`): off, minimal, moderate or strict.
   final String? loopDetect;
@@ -344,6 +356,7 @@ class RepeaterSettings {
         txPower: txPower ?? this.txPower,
         board: board,
         floodAdvertInterval: floodAdvertInterval ?? this.floodAdvertInterval,
+        advertInterval: advertInterval,
         loopDetect: loopDetect ?? this.loopDetect,
         rxGain: rxGain ?? this.rxGain,
         mqttSlots: mqttSlots,
@@ -357,8 +370,8 @@ class Finding {
   const Finding(this.setting, {this.weight, this.fix = const [], this.restart = false, this.expected = '', this.extra = const []});
 
   /// `home_region`, `regions`, `path_hash_mode`, `default_region`, `flood_max_unscoped`, `name`,
-  /// `observer_iata`, `radio`, `tx_power`, `flood_advert_interval`, `loop_detect`, `rx_gain`,
-  /// `mqtt_slots`, `remote_control` or `owner_info`: the guidelines' names.
+  /// `observer_iata`, `radio`, `tx_power`, `flood_advert_interval`, `advert_interval`,
+  /// `loop_detect`, `rx_gain`, `mqtt_slots`, `remote_control` or `owner_info`: the guidelines' names.
   final String setting;
 
   /// What the guidelines expect, for the settings that need the county: the county's region, the
@@ -391,13 +404,15 @@ class Finding {
 ///   (`region put <name> <parent>`, `region allowf *`) and saved; regions outside the county are
 ///   `extra`, advice with no fix;
 /// - name: `SE-<county>-<place>` or `SE<SCB>-<place>`; the fix is a suggested name;
-/// - map code: the county's; never mended from afar (operator 2026-11-30).
+/// - map code: the county's; never mended from afar (operator 2026-11-30). Not checked in a county
+///   with no code.
 ///
 /// Then the CFG-1 checks, each only when the rule set has its national value and its `checks`:
 /// - TX power: above `tx_power_max` is `above`; on a board in `amplified_boards`, above its value is
 ///   `amplified`. The fix sets the board's value, else the maximum;
 /// - advert interval: outside `flood_advert_interval_range` is `outside`, inside but not
 ///   `flood_advert_interval` is `differs`;
+/// - advert to the radios near it: any other interval than `advert_interval` is `differs`;
 /// - loop detection: any other mode than `loop_detect` is `differs`;
 /// - receive gain: `rx_gain`, off on a board in `rx_gain_off_boards`; the other value is `differs`;
 /// - MQTT slots: a preset that is not none, not custom and not in `observer_presets` is `outside`,
@@ -426,7 +441,7 @@ List<Finding> check(Guidelines rules, RepeaterSettings settings) {
         fix: ['set name ${county.suggestedName(name)}'],
         expected: '${county.namePrefixes.first}-<place>',
       ),
-    if (settings.observerIata case final iata? when county != null && rules.checks.containsKey('observer_iata'))
+    if (settings.observerIata case final iata? when county != null && county.iata.isNotEmpty && rules.checks.containsKey('observer_iata'))
       Finding('observer_iata', weight: iata == county.iata ? null : rules._weight('observer_iata', 'differs'), expected: county.iata),
     if (settings.radio case final radio?)
       Finding('radio', weight: radio == rules.radio ? null : rules._weight('radio', 'differs')),
@@ -436,7 +451,7 @@ List<Finding> check(Guidelines rules, RepeaterSettings settings) {
   ];
 }
 
-/// TX power, the advert interval, loop detection, receive gain, the MQTT slots and remote control
+/// TX power, the advert intervals, loop detection, receive gain, the MQTT slots and remote control
 /// (CFG-1, F20).
 List<Finding> _cfg1(Guidelines rules, RepeaterSettings settings) {
   final limit = rules.boardLimit(settings.board);
@@ -457,6 +472,13 @@ List<Finding> _cfg1(Guidelines rules, RepeaterSettings settings) {
           _ => hours != want ? rules._weight('flood_advert_interval', 'differs') : null,
         },
         fix: ['set flood.advert.interval $want'],
+        expected: '$want',
+      ),
+    if ((settings.advertInterval, rules.advertInterval) case (final minutes?, final want?) when rules.checks.containsKey('advert_interval'))
+      Finding(
+        'advert_interval',
+        weight: minutes == want ? null : rules._weight('advert_interval', 'differs'),
+        fix: ['set advert.interval $want'],
         expected: '$want',
       ),
     if ((settings.loopDetect, rules.loopDetect) case (final mode?, final want?) when rules.checks.containsKey('loop_detect'))

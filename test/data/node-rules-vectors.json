@@ -14,6 +14,7 @@
    "amplified_boards": { "Heltec V4": 16 },
    "flood_advert_interval": 47,
    "flood_advert_interval_range": [3, 168],
+   "advert_interval": 0,
    "loop_detect": "moderate",
    "rx_gain": "on",
    "rx_gain_off_boards": ["Station G2", "Station G3"],
@@ -30,6 +31,7 @@
    "name": { "pattern": "advice" },
    "tx_power": { "above": "fault", "amplified": "advice" },
    "flood_advert_interval": { "differs": "advice", "outside": "fault" },
+   "advert_interval": { "differs": "advice" },
    "loop_detect": { "differs": "advice" },
    "rx_gain": { "differs": "advice" },
    "mqtt_slots": { "outside": "advice" },
@@ -201,6 +203,16 @@
    "name": "inside the range but not 47 is advice",
    "settings": { "floodAdvertInterval": 168 },
    "findings": [ { "setting": "flood_advert_interval", "weight": "advice", "fix": ["set flood.advert.interval 47"], "expected": "47" } ]
+  },
+  {
+   "name": "the zero-hop advert every 2 minutes, a new install's, is advice, turned off (CFG-42)",
+   "settings": { "advertInterval": 2 },
+   "findings": [{ "setting": "advert_interval", "weight": "advice", "fix": ["set advert.interval 0"], "expected": "0" }]
+  },
+  {
+   "name": "the zero-hop advert off is the guideline",
+   "settings": { "advertInterval": 0 },
+   "findings": [{ "setting": "advert_interval", "fix": ["set advert.interval 0"], "expected": "0" }]
   },
   {
    "name": "loop detection at the 1.18 default minimal is advice, fixed to moderate",

@@ -430,6 +430,41 @@ void main() {
     expect(find.byKey(const Key('gl-flood_advert_interval')), findsNothing);
   });
 
+  group('the advert to the radios near it (NEWCOMER-APP-57)', () {
+    final rules = {
+      ...ruleSet,
+      'national': {...(ruleSet['national']! as Map), 'advert_interval': 0},
+      'checks': {...(ruleSet['checks']! as Map), 'advert_interval': {'differs': 'advice'}},
+    };
+
+    testWidgets('every 2 minutes: advice, no Fix over the mesh, and why', (tester) async {
+      await openChecked(tester, rules: rules, until: 'get advert.interval', answers: {'get advert.interval': '> 2'});
+      expect(text(tester, 'gl-advert_interval-mark'), 'Advice. National: Off');
+      expect(find.text('Every 2 min'), findsOneWidget);
+      expect(find.byKey(const Key('gl-advert_interval-fix')), findsNothing, reason: 'the site mends it over USB only');
+      expect(text(tester, 'gl-advert_interval-note'), startsWith('Change it over USB'));
+    });
+
+    testWidgets('off follows', (tester) async {
+      await openChecked(tester, rules: rules, until: 'get advert.interval', answers: {'get advert.interval': '> 0'});
+      expect(text(tester, 'gl-advert_interval-mark'), 'Follows the national guidelines');
+      expect(find.byKey(const Key('gl-advert_interval-note')), findsNothing);
+    });
+
+    for (final answer in ['> ', '??: advert.interval']) {
+      testWidgets('"$answer" is no finding', (tester) async {
+        await openChecked(tester, rules: rules, until: 'get advert.interval', answers: {'get advert.interval': answer});
+        expect(find.byKey(const Key('gl-path_hash_mode')), findsOneWidget);
+        expect(find.byKey(const Key('gl-advert_interval')), findsNothing);
+      });
+    }
+
+    testWidgets('a rule set without it does not ask', (tester) async {
+      final card = await openChecked(tester);
+      expect(card.far.lines, isNot(contains('get advert.interval')));
+    });
+  });
+
   group('loop detection, receive gain, MQTT slots and owner contact (NEWCOMER-APP-61)', () {
     final f20 = {
       ...ruleSet,
