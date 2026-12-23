@@ -32,25 +32,9 @@ test/app/companion_guidelines_test.dart
 ====
 lib/src/app/companion_guidelines.dart
 ----
-  final asIf = county != null && own == null ? check(rules, settings(county.scope)) : real;
-----
-  final asIf = real;
-----
-test/app/companion_guidelines_test.dart
-====
-lib/src/app/companion_guidelines.dart
-----
 readings.txPower > (rules.txPowerMax ?? readings.txPower) ? 'above' : 'amplified'
 ----
 'above'
-----
-test/app/companion_guidelines_test.dart
-====
-lib/src/app/companion_guidelines.dart
-----
-    CompanionRow.name: county == null
-----
-    CompanionRow.name: false
 ----
 test/app/companion_guidelines_test.dart
 ====
@@ -83,22 +67,6 @@ lib/src/app/companion_guidelines.dart
 value >= 1 && limits.every((top) => value <= top)
 ----
 limits.any((top) => value <= top)
-----
-test/app/companion_guidelines_test.dart
-====
-lib/src/app/companion_guidelines.dart
-----
-          value == value.trim() &&
-----
-
-----
-test/app/companion_guidelines_test.dart
-====
-lib/src/app/companion_guidelines.dart
-----
-          !value.codeUnits.any((c) => c < 0x20);
-----
-          true;
 ----
 test/app/companion_guidelines_test.dart
 ====
@@ -203,14 +171,6 @@ lib/src/ui/l10n/app_localizations_en.dart
     return 'Fault: above the legal limit. Recommended: $dbm dBm.';
 ----
     return 'Fault: above the limit. Recommended: $dbm dBm.';
-----
-test/ui/companion_check_test.dart
-====
-lib/src/ui/l10n/app_localizations_en.dart
-----
-  String get ccNameCounty => 'Not checked: pick your county first.';
-----
-  String get ccNameCounty => 'Not checked.';
 ----
 test/ui/companion_check_test.dart
 ====

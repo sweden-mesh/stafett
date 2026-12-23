@@ -335,6 +335,27 @@ void main() {
     expect(card.far.lines.where((l) => l == 'advert').length, 1);
   });
 
+  for (final (what, ver) in [
+    ('an Observer (-observer-)', 'v1.19.0-lou-23-arrc-observer-915d25df (Build: 20 Dec 2026)'),
+    ('a gdpr Observer (-gdpr-)', 'v1.19.0-lou-24-asarrc-gdpr-a1127eb7 (Build: 23 Dec 2026)'),
+  ]) {
+    testWidgets('$what with an empty map code: not set, a fault', (tester) async {
+      await openChecked(tester, rules: countyRuleSet, until: 'get mqtt.iata', ver: ver);
+      expect(find.descendant(of: find.byKey(const Key('gl-observer_iata')), matching: find.text('not set')), findsOneWidget);
+      expect(text(tester, 'gl-observer_iata-mark'), 'Fault. National: JKG');
+      expect(find.byKey(const Key('gl-observer_iata-fix')), findsNothing);
+    });
+  }
+
+  for (final (what, answer) in [('an empty answer', '> '), ('a refusal', '??: mqtt.iata')]) {
+    testWidgets('a core build is not judged on the map code: $what', (tester) async {
+      await openChecked(tester, rules: countyRuleSet, until: 'get mqtt.iata', ver: 'v1.19.0-lou-24-asarrc-a1127eb7 (Build: 23 Dec 2026)',
+          answers: {'get mqtt.iata': answer});
+      expect(find.byKey(const Key('gl-name')), findsOneWidget);
+      expect(find.byKey(const Key('gl-observer_iata')), findsNothing);
+    });
+  }
+
   testWidgets('with the counties: home region, allowed regions, name and map code are checked for se-jkp', (tester) async {
     final card = await openChecked(tester, rules: countyRuleSet, until: 'get mqtt.iata', iata: 'JKG');
     expect(card.far.lines, containsAll(['region home', 'region', 'get name', 'get mqtt.iata']));

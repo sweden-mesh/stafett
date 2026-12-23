@@ -1259,7 +1259,7 @@
   },
   "ccCounty": "Your county",
   "ccPickCounty": "Pick your county",
-  "ccCountyFrom": "{source, select, region{From your radio's region.} radio{From your radio's position.} phone{From the phone's position.} picked{Picked by you.} other{Stafett does not know your county. Pick it to check the name and the region.}}",
+  "ccCountyFrom": "{source, select, region{From your radio's region.} radio{From your radio's position.} phone{From the phone's position.} picked{Picked by you.} other{Stafett does not know your county. Pick it to check the region.}}",
   "@ccCountyFrom": {
     "placeholders": {
       "source": {
@@ -1297,18 +1297,6 @@
       }
     }
   },
-  "ccNameAdvice": "Advice: names here start with {start}, so others can tell where you are. For example {example}.",
-  "@ccNameAdvice": {
-    "placeholders": {
-      "start": {
-        "type": "String"
-      },
-      "example": {
-        "type": "String"
-      }
-    }
-  },
-  "ccNameCounty": "Not checked: pick your county first.",
   "ccRegionMissing": "Fault: no region. Relays here may not pass your messages on without one.",
   "ccRegionOutside": "Fault: this is not a county's region. Relays here may not pass your messages on.",
   "ccRegionWant": "Recommended: {region}.",
@@ -1806,6 +1794,7 @@
   },
   "glAfterRestart": "Works after a restart",
   "glNone": "none",
+  "glNotSet": "not set",
   "glHops": "{hops} hops",
   "@glHops": {
     "placeholders": {

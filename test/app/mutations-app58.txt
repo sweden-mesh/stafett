@@ -1,0 +1,23 @@
+lib/src/app/companion_guidelines.dart
+----
+    CompanionRow.name: const CompanionVerdict(Verdict.info),
+----
+    CompanionRow.name: CompanionVerdict(county?.nameFollows(readings.name) ?? true ? Verdict.info : Verdict.advice),
+----
+test/app/companion_guidelines_test.dart
+====
+lib/src/ui/screens/repeater_guidelines.dart
+----
+    return code.isNotEmpty || observer ? code : null;
+----
+    return code.isNotEmpty ? code : null;
+----
+test/ui/repeater_guidelines_test.dart
+====
+lib/src/ui/screens/repeater_guidelines.dart
+----
+    return code.isNotEmpty || observer ? code : null;
+----
+    return code;
+----
+test/ui/repeater_guidelines_test.dart

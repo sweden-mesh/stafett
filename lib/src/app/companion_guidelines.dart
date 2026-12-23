@@ -10,21 +10,20 @@ import '../radio/radio_session.dart';
 import 'national_guidelines.dart';
 
 /// The connected radio held against its county's recommended settings (NEWCOMER-APP-58): the
-/// radio settings, the transmit power, the name and the region, the four rows the website's
-/// companion check judges (meshcore-regional-template assets/js/configcheck/companion/judge.js,
-/// CFG-29d). No rules of its own: the readings become the settings [check] takes for a repeater,
-/// so the same `checks` of node-rules.json give the same weights. The region is the radio's
-/// default scope, judged as a repeater's home region; the county for the name is the region's,
-/// else the one [pickCounty] found.
+/// radio settings, the transmit power and the region, the three rows the website's companion check
+/// judges (meshcore-regional-template assets/js/configcheck/companion/judge.js, CFG-29d). The name
+/// is shown, never judged: it is the owner's (CFG-45, operator 2026-12-23). No rules of its own: the
+/// readings become the settings [check] takes for a repeater, so the same `checks` of
+/// node-rules.json give the same weights. The region is the radio's default scope, judged as a
+/// repeater's home region.
 
 /// The four rows, in the screen's order.
 enum CompanionRow { radio, tx, name, scope }
 
-/// A row's verdict: a rule's [ok], [fault] or [advice]; [info] for a row shown and not judged (a
-/// rule set without the rule, a region still being learned); [county] for the name while the
-/// county is not known; [absent] for a region the firmware does not say, [unreadable] for one it
-/// did not answer.
-enum Verdict { ok, fault, advice, info, county, absent, unreadable }
+/// A row's verdict: a rule's [ok], [fault] or [advice]; [info] for a row shown and not judged (the
+/// name, a rule set without the rule, a region still being learned); [absent] for a region the
+/// firmware does not say, [unreadable] for one it did not answer.
+enum Verdict { ok, fault, advice, info, absent, unreadable }
 
 /// What [readCompanionScope] found of the radio's default scope.
 enum ScopeReading { ok, absent, unreadable }
@@ -56,7 +55,7 @@ class CompanionReadings {
   final String? region;
 }
 
-/// One row's verdict, what the rule expects (the power, the name's start, the county's region),
+/// One row's verdict, what the rule expects (the power, the county's region),
 /// and for a fault or advice why: `above` or `amplified` for the power, `missing` or `outside` for
 /// the region.
 class CompanionVerdict {
@@ -77,32 +76,28 @@ Verdict _of(Finding? finding) => switch (finding) {
 /// [readings] against [rules], the county being the region's or else [picked].
 Map<CompanionRow, CompanionVerdict> judgeCompanion(Guidelines rules, CompanionReadings readings, {County? picked}) {
   final scoped = readings.scope == ScopeReading.ok;
-  RepeaterSettings settings(String? home) => RepeaterSettings(
-    radio: readings.radio,
-    txPower: readings.txPower,
-    name: readings.name,
-    board: readings.board,
-    hasHomeRegion: scoped,
-    homeRegion: home,
+  final findings = check(
+    rules,
+    RepeaterSettings(
+      radio: readings.radio,
+      txPower: readings.txPower,
+      board: readings.board,
+      hasHomeRegion: scoped,
+      homeRegion: scoped ? readings.region : null,
+    ),
   );
-  final real = check(rules, settings(scoped ? readings.region : null));
-  final own = scoped ? rules.countyFor(readings.region) : null;
-  final county = own ?? picked;
-  final asIf = county != null && own == null ? check(rules, settings(county.scope)) : real;
-  Finding? find(List<Finding> findings, String setting) => findings.where((f) => f.setting == setting).firstOrNull;
-  final tx = find(asIf, 'tx_power');
-  final name = find(asIf, 'name');
-  final home = find(real, 'home_region');
+  final county = _county(rules, readings, picked);
+  Finding? find(String setting) => findings.where((f) => f.setting == setting).firstOrNull;
+  final tx = find('tx_power');
+  final home = find('home_region');
   return {
-    CompanionRow.radio: CompanionVerdict(_of(find(asIf, 'radio'))),
+    CompanionRow.radio: CompanionVerdict(_of(find('radio'))),
     CompanionRow.tx: CompanionVerdict(
       _of(tx),
       expected: tx?.expected ?? '',
       reason: readings.txPower > (rules.txPowerMax ?? readings.txPower) ? 'above' : 'amplified',
     ),
-    CompanionRow.name: county == null
-        ? const CompanionVerdict(Verdict.county)
-        : CompanionVerdict(_of(name), expected: name?.expected ?? ''),
+    CompanionRow.name: const CompanionVerdict(Verdict.info),
     CompanionRow.scope: switch (readings.scope) {
       ScopeReading.absent => const CompanionVerdict(Verdict.absent),
       ScopeReading.unreadable => const CompanionVerdict(Verdict.unreadable),
@@ -149,11 +144,10 @@ Future<CompanionReadings> readCompanion(RadioSession session) async {
 Object? fixFor(Guidelines rules, CompanionReadings readings, CompanionRow row, {County? picked}) {
   final judged = judgeCompanion(rules, readings, picked: picked)[row]!;
   if (judged.verdict != Verdict.fault) return null;
-  final county = _county(rules, readings, picked);
   final Object? value = switch (row) {
     CompanionRow.radio => rules.radio,
     CompanionRow.tx => int.tryParse(judged.expected),
-    CompanionRow.name => county?.suggestedName(readings.name),
+    CompanionRow.name => null,
     CompanionRow.scope => judged.expected.isEmpty ? null : judged.expected,
   };
   return value != null && allowed(rules, readings, row, value, picked: picked) ? value : null;
@@ -172,12 +166,7 @@ bool allowed(Guidelines rules, CompanionReadings readings, CompanionRow row, Obj
       final limits = [?rules.txPowerMax, ?rules.boardLimit(readings.board)];
       return value is int && limits.isNotEmpty && value >= 1 && limits.every((top) => value <= top);
     case CompanionRow.name:
-      return value is String &&
-          county != null &&
-          county.nameFollows(value) &&
-          value == value.trim() &&
-          utf8.encode(value).length <= 31 &&
-          !value.codeUnits.any((c) => c < 0x20);
+      return false;
     case CompanionRow.scope:
       return county != null && value == county.scope && utf8.encode(value as String).length <= 30;
   }

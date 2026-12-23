@@ -45,16 +45,16 @@ void main() {
     });
   });
 
-  group('the four rows, as the website judges a companion (CFG-29d)', () {
-    test('on the guideline: all four right, the expected values from the rule set', () {
+  group('the rows, as the website judges a companion (CFG-29d)', () {
+    test('on the guideline: all three right, the name not judged, the expected values from the rule set', () {
       final j = judgeCompanion(rules, companion());
       expect(j.map((row, v) => MapEntry(row, v.verdict)), {
         CompanionRow.radio: Verdict.ok,
         CompanionRow.tx: Verdict.ok,
-        CompanionRow.name: Verdict.ok,
+        CompanionRow.name: Verdict.info,
         CompanionRow.scope: Verdict.ok,
       });
-      expect([j[CompanionRow.tx]!.expected, j[CompanionRow.name]!.expected, j[CompanionRow.scope]!.expected], ['22', 'SE-JKP-<place>', 'se-jkp']);
+      expect([j[CompanionRow.tx]!.expected, j[CompanionRow.scope]!.expected], ['22', 'se-jkp']);
     });
 
     test('the radio: another preset is a fault', () {
@@ -71,13 +71,26 @@ void main() {
       expect(verdict(companion(tx: 22, board: null), CompanionRow.tx), Verdict.ok, reason: 'no board read: only the maximum');
     });
 
-    test('the name: off the county\'s prefix is advice; with no region the picked county decides', () {
-      expect(verdict(companion(name: 'Kompis'), CompanionRow.name), Verdict.advice);
-      expect(verdict(companion(name: 'SE06-Kompis'), CompanionRow.name), Verdict.ok);
-      expect(verdict(companion(name: 'Kompis', scope: ScopeReading.absent), CompanionRow.name), Verdict.county);
-      expect(verdict(companion(name: 'Kompis', scope: ScopeReading.absent), CompanionRow.name, picked: jkp), Verdict.advice);
-      expect(verdict(companion(name: 'SE-JKP-Kompis', scope: ScopeReading.absent), CompanionRow.name, picked: jkp), Verdict.ok);
-      expect(verdict(companion(name: 'Kompis', region: null), CompanionRow.name), Verdict.county, reason: 'no region and no pick');
+    test('the name is never judged (CFG-45): any name, any county, shown and not advised on', () {
+      for (final name in ['Kompis', 'SE-JKP-Kompis', 'SE06-Kompis', 'NONAME', '']) {
+        for (final (r, picked) in [
+          (companion(name: name), null),
+          (companion(name: name), jkp),
+          (companion(name: name, scope: ScopeReading.absent), null),
+          (companion(name: name, scope: ScopeReading.absent), jkp),
+          (companion(name: name, region: null), null),
+        ]) {
+          expect(verdict(r, CompanionRow.name, picked: picked), Verdict.info, reason: name);
+          expect(fixFor(rules, r, CompanionRow.name, picked: picked), isNull, reason: name);
+        }
+      }
+      expect(allowed(rules, companion(), CompanionRow.name, 'SE-JKP-Kompis'), isFalse, reason: 'a name is never written');
+    });
+
+    test('the repeater\'s name rule stays: off the county\'s prefix is advice', () {
+      Finding name(String name) => check(rules, RepeaterSettings(hasHomeRegion: true, homeRegion: 'se-jkp', name: name)).firstWhere((f) => f.setting == 'name');
+      expect(name('Kompis').weight, Weight.advice);
+      expect(name('SE-JKP-Kompis').weight, isNull);
     });
 
     test('the region: none or outside every county a fault, learned is judged, still learning is not', () {
@@ -115,7 +128,6 @@ void main() {
       expect(fixFor(rules, companion(tx: 23), CompanionRow.tx), 22);
       expect(fixFor(rules, companion(tx: 30, board: 'Heltec V4'), CompanionRow.tx), 16);
       expect(fixFor(rules, companion(tx: 22, board: 'Heltec V4'), CompanionRow.tx), isNull, reason: 'advice is the owner\'s');
-      expect(fixFor(rules, companion(name: 'Kompis'), CompanionRow.name), isNull, reason: 'advice');
       expect(fixFor(rules, companion(region: null), CompanionRow.scope), isNull, reason: 'no county known');
       expect(fixFor(rules, companion(region: null), CompanionRow.scope, picked: jkp), 'se-jkp');
       expect(fixFor(rules, companion(region: 'se'), CompanionRow.scope, picked: jkp), 'se-jkp');
@@ -133,11 +145,6 @@ void main() {
       expect(allowed(rules, r, CompanionRow.scope, 'se-jkp', picked: jkp), isTrue);
       expect(allowed(rules, r, CompanionRow.scope, 'se-jkp'), isFalse, reason: 'no county');
       expect(allowed(rules, r, CompanionRow.scope, 'se', picked: jkp), isFalse);
-      expect(allowed(rules, companion(), CompanionRow.name, 'SE-JKP-Kompis'), isTrue);
-      expect(allowed(rules, companion(), CompanionRow.name, 'Kompis'), isFalse);
-      expect(allowed(rules, companion(), CompanionRow.name, 'SE-JKP-Kompis '), isFalse);
-      expect(allowed(rules, companion(), CompanionRow.name, 'SE-JKP-${'x' * 30}'), isFalse);
-      expect(allowed(rules, companion(), CompanionRow.name, 'SE-JKP-a\nb'), isFalse);
     });
   });
 

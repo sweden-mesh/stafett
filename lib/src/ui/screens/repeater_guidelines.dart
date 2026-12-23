@@ -41,7 +41,8 @@ class GuidelineCheck extends StatefulWidget {
   final Contact contact;
   final DateTime Function() now;
 
-  /// The repeater's answer to `ver`: the MQTT slots are read only on a build it calls an Observer.
+  /// The repeater's answer to `ver`: the MQTT slots are read, and a map code
+  /// that is not set is judged, only on a build it calls an Observer.
   final Future<String?>? version;
 
   @override
@@ -108,12 +109,11 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     final cmdOn = cmd != null && cmd.startsWith('> ') ? getValue(cmd).startsWith('on') : null;
     final key = cmdOn == true ? await read('get cmd.pubkey') : null;
     final owner = rules.checks.containsKey('owner_info') ? await read('get owner.info') : null;
+    final observer = _observer(await widget.version);
     // The six MQTT slots, preset names only, on an Observer build and when the rule set judges them.
-    final observer = rules.observerPresets.isNotEmpty && (rules.checks['mqtt_slots']?.containsKey('outside') ?? false)
-        ? _observer(await widget.version)
-        : false;
+    final readSlots = observer && rules.observerPresets.isNotEmpty && (rules.checks['mqtt_slots']?.containsKey('outside') ?? false);
     final slots = <String?>[
-      for (var n = 1; observer && n <= 6; n++) _preset(await read('get mqtt$n.preset')),
+      for (var n = 1; readSlots && n <= 6; n++) _preset(await read('get mqtt$n.preset')),
     ];
     // A `get` that answers "> " and nothing more has no value.
     String? value(String? reply) => reply != null && reply.startsWith('> ') && getValue(reply).isNotEmpty ? getValue(reply) : null;
@@ -127,7 +127,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
         homeRegion: home == null ? null : regionIn(home),
         allowedRegions: allowed.isEmpty ? null : allowed,
         name: value(name),
-        observerIata: value(iata)?.toUpperCase(),
+        observerIata: _mapCode(iata, observer: observer),
         radio: radio == null ? null : radioIn(radio),
         pathHashMode: mode != null && mode.startsWith('> ') ? int.tryParse(getValue(mode)) : null,
         hasDefaultRegion: fallback != null && fallback.contains(' scope is '),
@@ -153,6 +153,14 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
 
   // An Observer build: agessaman's says observer, the GDPR Observer's lou images say -gdpr- (L24-69).
   static bool _observer(String? ver) => ver != null && RegExp(r'observer|-gdpr-').hasMatch(ver.toLowerCase());
+
+  /// The map code in a `get mqtt.iata` answer. "> " is a code that is not set: "" on an Observer
+  /// build, where it is a fault (nothing is reported without one), null on any other.
+  static String? _mapCode(String? reply, {required bool observer}) {
+    if (reply == null || !reply.startsWith('>')) return null;
+    final code = reply.substring(1).trim().toUpperCase();
+    return code.isNotEmpty || observer ? code : null;
+  }
 
   static String? _preset(String? reply) {
     final v = reply == null ? '' : getValue(reply);
@@ -213,7 +221,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     'home_region' => s.homeRegion ?? strings.glNone,
     'regions' => s.allowedRegions!.join(' '),
     'name' => s.name!,
-    'observer_iata' => s.observerIata!,
+    'observer_iata' => s.observerIata!.isEmpty ? strings.glNotSet : s.observerIata!,
     'path_hash_mode' => strings.glPathHashBytes(s.pathHashMode! + 1),
     'default_region' => s.defaultRegion ?? strings.glNone,
     'flood_max_unscoped' => '${s.floodMaxUnscoped}',

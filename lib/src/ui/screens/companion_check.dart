@@ -108,7 +108,7 @@ class _CompanionCheckState extends State<CompanionCheck> {
         case CompanionRow.tx:
           await _app.session.setTxPower(value as int);
         case CompanionRow.name:
-          await _app.setRadioName(value as String);
+          break; // The name is never judged, so it has no Fix ([allowed] refuses it).
         case CompanionRow.scope:
           _app.scope.chooseScope(value as String);
           await _app.scope.settled;
@@ -230,8 +230,6 @@ class _CompanionCheckState extends State<CompanionCheck> {
         return strings.ccOk;
       case Verdict.info:
         return row == CompanionRow.scope ? strings.ccLearningNote : strings.ccInfo;
-      case Verdict.county:
-        return strings.ccNameCounty;
       case Verdict.absent:
         return strings.ccAbsent;
       case Verdict.unreadable:
@@ -240,7 +238,7 @@ class _CompanionCheckState extends State<CompanionCheck> {
         return switch (row) {
           CompanionRow.radio => strings.ccRadioFault(rules.radioName.isNotEmpty ? rules.radioName : '${rules.radio}'),
           CompanionRow.tx => v.reason == 'above' ? strings.ccTxAbove(v.expected) : strings.ccTxAmplified(v.expected),
-          CompanionRow.name => strings.ccNameAdvice(v.expected.replaceFirst('-<place>', ''), _county?.suggestedName(r.name) ?? ''),
+          CompanionRow.name => strings.ccInfo,
           CompanionRow.scope => [
             v.reason == 'missing' ? strings.ccRegionMissing : strings.ccRegionOutside,
             v.expected.isEmpty ? strings.ccRegionPick : strings.ccRegionWant(v.expected),

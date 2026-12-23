@@ -93,6 +93,14 @@ void main() {
     expect(found.map((f) => f.setting), ['home_region']);
   });
 
+  test('a map code that is not set is a fault, the county\'s code expected (CFG-41); one not read is not judged', () {
+    Finding? code(String? iata) => check(rules, RepeaterSettings(hasHomeRegion: true, homeRegion: 'se-jkp', observerIata: iata))
+        .where((f) => f.setting == 'observer_iata')
+        .firstOrNull;
+    expect(asVector(code('')!), {'setting': 'observer_iata', 'weight': 'fault', 'expected': 'JKG'});
+    expect(code(null), isNull);
+  });
+
   test('the rule set reads loop detection, receive gain and the Observer presets', () {
     expect(rules.loopDetect, 'moderate');
     expect(rules.rxGain, 'on');

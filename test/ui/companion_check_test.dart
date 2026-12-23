@@ -69,7 +69,7 @@ void main() {
     expect(find.byKey(const Key('cc-radio')), findsNothing);
   });
 
-  testWidgets('the four rows with no county known: the name not checked, the region a fault with no Fix', (tester) async {
+  testWidgets('the rows with no county known: the name not judged, the region a fault with no Fix', (tester) async {
     await openCheck(tester);
     await tapCheck(tester, 'cc-start');
     expect(words(tester, 'cc-radio-value'), 'EU/UK (Narrow)');
@@ -77,24 +77,23 @@ void main() {
     expect(words(tester, 'cc-tx-value'), '-2 dBm');
     expect(words(tester, 'cc-tx-why'), 'Follows the recommended setting.');
     expect(words(tester, 'cc-name-value'), 'Ida Lund');
-    expect(words(tester, 'cc-name-why'), 'Not checked: pick your county first.');
+    expect(words(tester, 'cc-name-why'), 'Not part of the recommended settings.');
     expect(words(tester, 'cc-scope-value'), 'se');
     expect(words(tester, 'cc-scope-why'),
         "Fault: this is not a county's region. Relays here may not pass your messages on. Pick your county to see which region.");
     expect(find.byKey(const Key('cc-scope-fix')), findsNothing);
-    expect(words(tester, 'cc-county-from'), 'Stafett does not know your county. Pick it to check the name and the region.');
+    expect(words(tester, 'cc-county-from'), 'Stafett does not know your county. Pick it to check the region.');
   });
 
-  testWidgets('the county from the radio\'s position, else the phone\'s; the name then judged', (tester) async {
+  testWidgets('the county from the radio\'s position, else the phone\'s; the name still not judged', (tester) async {
     await openCheck(tester, setUp: (radio) => radio
       ..latitude = 57782614
       ..longitude = 14161900);
     await tapCheck(tester, 'cc-start');
     expect(words(tester, 'cc-county-from'), "From your radio's position.");
     expect(find.text('Jönköpings län'), findsOneWidget);
-    expect(words(tester, 'cc-name-why'),
-        'Advice: names here start with SE-JKP, so others can tell where you are. For example SE-JKP-Ida Lund.');
-    expect(find.byKey(const Key('cc-name-fix')), findsNothing, reason: 'advice is the owner\'s');
+    expect(words(tester, 'cc-name-why'), 'Not part of the recommended settings.');
+    expect(find.byKey(const Key('cc-name-fix')), findsNothing, reason: 'the name is the owner\'s');
     expect(words(tester, 'cc-scope-why'),
         "Fault: this is not a county's region. Relays here may not pass your messages on. Recommended: se-jkp.");
   });

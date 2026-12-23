@@ -298,7 +298,8 @@ class RepeaterSettings {
   final List<String>? allowedRegions;
   final String? name;
 
-  /// The Observer's map code (`get mqtt.iata`); null on a repeater that is no Observer.
+  /// The Observer's map code (`get mqtt.iata`), "" when not set; null on a repeater that is no
+  /// Observer.
   final String? observerIata;
 
   /// The TX power in dBm (`get tx`).
@@ -404,7 +405,7 @@ class Finding {
 ///   (`region put <name> <parent>`, `region allowf *`) and saved; regions outside the county are
 ///   `extra`, advice with no fix;
 /// - name: `SE-<county>-<place>` or `SE<SCB>-<place>`; the fix is a suggested name;
-/// - map code: the county's; never mended from afar (operator 2026-11-30). Not checked in a county
+/// - map code: the county's, one not set being a fault too; never mended from afar (operator 2026-11-30). Not checked in a county
 ///   with no code.
 ///
 /// Then the CFG-1 checks, each only when the rule set has its national value and its `checks`:
