@@ -71,6 +71,18 @@ void main() {
       expect(LouFirmware.parse('lou-23-rc'), isNull, reason: 'no -lou-');
     });
 
+    // Each lineage builds its own repository (MeshCore-lou-core, -observer, -gdpr) with the same lou-NN.
+    test('the release and flavours from every lineage', () {
+      expect(LouFirmware.parse('v1.19.0-lou-24rc5-asarrc-0123456')!.words, 'lou-24 · rc5 · as ar rc', reason: 'core');
+      expect(LouFirmware.parse('v1.19.0-lou-24-ar-observer-24b0b17')!.words, 'lou-24 · ar', reason: 'Observer');
+      expect(LouFirmware.parse('v1.19.0-lou-24rc5-asarrc-observer-beta-24b0b17')!.words, 'lou-24 · rc5 · as ar rc',
+          reason: 'Observer with a channel tag');
+      expect(LouFirmware.parse('v1.19.0-lou-24rc5-asarrc-observer-a1b2c3d')!.words, 'lou-24 · rc5 · as ar rc',
+          reason: 'gdpr today says -observer');
+      expect(LouFirmware.parse('v1.19.0-lou-25-arrc-gdpr-a1b2c3d')!.words, 'lou-25 · ar rc', reason: 'gdpr later says -gdpr');
+      expect(LouFirmware.parse('v1.19.0-lou-25-gdpr-a1b2c3d')!.words, 'lou-25', reason: 'gdpr without flavours');
+    });
+
     test('the owner key and the channels', () {
       expect(ownerKeyIn('> $ownerKey, set via serial'), ownerKey);
       expect(ownerKeyWords(ownerKey), '<a1c3e590…4b7d21f0>');

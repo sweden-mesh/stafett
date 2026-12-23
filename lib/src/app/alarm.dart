@@ -1,4 +1,4 @@
-/// The alarm of a lou radio (MeshCore-lou, docs/companion-lou.md): one message on the hashtag
+/// The alarm of a lou radio (MeshCore-lou-core, docs/companion-lou.md): one message on the hashtag
 /// group #sos, in FieldMesh's words, `!SOS 48.7758,9.1829 bat78%` or `!SOS no GPS bat78%`.
 library;
 

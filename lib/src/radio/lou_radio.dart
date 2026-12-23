@@ -8,7 +8,7 @@ import 'radio_session.dart';
 const int cmdRunConsole = 66;
 const int respConsoleReply = 29;
 
-/// What a lou companion says of itself when asked `lou` (MeshCore-lou, docs/companion-lou.md):
+/// What a lou companion says of itself when asked `lou` (MeshCore-lou-core, docs/companion-lou.md):
 /// one line of `key=value` words. A later firmware only adds keys and `has` words, so what is
 /// not known here is kept and ignored.
 class LouStatus {

@@ -56,6 +56,15 @@ void main() {
     expect(isLouVersion(''), isFalse);
   });
 
+  test('a lou version from every lineage is a lou version', () {
+    expect(isLouVersion('v1.19.0-lou-24rc5-0123456'), isTrue, reason: 'a lou-core companion');
+    expect(isLouVersion('v1.19.0-lou-24rc5-asarrc-0123456'), isTrue, reason: 'core');
+    expect(isLouVersion('v1.19.0-lou-24-ar-observer-24b0b17'), isTrue, reason: 'Observer');
+    expect(isLouVersion('v1.19.0-lou-24rc5-asarrc-observer-a1b2c3d'), isTrue, reason: 'gdpr today');
+    expect(isLouVersion('v1.19.0-lou-25-arrc-gdpr-a1b2c3d'), isTrue, reason: 'gdpr later');
+    expect(isLouVersion('v1.19.0-observer-24b0b17'), isFalse, reason: 'a stock Observer');
+  });
+
   group('a console line', () {
     test('goes out as frame 66 with the text, and the answer is the text after code 29', () async {
       final (link, session) = await started({

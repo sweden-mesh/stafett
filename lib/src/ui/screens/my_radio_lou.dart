@@ -9,7 +9,7 @@ enum LouPart {
   advanced,
 }
 
-/// What a radio with the lou additions can do more than a stock one (MeshCore-lou,
+/// What a radio with the lou additions can do more than a stock one (MeshCore-lou-core,
 /// docs/companion-lou.md). It is shown only for such a radio, and of it only the parts the radio
 /// says it has. Every control shows what the radio last answered: a tap asks the radio, and the
 /// control moves when the radio has said so. A change the radio refuses leaves the control where

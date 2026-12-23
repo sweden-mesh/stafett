@@ -1,0 +1,31 @@
+lib/src/radio/lou_radio.dart
+----
+bool isLouVersion(String version) => version.contains('-lou-');
+----
+bool isLouVersion(String version) => RegExp(r'-lou-\d+(rc\d*)?(-[0-9a-f]+)?$').hasMatch(version);
+----
+test/radio/lou_radio_test.dart
+====
+lib/src/radio/lou_radio.dart
+----
+bool isLouVersion(String version) => version.contains('-lou-');
+----
+bool isLouVersion(String version) => version.contains('-lou-') || version.contains('-observer');
+----
+test/radio/lou_radio_test.dart
+====
+lib/src/ui/screens/repeater_lou.dart
+----
+part.length.isOdd
+----
+part.length > 4
+----
+test/ui/repeater_lou_test.dart
+====
+lib/src/ui/screens/repeater_lou.dart
+----
+((?:-[a-z0-9]+)*)
+----
+((?:-(?:as|ar|rc)+)?)(?:-observer(?:-beta)?)?(?:-[0-9a-f]{7,})?$
+----
+test/ui/repeater_lou_test.dart
