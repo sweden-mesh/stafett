@@ -99,6 +99,10 @@ class Guidelines {
     this.amplifiedBoards = const {},
     this.floodAdvertInterval,
     this.floodAdvertRange,
+    this.loopDetect,
+    this.rxGain,
+    this.rxGainOffBoards = const [],
+    this.observerPresets = const [],
   });
 
   /// When the rule set was built, the date the screen gives.
@@ -131,17 +135,36 @@ class Guidelines {
   final int? floodAdvertInterval;
   final (int, int)? floodAdvertRange;
 
+  /// The loop detection mode (`loop_detect`: "moderate"); null: not checked.
+  final String? loopDetect;
+
+  /// The receive gain (`rx_gain`: "on"), and the boards whose maker wants it off
+  /// (`rx_gain_off_boards`: ["Station G2", "Station G3"]). Null: not checked.
+  final String? rxGain;
+  final List<String> rxGainOffBoards;
+
+  /// The site's own MQTT presets, lower case (`observer_presets`: ["meshat.se", "mccontrol"]). Empty:
+  /// an Observer's MQTT slots are not checked.
+  final List<String> observerPresets;
+
   /// The TX power that stays inside the limit on [board], when its amplifier is in the rule set: the
   /// board's name is the rule's, or starts with it and goes on after a space or a dot ("Heltec V4.3
   /// TFT" is a Heltec V4, "Heltec V40" is not). The same rule as the site's (boardLimit in judge.js).
   int? boardLimit(String? board) {
-    final b = board?.trim().toLowerCase() ?? '';
-    if (b.isEmpty) return null;
     for (final MapEntry(:key, :value) in amplifiedBoards.entries) {
-      final n = key.toLowerCase();
-      if (b == n || (b.startsWith(n) && b.length > n.length && (b[n.length] == ' ' || b[n.length] == '.'))) return value;
+      if (_boardIs(key, board)) return value;
     }
     return null;
+  }
+
+  /// The receive gain [board] should have: off on a board in [rxGainOffBoards] (the same board-name
+  /// match as [boardLimit]), else [rxGain].
+  String? rxGainFor(String? board) => rxGainOffBoards.any((name) => _boardIs(name, board)) ? 'off' : rxGain;
+
+  static bool _boardIs(String name, String? board) {
+    final b = board?.trim().toLowerCase() ?? '';
+    final n = name.toLowerCase();
+    return b.isNotEmpty && (b == n || (b.startsWith(n) && b.length > n.length && (b[n.length] == ' ' || b[n.length] == '.')));
   }
 
   /// The county whose region, local regions or municipalities hold [homeRegion]; null for none.
@@ -204,6 +227,16 @@ class Guidelines {
           [final num lo, final num hi] => (lo.toInt(), hi.toInt()),
           _ => null,
         },
+        loopDetect: switch (national['loop_detect']) {
+          final String mode => mode,
+          _ => null,
+        },
+        rxGain: switch (national['rx_gain']) {
+          final String gain => gain,
+          _ => null,
+        },
+        rxGainOffBoards: [for (final board in (national['rx_gain_off_boards'] as List?) ?? const []) '$board'],
+        observerPresets: [for (final preset in (national['observer_presets'] as List?) ?? const []) '$preset'.toLowerCase()],
       );
     } on Object {
       return null;
@@ -233,7 +266,11 @@ class RepeaterSettings {
     this.txPower,
     this.board,
     this.floodAdvertInterval,
+    this.loopDetect,
+    this.rxGain,
+    this.mqttSlots,
     this.remoteControl,
+    this.ownerInfo,
   });
 
   final RadioParameters? radio;
@@ -264,6 +301,19 @@ class RepeaterSettings {
   /// Hours between adverts to the whole mesh (`get flood.advert.interval`), 0 for off.
   final int? floodAdvertInterval;
 
+  /// The loop detection mode (`get loop.detect`): off, minimal, moderate or strict.
+  final String? loopDetect;
+
+  /// The receive gain (`get radio.rxgain`): on or off.
+  final String? rxGain;
+
+  /// An Observer's six MQTT slots, the preset of each (`get mqtt1.preset` … `get mqtt6.preset`),
+  /// null for a slot not read; null on a repeater that is no Observer.
+  final List<String?>? mqttSlots;
+
+  /// The owner's contact text (`get owner.info`), "" when empty; null when not read.
+  final String? ownerInfo;
+
   /// Whether remote control is on (`get cmd`) and whether it has an owner key (`get cmd.pubkey`).
   /// The key itself is never kept.
   final ({bool on, bool key})? remoteControl;
@@ -277,6 +327,8 @@ class RepeaterSettings {
     String? name,
     int? txPower,
     int? floodAdvertInterval,
+    String? loopDetect,
+    String? rxGain,
   }) =>
       RepeaterSettings(
         radio: radio,
@@ -292,7 +344,11 @@ class RepeaterSettings {
         txPower: txPower ?? this.txPower,
         board: board,
         floodAdvertInterval: floodAdvertInterval ?? this.floodAdvertInterval,
+        loopDetect: loopDetect ?? this.loopDetect,
+        rxGain: rxGain ?? this.rxGain,
+        mqttSlots: mqttSlots,
         remoteControl: remoteControl,
+        ownerInfo: ownerInfo,
       );
 }
 
@@ -301,8 +357,8 @@ class Finding {
   const Finding(this.setting, {this.weight, this.fix = const [], this.restart = false, this.expected = '', this.extra = const []});
 
   /// `home_region`, `regions`, `path_hash_mode`, `default_region`, `flood_max_unscoped`, `name`,
-  /// `observer_iata`, `radio`, `tx_power`, `flood_advert_interval` or `remote_control`: the
-  /// guidelines' names.
+  /// `observer_iata`, `radio`, `tx_power`, `flood_advert_interval`, `loop_detect`, `rx_gain`,
+  /// `mqtt_slots`, `remote_control` or `owner_info`: the guidelines' names.
   final String setting;
 
   /// What the guidelines expect, for the settings that need the county: the county's region, the
@@ -342,7 +398,12 @@ class Finding {
 ///   `amplified`. The fix sets the board's value, else the maximum;
 /// - advert interval: outside `flood_advert_interval_range` is `outside`, inside but not
 ///   `flood_advert_interval` is `differs`;
-/// - remote control: on with no owner key is `no_key`. No fix: the key is the owner's to give.
+/// - loop detection: any other mode than `loop_detect` is `differs`;
+/// - receive gain: `rx_gain`, off on a board in `rx_gain_off_boards`; the other value is `differs`;
+/// - MQTT slots: a preset that is not none, not custom and not in `observer_presets` is `outside`,
+///   advice with no fix, each such slot named in `extra` ("mqtt2 analyzer-eu");
+/// - remote control: on with no owner key is `no_key`. No fix: the key is the owner's to give;
+/// - owner contact: empty (or only spaces) is `empty`. No fix: only the owner knows what to write.
 ///
 /// The site's judge (meshcore-regional-template assets/js/configcheck/judge.js) mirrors this, and
 /// the shared vectors (test/data/node-rules-vectors.json) pin both.
@@ -370,10 +431,13 @@ List<Finding> check(Guidelines rules, RepeaterSettings settings) {
     if (settings.radio case final radio?)
       Finding('radio', weight: radio == rules.radio ? null : rules._weight('radio', 'differs')),
     ..._cfg1(rules, settings),
+    if (settings.ownerInfo case final text? when rules.checks.containsKey('owner_info'))
+      Finding('owner_info', weight: text.trim().isNotEmpty ? null : rules._weight('owner_info', 'empty')),
   ];
 }
 
-/// TX power, the advert interval and remote control (CFG-1).
+/// TX power, the advert interval, loop detection, receive gain, the MQTT slots and remote control
+/// (CFG-1, F20).
 List<Finding> _cfg1(Guidelines rules, RepeaterSettings settings) {
   final limit = rules.boardLimit(settings.board);
   return [
@@ -395,9 +459,36 @@ List<Finding> _cfg1(Guidelines rules, RepeaterSettings settings) {
         fix: ['set flood.advert.interval $want'],
         expected: '$want',
       ),
+    if ((settings.loopDetect, rules.loopDetect) case (final mode?, final want?) when rules.checks.containsKey('loop_detect'))
+      Finding(
+        'loop_detect',
+        weight: mode == want ? null : rules._weight('loop_detect', 'differs'),
+        fix: ['set loop.detect $want'],
+        expected: want,
+      ),
+    if ((settings.rxGain, rules.rxGainFor(settings.board)) case (final gain?, final want?) when rules.checks.containsKey('rx_gain'))
+      Finding(
+        'rx_gain',
+        weight: gain == want ? null : rules._weight('rx_gain', 'differs'),
+        fix: ['set radio.rxgain $want'],
+        expected: want,
+      ),
+    if (settings.mqttSlots case final slots? when rules.observerPresets.isNotEmpty && rules.checks.containsKey('mqtt_slots'))
+      _mqttSlots(rules, slots),
     if (settings.remoteControl case final rc? when rules.checks.containsKey('remote_control'))
       Finding('remote_control', weight: rc.on && !rc.key ? rules._weight('remote_control', 'no_key') : null),
   ];
+}
+
+/// The slots whose preset reports to an outside service: not none, not custom (a server the owner
+/// typed in), not one of the site's own.
+Finding _mqttSlots(Guidelines rules, List<String?> slots) {
+  final outside = [
+    for (final (i, preset) in slots.indexed)
+      if ((preset ?? '').toLowerCase() case final name when name.isNotEmpty && name != 'none' && name != 'custom' && !rules.observerPresets.contains(name))
+        'mqtt${i + 1} $name',
+  ];
+  return Finding('mqtt_slots', weight: outside.isEmpty ? null : rules._weight('mqtt_slots', 'outside'), extra: outside);
 }
 
 /// The parents the guides build the regions with (`region def eu|* europe|eu se <county>`).

@@ -36,10 +36,14 @@ RepeaterSettings settingsOf(Map<String, Object?> s) => RepeaterSettings(
   txPower: (s['txPower'] as num?)?.toInt(),
   board: s['board'] as String?,
   floodAdvertInterval: (s['floodAdvertInterval'] as num?)?.toInt(),
+  loopDetect: s['loopDetect'] as String?,
+  rxGain: s['rxGain'] as String?,
+  mqttSlots: (s['mqttSlots'] as List?)?.cast<String?>(),
   remoteControl: switch (s['remoteControl']) {
     final Map rc => (on: rc['on'] == true, key: rc['key'] == true),
     _ => null,
   },
+  ownerInfo: s['ownerInfo'] as String?,
 );
 
 /// A finding as the vectors write it: what is at its default left out.
@@ -65,6 +69,13 @@ void main() {
     expect(rules.amplifiedBoards, {'Heltec V4': 16});
     expect(rules.floodAdvertInterval, 47);
     expect(rules.floodAdvertRange, (3, 168));
+  });
+
+  test('the rule set reads loop detection, receive gain and the Observer presets', () {
+    expect(rules.loopDetect, 'moderate');
+    expect(rules.rxGain, 'on');
+    expect(rules.rxGainOffBoards, ['Station G2', 'Station G3']);
+    expect(rules.observerPresets, ['meshat.se', 'mccontrol']);
   });
 
   group('the shared vectors', () {

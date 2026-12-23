@@ -1,0 +1,39 @@
+lib/src/app/national_guidelines.dart
+----
+weight: mode == want ? null : rules._weight('loop_detect', 'differs'),
+----
+weight: null,
+----
+test/app/node_rules_vectors_test.dart
+====
+lib/src/app/national_guidelines.dart
+----
+rxGainOffBoards.any((name) => _boardIs(name, board)) ? 'off' : rxGain;
+----
+rxGain;
+----
+test/app/node_rules_vectors_test.dart
+====
+lib/src/app/national_guidelines.dart
+----
+name != 'custom' && !rules.observerPresets.contains(name))
+----
+!rules.observerPresets.contains(name))
+----
+test/app/node_rules_vectors_test.dart
+====
+lib/src/app/national_guidelines.dart
+----
+weight: text.trim().isNotEmpty ? null
+----
+weight: text.isNotEmpty ? null
+----
+test/app/node_rules_vectors_test.dart
+====
+lib/src/ui/screens/repeater_guidelines.dart
+----
+        ? _observer(await widget.version)
+----
+        ? true
+----
+test/ui/repeater_guidelines_test.dart

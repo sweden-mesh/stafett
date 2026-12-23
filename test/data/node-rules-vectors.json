@@ -13,7 +13,11 @@
    "tx_power_max": 22,
    "amplified_boards": { "Heltec V4": 16 },
    "flood_advert_interval": 47,
-   "flood_advert_interval_range": [3, 168]
+   "flood_advert_interval_range": [3, 168],
+   "loop_detect": "moderate",
+   "rx_gain": "on",
+   "rx_gain_off_boards": ["Station G2", "Station G3"],
+   "observer_presets": ["meshat.se", "mccontrol"]
   },
   "checks": {
    "radio": { "differs": "fault" },
@@ -26,7 +30,11 @@
    "name": { "pattern": "advice" },
    "tx_power": { "above": "fault", "amplified": "advice" },
    "flood_advert_interval": { "differs": "advice", "outside": "fault" },
-   "remote_control": { "no_key": "advice" }
+   "loop_detect": { "differs": "advice" },
+   "rx_gain": { "differs": "advice" },
+   "mqtt_slots": { "outside": "advice" },
+   "remote_control": { "no_key": "advice" },
+   "owner_info": { "empty": "advice" }
   },
   "never_checked": ["passwords", "key", "position", "wifi", "broker"],
   "counties": {
@@ -37,7 +45,7 @@
  "cases": [
   {
    "name": "a repeater that follows every guideline",
-   "settings": { "radio": { "freq": 869.618, "bw": 62.5, "sf": 8, "cr": 8 }, "pathHashMode": 2, "defaultRegion": "se", "floodMaxUnscoped": 16, "homeRegion": "se-jkp", "allowedRegions": ["*", "eu", "europe", "se", "se-jkp"], "name": "SE-JKP-Torpa", "observerIata": "JKG", "txPower": 22, "board": "Heltec V3", "floodAdvertInterval": 47, "remoteControl": { "on": true, "key": true } },
+   "settings": { "radio": { "freq": 869.618, "bw": 62.5, "sf": 8, "cr": 8 }, "pathHashMode": 2, "defaultRegion": "se", "floodMaxUnscoped": 16, "homeRegion": "se-jkp", "allowedRegions": ["*", "eu", "europe", "se", "se-jkp"], "name": "SE-JKP-Torpa", "observerIata": "JKG", "txPower": 22, "board": "Heltec V3", "floodAdvertInterval": 47, "loopDetect": "moderate", "rxGain": "on", "remoteControl": { "on": true, "key": true }, "mqttSlots": ["meshat.se", "none", "mccontrol", "none", "none", "none"], "ownerInfo": "Discord: torpa" },
    "findings": [
     { "setting": "home_region", "expected": "se-jkp" },
     { "setting": "regions", "expected": "* eu europe se se-jkp" },
@@ -49,7 +57,11 @@
     { "setting": "radio" },
     { "setting": "tx_power", "fix": ["set tx 22"], "expected": "22" },
     { "setting": "flood_advert_interval", "fix": ["set flood.advert.interval 47"], "expected": "47" },
-    { "setting": "remote_control" }
+    { "setting": "loop_detect", "fix": ["set loop.detect moderate"], "expected": "moderate" },
+    { "setting": "rx_gain", "fix": ["set radio.rxgain on"], "expected": "on" },
+    { "setting": "mqtt_slots" },
+    { "setting": "remote_control" },
+    { "setting": "owner_info" }
    ]
   },
   {
@@ -191,6 +203,46 @@
    "findings": [ { "setting": "flood_advert_interval", "weight": "advice", "fix": ["set flood.advert.interval 47"], "expected": "47" } ]
   },
   {
+   "name": "loop detection at the 1.18 default minimal is advice, fixed to moderate",
+   "settings": { "loopDetect": "minimal" },
+   "findings": [ { "setting": "loop_detect", "weight": "advice", "fix": ["set loop.detect moderate"], "expected": "moderate" } ]
+  },
+  {
+   "name": "loop detection strict is advice too",
+   "settings": { "loopDetect": "strict" },
+   "findings": [ { "setting": "loop_detect", "weight": "advice", "fix": ["set loop.detect moderate"], "expected": "moderate" } ]
+  },
+  {
+   "name": "receive gain off is advice, fixed to on",
+   "settings": { "rxGain": "off", "board": "Heltec V3" },
+   "findings": [ { "setting": "rx_gain", "weight": "advice", "fix": ["set radio.rxgain on"], "expected": "on" } ]
+  },
+  {
+   "name": "receive gain on a Station G2 is advice, fixed to off as its maker wants",
+   "settings": { "rxGain": "on", "board": "Station G2" },
+   "findings": [ { "setting": "rx_gain", "weight": "advice", "fix": ["set radio.rxgain off"], "expected": "off" } ]
+  },
+  {
+   "name": "receive gain off on a Station G3 follows the guideline",
+   "settings": { "rxGain": "off", "board": "Station G3 ESP32" },
+   "findings": [ { "setting": "rx_gain", "fix": ["set radio.rxgain off"], "expected": "off" } ]
+  },
+  {
+   "name": "a new Observer: slots 1 and 2 report to LetsMesh, advice with no fix",
+   "settings": { "mqttSlots": ["analyzer-us", "analyzer-eu", "none", "none", "none", "none"] },
+   "findings": [ { "setting": "mqtt_slots", "weight": "advice", "extra": ["mqtt1 analyzer-us", "mqtt2 analyzer-eu"] } ]
+  },
+  {
+   "name": "the map in slot 1 and LetsMesh EU left in slot 2: advice for slot 2",
+   "settings": { "mqttSlots": ["meshat.se", "analyzer-eu", "none", "none", "none", "none"] },
+   "findings": [ { "setting": "mqtt_slots", "weight": "advice", "extra": ["mqtt2 analyzer-eu"] } ]
+  },
+  {
+   "name": "custom, none, an unread slot and the presets in any case follow the guideline",
+   "settings": { "mqttSlots": ["Meshat.se", "custom", null, "none", "MCCONTROL", "none"] },
+   "findings": [ { "setting": "mqtt_slots" } ]
+  },
+  {
    "name": "remote control on with no key: advice, no fix",
    "settings": { "remoteControl": { "on": true, "key": false } },
    "findings": [ { "setting": "remote_control", "weight": "advice" } ]
@@ -199,6 +251,21 @@
    "name": "remote control off with no key is fine",
    "settings": { "remoteControl": { "on": false, "key": false } },
    "findings": [ { "setting": "remote_control" } ]
+  },
+  {
+   "name": "no owner contact text: advice, no fix",
+   "settings": { "ownerInfo": "" },
+   "findings": [ { "setting": "owner_info", "weight": "advice" } ]
+  },
+  {
+   "name": "only spaces in the owner contact text counts as empty",
+   "settings": { "ownerInfo": "   " },
+   "findings": [ { "setting": "owner_info", "weight": "advice" } ]
+  },
+  {
+   "name": "an owner contact text of any kind is fine",
+   "settings": { "ownerInfo": "repeater@example.se|Discord: torpa" },
+   "findings": [ { "setting": "owner_info" } ]
   },
   {
    "name": "nothing read, nothing judged",

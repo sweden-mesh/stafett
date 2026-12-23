@@ -87,9 +87,11 @@ Future<CardRig> openChecked(
   String until = 'get flood.max.unscoped',
   String iata = '',
   Map<String, String> answers = const {},
+  String? ver,
 }) async {
   late FakeWeb web;
   final card = await openOwner(tester, mode: mode, before: (c) {
+    if (ver != null) c.far.console['ver'] = ver;
     web = FakeWeb(offline ? {} : {nationalGuidelinesUri: utf8.encode(jsonEncode(rules ?? ruleSet))});
     c.rig.app.guidelines = NationalGuidelines(web);
     keepSettings(c);
@@ -426,6 +428,72 @@ void main() {
     expect(card.far.lines, isNot(contains('get tx')));
     expect(find.byKey(const Key('gl-tx_power')), findsNothing);
     expect(find.byKey(const Key('gl-flood_advert_interval')), findsNothing);
+  });
+
+  group('loop detection, receive gain, MQTT slots and owner contact (NEWCOMER-APP-61)', () {
+    final f20 = {
+      ...ruleSet,
+      'national': {
+        ...(ruleSet['national']! as Map),
+        'loop_detect': 'moderate',
+        'rx_gain': 'on',
+        'rx_gain_off_boards': ['Station G2', 'Station G3'],
+        'observer_presets': ['meshat.se', 'mccontrol'],
+      },
+      'checks': {
+        ...(ruleSet['checks']! as Map),
+        'loop_detect': {'differs': 'advice'},
+        'rx_gain': {'differs': 'advice'},
+        'mqtt_slots': {'outside': 'advice'},
+        'owner_info': {'empty': 'advice'},
+      },
+    };
+    const observer = 'v1.19.0-lou-23-arrc-observer-915d25df (Build: 20 Dec 2026)';
+
+    testWidgets('on an Observer: all four read, advice; loop and gain have a Fix, slots and owner a note', (tester) async {
+      final card = await openChecked(tester, rules: f20, ver: observer, until: 'get mqtt6.preset', answers: {
+        'get loop.detect': '> minimal',
+        'get radio.rxgain': '> on',
+        'board': 'Station G2',
+        'get owner.info': '> ',
+        'get mqtt1.preset': '> meshat.se',
+        'get mqtt2.preset': '> analyzer-eu',
+        'get mqtt3.preset': '> none',
+        'get mqtt4.preset': '> none',
+        'get mqtt5.preset': '> none',
+        'get mqtt6.preset': '> none',
+      });
+      expect(card.far.lines, containsAllInOrder(['get loop.detect', 'get radio.rxgain', 'board', 'get owner.info', 'get mqtt1.preset', 'get mqtt6.preset']));
+      expect(text(tester, 'gl-loop_detect-mark'), 'Advice. National: moderate');
+      expect(text(tester, 'gl-rx_gain-mark'), 'Advice. National: off', reason: 'a Station G2 wants receive gain off');
+      expect(text(tester, 'gl-mqtt_slots-mark'), 'Advice. National: none, custom, meshat.se, mccontrol');
+      expect(text(tester, 'gl-mqtt_slots-note'), startsWith('Sends what it hears to another service: mqtt2 analyzer-eu.'));
+      expect(find.byKey(const Key('gl-mqtt_slots-fix')), findsNothing);
+      expect(text(tester, 'gl-owner_info-mark'), 'Advice. National: a way to reach the owner');
+      expect(find.byKey(const Key('gl-owner_info-fix')), findsNothing, reason: 'the owner text is never sent');
+      expect(text(tester, 'gl-owner_info-note'), startsWith('Write how others can reach you'));
+      expect(card.far.lines.where((l) => l.startsWith('set owner.info') || l.startsWith('set mqtt')), isEmpty);
+
+      final sent = card.far.lines.length;
+      await tapVisible(tester, find.byKey(const Key('gl-loop_detect-fix')));
+      expect(find.text('set loop.detect moderate'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('gl-send-it')));
+      await changed(tester);
+      await changed(tester); // the read-back
+      expect(card.far.lines.sublist(sent), ['set loop.detect moderate', 'get loop.detect']);
+    });
+
+    testWidgets('not an Observer: no MQTT slot is read; an old firmware\'s ?? is no finding', (tester) async {
+      final card = await openChecked(tester, rules: f20, until: 'get owner.info', answers: {
+        'get loop.detect': '??: loop.detect',
+        'get radio.rxgain': '> 869.618,62.5,8,8',
+        'get owner.info': '??: owner.info',
+      });
+      expect(card.far.lines.where((l) => l.startsWith('get mqtt') && l.endsWith('.preset')), isEmpty);
+      for (final setting in ['loop_detect', 'rx_gain', 'mqtt_slots', 'owner_info']) {
+        expect(find.byKey(Key('gl-$setting')), findsNothing, reason: setting);
+      }
+    });
   });
 
   group('Fix all faults and the read-back (NEWCOMER-APP-36)', () {

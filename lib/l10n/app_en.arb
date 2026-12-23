@@ -1877,6 +1877,28 @@
   },
   "glRemoteKey": "an owner key when it is on",
   "glRemoteNoKey": "Give it an owner key over USB (set cmd.pubkey), or turn remote control off: without a key it takes no commands.",
+  "glLoopDetect": "Loop detection",
+  "glRxGain": "Receive gain",
+  "glMqttSlots": "MQTT servers",
+  "glMqttNational": "none, custom, {presets}",
+  "@glMqttNational": {
+    "placeholders": {
+      "presets": {
+        "type": "String"
+      }
+    }
+  },
+  "glMqttOutside": "Sends what it hears to another service: {slots}. Change that slot on the Observer if you did not mean to.",
+  "@glMqttOutside": {
+    "placeholders": {
+      "slots": {
+        "type": "String"
+      }
+    }
+  },
+  "glOwnerInfo": "Owner contact",
+  "glOwnerNational": "a way to reach the owner",
+  "glOwnerByHand": "Write how others can reach you, for example set owner.info Discord: yourname. Stafett does not write it for you.",
   "glFixAll": "Fix all faults",
   "glFixAllTitle": "Fix {count} faults?",
   "@glFixAllTitle": {

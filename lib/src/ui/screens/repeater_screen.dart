@@ -78,6 +78,9 @@ class _RepeaterScreenState extends State<RepeaterScreen> {
   String? _firmware;
   LouFirmware? _lou;
 
+  /// The `ver` asked at login: the check reads an Observer's MQTT slots only when it names one.
+  Future<String?>? _ver;
+
   AppState get _app => widget.app;
   Contact get _contact => widget.contact;
 
@@ -108,8 +111,9 @@ class _RepeaterScreenState extends State<RepeaterScreen> {
 
   /// Logged in: the card turns to the owner's, and the firmware is asked once.
   Future<void> _becomeOwner() async {
+    final asked = _ver = _app.remote.command(_contact, 'ver');
     setState(() => _owner = true);
-    final ver = await _app.remote.command(_contact, 'ver');
+    final ver = await asked;
     if (mounted && ver != null) {
       setState(() {
         _firmware = firmwareName(ver);
@@ -209,7 +213,7 @@ class _RepeaterScreenState extends State<RepeaterScreen> {
             ] else
               ...[
                 OwnerStatus(app: _app, contact: contact, now: widget.now),
-                GuidelineCheck(app: _app, contact: contact, now: widget.now),
+                GuidelineCheck(app: _app, contact: contact, now: widget.now, version: _ver),
                 const Divider(height: Space.xl),
                 OwnerControls(app: _app, contact: contact, now: widget.now),
                 if (_lou != null) LouSection(app: _app, contact: contact, firmware: _lou!),

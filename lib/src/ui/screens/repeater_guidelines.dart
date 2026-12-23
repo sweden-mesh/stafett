@@ -11,17 +11,38 @@ import 'repeater_advanced.dart' show radioIn;
 import 'repeater_controls.dart' show getValue, regionIn, regionLines;
 import 'repeater_lou.dart' show ownerKeyIn;
 
+/// The loop detection mode in a `get loop.detect` answer ("> moderate"); null for anything else, such
+/// as an older firmware's "??: loop.detect".
+String? loopModeIn(String reply) {
+  final v = getValue(reply);
+  return reply.startsWith('>') && const ['off', 'minimal', 'moderate', 'strict'].contains(v) ? v : null;
+}
+
+/// The receive gain in a `get radio.rxgain` answer ("> on", "> off"). Null for anything else: before
+/// 1.14.1, and up to 1.16 on a radio without boosted gain, the command answers as `get radio` does.
+String? rxGainIn(String reply) {
+  final v = getValue(reply);
+  return reply.startsWith('>') && (v == 'on' || v == 'off') ? v : null;
+}
+
+/// The owner's contact text in a `get owner.info` answer ("> text", each new line as `|`; "> " when
+/// empty), "" when empty. Null for anything else, such as an older firmware's "??: owner.info".
+String? ownerInfoIn(String reply) => reply.startsWith('>') ? reply.substring(1).trim() : null;
+
 /// The owner's card held against the national guidelines (mockups 16-19): a line that counts the
 /// faults and the advice, the date of the rule set, then per setting its value and a mark, with a
 /// Fix that first shows the exact lines it will send. A fix that works only after a restart shows
 /// "Restart needed" with a Restart button; after the restart, one advert to the whole mesh is
 /// offered, and sent only when the owner says so. Shown only when the guidelines could be fetched.
 class GuidelineCheck extends StatefulWidget {
-  const GuidelineCheck({super.key, required this.app, required this.contact, required this.now});
+  const GuidelineCheck({super.key, required this.app, required this.contact, required this.now, this.version});
 
   final AppState app;
   final Contact contact;
   final DateTime Function() now;
+
+  /// The repeater's answer to `ver`: the MQTT slots are read only on a build it calls an Observer.
+  final Future<String?>? version;
 
   @override
   State<GuidelineCheck> createState() => _GuidelineCheckState();
@@ -72,13 +93,27 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     final iata = county ? await read('get mqtt.iata') : null;
     // CFG-1: each read only when the rule set checks it. The board only matters for an amplifier.
     final tx = rules.txPowerMax != null && rules.checks.containsKey('tx_power') ? await read('get tx') : null;
-    final board = tx != null && rules.amplifiedBoards.isNotEmpty ? await read('board') : null;
     final advert = rules.floodAdvertInterval != null && rules.checks.containsKey('flood_advert_interval')
         ? await read('get flood.advert.interval')
+        : null;
+    // F20: loop detection and receive gain on every repeater the rule set checks them on; the board
+    // also when the receive gain depends on it.
+    final loop = rules.loopDetect != null && rules.checks.containsKey('loop_detect') ? await read('get loop.detect') : null;
+    final rxGain = rules.rxGain != null && rules.checks.containsKey('rx_gain') ? await read('get radio.rxgain') : null;
+    final board = (tx != null && rules.amplifiedBoards.isNotEmpty) || (rxGain != null && rules.rxGainOffBoards.isNotEmpty)
+        ? await read('board')
         : null;
     final cmd = rules.checks.containsKey('remote_control') ? await read('get cmd') : null;
     final cmdOn = cmd != null && cmd.startsWith('> ') ? getValue(cmd).startsWith('on') : null;
     final key = cmdOn == true ? await read('get cmd.pubkey') : null;
+    final owner = rules.checks.containsKey('owner_info') ? await read('get owner.info') : null;
+    // The six MQTT slots, preset names only, on an Observer build and when the rule set judges them.
+    final observer = rules.observerPresets.isNotEmpty && (rules.checks['mqtt_slots']?.containsKey('outside') ?? false)
+        ? _observer(await widget.version)
+        : false;
+    final slots = <String?>[
+      for (var n = 1; observer && n <= 6; n++) _preset(await read('get mqtt$n.preset')),
+    ];
     // A `get` that answers "> " and nothing more has no value.
     String? value(String? reply) => reply != null && reply.startsWith('> ') && getValue(reply).isNotEmpty ? getValue(reply) : null;
     // `board` answers the bare name; an older firmware's refusal is no board.
@@ -100,6 +135,10 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
         txPower: tx != null && tx.startsWith('> ') ? int.tryParse(getValue(tx)) : null,
         board: knownBoard,
         floodAdvertInterval: advert != null && advert.startsWith('> ') ? int.tryParse(getValue(advert)) : null,
+        loopDetect: loop == null ? null : loopModeIn(loop),
+        rxGain: rxGain == null ? null : rxGainIn(rxGain),
+        mqttSlots: slots.any((p) => p != null) ? slots : null,
+        ownerInfo: owner == null ? null : ownerInfoIn(owner),
         // Off needs no key; on, the key counts only when it was read.
         remoteControl: switch (cmdOn) {
           false => (on: false, key: false),
@@ -108,6 +147,13 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
         },
       );
     });
+  }
+
+  static bool _observer(String? ver) => ver != null && ver.toLowerCase().contains('observer');
+
+  static String? _preset(String? reply) {
+    final v = reply == null ? '' : getValue(reply);
+    return reply != null && reply.startsWith('>') && RegExp(r'^[\w.-]+$').hasMatch(v) ? v : null;
   }
 
   String _label(String setting) => switch (setting) {
@@ -120,7 +166,11 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     'flood_max_unscoped' => strings.advFloodMaxUnscoped,
     'tx_power' => strings.advTx,
     'flood_advert_interval' => strings.ctlAdvert,
+    'loop_detect' => strings.glLoopDetect,
+    'rx_gain' => strings.glRxGain,
+    'mqtt_slots' => strings.glMqttSlots,
     'remote_control' => strings.louRemote,
+    'owner_info' => strings.glOwnerInfo,
     _ => strings.advPreset,
   };
 
@@ -134,7 +184,11 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     'flood_max_unscoped' => 'flood.max.unscoped',
     'tx_power' => 'tx',
     'flood_advert_interval' => 'flood.advert.interval',
+    'loop_detect' => 'loop.detect',
+    'rx_gain' => 'radio.rxgain',
+    'mqtt_slots' => 'mqtt1-6.preset',
     'remote_control' => 'cmd',
+    'owner_info' => 'owner.info',
     _ => 'radio',
   };
 
@@ -152,9 +206,22 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     'flood_max_unscoped' => '${s.floodMaxUnscoped}',
     'tx_power' => strings.advTxValue(s.txPower!),
     'flood_advert_interval' => _hours(s.floodAdvertInterval!),
+    'loop_detect' => s.loopDetect!,
+    'rx_gain' => s.rxGain!,
+    'mqtt_slots' => _slots(s.mqttSlots!),
     'remote_control' => strings.glRemoteValue(!s.remoteControl!.on ? 'off' : (s.remoteControl!.key ? 'key' : 'nokey')),
+    'owner_info' => s.ownerInfo!.trim().isEmpty ? strings.glNone : s.ownerInfo!,
     _ => _radioWords(s.radio!),
   };
+
+  /// The slots that hold a preset other than none: "1 meshat.se, 3 mccontrol"; none when all are none.
+  static String _slots(List<String?> slots) {
+    final used = [
+      for (final (i, preset) in slots.indexed)
+        if (preset != null && preset.toLowerCase() != 'none') '${i + 1} $preset',
+    ];
+    return used.isEmpty ? strings.glNone : used.join(', ');
+  }
 
   String _national(Finding finding, Guidelines rules) => switch (finding.setting) {
     'home_region' when finding.expected.isEmpty => strings.glCountyRegion,
@@ -164,7 +231,10 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     'flood_max_unscoped' => strings.glHops(rules.floodMaxUnscoped),
     'tx_power' => strings.advTxValue(int.parse(finding.expected)),
     'flood_advert_interval' => _hours(int.parse(finding.expected)),
+    'loop_detect' || 'rx_gain' => finding.expected,
+    'mqtt_slots' => strings.glMqttNational(rules.observerPresets.join(', ')),
     'remote_control' => strings.glRemoteKey,
+    'owner_info' => strings.glOwnerNational,
     _ => rules.radioName.isNotEmpty ? rules.radioName : '${rules.radio}',
   };
 
@@ -177,6 +247,8 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     'name' => s.copyWith(name: finding.fix.single.substring('set name '.length)),
     'tx_power' => s.copyWith(txPower: int.parse(finding.expected)),
     'flood_advert_interval' => s.copyWith(floodAdvertInterval: int.parse(finding.expected)),
+    'loop_detect' => s.copyWith(loopDetect: finding.expected),
+    'rx_gain' => s.copyWith(rxGain: finding.expected),
     _ => s,
   };
 
@@ -189,6 +261,8 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     'name': 'get name',
     'tx_power': 'get tx',
     'flood_advert_interval': 'get flood.advert.interval',
+    'loop_detect': 'get loop.detect',
+    'rx_gain': 'get radio.rxgain',
   };
 
   static int? _number(String reply) => reply.startsWith('> ') ? int.tryParse(getValue(reply)) : null;
@@ -212,6 +286,10 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
         return s.copyWith(txPower: number);
       case 'flood_advert_interval' when number != null:
         return s.copyWith(floodAdvertInterval: number);
+      case 'loop_detect' when loopModeIn(reply) != null:
+        return s.copyWith(loopDetect: loopModeIn(reply));
+      case 'rx_gain' when rxGainIn(reply) != null:
+        return s.copyWith(rxGain: rxGainIn(reply));
     }
     return null;
   }
@@ -501,6 +579,8 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
                 'regions' => strings.glRegionsExtra(finding.extra.join(' ')),
                 'observer_iata' => strings.glMapCodeByHand,
                 'remote_control' => strings.glRemoteNoKey,
+                'mqtt_slots' => strings.glMqttOutside(finding.extra.join(', ')),
+                'owner_info' => strings.glOwnerByHand,
                 _ => strings.glRadioUsb,
               },
               key: Key('gl-${finding.setting}-note'),
