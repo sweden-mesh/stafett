@@ -483,6 +483,15 @@ void main() {
       expect(card.far.lines.sublist(sent), ['set loop.detect moderate', 'get loop.detect']);
     });
 
+    testWidgets('on a gdpr Observer (-gdpr- in ver): the six MQTT slots are read', (tester) async {
+      final card = await openChecked(tester, rules: f20, ver: 'v1.19.0-lou-24-asarrc-gdpr-a1127eb7 (Build: 23 Dec 2026)',
+          until: 'get mqtt6.preset', answers: {
+        for (var n = 1; n <= 6; n++) 'get mqtt$n.preset': n == 1 ? '> meshat.se' : '> none',
+      });
+      expect(card.far.lines, containsAllInOrder(['get mqtt1.preset', 'get mqtt6.preset']));
+      expect(text(tester, 'gl-mqtt_slots-mark'), 'Follows the national guidelines');
+    });
+
     testWidgets('not an Observer: no MQTT slot is read; an old firmware\'s ?? is no finding', (tester) async {
       final card = await openChecked(tester, rules: f20, until: 'get owner.info', answers: {
         'get loop.detect': '??: loop.detect',

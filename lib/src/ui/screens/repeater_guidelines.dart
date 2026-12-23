@@ -149,7 +149,8 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     });
   }
 
-  static bool _observer(String? ver) => ver != null && ver.toLowerCase().contains('observer');
+  // An Observer build: agessaman's says observer, the GDPR Observer's lou images say -gdpr- (L24-69).
+  static bool _observer(String? ver) => ver != null && RegExp(r'observer|-gdpr-').hasMatch(ver.toLowerCase());
 
   static String? _preset(String? reply) {
     final v = reply == null ? '' : getValue(reply);
