@@ -1,0 +1,104 @@
+lib/src/ui/screens/repeater_guidelines.dart
+----
+    'advert_interval' => s.copyWith(advertInterval: int.parse(finding.expected)),
+----
+
+----
+test/ui/repeater_guidelines_test.dart
+====
+lib/src/ui/screens/repeater_guidelines.dart
+----
+    'advert_interval': 'get advert.interval',
+----
+    'advert_interval': 'get flood.advert.interval',
+----
+test/ui/repeater_guidelines_test.dart
+====
+lib/src/ui/screens/repeater_guidelines.dart
+----
+        return s.copyWith(advertInterval: number);
+----
+        return s.copyWith(advertInterval: 0);
+----
+test/ui/repeater_guidelines_test.dart
+====
+lib/src/ui/screens/repeater_guidelines.dart
+----
+        return s.copyWith(loopDetect: loopModeIn(reply));
+----
+        return null;
+----
+test/ui/repeater_guidelines_test.dart
+====
+lib/src/ui/screens/repeater_guidelines.dart
+----
+        return s.copyWith(rxGain: rxGainIn(reply));
+----
+        return null;
+----
+test/ui/repeater_guidelines_test.dart
+====
+lib/src/ui/screens/repeater_guidelines.dart
+----
+        return s.copyWith(pathHashMode: number);
+----
+        return null;
+----
+test/ui/repeater_guidelines_test.dart
+====
+lib/src/ui/screens/repeater_guidelines.dart
+----
+finding.fix.contains('set radio.rxgain off')
+----
+finding.setting == 'rx_gain'
+----
+test/ui/repeater_guidelines_test.dart
+====
+lib/src/ui/screens/repeater_guidelines.dart
+----
+                if (findings.any(_gainOff)) ...[
+----
+                if (one && findings.any(_gainOff)) ...[
+----
+test/ui/repeater_guidelines_test.dart
+====
+lib/src/ui/screens/repeater_guidelines.dart
+----
+                if (findings.any(_gainOff)) ...[
+----
+                if (!one && findings.any(_gainOff)) ...[
+----
+test/ui/repeater_guidelines_test.dart
+====
+lib/src/app/national_guidelines.dart
+----
+      fix: ['set path.hash.mode ${rules.pathHashMode}'],
+----
+      fix: ['set path.hash.mode ${rules.pathHashMode}'],
+      restart: true,
+----
+test/app/node_rules_vectors_test.dart
+====
+lib/src/app/national_guidelines.dart
+----
+advertInterval ?? this.advertInterval
+----
+this.advertInterval
+----
+test/ui/repeater_guidelines_test.dart
+====
+lib/src/ui/screens/repeater_guidelines.dart
+----
+[...found.where((f) => !power(f)), ...found.where(power)]
+----
+found
+----
+test/ui/repeater_guidelines_test.dart
+====
+lib/src/ui/screens/repeater_guidelines.dart
+----
+[...found.where((f) => !power(f)), ...found.where(power)]
+----
+[...found.where((f) => !power(f)).toList().reversed, ...found.where(power)]
+----
+test/ui/repeater_guidelines_test.dart

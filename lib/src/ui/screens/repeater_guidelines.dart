@@ -31,9 +31,7 @@ String? ownerInfoIn(String reply) => reply.startsWith('>') ? reply.substring(1).
 
 /// The owner's card held against the national guidelines (mockups 16-19): a line that counts the
 /// faults and the advice, the date of the rule set, then per setting its value and a mark, with a
-/// Fix that first shows the exact lines it will send. A fix that works only after a restart shows
-/// "Restart needed" with a Restart button; after the restart, one advert to the whole mesh is
-/// offered, and sent only when the owner says so. Shown only when the guidelines could be fetched.
+/// Fix that first shows the exact lines it will send. Shown only when the guidelines could be fetched.
 class GuidelineCheck extends StatefulWidget {
   const GuidelineCheck({super.key, required this.app, required this.contact, required this.now, this.version});
 
@@ -56,8 +54,6 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
   /// When each setting was fixed, by its guidelines name.
   final Map<String, DateTime> _changed = {};
 
-  /// Fixed settings that wait for a restart.
-  final Set<String> _waiting = {};
   final Set<String> _busy = {};
 
   /// Fixed settings whose read-back still fails the rule.
@@ -209,12 +205,6 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
 
   String _minutes(int minutes) => minutes == 0 ? strings.ctlAdvertOff : strings.glEveryMinutes(minutes);
 
-  /// Settings the site mends over USB only (meshWritable in its report.js leaves them out): the card,
-  /// which reaches the repeater over the mesh, offers no Fix and says so.
-  static const Set<String> _usbOnly = {'advert_interval'};
-
-  static bool _mends(Finding finding) => finding.fix.isNotEmpty && !_usbOnly.contains(finding.setting);
-
   String _radioWords(RadioParameters radio) => radio == europeNarrow ? strings.advPresetEuNarrow : '$radio';
 
   String _value(String setting, RepeaterSettings s) => switch (setting) {
@@ -270,6 +260,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     'name' => s.copyWith(name: finding.fix.single.substring('set name '.length)),
     'tx_power' => s.copyWith(txPower: int.parse(finding.expected)),
     'flood_advert_interval' => s.copyWith(floodAdvertInterval: int.parse(finding.expected)),
+    'advert_interval' => s.copyWith(advertInterval: int.parse(finding.expected)),
     'loop_detect' => s.copyWith(loopDetect: finding.expected),
     'rx_gain' => s.copyWith(rxGain: finding.expected),
     _ => s,
@@ -284,6 +275,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     'name': 'get name',
     'tx_power': 'get tx',
     'flood_advert_interval': 'get flood.advert.interval',
+    'advert_interval': 'get advert.interval',
     'loop_detect': 'get loop.detect',
     'rx_gain': 'get radio.rxgain',
   };
@@ -309,6 +301,8 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
         return s.copyWith(txPower: number);
       case 'flood_advert_interval' when number != null:
         return s.copyWith(floodAdvertInterval: number);
+      case 'advert_interval' when number != null:
+        return s.copyWith(advertInterval: number);
       case 'loop_detect' when loopModeIn(reply) != null:
         return s.copyWith(loopDetect: loopModeIn(reply));
       case 'rx_gain' when rxGainIn(reply) != null:
@@ -316,6 +310,8 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     }
     return null;
   }
+
+  static bool _gainOff(Finding finding) => finding.fix.contains('set radio.rxgain off');
 
   /// Shows every line [findings] will send, grouped per setting; true when the owner says send.
   Future<bool> _confirm(List<Finding> findings) async {
@@ -339,7 +335,10 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
                   for (final line in finding.fix)
                     Text(line, style: StafettType.body.copyWith(color: colors.ink, fontFamily: StafettType.mono)),
                 ],
-                if (findings.any((f) => f.restart)) ...[const SizedBox(height: Space.s), Text(strings.glFixRestart)],
+                if (findings.any(_gainOff)) ...[
+                  const SizedBox(height: Space.s),
+                  Text(strings.glFixGainOff, key: const Key('gl-gain-off'), style: StafettType.bodyBold.copyWith(color: colors.warning)),
+                ],
                 if (!one) ...[const SizedBox(height: Space.s), Text(strings.glFixAllAdvice)],
               ],
             ),
@@ -359,7 +358,11 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
   }
 
   /// Every fault with a fix, in one confirmation. Advice stays the owner's, one Fix at a time.
-  Future<void> _fixAll(List<Finding> faults) async {
+  /// The TX power goes last, as on the site: it can cost the contact with the repeater. So can receive
+  /// gain off, which [check] already lists after every other fix.
+  Future<void> _fixAll(List<Finding> found) async {
+    bool power(Finding f) => f.setting == 'tx_power';
+    final faults = [...found.where((f) => !power(f)), ...found.where(power)];
     if (await _confirm(faults)) await _send(faults);
   }
 
@@ -409,7 +412,6 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
         } else {
           _notFixed.remove(finding.setting);
           _changed[finding.setting] = widget.now();
-          if (finding.restart) _waiting.add(finding.setting);
         }
       }
       if (stopped != null) {
@@ -424,35 +426,6 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     return r.startsWith('err') || r.startsWith('(err') || r.startsWith('error') || r.startsWith('unknown');
   }
 
-  Future<void> _restart() async {
-    setState(() => _busy.add('restart'));
-    final reply = await _ask('reboot');
-    if (!mounted) return;
-    setState(() {
-      _busy.remove('restart');
-      if (reply == null || _refused(reply)) {
-        _problem = reply == null ? (widget.app.remote.outOfReach ? strings.remoteOutOfReach : strings.ctlNoAnswer) : strings.ctlRefused(reply.trim());
-      } else {
-        _waiting.clear();
-      }
-    });
-    if (reply == null || _refused(reply)) return;
-    final send = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        key: const Key('gl-advert-confirm'),
-        title: Text(strings.glRestarted),
-        content: Text(strings.glAdvertWhy),
-        actions: [
-          TextButton(key: const Key('gl-not-now'), onPressed: () => Navigator.of(context).pop(false), child: Text(strings.glNotNow)),
-          FilledButton(key: const Key('gl-advert'), onPressed: () => Navigator.of(context).pop(true), child: Text(strings.glAdvertSend)),
-        ],
-      ),
-    );
-    // Leaving the question without an answer sends nothing.
-    if (send == true && mounted) await _ask('advert');
-  }
-
   @override
   Widget build(BuildContext context) {
     final rules = _rules;
@@ -463,7 +436,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     final findings = check(rules, settings);
     final faults = findings.where((f) => f.weight == Weight.fault).length;
     final advice = findings.where((f) => f.weight == Weight.advice).length;
-    final fixable = [for (final f in findings) if (f.weight == Weight.fault && _mends(f)) f];
+    final fixable = [for (final f in findings) if (f.weight == Weight.fault && f.fix.isNotEmpty) f];
     final use24 = MediaQuery.alwaysUse24HourFormatOf(context);
     return Column(
       key: const Key('guidelines'),
@@ -493,32 +466,6 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
         Text(strings.glFrom(DateFormat('d MMM y', 'en').format(rules.generated.toLocal())), style: muted),
         for (final finding in findings) _row(finding, settings, rules, use24),
         if (_problem != null) Text(_problem!, key: const Key('gl-problem'), style: StafettType.metaBold.copyWith(color: colors.warning)),
-        if (_waiting.isNotEmpty)
-          Container(
-            key: const Key('gl-restart-bar'),
-            margin: const EdgeInsets.only(top: Space.m),
-            padding: const EdgeInsets.all(Space.m),
-            decoration: BoxDecoration(color: colors.surface, borderRadius: BorderRadius.circular(Shape.bubble)),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(strings.glRestartNeeded, style: StafettType.bodyBold.copyWith(color: colors.ink)),
-                      Text(strings.glRestartWhy(_waiting.length), style: muted),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: Space.s),
-                FilledButton(
-                  key: const Key('gl-restart'),
-                  onPressed: _busy.contains('restart') ? null : _restart,
-                  child: Text(strings.ctlRestart),
-                ),
-              ],
-            ),
-          ),
       ],
     );
   }
@@ -530,7 +477,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     final mark = weight == null
         ? [
             if (changed != null) strings.glChangedAt(strings.clock(changed, use24Hour: use24)),
-            _waiting.contains(finding.setting) ? strings.glAfterRestart : strings.glFollows,
+            strings.glFollows,
           ].join(' ')
         : (weight == Weight.fault ? strings.glFault : strings.glAdvice)(_national(finding, rules));
     final markColour = switch (weight) {
@@ -580,7 +527,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
                     style: (weight == null ? StafettType.meta : StafettType.metaBold).copyWith(color: markColour),
                   ),
                 ),
-                if (weight != null && _mends(finding))
+                if (weight != null && finding.fix.isNotEmpty)
                   TextButton(
                     key: Key('gl-${finding.setting}-fix'),
                     onPressed: _busy.contains(finding.setting) ? null : () => _fix(finding),
@@ -595,7 +542,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
               key: Key('gl-${finding.setting}-notfixed'),
               style: StafettType.metaBold.copyWith(color: colors.warning),
             ),
-          if (weight != null && !_mends(finding))
+          if (weight != null && finding.fix.isEmpty)
             Text(
               switch (finding.setting) {
                 'home_region' => strings.glHomeByHand,
@@ -604,7 +551,6 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
                 'remote_control' => strings.glRemoteNoKey,
                 'mqtt_slots' => strings.glMqttOutside(finding.extra.join(', ')),
                 'owner_info' => strings.glOwnerByHand,
-                'advert_interval' => strings.glUsbOnly,
                 _ => strings.glRadioUsb,
               },
               key: Key('gl-${finding.setting}-note'),

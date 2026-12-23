@@ -340,6 +340,7 @@ class RepeaterSettings {
     String? name,
     int? txPower,
     int? floodAdvertInterval,
+    int? advertInterval,
     String? loopDetect,
     String? rxGain,
   }) =>
@@ -357,7 +358,7 @@ class RepeaterSettings {
         txPower: txPower ?? this.txPower,
         board: board,
         floodAdvertInterval: floodAdvertInterval ?? this.floodAdvertInterval,
-        advertInterval: advertInterval,
+        advertInterval: advertInterval ?? this.advertInterval,
         loopDetect: loopDetect ?? this.loopDetect,
         rxGain: rxGain ?? this.rxGain,
         mqttSlots: mqttSlots,
@@ -544,7 +545,6 @@ List<Finding> _national(Guidelines rules, RepeaterSettings settings) => [
       'path_hash_mode',
       weight: mode == rules.pathHashMode ? null : (rules._weight('path_hash_mode', '$mode') ?? rules._weight('path_hash_mode', 'differs')),
       fix: ['set path.hash.mode ${rules.pathHashMode}'],
-      restart: true,
     ),
   if (settings.hasDefaultRegion)
     Finding(

@@ -58,6 +58,26 @@ final Map<String, Object?> countyRuleSet = {
   },
 };
 
+/// The guidelines with the four settings mended over the mesh since F22 T-24, the TX power beside them.
+final Map<String, Object?> fourRules = {
+  ...ruleSet,
+  'national': {
+    ...(ruleSet['national']! as Map),
+    'advert_interval': 0,
+    'loop_detect': 'moderate',
+    'rx_gain': 'on',
+    'rx_gain_off_boards': ['Station G2'],
+    'tx_power_max': 22,
+  },
+  'checks': {
+    ...(ruleSet['checks']! as Map),
+    'advert_interval': {'differs': 'fault'},
+    'loop_detect': {'differs': 'fault'},
+    'rx_gain': {'differs': 'fault'},
+    'tx_power': {'above': 'fault'},
+  },
+};
+
 /// A web reader with one file, and a count of what was asked of it.
 class FakeWeb implements UpdateWeb {
   FakeWeb(this.files);
@@ -157,7 +177,7 @@ void main() {
       expect(weight(2), isNull);
     });
 
-    test('fixes: the exact lines, restart for the route mark size only, none for the radio', () {
+    test('fixes: the exact lines, none for the radio, and none needs a restart', () {
       final found = check(
         rules,
         const RepeaterSettings(
@@ -170,11 +190,10 @@ void main() {
       expect(found.map((f) => f.setting), ['path_hash_mode', 'default_region', 'flood_max_unscoped', 'radio']);
       expect(found.map((f) => f.weight), [Weight.fault, Weight.advice, Weight.advice, Weight.fault]);
       expect(found[0].fix, ['set path.hash.mode 2']);
-      expect(found[0].restart, isTrue);
       expect(found[1].fix, ['region default se', 'region save']);
       expect(found[2].fix, ['set flood.max.unscoped 16']);
       expect(found[3].fix, isEmpty);
-      expect(found.where((f) => f.restart).length, 1);
+      expect(found.where((f) => f.restart), isEmpty, reason: 'the firmware reads the route mark size at every send');
     });
 
     group('what needs the county', () {
@@ -297,42 +316,6 @@ void main() {
     // The fix, then one read-back of the setting it changed, with the request that first read it.
     expect(card.far.lines.sublist(sent), ['region default se', 'region save', 'region default']);
     expect(text(tester, 'gl-default_region-mark'), 'Changed at 12:00. Follows the national guidelines');
-    expect(find.byKey(const Key('gl-restart-bar')), findsNothing, reason: 'the default region needs no restart');
-  });
-
-  testWidgets('a fix that needs a restart: the bar, Restart, then one advert only when asked', (tester) async {
-    final card = await openChecked(tester);
-    await tapVisible(tester, find.byKey(const Key('gl-path_hash_mode-fix')));
-    expect(find.text('set path.hash.mode 2'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('gl-send-it')));
-    await changed(tester);
-    await changed(tester); // the read-back
-    expect(card.far.lines.reversed.take(2), ['get path.hash.mode', 'set path.hash.mode 2']);
-    expect(text(tester, 'gl-path_hash_mode-mark'), 'Changed at 12:00. Works after a restart');
-    expect(find.byKey(const Key('gl-restart-bar')), findsOneWidget);
-    await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/repeater_guidelines_restart_light.png'));
-    await tapVisible(tester, find.byKey(const Key('gl-restart')));
-    expect(card.far.lines.last, 'reboot');
-    expect(find.byKey(const Key('gl-advert-confirm')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('gl-not-now')));
-    await changed(tester);
-    expect(card.far.lines.last, 'reboot', reason: 'Not now sends nothing');
-    expect(find.byKey(const Key('gl-restart-bar')), findsNothing);
-    expect(text(tester, 'gl-path_hash_mode-mark'), 'Changed at 12:00. Follows the national guidelines');
-  });
-
-  testWidgets('after the restart the advert goes out only on Send one advert', (tester) async {
-    final card = await openChecked(tester);
-    await tapVisible(tester, find.byKey(const Key('gl-path_hash_mode-fix')));
-    await tester.tap(find.byKey(const Key('gl-send-it')));
-    await changed(tester);
-    await changed(tester); // the read-back
-    await tapVisible(tester, find.byKey(const Key('gl-restart')));
-    expect(find.text('Restarted. Tell the whole mesh now?'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('gl-advert')));
-    await changed(tester);
-    expect(card.far.lines.last, 'advert');
-    expect(card.far.lines.where((l) => l == 'advert').length, 1);
   });
 
   for (final (what, ver) in [
@@ -458,12 +441,12 @@ void main() {
       'checks': {...(ruleSet['checks']! as Map), 'advert_interval': {'differs': 'advice'}},
     };
 
-    testWidgets('every 2 minutes: advice, no Fix over the mesh, and why', (tester) async {
+    testWidgets('every 2 minutes: advice, with a Fix', (tester) async {
       await openChecked(tester, rules: rules, until: 'get advert.interval', answers: {'get advert.interval': '> 2'});
       expect(text(tester, 'gl-advert_interval-mark'), 'Advice. National: Off');
       expect(find.text('Every 2 min'), findsOneWidget);
-      expect(find.byKey(const Key('gl-advert_interval-fix')), findsNothing, reason: 'the site mends it over USB only');
-      expect(text(tester, 'gl-advert_interval-note'), startsWith('Change it over USB'));
+      expect(find.byKey(const Key('gl-advert_interval-fix')), findsOneWidget);
+      expect(find.byKey(const Key('gl-advert_interval-note')), findsNothing);
     });
 
     testWidgets('off follows', (tester) async {
@@ -593,7 +576,7 @@ void main() {
       await tester.tap(find.byKey(const Key('gl-send-it')));
       await settle(tester, card, sent + 4);
       expect(card.far.lines.sublist(sent), ['set path.hash.mode 2', 'set flood.max.unscoped 16', 'get path.hash.mode', 'get flood.max.unscoped']);
-      expect(text(tester, 'gl-path_hash_mode-mark'), 'Changed at 12:00. Works after a restart');
+      expect(text(tester, 'gl-path_hash_mode-mark'), 'Changed at 12:00. Follows the national guidelines');
       expect(text(tester, 'gl-flood_max_unscoped-mark'), 'Changed at 12:00. Follows the national guidelines');
       expect(text(tester, 'gl-default_region-mark'), 'Advice. National: se');
       expect(find.byKey(const Key('gl-fix-all')), findsNothing);
@@ -607,7 +590,7 @@ void main() {
       await settle(tester, card, sent + 3);
       expect(card.far.lines.sublist(sent), ['set path.hash.mode 2', 'set flood.max.unscoped 16', 'get path.hash.mode']);
       expect(text(tester, 'gl-problem'), 'Stopped at a message with no region. The repeater said: Error: not now');
-      expect(text(tester, 'gl-path_hash_mode-mark'), 'Changed at 12:00. Works after a restart');
+      expect(text(tester, 'gl-path_hash_mode-mark'), 'Changed at 12:00. Follows the national guidelines');
       expect(text(tester, 'gl-flood_max_unscoped-mark'), 'Fault. National: 16 hops');
     });
 
@@ -621,6 +604,100 @@ void main() {
       expect(text(tester, 'gl-flood_max_unscoped-mark'), 'Advice. National: 16 hops');
       expect(text(tester, 'gl-flood_max_unscoped-notfixed'), startsWith('Not fixed: the repeater still reports 64.'));
       expect(find.byKey(const Key('gl-flood_max_unscoped-fix')), findsOneWidget);
+    });
+  });
+
+  group('the four settings mended over the mesh (F22 T-24)', () {
+    // Setting, its request, the value off the guidelines, the line that mends it, the value after, how the old one reads.
+    const four = [
+      ('path_hash_mode', 'get path.hash.mode', '0', 'set path.hash.mode 2', '2', '1 byte'),
+      ('loop_detect', 'get loop.detect', 'off', 'set loop.detect moderate', 'moderate', 'off'),
+      ('rx_gain', 'get radio.rxgain', 'off', 'set radio.rxgain on', 'on', 'off'),
+      ('advert_interval', 'get advert.interval', '120', 'set advert.interval 0', '0', 'Every 120 min'),
+    ];
+
+    Future<void> send(WidgetTester tester, CardRig card, int lines) async {
+      await tester.tap(find.byKey(const Key('gl-send-it')));
+      for (var round = 0; round < 40 && card.far.lines.length < lines; round++) {
+        await changed(tester);
+      }
+      await changed(tester);
+    }
+
+    for (final (setting, get, off, set, good, shown) in four) {
+      testWidgets('$setting: sent, read back, follows, with nothing about a restart', (tester) async {
+        final answers = {get: '> $off', set: 'OK'};
+        final card = await openChecked(tester, rules: fourRules, until: 'get radio.rxgain', answers: answers);
+        final sent = card.far.lines.length;
+        await tapVisible(tester, find.byKey(Key('gl-$setting-fix')));
+        expect(find.text(set), findsOneWidget);
+        expect(find.textContaining('restart'), findsNothing);
+        expect(find.byKey(const Key('gl-gain-off')), findsNothing, reason: 'only receive gain off has the warning');
+        answers[get] = '> $good';
+        await send(tester, card, sent + 2);
+        expect(card.far.lines.sublist(sent), [set, get]);
+        expect(text(tester, 'gl-$setting-mark'), 'Changed at 12:00. Follows the national guidelines');
+        expect(find.byKey(Key('gl-$setting-notfixed')), findsNothing);
+      });
+
+      testWidgets('$setting: taken but read back as before is not fixed, Fix stays', (tester) async {
+        final card = await openChecked(tester, rules: fourRules, until: 'get radio.rxgain', answers: {get: '> $off', set: 'OK'});
+        final sent = card.far.lines.length;
+        await tapVisible(tester, find.byKey(Key('gl-$setting-fix')));
+        await send(tester, card, sent + 2);
+        expect(card.far.lines.sublist(sent), [set, get]);
+        expect(text(tester, 'gl-$setting-mark'), startsWith('Fault.'));
+        expect(text(tester, 'gl-$setting-notfixed'), startsWith('Not fixed: the repeater still reports $shown.'));
+        expect(find.byKey(Key('gl-$setting-fix')), findsOneWidget);
+      });
+    }
+
+    testWidgets('an advert interval taken, with no value in the read-back, shows what was set', (tester) async {
+      final answers = {'get advert.interval': '> 120', 'set advert.interval 0': 'OK'};
+      final card = await openChecked(tester, rules: fourRules, until: 'get radio.rxgain', answers: answers);
+      final sent = card.far.lines.length;
+      await tapVisible(tester, find.byKey(const Key('gl-advert_interval-fix')));
+      answers['get advert.interval'] = '> ';
+      await send(tester, card, sent + 2);
+      expect(text(tester, 'gl-advert_interval-mark'), 'Changed at 12:00. Follows the national guidelines');
+    });
+
+    testWidgets('receive gain off: the question warns, Cancel sends nothing, Send it sends it', (tester) async {
+      final answers = {'get radio.rxgain': '> on', 'board': 'Station G2', 'set radio.rxgain off': 'OK'};
+      final card = await openChecked(tester, rules: fourRules, until: 'board', answers: answers);
+      final sent = card.far.lines.length;
+      await tapVisible(tester, find.byKey(const Key('gl-rx_gain-fix')));
+      expect(text(tester, 'gl-gain-off'), 'With receive gain off the repeater may hear less, and you may lose contact with it over the mesh.');
+      await tester.tap(find.text('Cancel'));
+      await changed(tester);
+      expect(card.far.lines.length, sent);
+      await tapVisible(tester, find.byKey(const Key('gl-rx_gain-fix')));
+      answers['get radio.rxgain'] = '> off';
+      await send(tester, card, sent + 2);
+      expect(card.far.lines.sublist(sent), ['set radio.rxgain off', 'get radio.rxgain']);
+      expect(text(tester, 'gl-rx_gain-mark'), 'Changed at 12:00. Follows the national guidelines');
+    });
+
+    testWidgets('Fix all: the warning too, and receive gain off goes after the others, just before the TX power', (tester) async {
+      final card = await openChecked(tester, rules: fourRules, until: 'board', answers: {
+        'get radio.rxgain': '> on',
+        'board': 'Station G2',
+        'get tx': '> 30',
+        'get loop.detect': '> off',
+        'get advert.interval': '> 120',
+        for (final line in ['set tx 22', 'set loop.detect moderate', 'set advert.interval 0', 'set radio.rxgain off']) line: 'OK',
+      });
+      final sent = card.far.lines.length;
+      await tapVisible(tester, find.byKey(const Key('gl-fix-all')));
+      expect(find.byKey(const Key('gl-gain-off')), findsOneWidget);
+      await send(tester, card, sent + 10);
+      expect(card.far.lines.sublist(sent, sent + 5), [
+        'set path.hash.mode 2',
+        'set advert.interval 0',
+        'set loop.detect moderate',
+        'set radio.rxgain off',
+        'set tx 22',
+      ]);
     });
   });
 
@@ -677,17 +754,12 @@ void main() {
   });
 
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {
-    testWidgets('how the question after the restart looks, ${mode.name} (mockup 19)', (tester) async {
-      await openChecked(tester, mode: mode);
-      await tapVisible(tester, find.byKey(const Key('gl-path_hash_mode-fix')));
-      await tester.tap(find.byKey(const Key('gl-send-it')));
-      await changed(tester);
-      await changed(tester); // the read-back
-      await tapVisible(tester, find.byKey(const Key('gl-restart')));
-      expect(find.byKey(const Key('gl-advert-confirm')), findsOneWidget);
+    testWidgets('how the question before receive gain off looks, ${mode.name}', (tester) async {
+      await openChecked(tester, mode: mode, rules: fourRules, until: 'board', answers: {'get radio.rxgain': '> on', 'board': 'Station G2'});
+      await tapVisible(tester, find.byKey(const Key('gl-rx_gain-fix')));
       // The dialog's way in, to its end.
       await tester.pump(const Duration(seconds: 1));
-      await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/repeater_advert_confirm_${mode.name}.png'));
+      await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/repeater_gain_off_${mode.name}.png'));
     });
   }
 

@@ -1792,7 +1792,6 @@
       }
     }
   },
-  "glAfterRestart": "Works after a restart",
   "glNone": "none",
   "glNotSet": "not set",
   "glHops": "{hops} hops",
@@ -1812,7 +1811,6 @@
     }
   },
   "glRadioUsb": "Change it by hand: the phone reaches it on the phone's own radio.",
-  "glUsbOnly": "Change it over USB: Stafett offers no Fix for it over the mesh.",
   "glEveryMinutes": "Every {minutes} min",
   "@glEveryMinutes": {
     "placeholders": {
@@ -1837,21 +1835,8 @@
       }
     }
   },
-  "glFixRestart": "Takes effect after a restart.",
+  "glFixGainOff": "With receive gain off the repeater may hear less, and you may lose contact with it over the mesh.",
   "glSendIt": "Send it",
-  "glRestartNeeded": "Restart needed.",
-  "glRestartWhy": "{count, plural, =1{1 change works} other{{count} changes work}} only after the repeater restarts. It is off for about 10 seconds.",
-  "@glRestartWhy": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "glRestarted": "Restarted. Tell the whole mesh now?",
-  "glAdvertWhy": "One advert reaches the whole mesh: every repeater passes it on, so it costs everyone airtime. Without it, others learn the new settings at its next advert.",
-  "glAdvertSend": "Send one advert to the whole mesh",
-  "glNotNow": "Not now",
   "glDefaultRegion": "Default region",
   "glMapCode": "Map code",
   "glCountyRegion": "your county's region",
