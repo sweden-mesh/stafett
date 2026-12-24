@@ -69,7 +69,10 @@ List<Part> partsOf(String arb) {
 }
 
 /// What the phone itself calls things, and the product's own name: not this app's words to change.
+/// One sentence gives MeshCore's word for what the button does, for a person who looks for it under
+/// that name (a beta tester found it once and never again, NEWCOMER-APP-73).
 String withoutThePhonesWords(String sentence) => sentence
+    .replaceAll('MeshCore calls this an advert.', '')
     .replaceAll('MeshCore', '')
     .replaceAll('nearby devices', '')
     .replaceAll('Nearby devices', '')

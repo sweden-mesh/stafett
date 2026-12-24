@@ -653,6 +653,71 @@ void main() {
       expect(await rig.store.loadKeptRadio(), kept);
     });
 
+    group('"Tell people nearby I am here" on the top page', () {
+      const cmdSelfAdvert = 7;
+      final button = find.widgetWithText(OutlinedButton, 'Tell people nearby I am here');
+
+      testWidgets('it stands there with a radio connected, says what MeshCore calls it, and sends nothing before a tap', (tester) async {
+        final rig = await openRig(tester, kept: kept, advert: true);
+        await openMyRadio(tester, rig);
+        expect(button, findsOneWidget);
+        expect(words(tester, 'tell-nearby-what'), contains('MeshCore calls this an advert'));
+        expect(tester.getTopLeft(button).dy, lessThan(tester.getTopLeft(find.byKey(const Key('settings-radio'))).dy));
+        expect(rig.count(cmdSelfAdvert), 0);
+      });
+
+      testWidgets('a tap sends one with no hop and says so; a second within ten minutes sends nothing and says that', (tester) async {
+        final rig = await openRig(tester, kept: kept, advert: true);
+        await openMyRadio(tester, rig);
+        await tapKey(tester, 'tell-nearby');
+        expect(rig.sent.where((f) => f[0] == cmdSelfAdvert), [
+          [cmdSelfAdvert, 0],
+        ]);
+        expect(words(tester, 'told'), startsWith('Done. Your radio has said your name'));
+        expect(find.byKey(const Key('tell-nearby-what')), findsNothing, reason: 'the outcome takes its place');
+        await tapKey(tester, 'tell-nearby');
+        expect(rig.count(cmdSelfAdvert), 1);
+        expect(words(tester, 'told'), 'Your radio did that less than 10 minutes ago. Try again a little later.');
+      });
+
+      testWidgets('a radio that refuses: the fault in the warning colour, and the next tap may try at once', (tester) async {
+        late SetupRadio radio;
+        final rig = await openRig(tester, kept: kept, advert: true, setUp: (r) => radio = r..refuseAdvert = true);
+        await openMyRadio(tester, rig);
+        await tapKey(tester, 'tell-nearby');
+        expect(words(tester, 'told'), 'The radio did not answer. Check that it is connected, then try again.');
+        expect(tester.widget<Text>(find.descendant(of: find.byKey(const Key('told')), matching: find.byType(Text))).style!.color, StafettColors.light.warning);
+        radio.refuseAdvert = false;
+        await tapKey(tester, 'tell-nearby');
+        expect(words(tester, 'told'), startsWith('Done.'));
+      });
+
+      testWidgets('not offered when the build does not allow it, or while the radio is disconnected', (tester) async {
+        final off = await openRig(tester, kept: kept);
+        await openMyRadio(tester, off);
+        expect(button, findsNothing);
+        await tester.pumpWidget(const SizedBox());
+        final rig = await openRig(tester, kept: kept, advert: true);
+        await openMyRadio(tester, rig);
+        expect(button, findsOneWidget);
+        await openRadio(tester);
+        await tapKey(tester, 'disconnect');
+        await back(tester);
+        expect(button, findsNothing);
+      });
+
+      testWidgets('at the largest text it is whole and inside the screen', (tester) async {
+        final rig = await openRig(tester, kept: kept, advert: true);
+        await openMyRadio(tester, rig, textScale: 2);
+        expect(tester.takeException(), isNull);
+        for (final key in ['tell-nearby', 'tell-nearby-what']) {
+          final box = tester.getRect(find.byKey(Key(key)));
+          expect(box.left, greaterThanOrEqualTo(0), reason: key);
+          expect(box.right, lessThanOrEqualTo(390), reason: key);
+        }
+      });
+    });
+
     testWidgets('"Forget this radio" disconnects, forgets it and opens the pairing in place of Settings and its page', (tester) async {
       final rig = await openRig(tester, kept: kept);
       await rig.store.markStepsShown();

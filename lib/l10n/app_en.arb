@@ -192,6 +192,7 @@
   "peopleHow": "People show up here once your radio has heard theirs. That can take a while.",
   "@@x-part-tell-nearby": "New chat: the radio says its name to the radios in direct reach, at a tap.",
   "tellNearby": "Tell people nearby I am here",
+  "tellNearbyWhat": "Your radio says its name once, so that people close by can find you. MeshCore calls this an advert.",
   "tellNearbyDone": "Done. Your radio has said your name to the radios close by. Ask your friend to do the same, so that your radio hears theirs.",
   "tellNearbyTooSoon": "Your radio did that less than 10 minutes ago. Try again a little later.",
   "nobodyByThatName": "No person or group by that name.",

@@ -11,6 +11,7 @@ import '../../app/version.dart';
 import '../../background/link_service.dart';
 import '../../firstrun/factory_name.dart';
 import '../../firstrun/kept_radio.dart';
+import '../../firstrun/nearby_hello.dart';
 import '../../firstrun/phone_permissions.dart';
 import '../../link/chosen_link.dart';
 import '../../link/link.dart';
@@ -34,6 +35,7 @@ import '../widgets/swipe_back.dart';
 import '../widgets/update_offer.dart';
 import 'about_screen.dart';
 import 'companion_check.dart';
+import 'new_chat_screen.dart' show helloWords;
 
 part 'my_radio_lou.dart';
 
@@ -99,6 +101,7 @@ class MyRadioScreen extends StatefulWidget {
     this.onConnect,
     this.outside,
     this.updates,
+    this.hello,
     this.toUpdate = false,
   });
 
@@ -133,6 +136,9 @@ class MyRadioScreen extends StatefulWidget {
   /// A newer beta, looked for every time this screen opens and offered under the version line. Null
   /// where there is none.
   final Updates? updates;
+
+  /// "Tell people nearby I am here", offered while the radio is connected. Null where there is none.
+  final NearbyHello? hello;
 
   /// Opened from the toast of a newer beta: the list goes down to the update, the last part.
   final bool toUpdate;
@@ -474,6 +480,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
         ),
         ...area,
         ..._connectParts(status),
+        if (status.isStarted && (widget.hello?.enabled ?? false)) ..._tellParts(colors),
         const SizedBox(height: Space.m),
         SettingsRow(
           key: const Key('settings-radio'),
@@ -521,6 +528,41 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
         if (widget.updates != null) UpdateOfferView(updates: widget.updates!),
       ],
     );
+  }
+
+  /// "Tell people nearby I am here": the radio says its name once. It stands here at all times, for
+  /// the places in the lists come and go with what is in them. It is a transmission: it follows a
+  /// tap only, and [NearbyHello] refuses a second within ten minutes.
+  List<Widget> _tellParts(StafettColors colors) {
+    final muted = StafettType.meta.copyWith(color: colors.inkMuted);
+    final told = _told;
+    return [
+      _Button(strings.tellNearby, key: const Key('tell-nearby'), onTap: _telling ? null : _tell),
+      if (told == null)
+        _Words(strings.tellNearbyWhat, key: const Key('tell-nearby-what'), style: muted)
+      else
+        Semantics(
+          liveRegion: true,
+          child: _Words(
+            helloWords(told),
+            key: const Key('told'),
+            style: told == HelloOutcome.failed ? StafettType.metaBold.copyWith(color: colors.warning) : muted,
+          ),
+        ),
+    ];
+  }
+
+  HelloOutcome? _told;
+  bool _telling = false;
+
+  Future<void> _tell() async {
+    setState(() => _telling = true);
+    final told = await widget.hello!.send(_app);
+    if (!mounted) return;
+    setState(() {
+      _telling = false;
+      _told = told;
+    });
   }
 
   /// "Connect" for a radio the person disconnected, "Search for radios" for one that is away.

@@ -1,0 +1,57 @@
+lib/src/ui/screens/my_radio_screen.dart
+----
+if (status.isStarted && (widget.hello?.enabled ?? false)) ..._tellParts(colors),
+----
+if (status.isStarted) ..._tellParts(colors),
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+if (status.isStarted && (widget.hello?.enabled ?? false)) ..._tellParts(colors),
+----
+if (widget.hello?.enabled ?? false) ..._tellParts(colors),
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+_told = told;
+----
+_told = null;
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+      _telling = false;
+      _told
+----
+      _told
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+told == HelloOutcome.failed ? StafettType.metaBold.copyWith(color: colors.warning) : muted
+----
+muted
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/stafett_shell.dart
+----
+          hello: _hello,
+          toUpdate
+----
+          toUpdate
+----
+test/ui/my_radio_test.dart
+====
+lib/src/firstrun/nearby_hello.dart
+----
+buildSendSelfAdvertFrame(flood: false)
+----
+buildSendSelfAdvertFrame(flood: true)
+----
+test/ui/my_radio_test.dart

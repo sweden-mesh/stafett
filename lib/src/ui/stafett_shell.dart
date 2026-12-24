@@ -208,6 +208,7 @@ class _StafettShellState extends State<StafettShell> {
           onConnect: _connect,
           outside: widget.outside,
           updates: widget.updates,
+          hello: _hello,
           toUpdate: toUpdate,
         ),
       ),
