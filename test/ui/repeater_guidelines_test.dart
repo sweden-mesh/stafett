@@ -308,6 +308,7 @@ void main() {
   testWidgets('Fix shows the lines first; Cancel sends nothing, Send it sends them', (tester) async {
     final card = await openChecked(tester);
     final sent = card.far.lines.length;
+    expect(tester.widget(find.byKey(const Key('gl-default_region-fix'))), isA<OutlinedButton>(), reason: 'the same button as in the radio check');
     await tapVisible(tester, find.byKey(const Key('gl-default_region-fix')));
     expect(find.byKey(const Key('gl-fix-preview')), findsOneWidget);
     expect(find.text('region default se'), findsOneWidget);

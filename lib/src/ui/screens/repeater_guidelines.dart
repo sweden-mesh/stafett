@@ -538,7 +538,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
                   ),
                 ),
                 if (weight != null && finding.fix.isNotEmpty)
-                  TextButton(
+                  OutlinedButton(
                     key: Key('gl-${finding.setting}-fix'),
                     onPressed: _busy.contains(finding.setting) ? null : () => _fix(finding),
                     child: Text(strings.glFix),
