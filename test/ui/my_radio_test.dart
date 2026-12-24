@@ -1228,6 +1228,33 @@ void main() {
     });
   });
 
+  test('the model loses a last screen type, and nothing else', () {
+    for (final (said, shown) in [
+      ('Heltec V4 R8 OLED', 'Heltec V4 R8'),
+      ('Heltec V4.3 TFT', 'Heltec V4.3'),
+      ('Heltec V3', 'Heltec V3'),
+      // Only as a word of its own, last, in the firmware's own capitals, and never the whole name.
+      ('OLED Board 2', 'OLED Board 2'),
+      ('Board OLED 2', 'Board OLED 2'),
+      ('XOLED', 'XOLED'),
+      ('Heltec V4 TFT OLED', 'Heltec V4 TFT'),
+      ('Radio oled', 'Radio oled'),
+      ('OLED', 'OLED'),
+      ('', ''),
+    ]) {
+      expect(modelWithoutScreen(said), shown, reason: said);
+    }
+  });
+
+  testWidgets('a radio that says OLED: not in "Connected to", whole under "About this radio"', (tester) async {
+    final rig = await openRig(tester, kept: kept, setUp: (radio) => radio.model = 'Heltec V4 R8 OLED');
+    await openMyRadio(tester, rig);
+    expect(words(tester, 'link'), 'Connected to Heltec V4 R8.');
+    await openRadio(tester);
+    expect(words(tester, 'link'), 'Connected to Heltec V4 R8.');
+    expect(words(tester, 'about-model'), 'Heltec V4 R8 OLED');
+  });
+
   group('the radio\'s battery', () {
     testWidgets('is on the card in words, and in volts under "About this radio"', (tester) async {
       final rig = await openRig(tester, kept: kept);

@@ -119,6 +119,9 @@ class SetupRadio {
   bool refuseScope = false;
   bool refuseAdvert = false;
 
+  /// The board's name in device info.
+  String model = 'Heltec V3';
+
   /// What it says to the battery question, in millivolts. Null: it refuses the question.
   int? battery = 3920;
 
@@ -151,7 +154,8 @@ class SetupRadio {
         return [
           rest.answer(f).single.toList()
             ..[1] = versionCode
-            ..[80] = clientRepeat ? 1 : 0,
+            ..[80] = clientRepeat ? 1 : 0
+            ..setRange(20, 60, padded(model, 40)),
         ];
       case cmdSetName:
         if (refuseName) return [refused];

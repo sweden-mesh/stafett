@@ -58,6 +58,10 @@ String keyInGroups(List<int> key) {
 /// A public key as it is copied: lower-case hex, unbroken.
 String keyHex(List<int> key) => key.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 
+/// The model without the screen type the firmware ends it with ("Heltec V4 R8 OLED"): that says which
+/// firmware file runs, not whether a screen is fitted. "About this radio" keeps the whole name.
+String modelWithoutScreen(String model) => model.replaceFirst(RegExp(r' (OLED|TFT)$'), '');
+
 /// "Settings": the app's settings in categories (NEWCOMER-APP-60), as chat apps lay theirs out. At
 /// the top a card with a round picture, the name, whether the radio is connected, its battery and how many
 /// relays nearby pass messages on; under it a radio set for another area, only when it is, and
@@ -440,7 +444,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
   /// The link's state, with the radio's model when it is connected and says it.
   StatusWords _linkState(AppStatus status) {
     final model = _app.session.deviceInfo?.model;
-    if (status.link == LinkState.connected && status.isStarted && model != null) return StatusWords(strings.connectedTo(model));
+    if (status.link == LinkState.connected && status.isStarted && model != null) return StatusWords(strings.connectedTo(modelWithoutScreen(model)));
     return linkWords(status);
   }
 
