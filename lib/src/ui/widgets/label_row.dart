@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
-/// Whether the phone's text is set so large (over 1.6 times) that a label and its value no longer
-/// fit beside each other: the value then goes under the label, instead of either breaking in a word.
-bool labelsStacked(BuildContext context) => MediaQuery.textScalerOf(context).scale(10) > 16;
+/// Whether a label and its value no longer fit beside each other, the phone's text being too large for
+/// its width: the value then goes under the label, instead of either breaking in a word. That is over
+/// 1.57 times the usual text on a 390 wide phone, 1.45 on 360 and 1.29 on 320.
+bool labelsStacked(BuildContext context) => MediaQuery.sizeOf(context).width / MediaQuery.textScalerOf(context).scale(1) < 248;
 
 /// A label at the left and its value at the right, or under it: see [labelsStacked].
 class LabelRow extends StatelessWidget {
