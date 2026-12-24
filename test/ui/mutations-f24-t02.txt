@@ -1,0 +1,51 @@
+lib/src/ui/screens/repeaters_list.dart
+----
+contact.name,
+                                  maxLines: under ? 3 : 1,
+----
+contact.name,
+                                  maxLines: 1,
+----
+test/ui/repeaters_tab_test.dart
+====
+lib/src/ui/screens/repeaters_list.dart
+----
+if (heard != null && !under) ...[
+----
+if (heard != null) ...[
+----
+test/ui/repeaters_tab_test.dart
+====
+lib/src/ui/screens/repeaters_list.dart
+----
+under && heard != null ? '$heard · ${routeWords(contact)}' : routeWords(contact)
+----
+routeWords(contact)
+----
+test/ui/repeaters_tab_test.dart
+====
+lib/src/ui/screens/repeaters_list.dart
+----
+contact.lastAdvert == 0
+----
+contact.lastAdvert < 0
+----
+test/ui/repeaters_tab_test.dart
+====
+lib/src/ui/screens/repeaters_list.dart
+----
+routeWords(contact),
+                            maxLines: under ? 3 : 1,
+----
+routeWords(contact),
+                            maxLines: 1,
+----
+test/ui/repeaters_tab_test.dart
+====
+lib/src/ui/screens/conversations_screen.dart
+----
+labelsStacked(context) ? 3 : 1
+----
+1
+----
+test/ui/screens_test.dart

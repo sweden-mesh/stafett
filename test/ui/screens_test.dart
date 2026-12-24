@@ -1655,6 +1655,16 @@ void main() {
         if ([hill, lake, tall, mast, 'Vännen'].contains(row.data)) row.data!,
     ];
 
+    testWidgets('at the largest text a name beside its time goes on under itself, and is not cut', (tester) async {
+      const long = 'SE-JKG-Norrängen-7016';
+      final scene = await really(tester, Scene.open);
+      await really(tester, () => scene.heardFrom(person(41, long), 'Back at the cabin now'));
+      await show(tester, scene.bench.app, textScale: 2);
+      final name = find.descendant(of: find.byKey(const PageStorageKey('people')), matching: find.text(long));
+      expect(tester.renderObject<RenderParagraph>(name).didExceedMaxLines, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('with no favourite it opens on All: the chats with people, then everyone else the radio knows by name, no repeater, and no plus', (tester) async {
       final scene = await withLake(tester);
       chosen(tester, 'people-all', true);

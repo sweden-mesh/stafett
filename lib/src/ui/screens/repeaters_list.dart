@@ -103,9 +103,15 @@ class RepeaterRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = StafettColors.of(context);
     final label = repeaterLabel(contact.type);
-    // Beside the name it would leave the name no room at the phone's largest text sizes.
+    // Beside the name, the label and the time would leave the name no room at the phone's largest text sizes.
     final under = labelsStacked(context);
-    final heard = contact.lastAdvert == 0 ? null : DateTime.fromMillisecondsSinceEpoch(contact.lastAdvert * 1000);
+    final heard = contact.lastAdvert == 0
+        ? null
+        : strings.listTime(
+            DateTime.fromMillisecondsSinceEpoch(contact.lastAdvert * 1000),
+            now,
+            use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
+          );
     return InkWell(
       key: Key('repeater-${contact.name}'),
       onTap: onTap,
@@ -130,7 +136,7 @@ class RepeaterRow extends StatelessWidget {
                               Flexible(
                                 child: Text(
                                   contact.name,
-                                  maxLines: 1,
+                                  maxLines: under ? 3 : 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: StafettType.body.copyWith(fontWeight: StafettType.medium, color: colors.ink),
                                 ),
@@ -139,10 +145,10 @@ class RepeaterRow extends StatelessWidget {
                             ],
                           ),
                         ),
-                        if (heard != null) ...[
+                        if (heard != null && !under) ...[
                           const SizedBox(width: Space.s),
                           Text(
-                            strings.listTime(heard.toLocal(), now, use24Hour: MediaQuery.alwaysUse24HourFormatOf(context)),
+                            heard,
                             maxLines: 1,
                             style: StafettType.meta.copyWith(color: colors.inkMuted),
                           ),
@@ -155,8 +161,8 @@ class RepeaterRow extends StatelessWidget {
                         if (label != null && under) ...[RepeaterLabel(label), const SizedBox(width: Space.s)],
                         Flexible(
                           child: Text(
-                            routeWords(contact),
-                            maxLines: 1,
+                            under && heard != null ? '$heard · ${routeWords(contact)}' : routeWords(contact),
+                            maxLines: under ? 3 : 1,
                             overflow: TextOverflow.ellipsis,
                             style: StafettType.meta.copyWith(color: colors.inkMuted),
                           ),

@@ -19,6 +19,7 @@ import '../status_line.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
 import '../widgets/delivery_mark.dart';
+import '../widgets/label_row.dart';
 import '../widgets/mute_sheet.dart';
 import '../widgets/name_clash_mark.dart';
 import '../widgets/rebuild_on.dart';
@@ -1588,7 +1589,7 @@ class _Row extends StatelessWidget {
                             conversation.title,
                             // A read row's name is medium, not regular: a name stands out from the line under it.
                             style: (isUnread ? StafettType.bodyBold : StafettType.body.copyWith(fontWeight: StafettType.medium)).copyWith(color: colors.ink),
-                            maxLines: 1,
+                            maxLines: labelsStacked(context) ? 3 : 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),

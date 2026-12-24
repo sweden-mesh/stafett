@@ -7,6 +7,7 @@ import 'package:stafett/src/radio/contact.dart';
 import 'package:stafett/src/store/chat_store.dart';
 import 'package:stafett/src/ui/screens/repeaters_list.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
+import 'package:stafett/src/ui/theme/stafett_theme.dart';
 
 import '../radio/support.dart';
 import 'first_run_support.dart';
@@ -144,6 +145,59 @@ void main() {
     final top = tester.getTopLeft(find.byKey(const Key('repeater-SE-JKG-Hästskon'))).dy;
     final next = tester.getTopLeft(find.byKey(const Key('repeater-SE-JKG-Söder'))).dy;
     expect(top, lessThan(next), reason: 'heard last first');
+  });
+
+  // At the phone's largest text both of these were "SE-JKG-...".
+  for (final textScale in [1.0, 1.5, 2.0]) {
+    testWidgets('names that begin alike can be told apart, text $textScale', (tester) async {
+      await openTab(tester, textScale: textScale);
+      for (final name in ['SE-JKG-Hästskon', 'SE-JKG-Söder']) {
+        expect(tester.renderObject<RenderParagraph>(find.descendant(of: find.byKey(Key('repeater-$name')), matching: find.text(name))).didExceedMaxLines, isFalse, reason: name);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('the time is beside the name', (tester) async {
+    await openTab(tester);
+    expect(find.text('11:10'), findsOneWidget);
+    expect(find.text('Through 1 relay'), findsOneWidget);
+  });
+
+  testWidgets('at the largest text the time goes under the name, before the way', (tester) async {
+    await openTab(tester, textScale: 2);
+    expect(find.text('11:10'), findsNothing);
+    expect(find.text('11:10 · Through 1 relay'), findsOneWidget);
+  });
+
+  Future<void> showRow(WidgetTester tester, Contact of, double textScale) async {
+    phone(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: StafettTheme.light,
+        home: MediaQuery(
+          data: MediaQueryData(size: const Size(390, 844), textScaler: TextScaler.linear(textScale)),
+          child: Material(child: RepeaterRow(of, now: noon, onTap: () {})),
+        ),
+      ),
+    );
+  }
+
+  testWidgets('a repeater with no time is listed without one, at both text sizes', (tester) async {
+    for (final textScale in [1.0, 2.0]) {
+      await showRow(tester, contact(7, 'SE-JKG-Granarp', lastAdvert: 0), textScale);
+      final words = [for (final text in tester.widgetList<Text>(find.byType(Text))) text.data];
+      expect(words, ['SE-JKG-Granarp', 'Way not known yet'], reason: 'text $textScale');
+    }
+  });
+
+  testWidgets('at the largest text nothing in a row is cut, with the longest name a radio keeps', (tester) async {
+    // 31 characters: the radio's field holds 32 bytes, the last one a zero.
+    await showRow(tester, contact(7, 'SE-JKG-Forserum-MobilRp-Norra-7', type: 4), 2);
+    for (final line in tester.renderObjectList<RenderParagraph>(find.byType(RichText))) {
+      expect(line.didExceedMaxLines, isFalse, reason: line.text.toPlainText());
+    }
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('People lists chats with people only: a chat with a room is not there', (tester) async {
