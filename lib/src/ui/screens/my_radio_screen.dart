@@ -240,7 +240,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     } on RadioException {
       return; // The last answer stands until the radio is away.
     }
-    if (mounted && _batteryAgain != null && now != _battery) setState(() => _battery = now);
+    if (mounted && now != _battery) setState(() => _battery = now);
   }
 
   Future<void> _readMapTiles() async {

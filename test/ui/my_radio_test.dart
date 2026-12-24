@@ -1273,6 +1273,23 @@ void main() {
       expect(words(tester, 'about-battery'), '5.01 V');
     });
 
+    // The person may leave the page between the question and the answer. The page is gone then, and
+    // drawing on it would be an error, which this kind of test reports by itself.
+    testWidgets('an answer that comes after the screen was closed is let go of', (tester) async {
+      final rig = await openRig(tester, kept: kept);
+      rig.radio.batteryWaits = true;
+      await openMyRadio(tester, rig);
+      expect(rig.count(cmdGetBattery), 1);
+      expect(find.byKey(const Key('radio-battery')), findsNothing, reason: 'nothing is said before the answer');
+      await tester.pageBack();
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 1)); // the page slides away before it is gone
+      expect(find.byKey(const Key('profile')), findsNothing, reason: 'the page is closed');
+      rig.box.notify([respBattery, 0x50, 0x0F]);
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('one answer that fails leaves the last one standing; a radio out of reach takes it away', (tester) async {
       final rig = await openRig(tester, kept: kept);
       await openMyRadio(tester, rig);

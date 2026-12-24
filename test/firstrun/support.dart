@@ -122,6 +122,9 @@ class SetupRadio {
   /// What it says to the battery question, in millivolts. Null: it refuses the question.
   int? battery = 3920;
 
+  /// It hears the battery question and has not answered yet.
+  bool batteryWaits = false;
+
   final Radio rest = Radio()
     ..contacts = []
     ..slots = {};
@@ -189,6 +192,7 @@ class SetupRadio {
         }
         return [ok];
       case cmdGetBattery:
+        if (batteryWaits) return const [];
         final now = battery;
         return [now == null ? refused : [respBattery, now & 0xFF, now >> 8, ...u32(120), ...u32(1400)]];
       case cmdSelfAdvert:
