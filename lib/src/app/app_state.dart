@@ -749,6 +749,7 @@ class AppState {
     await _lists;
     switch (message) {
       case ChannelMessage():
+        if (message.hops == 0) outbox.heardNearby(message.channelIndex);
         var slot = _slot(message.channelIndex);
         if (slot == null) {
           await _quietly(channels.read);

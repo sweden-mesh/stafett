@@ -301,6 +301,56 @@ void main() {
       expect(b.timers.pending, 0);
     });
 
+    test('answered with no hops while its window is open was heard nearby: still sent once more, and never given up', () async {
+      final b = await bench(okToAll);
+      b.outbox.sendChannel(slot, 'Ping');
+      await pumpEventQueue();
+      b.outbox.heardNearby(slot.index);
+      await pumpEventQueue();
+      await b.pass(seconds * 15);
+      await b.pass(seconds * 15);
+      expect(b.sentCodes, [cmdSendChannel, cmdSendChannel]);
+      expect(b.states, [DeliveryState.sending, DeliveryState.sent, DeliveryState.heardNearby]);
+      expect(b.outcomes.map((o) => (o.repeated, o.nearby)), [(false, true), (false, true)]);
+    });
+
+    test('heard nearby, then a repeat: passed on', () async {
+      final b = await bench(okToAll);
+      b.outbox.sendChannel(slot, 'hej');
+      await pumpEventQueue();
+      b.outbox.heardNearby(slot.index);
+      await b.hear(channelRepeat());
+      await b.pass(seconds * 15);
+      await b.pass(seconds * 15);
+      expect(b.states.last, DeliveryState.repeated);
+      expect(b.sentCodes, [cmdSendChannel], reason: 'it got out: nothing more to send');
+    });
+
+    test('an answer before the send, after the last window, or in another channel says nothing about it', () async {
+      final b = await bench(okToAll);
+      b.outbox.heardNearby(slot.index);
+      b.outbox.sendChannel(slot, 'hej');
+      await pumpEventQueue();
+      b.outbox.heardNearby(slot.index + 1);
+      await b.pass(seconds * 15);
+      await b.pass(seconds * 15);
+      expect(b.states.last, DeliveryState.notConfirmed);
+      b.outbox.heardNearby(slot.index);
+      await pumpEventQueue();
+      expect(b.states.last, DeliveryState.notConfirmed);
+    });
+
+    test('whose retry the radio refuses stays heard nearby', () async {
+      var sends = 0;
+      final b = await bench((f) => f[0] == cmdSendChannel && ++sends == 2 ? [[1, 2]] : [ok]);
+      b.outbox.sendChannel(slot, 'hej');
+      await pumpEventQueue();
+      b.outbox.heardNearby(slot.index);
+      await b.pass(seconds * 15);
+      await b.pass(seconds * 15);
+      expect(b.states.last, DeliveryState.heardNearby);
+    });
+
     test('is not taken as repeated by a packet that is not its repeat', () async {
       final b = await bench(okToAll);
       b.outbox.sendChannel(slot, 'hej');

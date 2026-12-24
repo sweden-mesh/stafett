@@ -276,11 +276,12 @@ void storeRules(String name, Future<ChatStore> Function(DateTime Function() now)
         'sent': DeliveryState.notConfirmed,
         'delivered': DeliveryState.delivered,
         'repeated': DeliveryState.repeated,
+        'heardNearby': DeliveryState.heardNearby,
         'notConfirmed': DeliveryState.notConfirmed,
         'failed': DeliveryState.failed,
         'svar': null,
       });
-      expect((await store.messages(adaId)).map((m) => m.attempts), [1, 1, 1, 1, 1, 1, 0]);
+      expect((await store.messages(adaId)).map((m) => m.attempts), [1, 1, 1, 1, 1, 1, 1, 0]);
       expect(await store.settleOutgoing(), 0);
     });
 

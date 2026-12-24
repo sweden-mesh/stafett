@@ -673,7 +673,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('May not have arrived'));
       await tester.pump();
-      expect(find.text('No relay was heard passing the message on. There may be none in reach.'), findsOneWidget);
+      expect(find.text('No relay was heard passing the message on. Radios close by may still have it.'), findsOneWidget);
     });
   });
 
@@ -2128,7 +2128,7 @@ void main() {
       expect(said(DeliveryState.repeated), ['A relay nearby was heard passing it on. That does not say who has got it.']);
       expect(said(DeliveryState.repeated, attempts: 2), hasLength(2));
       expect(said(DeliveryState.repeated, attempts: 2).last, 'Your radio sent it twice.');
-      expect(said(DeliveryState.notConfirmed, attempts: 2), ['The message went out twice and no relay was heard passing it on. There may be none in reach.']);
+      expect(said(DeliveryState.notConfirmed, attempts: 2), ['The message went out twice and no relay was heard passing it on. Radios close by may still have it.']);
       expect(said(DeliveryState.failed), ['Your radio did not send the message. Check that it is connected.']);
     });
 

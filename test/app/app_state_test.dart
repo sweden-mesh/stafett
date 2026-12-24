@@ -1134,6 +1134,18 @@ void main() {
       expect(message.attempts, 2);
     });
 
+    for (final (hops, state) in [(0, DeliveryState.heardNearby), (1, DeliveryState.notConfirmed), (0xFF, DeliveryState.notConfirmed)]) {
+      test('a channel message nobody repeats, with an answer that came path length $hops: ${state.name}', () async {
+        final b = await bench();
+        b.app.sendChannel(prat, 'Ping');
+        await b.settle();
+        await b.receive(channelMessageFrame(channel: 2, text: 'Bo: pong!', pathLength: hops));
+        await b.pass(const Duration(seconds: 15));
+        await b.pass(const Duration(seconds: 15));
+        expect((await b.store.messages(pratId)).firstWhere((m) => m.outgoing).state, state);
+      });
+    }
+
     test('a direct message is stored in the contact\'s conversation and follows the outbox to "delivered"', () async {
       final b = await bench();
       b.app.sendDirect(ada, 'hej Ada');

@@ -17,6 +17,7 @@ const person = {
   DeliveryState.delivered: (Tick.two, 'Delivered'),
   // A message to one person is never "repeated": if the state came all the same, it got out.
   DeliveryState.repeated: (Tick.one, 'Sent'),
+  DeliveryState.heardNearby: (Tick.one, 'Sent'),
   DeliveryState.notConfirmed: (Tick.unsure, 'May not have arrived'),
   DeliveryState.failed: (Tick.failed, 'Not sent'),
 };
@@ -25,6 +26,7 @@ const inGroup = {
   // Your radio sent it, and that says nothing a person can use: the clock stays.
   DeliveryState.sent: (Tick.clock, 'Sending'),
   DeliveryState.repeated: (Tick.one, 'Passed on'),
+  DeliveryState.heardNearby: (Tick.one, 'Heard nearby'),
   // Nobody answers a group message: if the state came all the same, it is still one tick.
   DeliveryState.delivered: (Tick.one, 'Passed on'),
   DeliveryState.notConfirmed: (Tick.unsure, 'May not have arrived'),
@@ -139,6 +141,8 @@ void main() {
       for (final group in [false, true]) {
         for (final a in DeliveryState.values) {
           for (final b in DeliveryState.values) {
+            // The one tick with two names: it got out, but no relay was heard, and the words say so.
+            if (group && a != b && (a == DeliveryState.heardNearby || b == DeliveryState.heardNearby)) continue;
             expect(
               deliveryWords(a, group: group) == deliveryWords(b, group: group),
               tickFor(a, group: group) == tickFor(b, group: group),

@@ -27,12 +27,13 @@ enum Tick {
 ///
 /// Two ticks always mean "the other person has it", as in every chat app, so a group never shows
 /// them: nobody in a group answers a message. There the clock stays from the moment of sending
-/// until another radio is heard passing the message on, and then one tick says that it got out.
+/// until another radio is heard passing the message on, or somebody close by writes right after it,
+/// and then one tick says that it got out.
 /// With one person, one tick says that your radio sent it and two that their radio has it.
 Tick tickFor(DeliveryState state, {required bool group}) => switch (state) {
   DeliveryState.sending => Tick.clock,
   DeliveryState.sent => group ? Tick.clock : Tick.one,
-  DeliveryState.repeated => Tick.one,
+  DeliveryState.repeated || DeliveryState.heardNearby => Tick.one,
   DeliveryState.delivered => group ? Tick.one : Tick.two,
   DeliveryState.notConfirmed => Tick.unsure,
   DeliveryState.failed => Tick.failed,
@@ -43,6 +44,7 @@ Tick tickFor(DeliveryState state, {required bool group}) => switch (state) {
 /// chat with one person.
 String deliveryWords(DeliveryState state, {required bool group}) => switch (tickFor(state, group: group)) {
   Tick.clock => strings.tickWordSending,
+  Tick.one when group && state == DeliveryState.heardNearby => strings.tickWordNearby,
   Tick.one => group ? strings.tickWordPassedOn : strings.tickWordSent,
   Tick.two => strings.tickWordDelivered,
   Tick.unsure => strings.tickWordMaybe,

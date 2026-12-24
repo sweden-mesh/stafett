@@ -392,7 +392,7 @@ class ScopeController {
       // The last flood of the message: after it nothing more is said about it.
       final counted = _counted.remove(id);
       _open.remove(id);
-      if (!counted) _count(repeated: outcome.repeated);
+      if (!counted && (outcome.repeated || !outcome.nearby)) _count(repeated: outcome.repeated);
     } else if (outcome.repeated) {
       _counted.add(id);
       _count(repeated: true);

@@ -23,6 +23,10 @@ enum DeliveryState {
   /// A channel message: a repeater was heard sending it on.
   repeated,
 
+  /// A channel message: no repeater was heard, but somebody in direct reach wrote in the channel
+  /// right after it. It shows that radios close by hear this one, not that they got this message.
+  heardNearby,
+
   /// Sent, and sent once more, and nothing confirmed it. It is not sent again.
   notConfirmed,
 
@@ -69,7 +73,7 @@ class OutgoingMessage {
 
 /// What became of one flood send, said when its repeat window closed.
 class FloodOutcome {
-  const FloodOutcome({required this.messageId, required this.attempt, required this.repeated, this.ownScope = false});
+  const FloodOutcome({required this.messageId, required this.attempt, required this.repeated, this.ownScope = false, this.nearby = false});
 
   final int messageId;
 
@@ -81,6 +85,10 @@ class FloodOutcome {
 
   /// The message went out with a group's own scope, not the radio's default.
   final bool ownScope;
+
+  /// Somebody in direct reach wrote right after the message ([DeliveryState.heardNearby]): that
+  /// answer can have covered the repeats, so that none was heard proves nothing.
+  final bool nearby;
 
   @override
   String toString() => 'FloodOutcome(message $messageId, attempt $attempt, repeated $repeated)';
@@ -119,6 +127,9 @@ class _Sending {
   DeliveryState state = DeliveryState.sending;
   int attempts = 0;
   bool flooded = false;
+
+  /// Somebody in direct reach wrote in the channel while a window of this one was open.
+  bool nearby = false;
   Timer? waitForAck;
 
   /// The radio tries this one again by itself (a lou radio with `resend` set): no retry from here.
@@ -155,6 +166,10 @@ class _Window {
 /// - a channel message is always a flood and nobody confirms it. It is `repeated` when a repeater is
 ///   heard sending it on within [repeatWindow]. If none is, it is sent ONCE more, and after one more
 ///   window it is `notConfirmed`;
+///   A message from somebody else that comes in the channel with no hops while a window is open
+///   ([heardNearby]) makes it `heardNearby` instead. The answer of a radio close by covers the
+///   repeats, and the retry cannot bring them back: it is the same packet, which a repeater that
+///   has it does not send on again (Mesh::hasSeen);
 /// - never more than one retry, and a message that was given up is not sent again;
 /// - with [radioResends] (a lou radio whose `resend` this app has set) a direct message is sent
 ///   ONCE from here, and the radio tries it again by itself. The radio says so for each attempt
@@ -337,7 +352,7 @@ class Outbox {
       if (_scopeLeft) await _scopeBack();
     }
     message.attempts++;
-    _set(message, DeliveryState.sent);
+    if (!message.nearby) _set(message, DeliveryState.sent);
     _openWindow(message);
   });
 
@@ -389,14 +404,15 @@ class Outbox {
   /// The radio refused or did not answer: nothing went out this time.
   void _notSent(_Sending message) {
     if (message.state == DeliveryState.delivered) return;
+    if (message.attempts > 0 && message.nearby) return;
     _set(message, message.attempts == 0 ? DeliveryState.failed : DeliveryState.notConfirmed);
   }
 
   /// The wait for a confirmation or a repeat is up.
   void _notConfirmed(_Sending message) {
-    if (message.state != DeliveryState.sent) return;
+    if (message.state != DeliveryState.sent && message.state != DeliveryState.heardNearby) return;
     if (message.byRadio || message.attempts >= 2) {
-      _set(message, DeliveryState.notConfirmed);
+      if (!message.nearby) _set(message, DeliveryState.notConfirmed);
     } else if (message.channel != null) {
       _sendChannel(message);
     } else {
@@ -410,7 +426,7 @@ class Outbox {
     window.timer = _after(repeatWindow, () {
       _windows.remove(window);
       final confirmed = message.state == DeliveryState.delivered;
-      _outcomes.add(FloodOutcome(messageId: message.id, attempt: window.attempt, repeated: window.repeated || confirmed, ownScope: message.ownScope));
+      _outcomes.add(FloodOutcome(messageId: message.id, attempt: window.attempt, repeated: window.repeated || confirmed, ownScope: message.ownScope, nearby: message.nearby));
       if (message.channel != null) _notConfirmed(message);
     });
   }
@@ -436,7 +452,20 @@ class Outbox {
       final message = window.message;
       if (window.repeated || !_isRepeatOf(message, heard)) continue;
       window.repeated = true;
-      if (message.channel != null && message.state == DeliveryState.sent) _set(message, DeliveryState.repeated);
+      if (message.channel != null && (message.state == DeliveryState.sent || message.state == DeliveryState.heardNearby)) {
+        _set(message, DeliveryState.repeated);
+      }
+    }
+  }
+
+  /// Somebody else's message came in channel [index] with no hops: what was just sent there was
+  /// said within earshot.
+  void heardNearby(int index) {
+    for (final window in _windows) {
+      final message = window.message;
+      if (message.channel?.index != index || message.nearby || message.state != DeliveryState.sent) continue;
+      message.nearby = true;
+      _set(message, DeliveryState.heardNearby);
     }
   }
 

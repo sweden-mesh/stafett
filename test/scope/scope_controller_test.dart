@@ -327,6 +327,18 @@ void main() {
       expect(b.controller.choice.scope, isNull);
     });
 
+    test('a message answered from close by, with no repeat heard, is no miss: the answer can have covered the repeats', () async {
+      final b = await learned();
+      for (var i = 0; i < 3; i++) {
+        b.outbox.sendChannel(slot, 'Ping');
+        await pumpEventQueue();
+        b.outbox.heardNearby(slot.index);
+        await b.pass(seconds * 15);
+        await b.pass(seconds * 15);
+      }
+      expect(b.controller.choice.scope, 'jkp');
+    });
+
     test('a message repeated on its first send counts as repeated', () async {
       final b = await learned();
       await b.unrepeatedMessage();

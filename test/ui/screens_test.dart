@@ -366,12 +366,13 @@ void main() {
       await tester.tap(find.text('What the ticks mean'));
       await tester.pumpAndSettle();
       expect(find.byType(TicksScreen), findsOneWidget);
-      // Six rows, one for each thing a mark can say. One tick has two rows: what it says with one
-      // person, and what it says in a group.
+      // Seven rows, one for each thing a mark can say. One tick has three rows: what it says with one
+      // person, and the two things it says in a group.
       expect(TicksScreen.marks.map((mark) => (mark.$1, mark.$2)).toList(), [
         (DeliveryState.sending, false),
         (DeliveryState.sent, false),
         (DeliveryState.repeated, true),
+        (DeliveryState.heardNearby, true),
         (DeliveryState.delivered, false),
         (DeliveryState.notConfirmed, false),
         (DeliveryState.failed, false),
@@ -383,7 +384,7 @@ void main() {
       }
       expect(
         [for (final (state, group, _) in TicksScreen.marks) tickFor(state, group: group)],
-        [Tick.clock, Tick.one, Tick.one, Tick.two, Tick.unsure, Tick.failed],
+        [Tick.clock, Tick.one, Tick.one, Tick.one, Tick.two, Tick.unsure, Tick.failed],
         reason: 'two ticks are drawn once on the page: they mean one thing',
       );
       expect(find.text('Your message is on its way.'), findsOneWidget);

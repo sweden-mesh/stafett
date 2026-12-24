@@ -20,6 +20,7 @@ class TicksScreen extends StatelessWidget {
     (DeliveryState.sending, false, strings.tickSending),
     (DeliveryState.sent, false, strings.tickSent),
     (DeliveryState.repeated, true, strings.tickPassedOn),
+    (DeliveryState.heardNearby, true, strings.tickNearby),
     (DeliveryState.delivered, false, strings.tickDelivered),
     (DeliveryState.notConfirmed, false, strings.tickMaybe),
     (DeliveryState.failed, false, strings.tickFailed),
