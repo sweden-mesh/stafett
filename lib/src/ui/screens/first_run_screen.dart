@@ -784,7 +784,13 @@ class _Page extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.l, Space.m),
                     child: Semantics(
                       header: true,
-                      child: Text(headline, key: headlineKey, style: StafettType.display.copyWith(color: colors.ink)),
+                      child: Text(
+                        headline,
+                        key: headlineKey,
+                        style: StafettType.display.copyWith(color: colors.ink),
+                        // Larger than this "Connecting" is wider than a narrow phone, and is broken in the word.
+                        textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.6),
+                      ),
                     ),
                   ),
                   ...parts,

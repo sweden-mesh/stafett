@@ -69,6 +69,7 @@ void main() {
     final number = find.descendant(of: find.byKey(const Key('adv-tx')), matching: find.byType(EditableText));
     await tester.ensureVisible(number);
     expect(tester.getSize(number).width, greaterThan(40), reason: 'two digits');
+    expect(tester.getRect(find.text('Transmit power')).bottom, lessThan(tester.getRect(number).top), reason: 'the words have the width');
   });
 
   testWidgets('a hop limit is sent with set when submitted', (tester) async {

@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/radio/contact.dart';
 import 'package:stafett/src/store/chat_store.dart';
@@ -50,7 +51,7 @@ void main() {
     });
   });
 
-  Future<Rig> openTab(WidgetTester tester, {ThemeMode mode = ThemeMode.light}) async {
+  Future<Rig> openTab(WidgetTester tester, {ThemeMode mode = ThemeMode.light, double textScale = 1}) async {
     final rig = (await tester.runAsync(() => Rig.open(kept: kept)))!;
     final now = noon.millisecondsSinceEpoch ~/ 1000;
     rig.radio.rest.contacts = [
@@ -61,7 +62,7 @@ void main() {
       contactFrame(seed: 5, name: 'SE-JKG-Söder', type: 2, pathLength: 1, lastAdvert: now - 3000),
     ];
     await tester.runAsync(() => rig.app.setShowsRepeaters(true));
-    await showShell(tester, rig, mode: mode);
+    await showShell(tester, rig, mode: mode, textScale: textScale);
     await tester.tap(find.byKey(const Key('tab-2')));
     await changed(tester);
     // The plus button goes with its own short exit.
@@ -117,6 +118,16 @@ void main() {
       expect(tester.getSemantics(find.byKey(const Key('tab-0'))), isSemantics(isSelected: true, isButton: true));
       expect(tester.widget<PageView>(find.byKey(const Key('tabs-view'))).controller!.page, 0, reason: 'the Groups list is in view');
     });
+  });
+
+  testWidgets('at twice the text size a sensor keeps its name, and the tab its whole word', (tester) async {
+    await openTab(tester, textScale: 2);
+    expect(tester.getSize(find.text('Väder Bråneryd')).width, greaterThan(80));
+    expect(tester.getRect(find.text('sensor')).top, greaterThanOrEqualTo(tester.getRect(find.text('Väder Bråneryd')).bottom));
+    final tab = tester.getRect(find.byKey(const Key('tab-2')));
+    final word = tester.getRect(find.descendant(of: find.byKey(const Key('tab-2')), matching: find.text('Repeaters')));
+    expect(word.left >= tab.left && word.right <= tab.right, isTrue);
+    expect(tester.renderObject<RenderParagraph>(find.descendant(of: find.byKey(const Key('tab-2')), matching: find.byType(RichText)).last).didExceedMaxLines, isFalse);
   });
 
   testWidgets('the tab lists the repeaters, the room and the sensor, with no button to add one', (tester) async {

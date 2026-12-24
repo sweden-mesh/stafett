@@ -860,11 +860,15 @@ class _Tabs extends StatelessWidget {
                               ],
                             ),
                             const SizedBox(height: Space.xs),
-                            Text(
-                              names[i],
-                              maxLines: 1,
-                              style: (tab == i ? StafettType.metaBold : StafettType.meta).copyWith(
-                                color: tab == i ? colors.ink : colors.inkMuted,
+                            // With three tabs and the phone's largest text the longest name is drawn smaller, not cut.
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                names[i],
+                                maxLines: 1,
+                                style: (tab == i ? StafettType.metaBold : StafettType.meta).copyWith(
+                                  color: tab == i ? colors.ink : colors.inkMuted,
+                                ),
                               ),
                             ),
                           ],

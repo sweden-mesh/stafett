@@ -6,6 +6,7 @@ import '../../app/secrets.dart';
 import '../../radio/contact.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
+import '../widgets/label_row.dart';
 import '../widgets/position_map.dart';
 import '../widgets/sheet.dart';
 import 'repeater_advanced.dart';
@@ -285,12 +286,10 @@ class _OwnerControlsState extends State<OwnerControls> {
         Text(strings.ctlPositionWhy, style: muted),
         const SizedBox(height: Space.s),
         ..._map(muted),
-        Row(
-          children: [
-            Expanded(child: _field('lat', _lat, hint: strings.ctlLatitude, number: true)),
-            const SizedBox(width: Space.s),
-            Expanded(child: _field('lon', _lon, hint: strings.ctlLongitude, number: true)),
-          ],
+        LabelRow(
+          label: _field('lat', _lat, hint: strings.ctlLatitude, number: true),
+          value: _field('lon', _lon, hint: strings.ctlLongitude, number: true),
+          beside: (lat, lon) => Row(children: [Expanded(child: lat), const SizedBox(width: Space.s), Expanded(child: lon)]),
         ),
         _saveButton('position', () => _send('position', ['set lat ${_lat.text.trim()}', 'set lon ${_lon.text.trim()}']),
             enabled: double.tryParse(_lat.text.trim()) != null && double.tryParse(_lon.text.trim()) != null),
@@ -411,7 +410,8 @@ class _OwnerControlsState extends State<OwnerControls> {
             for (final name in [...allowed!.where((n) => n != '*'), if (allowed.contains('*')) '*'])
               InputChip(
                 key: Key('ctl-allowed-$name'),
-                label: Text(name == '*' ? strings.ctlNoRegion : name),
+                // A chip has one line: the longest words are drawn smaller at the largest text sizes, not cut.
+                label: FittedBox(fit: BoxFit.scaleDown, child: Text(name == '*' ? strings.ctlNoRegion : name)),
                 onDeleted: busy ? null : () => _deny(name),
                 deleteButtonTooltipMessage: strings.ctlAllowedRemove(name == '*' ? strings.ctlNoRegion : name),
               ),

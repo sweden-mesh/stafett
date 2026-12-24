@@ -159,7 +159,7 @@ void main() {
       expect(tester.getSize(find.byType(FilledButton)).height, greaterThanOrEqualTo(Shape.touch));
       final material = tester.widget<Material>(find.descendant(of: find.byType(FilledButton), matching: find.byType(Material)));
       expect(material.color, c.accent);
-      expect((material.shape! as StadiumBorder).side.color, c.accentEdge);
+      expect((material.shape! as RoundedRectangleBorder).side.color, c.accentEdge);
       expect(material.textStyle!.color, c.onAccent);
     }
   });
@@ -182,7 +182,8 @@ void main() {
     );
     for (final type in [FilledButton, OutlinedButton, TextButton]) {
       final material = tester.widget<Material>(find.descendant(of: find.byType(type), matching: find.byType(Material)));
-      expect(material.shape, isA<StadiumBorder>(), reason: '$type');
+      // Half the least height: round at both ends on one line, and inside the outline on three.
+      expect((material.shape! as RoundedRectangleBorder).borderRadius, BorderRadius.circular(Shape.touch / 2), reason: '$type');
     }
     final field = tester.widget<InputDecorator>(find.byType(InputDecorator));
     final border = StafettTheme.light.inputDecorationTheme.enabledBorder! as OutlineInputBorder;

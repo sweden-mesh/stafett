@@ -36,7 +36,8 @@ abstract final class StafettTheme {
     );
     final pressed = c.ink.withValues(alpha: 0.14);
     // What is pressed is round: a button with words is the round send button stretched to its words.
-    const corner = StadiumBorder();
+    // The ends are half the least height, so a button whose words take two or three lines keeps them inside.
+    const corner = RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(Shape.touch / 2)));
     OutlineInputBorder field(Color color, double width) => OutlineInputBorder(
       borderRadius: BorderRadius.circular(Shape.field),
       borderSide: BorderSide(color: color, width: width),

@@ -1144,6 +1144,13 @@ void main() {
   });
 
   group('at a large text size', () {
+    testWidgets('a heading grows to 1.6 times and no further, so that "Connecting" fits on a line', (tester) async {
+      final rig = await openRig(tester);
+      await startPairing(tester, rig, textScale: 2);
+      final heading = tester.widget<Text>(find.byWidgetPredicate((w) => w is Text && w.style?.fontSize == StafettType.display.fontSize).first);
+      expect(heading.textScaler!.scale(10), 16);
+    });
+
     testWidgets('the welcome, a page with two buttons and the list of radios keep every word on the screen', (tester) async {
       final rig = await openRig(tester);
       rig.permissions

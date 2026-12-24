@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../radio/contact.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
+import '../widgets/label_row.dart';
 
 /// What the Repeaters tab lists: every contact that is not a person's chat radio. Repeaters, room
 /// servers and sensors all get the same card (NEWCOMER-APP-27, answer 5); a type this app does not
@@ -102,6 +103,8 @@ class RepeaterRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = StafettColors.of(context);
     final label = repeaterLabel(contact.type);
+    // Beside the name it would leave the name no room at the phone's largest text sizes.
+    final under = labelsStacked(context);
     final heard = contact.lastAdvert == 0 ? null : DateTime.fromMillisecondsSinceEpoch(contact.lastAdvert * 1000);
     return InkWell(
       key: Key('repeater-${contact.name}'),
@@ -132,7 +135,7 @@ class RepeaterRow extends StatelessWidget {
                                   style: StafettType.body.copyWith(fontWeight: StafettType.medium, color: colors.ink),
                                 ),
                               ),
-                              if (label != null) ...[const SizedBox(width: Space.s), RepeaterLabel(label)],
+                              if (label != null && !under) ...[const SizedBox(width: Space.s), RepeaterLabel(label)],
                             ],
                           ),
                         ),
@@ -147,11 +150,18 @@ class RepeaterRow extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: Space.xs),
-                    Text(
-                      routeWords(contact),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: StafettType.meta.copyWith(color: colors.inkMuted),
+                    Row(
+                      children: [
+                        if (label != null && under) ...[RepeaterLabel(label), const SizedBox(width: Space.s)],
+                        Flexible(
+                          child: Text(
+                            routeWords(contact),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: StafettType.meta.copyWith(color: colors.inkMuted),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

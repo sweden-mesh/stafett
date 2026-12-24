@@ -116,25 +116,22 @@ class _OwnerStatusState extends State<OwnerStatus> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Semantics(header: true, child: Text(strings.statusTitle, style: StafettType.title.copyWith(color: colors.ink))),
-                  if (lost == null && at != null)
-                    Text(strings.statusReadAt(strings.clock(at, use24Hour: use24), agoWords(age!)), key: const Key('status-read-at'), style: muted),
-                ],
-              ),
-            ),
-            OutlinedButton.icon(
-              key: const Key('status-refresh'),
-              onPressed: _reading ? null : _read,
-              icon: const Icon(Icons.refresh),
-              label: Text(_reading ? strings.statusReading : strings.statusRefresh),
-            ),
-          ],
+        LabelRow(
+          label: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(header: true, child: Text(strings.statusTitle, style: StafettType.title.copyWith(color: colors.ink))),
+              if (lost == null && at != null)
+                Text(strings.statusReadAt(strings.clock(at, use24Hour: use24), agoWords(age!)), key: const Key('status-read-at'), style: muted),
+            ],
+          ),
+          value: OutlinedButton.icon(
+            key: const Key('status-refresh'),
+            onPressed: _reading ? null : _read,
+            icon: const Icon(Icons.refresh),
+            label: Text(_reading ? strings.statusReading : strings.statusRefresh),
+          ),
+          beside: (label, value) => Row(children: [Expanded(child: label), value]),
         ),
         if (lost != null) ...[
           const SizedBox(height: Space.s),

@@ -80,6 +80,13 @@ void main() {
     expect(tester.getRect(find.byKey(const Key('status-Airtime sent'))).top, greaterThanOrEqualTo(tester.getRect(label).bottom));
   });
 
+  testWidgets('at twice the text size "Status" is whole, with "Refresh" under it', (tester) async {
+    await openOwner(tester, textScale: 2);
+    final heading = tester.getRect(find.text('Status'));
+    expect(heading.height, lessThan(80), reason: 'on one line');
+    expect(tester.getRect(find.byKey(const Key('status-refresh'))).top, greaterThanOrEqualTo(heading.bottom));
+  });
+
   testWidgets('Refresh with no answer: "No answer", the last answer\'s time and age, its values muted', (tester) async {
     final card = await openOwner(tester);
     card.far.silent = true;

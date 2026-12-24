@@ -7,6 +7,7 @@ import '../../radio/preset.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
 import '../widgets/fold.dart';
+import '../widgets/label_row.dart';
 import '../widgets/swipe_back.dart';
 import 'repeater_controls.dart' show getValue;
 
@@ -197,28 +198,27 @@ class _OwnerAdvancedState extends State<OwnerAdvanced> {
   );
 
   /// A label, the command key under it, and the control at the right.
-  Widget _row(String key, String label, Widget control) {
+  /// [wide]: a control that takes a label's room at the phone's largest text sizes; it then goes under the label.
+  Widget _row(String key, String label, Widget control, {bool wide = false}) {
     final colors = StafettColors.of(context);
     final note = _notes[key];
+    final name = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: StafettType.body.copyWith(color: colors.ink)),
+        Text(key, style: StafettType.meta.copyWith(color: colors.inkMuted, fontFamily: StafettType.mono)),
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.only(top: Space.s),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(label, style: StafettType.body.copyWith(color: colors.ink)),
-                    Text(key, style: StafettType.meta.copyWith(color: colors.inkMuted, fontFamily: StafettType.mono)),
-                  ],
-                ),
-              ),
-              control,
-            ],
-          ),
+          if (wide && labelsStacked(context)) ...[
+            name,
+            Align(alignment: Alignment.centerLeft, child: control),
+          ] else
+            Row(children: [Expanded(child: name), control]),
           if (note != null)
             Text(
               note,
@@ -257,6 +257,7 @@ class _OwnerAdvancedState extends State<OwnerAdvanced> {
         },
       ),
     ),
+    wide: true,
   );
 
   Widget _dropdownRow<T>(String key, String label, {required T? value, required List<T> choices, required String Function(T) words}) => _row(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/ui/screens/repeater_controls.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
@@ -312,6 +313,18 @@ void main() {
     expect(card.far.lines.last, 'advert.zerohop');
     await tapVisible(tester, find.byKey(const Key('ctl-clock')));
     expect(card.far.lines.last, 'time ${noon.millisecondsSinceEpoch ~/ 1000}');
+  });
+
+  testWidgets('at twice the text size the position has a line for each number, and the longest region is not cut', (tester) async {
+    await openControls(tester, textScale: 2);
+    final lat = find.byKey(const Key('ctl-lat'));
+    await tester.ensureVisible(lat);
+    expect(tester.getRect(find.byKey(const Key('ctl-lon'))).top, greaterThanOrEqualTo(tester.getRect(lat).bottom));
+    final chip = find.byKey(const Key('ctl-allowed-*'));
+    await tester.ensureVisible(chip);
+    final words = find.descendant(of: chip, matching: find.byType(RichText)).first;
+    expect(tester.renderObject<RenderParagraph>(words).didExceedMaxLines, isFalse);
+    expect(tester.getRect(chip).contains(tester.getRect(words).centerRight), isTrue);
   });
 
   testWidgets('how the plain controls look', (tester) async {
