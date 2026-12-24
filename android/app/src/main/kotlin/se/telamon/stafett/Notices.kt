@@ -30,12 +30,24 @@ class Notices(private val activity: Activity, messenger: BinaryMessenger) : Meth
     private val channel = MethodChannel(messenger, "stafett/notices")
     private val manager = activity.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
+    private val disconnect: () -> Unit = { channel.invokeMethod("disconnect", null) }
+
     /** What the tap that started the app carried, until the Dart side has asked for it. */
     private var launch: String? = carried(activity.intent)
 
     init {
         channel.setMethodCallHandler(this)
-        LinkService.onDisconnect = { channel.invokeMethod("disconnect", null) }
+        LinkService.onDisconnect = disconnect
+    }
+
+    /**
+     * The screen is gone: ends the service, unless a newer screen has taken it over. Android may
+     * start the new one before it ends the old one.
+     */
+    fun close() {
+        if (LinkService.onDisconnect !== disconnect) return
+        LinkService.onDisconnect = null
+        LinkService.stop(activity)
     }
 
     /** A tap on a notification while the app was running. */

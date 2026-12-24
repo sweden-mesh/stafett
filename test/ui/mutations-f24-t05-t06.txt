@@ -1,21 +1,5 @@
 lib/src/radio/contact.dart
 ----
-lastAdvert == 0 || lastModified == 0 ? lastAdvert : lastModified
-----
-lastModified == 0 ? lastAdvert : lastModified
-----
-test/radio/radio_data_test.dart
-====
-lib/src/radio/contact.dart
-----
-lastAdvert == 0 || lastModified == 0 ? lastAdvert : lastModified
-----
-lastModified
-----
-test/radio/radio_data_test.dart
-====
-lib/src/radio/contact.dart
-----
 wholeName(fixedText(frame, contactNameOffset, 32))
 ----
 fixedText(frame, contactNameOffset, 32)
@@ -46,17 +30,65 @@ name.runes
 ----
 test/app/person_names_test.dart
 ====
+lib/src/radio/contact.dart
+----
+if (lastAdvert == 0) return null;
+----
+
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact.dart
+----
+!at.isAfter(latest) && 
+----
+
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact.dart
+----
+|| at.isAfter(heard))
+----
+|| at.isBefore(heard))
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact.dart
+----
+[lastAdvert, lastModified]
+----
+[lastModified]
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact.dart
+----
+if (seconds == 0) continue;
+----
+
+----
+test/radio/radio_data_test.dart
+====
 lib/src/app/name_history.dart
 ----
-wholeName(name.name) != current
+wholeName(name.name) == name.name || 
 ----
-name.name != current
+
+----
+test/app/name_history_test.dart
+====
+lib/src/app/name_history.dart
+----
+ && (wholeName(name.name) == name.name || !all.contains(wholeName(name.name)))
+----
+
 ----
 test/app/name_history_test.dart
 ====
 lib/src/ui/screens/repeaters_list.dart
 ----
-b.lastHeard.compareTo(a.lastHeard)
+heard[b]!.compareTo(heard[a]!)
 ----
 b.lastAdvert.compareTo(a.lastAdvert)
 ----
@@ -64,16 +96,24 @@ test/ui/repeaters_tab_test.dart
 ====
 lib/src/ui/screens/repeaters_list.dart
 ----
-contact.lastHeard * 1000
+final at = contact.lastHeard(now);
 ----
-contact.lastAdvert * 1000
+final at = DateTime.fromMillisecondsSinceEpoch(contact.lastAdvert * 1000);
 ----
 test/ui/repeaters_tab_test.dart
 ====
 lib/src/ui/screens/repeater_screen.dart
 ----
-contact.lastHeard * 1000
+contact.lastHeard(now)?.toLocal()
 ----
-contact.lastAdvert * 1000
+DateTime.fromMillisecondsSinceEpoch(contact.lastAdvert * 1000).toLocal()
 ----
 test/ui/repeater_card_test.dart
+====
+lib/src/app/chat.dart
+----
+contact?.lastHeard(now)
+----
+null
+----
+test/ui/person_screen_test.dart

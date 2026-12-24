@@ -29,18 +29,18 @@ void main() {
     final near = contact(5, 'SE-JKG-Hästskon', pathLength: 0, lastAdvert: 1700000500);
 
     test('every contact but a person\'s, the one heard last first, ties in the radio\'s order', () {
-      expect(repeatersNamed([person, mast, room, sensor, near], ''), [room, near, sensor, mast]);
+      expect(repeatersNamed([person, mast, room, sensor, near], '', noon), [room, near, sensor, mast]);
     });
 
     test('a repeater whose own clock is wrong is placed by when your radio heard it', () {
       final lost = contact(6, 'SE-JKG-Granarp', lastAdvert: 1600000000, lastModified: 1700000900);
       final ahead = contact(7, 'SE-JKG-Kilallen', lastAdvert: 1900000000, lastModified: 1700000200);
-      expect(repeatersNamed([mast, ahead, near, lost], ''), [lost, near, ahead, mast]);
+      expect(repeatersNamed([mast, ahead, near, lost], '', noon), [lost, near, ahead, mast]);
     });
 
     test('what is typed narrows them by name, in any case', () {
-      expect(repeatersNamed([person, mast, room, sensor, near], ' se-jkg '), [near, mast]);
-      expect(repeatersNamed([person, mast], 'karin'), isEmpty);
+      expect(repeatersNamed([person, mast, room, sensor, near], ' se-jkg ', noon), [near, mast]);
+      expect(repeatersNamed([person, mast], 'karin', noon), isEmpty);
     });
 
     test('the way: direct, through so many radios, or not known', () {

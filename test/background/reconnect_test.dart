@@ -11,6 +11,8 @@ import 'package:stafett/src/link/link.dart';
 import 'package:stafett/src/link/no_link.dart';
 import 'package:stafett/src/link/scripted_link.dart';
 import 'package:stafett/src/link/usb_link.dart';
+import 'package:stafett/src/store/chat_store.dart';
+import 'package:stafett/src/store/memory_chat_store.dart';
 
 import '../firstrun/support.dart' show Rig, boxId, boxName;
 import '../link/ble_link_test.dart' as ble show Bench, link133, throwsFault;
@@ -18,12 +20,21 @@ import '../radio/support.dart';
 import 'support.dart';
 
 /// The app on a cable's link, connected, with the start-up tries running on the test's timers.
-Future<(Back, StartConnect, List<LinkState>)> onCable() async {
-  final back = await Back.open();
+Future<(Back, StartConnect, List<LinkState>)> onCable({ChatStore? store}) async {
+  final back = await Back.open(store: store);
   final starter = StartConnect(back.app, timer: back.b.timers.call)..start();
   final states = <LinkState>[];
   back.b.link.states.listen(states.add);
   return (back, starter, states);
+}
+
+/// A store that takes its time to save a setting.
+class SlowSettings extends MemoryChatStore {
+  @override
+  Future<void> putSetting(String key, String? value) async {
+    await pumpEventQueue();
+    return super.putSetting(key, value);
+  }
 }
 
 int opens(List<LinkState> states) => states.where((s) => s == LinkState.connecting).length;
@@ -139,6 +150,36 @@ void main() {
     test('a link closed on purpose is not opened again', () async {
       final (back, starter, states) = await onCable();
       await back.chosen.close();
+      await back.pass(const Duration(minutes: 5));
+      expect(opens(states), 0);
+      expect(starter.trying, isFalse);
+    });
+
+    test('is not tried again after a tap on "Disconnect" in the notification, and is after "Connect"', () async {
+      final (back, starter, states) = await onCable();
+      back.b.link.refuseOpen = LinkFault.other;
+      await back.drop();
+      expect(starter.trying, isTrue);
+      final before = opens(states);
+      back.notifier.tapDisconnect();
+      await back.settle();
+      back.b.link.refuseOpen = null;
+      await back.pass(const Duration(minutes: 5));
+      expect(opens(states), before);
+      expect(back.app.heldByYou, isTrue);
+      expect(starter.trying, isFalse);
+      starter.start();
+      await back.settle();
+      expect(back.app.status.link, LinkState.connected);
+      expect(back.app.heldByYou, isFalse);
+    });
+
+    test('is not opened when it drops just after "Disconnect", before the link was closed', () async {
+      final (back, starter, states) = await onCable(store: SlowSettings());
+      final done = back.app.disconnect();
+      back.b.link.drop();
+      await done;
+      await back.settle();
       await back.pass(const Duration(minutes: 5));
       expect(opens(states), 0);
       expect(starter.trying, isFalse);

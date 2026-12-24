@@ -217,6 +217,17 @@ class FailingStore extends MemoryChatStore {
   }
 }
 
+/// A store on a full phone: no setting can be saved.
+class FullStore extends MemoryChatStore {
+  bool full = false;
+
+  @override
+  Future<void> putSetting(String key, String? value) {
+    if (full) throw StateError('the disk is full');
+    return super.putSetting(key, value);
+  }
+}
+
 /// A store that takes its time to store an incoming message.
 class SlowStore extends MemoryChatStore {
   @override
@@ -227,6 +238,15 @@ class SlowStore extends MemoryChatStore {
 }
 
 void main() {
+  test('"Disconnect" lets the radio go also when the phone cannot save it', () async {
+    final store = FullStore();
+    final b = await bench(store: store);
+    store.full = true;
+    await expectLater(b.app.disconnect(), throwsStateError);
+    expect(b.app.status.link, LinkState.off);
+    expect(b.app.status.heldByYou, isTrue);
+  });
+
   group('opening', () {
     test('sends nothing, and the status says: link off, radio not started', () async {
       final b = await bench(connect: false);

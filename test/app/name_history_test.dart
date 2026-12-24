@@ -102,9 +102,13 @@ void main() {
       final store = MemoryChatStore(now: () => phoneTime);
       final hex = ConversationId.contactKey(key(1)).value.substring(2);
       await store.keepName(hex, 'Ada \uFFFD', phoneTime);
-      await store.keepName(hex, 'Adele', phoneTime);
+      await store.keepName(hex, 'Adele', phoneTime.add(const Duration(hours: 1)));
       final names = await NameHistory.load(store);
       expect([for (final kept in names.earlier(key(1), 'Ada')) kept.name], ['Adele']);
+      expect([for (final kept in names.earlier(key(1), 'Bea')) kept.name], ['Adele', 'Ada \uFFFD'], reason: 'the only trace of it');
+      await store.keepName(hex, 'Ada', phoneTime.add(const Duration(days: 1)));
+      final later = await NameHistory.load(store);
+      expect([for (final kept in later.earlier(key(1), 'Bea')) kept.name], ['Ada', 'Adele'], reason: 'one name, once');
     });
 
     test('the same names again write nothing, also after a restart; an empty name changes nothing', () async {

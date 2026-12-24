@@ -13,16 +13,17 @@ bool isListedAsRepeater(Contact contact) => contact.type != ContactType.chat;
 /// The Repeaters tab's rows: the contacts [isListedAsRepeater], with [typed] in their name when
 /// something is typed, the one heard last first. Contacts heard at the same second keep the radio's
 /// order.
-List<Contact> repeatersNamed(List<Contact> contacts, String typed) {
+List<Contact> repeatersNamed(List<Contact> contacts, String typed, DateTime now) {
   final wanted = typed.trim().toLowerCase();
   final rows = [
     for (final contact in contacts)
       if (isListedAsRepeater(contact) && (wanted.isEmpty || contact.name.toLowerCase().contains(wanted))) contact,
   ];
+  final heard = {for (final contact in rows) contact: contact.lastHeard(now)?.millisecondsSinceEpoch ?? 0};
   // A stable sort: List.sort is not.
   final order = {for (var i = 0; i < rows.length; i++) rows[i]: i};
   rows.sort((a, b) {
-    final byTime = b.lastHeard.compareTo(a.lastHeard);
+    final byTime = heard[b]!.compareTo(heard[a]!);
     return byTime != 0 ? byTime : order[a]!.compareTo(order[b]!);
   });
   return rows;
@@ -64,7 +65,7 @@ class RepeatersList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = StafettColors.of(context);
-    final rows = repeatersNamed(contacts, typed);
+    final rows = repeatersNamed(contacts, typed, now);
     if (rows.isEmpty) {
       final none = contacts.every((c) => !isListedAsRepeater(c));
       return Align(
@@ -105,10 +106,11 @@ class RepeaterRow extends StatelessWidget {
     final label = repeaterLabel(contact.type);
     // Beside the name, the label and the time would leave the name no room at the phone's largest text sizes.
     final under = labelsStacked(context);
-    final heard = contact.lastHeard == 0
+    final at = contact.lastHeard(now);
+    final heard = at == null
         ? null
         : strings.listTime(
-            DateTime.fromMillisecondsSinceEpoch(contact.lastHeard * 1000),
+            at,
             now,
             use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
           );

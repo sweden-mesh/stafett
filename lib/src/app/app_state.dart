@@ -537,13 +537,17 @@ class AppState {
   }
 
   /// "Disconnect": closes the link on purpose, which ends a Bluetooth link's own tries, and
-  /// remembers it, so that the next start of the app does not open it either. Whoever runs the
-  /// tries from outside (`StartConnect`) stops them first. The radio stays remembered.
+  /// remembers it, so that the next start of the app does not open it either. The tries from
+  /// outside (`StartConnect`) end by [heldByYou]. The radio stays remembered, and it is let go also
+  /// when the phone cannot save that it was.
   Future<void> disconnect() async {
     _held = true;
-    await store.putSetting(heldKey, 'on');
-    await link.close();
-    _tell();
+    try {
+      await store.putSetting(heldKey, 'on');
+    } finally {
+      await link.close();
+      _tell();
+    }
   }
 
   /// Opens the link and starts the session. True when the radio answered the start. Throws

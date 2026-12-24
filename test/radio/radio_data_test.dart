@@ -120,14 +120,24 @@ void main() {
       expect(c.lastModified, 1700000002);
     });
 
-    test('was last heard by the radio\'s own clock, whatever the contact\'s clock says', () {
-      int heard(int advert, int modified) =>
-          Contact.parse(bytes(contactFrame(lastAdvert: advert, lastModified: modified))).lastHeard;
+    test('was last heard at the later of its own time and the radio\'s, of those that can be right', () {
+      const now = 1798115600;
+      int? heard(int advert, int modified) {
+        final contact = Contact.parse(bytes(contactFrame(lastAdvert: advert, lastModified: modified)));
+        final at = contact.lastHeard(DateTime.fromMillisecondsSinceEpoch(now * 1000));
+        return at == null ? null : at.millisecondsSinceEpoch ~/ 1000;
+      }
+
       expect(heard(1717200000, 1798115000), 1798115000, reason: 'a repeater that started again in 2024');
       expect(heard(3218000000, 1798115000), 1798115000, reason: 'one that is in 2071');
+      expect(heard(1798115000, 1715770351), 1798115000, reason: 'heard before an app had set the radio\'s clock');
+      expect(heard(1798115000, 1893456000), 1798115000, reason: 'a radio that is in 2030');
+      expect(heard(3218000000, 1893456000), isNull, reason: 'neither can be right');
       expect(heard(1798114000, 0), 1798114000, reason: 'a radio that kept no time of its own');
-      expect(heard(0, 1798115000), 0, reason: 'put in by hand, never heard');
-      expect(heard(0, 0), 0);
+      expect(heard(3218000000, 0), isNull, reason: 'no time at all is not 1970');
+      expect(heard(1717200000, now + 60), now + 60, reason: 'a minute ahead is no wrong clock');
+      expect(heard(1717200000, now + 61), 1717200000);
+      expect(heard(0, 1798115000), isNull, reason: 'put in by hand, never heard');
     });
 
     test('a name keeps nothing of a last emoji the radio cut', () {

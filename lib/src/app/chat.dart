@@ -62,20 +62,15 @@ class Chat {
   bool _covered = false;
   bool _marked = false;
 
-  /// When Stafett last heard from a person: their newest message among [messages], or the newest
-  /// advert of [contact]'s in the radio's list, whichever is later. Null for a person never heard. An
-  /// advert dated after now is the sender's clock being wrong, and is left out.
+  /// When Stafett last heard from a person: their newest message among [messages], or when the
+  /// radio last heard [contact] ([Contact.lastHeard]), whichever is later. Null for a person never heard.
   static DateTime? lastHeard(List<StoredMessage> messages, Contact? contact, DateTime now) {
     DateTime? newest;
     for (final message in messages) {
       if (!message.outgoing && (newest == null || message.localTime.isAfter(newest))) newest = message.localTime;
     }
-    final advert = contact?.lastAdvert ?? 0;
-    if (advert > 0) {
-      final at = DateTime.fromMillisecondsSinceEpoch(advert * 1000);
-      if (!at.isAfter(now.add(const Duration(minutes: 1))) && (newest == null || at.isAfter(newest))) newest = at;
-    }
-    return newest;
+    final heard = contact?.lastHeard(now);
+    return heard != null && (newest == null || heard.isAfter(newest)) ? heard : newest;
   }
 
   /// The length of [text] as the radio counts it.

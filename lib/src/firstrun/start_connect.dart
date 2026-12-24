@@ -67,7 +67,7 @@ class StartConnect {
 
   void _dropped() {
     final link = app.link;
-    if (_trying || !reopens(link.state, link.fault, reconnectsItself: link.reconnectsItself)) return;
+    if (_trying || app.heldByYou || !reopens(link.state, link.fault, reconnectsItself: link.reconnectsItself)) return;
     _begin();
   }
 
@@ -87,6 +87,11 @@ class StartConnect {
     _tries++;
     _timer = _newTimer(delay, () {
       _timer = null;
+      // "Disconnect" in the notification can come between two tries.
+      if (app.heldByYou) {
+        _trying = false;
+        return;
+      }
       _try(run);
     });
   }

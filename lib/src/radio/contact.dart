@@ -71,10 +71,22 @@ class Contact {
   /// Seconds since the epoch, by the radio's clock.
   final int lastModified;
 
-  /// When the radio last heard the contact, in seconds since the epoch. 0 when it never did. The radio
-  /// moves [lastModified] at every advert, message and way back from the contact. [lastAdvert] can be
-  /// years wrong: a repeater that lost its power may start again in 2024.
-  int get lastHeard => lastAdvert == 0 || lastModified == 0 ? lastAdvert : lastModified;
+  /// When the radio last heard the contact. Null for one that never advertised, or when no time can be
+  /// right. Either clock can be years wrong: the contact's own ([lastAdvert]) after a power loss, and
+  /// the radio's ([lastModified], moved by an advert, a text or a way back from the contact) until an
+  /// app has set it. A wrong clock is mostly behind, so the later time counts; one after [now] cannot
+  /// be right.
+  DateTime? lastHeard(DateTime now) {
+    if (lastAdvert == 0) return null;
+    final latest = now.add(const Duration(minutes: 1));
+    DateTime? heard;
+    for (final seconds in [lastAdvert, lastModified]) {
+      if (seconds == 0) continue;
+      final at = DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
+      if (!at.isAfter(latest) && (heard == null || at.isAfter(heard))) heard = at;
+    }
+    return heard;
+  }
 
   ContactType get type => switch (typeCode) {
     advTypeChat => ContactType.chat,

@@ -29,3 +29,32 @@ lib/src/background/notifier.dart
 
 ----
 test/background/background_test.dart
+====
+lib/src/firstrun/start_connect.dart
+----
+      if (app.heldByYou) {
+----
+      if (false) {
+----
+test/background/reconnect_test.dart
+====
+lib/src/firstrun/start_connect.dart
+----
+_trying || app.heldByYou || !reopens(
+----
+_trying || !reopens(
+----
+test/background/reconnect_test.dart
+====
+lib/src/app/app_state.dart
+----
+    } finally {
+      await link.close();
+      _tell();
+    }
+----
+    } finally {}
+    await link.close();
+    _tell();
+----
+test/app/app_state_test.dart

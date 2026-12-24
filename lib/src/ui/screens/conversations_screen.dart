@@ -1608,7 +1608,7 @@ class _Row extends StatelessWidget {
                     ),
                     const SizedBox(height: Space.xs),
                     // The latest message, and the unread count under the time. As high as the count's
-                    // disc on every row, so that all rows are the same height.
+                    // disc on every row, so that rows with one-line names are the same height.
                     ConstrainedBox(
                       constraints: const BoxConstraints(minHeight: Shape.badge),
                       child: Row(

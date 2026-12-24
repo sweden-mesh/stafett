@@ -41,9 +41,16 @@ class NameHistory {
   /// Every name the key [publicKey] has had, the first seen first. Empty for a key never followed.
   List<KeptName> of(List<int> publicKey) => List.unmodifiable(_byKey[_hex(publicKey)] ?? const <KeptName>[]);
 
-  /// The names of [publicKey] other than [current], the latest given up first.
-  List<KeptName> earlier(List<int> publicKey, String current) =>
-      [for (final name in of(publicKey)) if (wholeName(name.name) != current) name]..sort((a, b) => b.lastSeen.compareTo(a.lastSeen));
+  /// The names of [publicKey] other than [current], the latest given up first. A name kept with a cut
+  /// last emoji is left out when the same name is there without it.
+  List<KeptName> earlier(List<int> publicKey, String current) {
+    final names = of(publicKey);
+    final all = {current, for (final name in names) name.name};
+    return [
+      for (final name in names)
+        if (name.name != current && (wholeName(name.name) == name.name || !all.contains(wholeName(name.name)))) name,
+    ]..sort((a, b) => b.lastSeen.compareTo(a.lastSeen));
+  }
 
   /// Whether the key [publicKey] has ever had [name], compared as [sameName] writes both.
   bool hadName(List<int> publicKey, String name) {
