@@ -161,6 +161,9 @@ class ScopeController {
   /// The scope the radio said it holds when it was last asked. Null for none, and when not known.
   String? _radioScope;
 
+  /// [during] put another scope on the radio, and [_radioScope] has not been given back yet.
+  bool _borrowed = false;
+
   /// The radio said it learns by itself when its scope was last read, and nothing was set since.
   bool _handedOver = false;
 
@@ -457,6 +460,8 @@ class ScopeController {
     if (!(_radioHolds || _radioHelps) || !session.isStarted) return;
     _lastRead = session.now();
     _inTurn(() async {
+      // What the radio holds is not its own scope until that is given back: this tries it again.
+      if (_borrowed && _radioHolds) return _handOver();
       await _read(keepOnFailure: true);
       _evaluate();
       _reconcile();
@@ -481,6 +486,7 @@ class ScopeController {
     _radioScope = held == radioDecidesWord ? null : held;
     _onRadio = held;
     _known = true;
+    _borrowed = false;
   }
 
   /// Where the answer to command 64 says whether the radio learns: the byte after name and key.
@@ -511,8 +517,14 @@ class ScopeController {
   /// Only for a radio that can ([_radioHolds]). Like every other change of the radio's scope it is
   /// tried once: when the choice changes, at a start, and after [during]. On a session that is not
   /// started the request fails, which is not an error here.
+  ///
+  /// `<auto>` lets the radio keep the scope it holds. After [during] that is the scope of that work,
+  /// so the one it held before is given back first, or none.
   Future<void> _handOver() async {
     if (_known && _handedOver) return;
+    if (_borrowed) {
+      await session.request(buildSetDefaultFloodScopeFrame(_radioScope ?? ''), expect: const {respCodeOk});
+    }
     await session.request(buildSetDefaultFloodScopeFrame(radioDecidesWord), expect: const {respCodeOk});
     await _read();
     _evaluate();
@@ -560,6 +572,7 @@ class ScopeController {
         // Always sent, also when the radio is thought to hold it: what was sent to the radio once
         // counts as held even if the radio refused it, and [work] must not run on a guess.
         _known = false;
+        _borrowed = _radioHolds;
         await session.request(buildSetDefaultFloodScopeFrame(scope ?? ''), expect: const {respCodeOk});
         _onRadio = scope;
         _known = true;

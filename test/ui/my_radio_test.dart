@@ -705,6 +705,7 @@ void main() {
         await openMyRadio(tester, rig);
         expect(tester.getTopLeft(button).dy, greaterThan(tester.getTopLeft(find.byKey(const Key('tell-nearby-what'))).dy));
         expect(words(tester, 'tell-all-what'), contains('relays pass it on'));
+        expect(words(tester, 'tell-all-what'), contains('position'), reason: 'an advert carries it when the radio shares it');
         expect(rig.count(cmdSelfAdvert), 0);
       });
 
@@ -712,7 +713,7 @@ void main() {
         final rig = await openRig(tester, kept: kept, advert: true);
         await openMyRadio(tester, rig);
         await tapKey(tester, 'tell-all');
-        expect(words(tester, 'told-all'), 'Done. Your radio has said your name, and relays pass it on.');
+        expect(words(tester, 'told-all'), 'Done. Your radio has said your name, and the relays that hear it pass it on.');
         expect(find.byKey(const Key('tell-all-what')), findsNothing, reason: 'the outcome takes its place');
         expect(find.byKey(const Key('tell-nearby-what')), findsOneWidget);
         await tapKey(tester, 'tell-all');

@@ -835,8 +835,65 @@ void main() {
       await b.start();
       await b.controller.during('se', () async {});
       await pumpEventQueue();
-      expect(b.sets, [setScope('se'), auto]);
+      expect(b.sets, [setScope('se'), setScope('ost'), auto]);
       expect(b.controller.choice, const ScopeChoice('ost', ScopeSource.radio));
+    });
+
+    /// A radio that holds what it was last given, and keeps it at <auto>, as the firmware does.
+    void holds(Bench b, String? name) {
+      var held = name;
+      b.link.onSend = (f) {
+        if (f[0] == cmdSetScope) {
+          final word = f.length == 1 ? '' : utf8.decode(f.sublist(1, 32).takeWhile((c) => c != 0).toList());
+          if (word != '<auto>') held = word.isEmpty ? null : word;
+        }
+        return f[0] == cmdGetScope ? [learning(held)] : b.answer(f);
+      };
+    }
+
+    for (final before in ['ost', null]) {
+      test('a radio that learns holds ${before ?? 'no scope'} again after one piece of work with another', () async {
+        final b = bench(country: 'SE');
+        b.controller.letRadioDecide();
+        holds(b, before);
+        await b.start();
+        for (var i = 0; i < 2; i++) {
+          await b.controller.during('se', () async {});
+          await pumpEventQueue();
+          expect(b.controller.choice, ScopeChoice(before, ScopeSource.radio));
+        }
+        expect(b.sets.last, auto, reason: 'and it learns again');
+      });
+    }
+
+    test('a radio that refuses its scope back is given it again at the next look, not asked what it holds', () async {
+      final b = bench(country: 'SE');
+      b.controller.letRadioDecide();
+      holds(b, 'ost');
+      await b.start();
+      final radio = b.link.onSend!;
+      await b.controller.during('se', () async => b.link.onSend = (f) => f[0] == cmdSetScope ? [[1, 2]] : radio(f));
+      await pumpEventQueue();
+      b.link.onSend = radio;
+      await b.pass(const Duration(minutes: 1));
+      expect(b.controller.choice, const ScopeChoice('ost', ScopeSource.radio));
+      expect(b.sets.last, auto);
+      expect(b.sets[b.sets.length - 2], setScope('ost'));
+    });
+
+    test('it holds its scope again also when the work fails, and is then only told what is new', () async {
+      final b = bench(country: 'SE');
+      b.controller.letRadioDecide();
+      holds(b, 'ost');
+      await b.start();
+      await expectLater(b.controller.during('se', () async => throw StateError('no')), throwsStateError);
+      await pumpEventQueue();
+      expect(b.controller.choice, const ScopeChoice('ost', ScopeSource.radio));
+      final sent = b.sets.length;
+      b.controller.chooseScope('test');
+      b.controller.letRadioDecide();
+      await pumpEventQueue();
+      expect(b.sets.sublist(sent).where((f) => f.length > 1).map((f) => f[1]), isNot(contains('o'.codeUnitAt(0))), reason: 'given back once only');
     });
 
     test('a radio that does not answer the reading back keeps the choice, and nothing more is sent', () async {

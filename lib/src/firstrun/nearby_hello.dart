@@ -45,7 +45,8 @@ class NearbyHello {
   ///
   /// It carries the country's scope, as the setup advert does and for the same reason: the scope in
   /// use may be a county's, which would not reach the whole mesh. The radio gets the scope in use
-  /// back afterwards.
+  /// back afterwards. One that learns its scope by itself then asks the repeaters nearby for it, at
+  /// most once a minute, with a transmission that no one passes on.
   Future<HelloOutcome> sendToAll(AppState app) =>
       _toAll ??= _flood(app).whenComplete(() => _toAll = null);
 
