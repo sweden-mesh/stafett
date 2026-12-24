@@ -165,8 +165,9 @@ class ScopeController {
   /// The scope [during] took from the radio and has not given back yet, null name for none, and the
   /// command that gives it back. Nothing may turn the radio's learning on before that, since
   /// `<auto>` keeps what the radio holds. Kept for each radio by its public key: one that lost its
-  /// link before it got its scope back gets it when it returns, and no other radio does.
-  final Map<String, ({String? scope, Uint8List command})> _debts = {};
+  /// link before it got its scope back gets it when it returns, and no other radio does. Not if it
+  /// then learns, or holds anything but the scope it was lent: it never took that, or was set since.
+  final Map<String, ({String? scope, Uint8List command, String? lent})> _debts = {};
   String get _radioKey => base64.encode(session.selfInfo?.publicKey ?? const []);
 
   /// The command that sets the scope the radio said it holds when it was last asked: its own name
@@ -385,8 +386,11 @@ class ScopeController {
       _evaluate();
       final every = _inFront ? rereadInFront : rereadBehind;
       final last = _lastRead;
-      if (_debts.containsKey(_radioKey)) _reconcile(); // a scope that could not be given back
-      if (last == null || !session.now().isBefore(last.add(every - const Duration(seconds: 1)))) _reread();
+      if (!_unread && _debts.containsKey(_radioKey)) {
+        _reconcile(); // a scope that could not be given back
+      } else if (last == null || !session.now().isBefore(last.add(every - const Duration(seconds: 1)))) {
+        _reread();
+      }
     });
   }
 
@@ -527,6 +531,7 @@ class ScopeController {
     _unread = false;
     _handedOver = held != null && saysLearning && answer[_learningAt] == 1;
     _radioScope = held == radioDecidesWord ? null : held;
+    if (_handedOver || _radioScope != _debts[_radioKey]?.lent) _debts.remove(_radioKey);
     _setHeld = _radioScope == null
         ? buildSetDefaultFloodScopeFrame('')
         : Uint8List.fromList([cmdSetDefaultFloodScope, ...answer.sublist(1, _learningAt)]);
@@ -617,6 +622,7 @@ class ScopeController {
     _work = _work.then((_) async {
       try {
         if (!session.isStarted) throw const RadioNotStarted();
+        if (_unread) await _read(); // whether the radio is still owed its scope
         await _giveBack();
         await _read(keepOnFailure: true);
         _evaluate();
@@ -626,7 +632,7 @@ class ScopeController {
       }
       try {
         if (_radioScope != scope) {
-          _debts[_radioKey] = (scope: _radioScope, command: _setHeld);
+          _debts[_radioKey] = (scope: _radioScope, command: _setHeld, lent: scope);
           _handedOver = false;
           await session.request(buildSetDefaultFloodScopeFrame(scope ?? ''), expect: const {respCodeOk});
         }
