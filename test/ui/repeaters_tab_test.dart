@@ -26,7 +26,7 @@ void main() {
     final mast = contact(2, 'SE-JKG-Söder', lastAdvert: 1700000100);
     final room = contact(3, 'Rabbitwalker BBS', type: 3, pathLength: 2, lastAdvert: 1700000500);
     final sensor = contact(4, 'Väder Bråneryd', type: 4, lastAdvert: 1700000300);
-    final near = contact(5, 'SE-JKG-Hästskon', pathLength: 0, lastAdvert: 1700000500);
+    final near = contact(5, 'SE-JKG-Ängsmark', pathLength: 0, lastAdvert: 1700000500);
 
     test('every contact but a person\'s, the one heard last first, ties in the radio\'s order', () {
       expect(repeatersNamed([person, mast, room, sensor, near], '', noon), [room, near, sensor, mast]);
@@ -63,7 +63,7 @@ void main() {
     final now = noon.millisecondsSinceEpoch ~/ 1000;
     rig.radio.rest.contacts = [
       contactFrame(seed: 1, name: hill, lastAdvert: now - 60, lastModified: now - 60),
-      contactFrame(seed: 2, name: 'SE-JKG-Hästskon', type: 2, pathLength: 0, lastAdvert: now - 600, lastModified: now - 600),
+      contactFrame(seed: 2, name: 'SE-JKG-Ängsmark', type: 2, pathLength: 0, lastAdvert: now - 600, lastModified: now - 600),
       contactFrame(seed: 3, name: 'Rabbitwalker BBS', type: 3, pathLength: 2, lastAdvert: now - 9000, lastModified: now - 9000),
       contactFrame(seed: 4, name: 'Väder Bråneryd', type: 4, lastAdvert: now - 90000, lastModified: now - 90000),
       contactFrame(seed: 5, name: 'SE-JKG-Söder', type: 2, pathLength: 1, lastAdvert: now - 3000, lastModified: now - 3000),
@@ -140,7 +140,7 @@ void main() {
   testWidgets('the tab lists the repeaters, the room and the sensor, with no button to add one', (tester) async {
     await openTab(tester);
     expect(find.text('Repeaters'), findsOneWidget);
-    for (final name in ['SE-JKG-Hästskon', 'SE-JKG-Söder', 'Rabbitwalker BBS', 'Väder Bråneryd']) {
+    for (final name in ['SE-JKG-Ängsmark', 'SE-JKG-Söder', 'Rabbitwalker BBS', 'Väder Bråneryd']) {
       expect(find.byKey(Key('repeater-$name')), findsOneWidget, reason: name);
     }
     expect(find.byKey(const Key('repeater-$hill')), findsNothing, reason: 'a person is in People');
@@ -148,7 +148,7 @@ void main() {
     expect(find.text('sensor'), findsOneWidget);
     expect(find.text('Direct · your radio hears it'), findsOneWidget);
     expect(find.byKey(const Key('new-chat')), findsNothing);
-    final top = tester.getTopLeft(find.byKey(const Key('repeater-SE-JKG-Hästskon'))).dy;
+    final top = tester.getTopLeft(find.byKey(const Key('repeater-SE-JKG-Ängsmark'))).dy;
     final next = tester.getTopLeft(find.byKey(const Key('repeater-SE-JKG-Söder'))).dy;
     expect(top, lessThan(next), reason: 'heard last first');
   });
@@ -157,7 +157,7 @@ void main() {
   for (final textScale in [1.0, 1.5, 2.0]) {
     testWidgets('names that begin alike can be told apart, text $textScale', (tester) async {
       await openTab(tester, textScale: textScale);
-      for (final name in ['SE-JKG-Hästskon', 'SE-JKG-Söder']) {
+      for (final name in ['SE-JKG-Ängsmark', 'SE-JKG-Söder']) {
         expect(tester.renderObject<RenderParagraph>(find.descendant(of: find.byKey(Key('repeater-$name')), matching: find.text(name))).didExceedMaxLines, isFalse, reason: name);
       }
       expect(tester.takeException(), isNull);

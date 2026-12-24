@@ -11,7 +11,7 @@ import 'repeater_status_test.dart' show openOwner;
 import 'support.dart';
 
 /// A command line that keeps the settings it is told.
-void keepSettings(CardRig card, {String name = 'SE-JKG-Hästskon', String home = 'se-jkp'}) {
+void keepSettings(CardRig card, {String name = 'SE-JKG-Ängsmark', String home = 'se-jkp'}) {
   final kept = <String, String>{
     'name': name,
     'lat': '57.7631',
@@ -75,7 +75,7 @@ void keepSettings(CardRig card, {String name = 'SE-JKG-Hästskon', String home =
   };
 }
 
-Future<CardRig> openControls(WidgetTester tester, {String name = 'SE-JKG-Hästskon', double textScale = 1}) async {
+Future<CardRig> openControls(WidgetTester tester, {String name = 'SE-JKG-Ängsmark', double textScale = 1}) async {
   return openOwner(tester, textScale: textScale, before: (c) => keepSettings(c, name: name));
 }
 
@@ -91,16 +91,16 @@ void main() {
 
   group('the words', () {
     test('the name pattern, and a suggestion from the home region and the first word', () {
-      expect(followsNamePattern('SE-JKG-Hästskon'), isTrue);
-      expect(followsNamePattern('Hästskon rep 2'), isFalse);
+      expect(followsNamePattern('SE-JKG-Ängsmark'), isTrue);
+      expect(followsNamePattern('Ängsmark rep 2'), isFalse);
       expect(followsNamePattern('se-jkg-hästskon'), isFalse);
-      expect(suggestedName('Hästskon rep 2', 'se-jkp'), 'SE-JKP-Hästskon');
-      expect(suggestedName('Hästskon rep 2', null), isNull);
-      expect(suggestedName('Hästskon', 'se'), isNull, reason: 'no county in the home region');
+      expect(suggestedName('Ängsmark rep 2', 'se-jkp'), 'SE-JKP-Ängsmark');
+      expect(suggestedName('Ängsmark rep 2', null), isNull);
+      expect(suggestedName('Ängsmark', 'se'), isNull, reason: 'no county in the home region');
     });
 
     test('what get and region answers name', () {
-      expect(getValue('> SE-JKG-Hästskon'), 'SE-JKG-Hästskon');
+      expect(getValue('> SE-JKG-Ängsmark'), 'SE-JKG-Ängsmark');
       expect(regionIn(' home is se-jkp'), 'se-jkp');
       expect(regionIn(' home is *'), isNull);
       expect(regionIn(' default scope is <null>'), isNull);
@@ -109,7 +109,7 @@ void main() {
 
   testWidgets('the controls read their values, and a name on the pattern gets no suggestion', (tester) async {
     final card = await openControls(tester);
-    expect(tester.widget<TextField>(find.byKey(const Key('ctl-name'))).controller!.text, 'SE-JKG-Hästskon');
+    expect(tester.widget<TextField>(find.byKey(const Key('ctl-name'))).controller!.text, 'SE-JKG-Ängsmark');
     expect(tester.widget<TextField>(find.byKey(const Key('ctl-home'))).controller!.text, 'se-jkp');
     expect(find.byKey(const Key('ctl-name-pattern')), findsNothing);
     expect(card.far.lines, containsAll(['get name', 'get lat', 'get lon', 'region home', 'region default', 'get flood.advert.interval']));
@@ -229,10 +229,10 @@ void main() {
   });
 
   testWidgets('a name off the pattern: the pattern, the suggestion, and Use sends set name', (tester) async {
-    final card = await openControls(tester, name: 'Hästskon rep 2');
+    final card = await openControls(tester, name: 'Ängsmark rep 2');
     expect(find.byKey(const Key('ctl-name-pattern')), findsOneWidget);
     await tapVisible(tester, find.byKey(const Key('ctl-name-use')));
-    expect(card.far.lines.last, 'set name SE-JKP-Hästskon');
+    expect(card.far.lines.last, 'set name SE-JKP-Ängsmark');
     expect(find.byKey(const Key('ctl-name-pattern')), findsNothing);
   });
 
@@ -328,7 +328,7 @@ void main() {
   });
 
   testWidgets('how the plain controls look', (tester) async {
-    await openControls(tester, name: 'Hästskon rep 2');
+    await openControls(tester, name: 'Ängsmark rep 2');
     await Scrollable.ensureVisible(tester.element(find.byKey(const Key('ctl-name'))), alignment: 0.1);
     await changed(tester);
     await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/repeater_controls_light.png'));

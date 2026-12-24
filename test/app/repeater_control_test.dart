@@ -10,7 +10,7 @@ import '../radio/support.dart';
 import 'app_state_test.dart' show bench;
 import 'fake_repeater.dart';
 
-Contact repeaterContact(int seed, {String name = 'SE-JKG-Hästskon'}) =>
+Contact repeaterContact(int seed, {String name = 'SE-JKG-Ängsmark'}) =>
     Contact.parse(Uint8List.fromList(contactFrame(seed: seed, name: name, type: 2, pathLength: 0)));
 
 void main() {

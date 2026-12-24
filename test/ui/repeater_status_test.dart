@@ -107,7 +107,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('neighbours')));
     await tester.tap(find.byKey(const Key('neighbours')));
     await changed(tester);
-    final heading = tester.getRect(find.text('Repeaters SE-JKG-Hästskon hears directly'));
+    final heading = tester.getRect(find.text('Repeaters SE-JKG-Ängsmark hears directly'));
     expect(tester.getRect(find.byKey(const Key('neighbours-refresh'))).top, greaterThanOrEqualTo(heading.bottom));
   });
 
@@ -116,7 +116,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('neighbours')));
     await tester.tap(find.byKey(const Key('neighbours')));
     await changed(tester);
-    expect(find.text('Repeaters SE-JKG-Hästskon hears directly'), findsOneWidget);
+    expect(find.text('Repeaters SE-JKG-Ängsmark hears directly'), findsOneWidget);
     final top = tester.getTopLeft(find.byKey(const Key('neighbour-05060708'))).dy;
     final mid = tester.getTopLeft(find.byKey(const Key('neighbour-03040506'))).dy;
     final low = tester.getTopLeft(find.byKey(const Key('neighbour-7d75335d'))).dy;

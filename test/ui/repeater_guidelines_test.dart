@@ -213,7 +213,7 @@ void main() {
       final rules = Guidelines.parse(utf8.encode(jsonEncode(countyRuleSet)))!;
       final jkp = rules.counties['06']!;
       const good = ['*', 'eu', 'europe', 'se', 'se-jkp'];
-      RepeaterSettings settings({String? home = 'se-jkp', List<String>? regions = good, String? name = 'SE-JKP-Hästskon', String? iata = 'JKG'}) =>
+      RepeaterSettings settings({String? home = 'se-jkp', List<String>? regions = good, String? name = 'SE-JKP-Ängsmark', String? iata = 'JKG'}) =>
           RepeaterSettings(hasHomeRegion: true, homeRegion: home, allowedRegions: regions, name: name, observerIata: iata);
       Finding? find(List<Finding> all, String setting) => all.where((f) => f.setting == setting).firstOrNull;
 
@@ -260,10 +260,10 @@ void main() {
       });
 
       test('a name off the county\'s pattern: advice, and the fix is a suggested name', () {
-        final name = find(check(rules, settings(name: 'SE-JKG-Hästskon')), 'name')!;
+        final name = find(check(rules, settings(name: 'SE-JKG-Ängsmark')), 'name')!;
         expect(name.weight, Weight.advice);
-        expect(name.fix, ['set name SE-JKP-Hästskon']);
-        expect(find(check(rules, settings(name: 'Hästskon rep')), 'name')!.fix, ['set name SE-JKP-Hästskon rep']);
+        expect(name.fix, ['set name SE-JKP-Ängsmark']);
+        expect(find(check(rules, settings(name: 'Ängsmark rep')), 'name')!.fix, ['set name SE-JKP-Ängsmark rep']);
       });
 
       test('another map code is a fault, never fixed from afar', () {
@@ -385,11 +385,11 @@ void main() {
     expect(text(tester, 'gl-regions-note'), startsWith('Not in the guidelines: se\u2011jkp\u2011jkp.'));
 
     await tapVisible(tester, find.byKey(const Key('gl-name-fix')));
-    expect(find.text('set name SE-JKP-Hästskon'), findsOneWidget);
+    expect(find.text('set name SE-JKP-Ängsmark'), findsOneWidget);
     await tester.tap(find.byKey(const Key('gl-send-it')));
     await changed(tester);
     await changed(tester); // the read-back
-    expect(card.far.lines.reversed.take(2), ['get name', 'set name SE-JKP-Hästskon']);
+    expect(card.far.lines.reversed.take(2), ['get name', 'set name SE-JKP-Ängsmark']);
     expect(text(tester, 'gl-name-mark'), 'Changed at 12:00. Follows the national guidelines');
   });
 
@@ -809,7 +809,7 @@ void main() {
           hasHomeRegion: true,
           homeRegion: 'se-jkp',
           allowedRegions: ['se-sth'],
-          name: 'Hästskon',
+          name: 'Ängsmark',
           observerIata: 'ARN',
           pathHashMode: 0,
           hasDefaultRegion: true,

@@ -20,15 +20,15 @@ class CardRig {
   final FakeRepeater far;
 
   MemorySecrets get secrets => rig.app.secrets as MemorySecrets;
-  String get name => adminPasswordName(contact(2, 'SE-JKG-Hästskon'));
+  String get name => adminPasswordName(contact(2, 'SE-JKG-Ängsmark'));
 }
 
-Future<CardRig> openCard(WidgetTester tester, {double textScale = 1, ThemeMode mode = ThemeMode.light, String? remembered, String name = 'SE-JKG-Hästskon'}) async {
+Future<CardRig> openCard(WidgetTester tester, {double textScale = 1, ThemeMode mode = ThemeMode.light, String? remembered, String name = 'SE-JKG-Ängsmark'}) async {
   final rig = (await tester.runAsync(() => Rig.open(kept: kept)))!;
   final now = noon.millisecondsSinceEpoch ~/ 1000;
   rig.radio.rest.contacts = [
     contactFrame(seed: 1, name: hill, lastAdvert: now - 60, lastModified: now - 60),
-    contactFrame(seed: 2, name: 'SE-JKG-Hästskon', type: 2, pathLength: 0, lastAdvert: 1717200000, lastModified: now - 720, lat: 57763100, lon: 14190200),
+    contactFrame(seed: 2, name: 'SE-JKG-Ängsmark', type: 2, pathLength: 0, lastAdvert: 1717200000, lastModified: now - 720, lat: 57763100, lon: 14190200),
     contactFrame(seed: 3, name: 'Rabbitwalker BBS', type: 3, pathLength: 2, path: [2, 5], lastAdvert: now - 7200, lastModified: now - 7200),
     contactFrame(seed: 5, name: 'SE-JKP-LOUTEST', type: 2, pathLength: 0, lastAdvert: now - 3000, lastModified: now - 3000),
   ];
@@ -57,7 +57,7 @@ void main() {
 
   testWidgets('the card for everyone: kind and last heard, where it is, the way, the address, and why only its owner', (tester) async {
     await openCard(tester);
-    expect(text(tester, 'card-name'), 'SE-JKG-Hästskon');
+    expect(text(tester, 'card-name'), 'SE-JKG-Ängsmark');
     expect(text(tester, 'card-kind'), 'Repeater · last heard 12 min ago');
     expect(text(tester, 'card-where'), '57.7631, 14.1902');
     expect(text(tester, 'card-way'), 'Direct: your radio hears it');
@@ -71,7 +71,7 @@ void main() {
     expect(find.text('room'), findsOneWidget);
     expect(text(tester, 'card-where'), 'No position shared');
     expect(text(tester, 'card-way'), 'Through 2 relays');
-    expect(find.descendant(of: find.byKey(const Key('way-list')), matching: find.text('SE-JKG-Hästskon')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('way-list')), matching: find.text('SE-JKG-Ängsmark')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const Key('way-list')), matching: find.text('SE-JKP-LOUTEST')), findsOneWidget);
     expect(find.textContaining('A room server keeps messages'), findsOneWidget);
   });
@@ -79,7 +79,7 @@ void main() {
   testWidgets('log in with the password and Remember on: owner, and the password kept in secrets only', (tester) async {
     final card = await openCard(tester);
     await tapLogIn(tester);
-    expect(find.text('Log in to SE-JKG-Hästskon'), findsOneWidget);
+    expect(find.text('Log in to SE-JKG-Ängsmark'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('login-password')), 'hemligt');
     await tester.pump();
     await tester.tap(find.byKey(const Key('login-button')));
