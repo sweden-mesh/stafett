@@ -1339,6 +1339,29 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    for (final textScale in [1.0, 2.0]) {
+      testWidgets('the longest name a radio keeps, above a group message, text $textScale', (tester) async {
+        const longest = 'SE-JKG-Forserum-MobilRp-Norra-7'; // 31 characters
+        final scene = await really(tester, () => Scene.open());
+        await really(tester, () => scene.heardOnChannel(trailSlot, '$longest: Hello', time: 1));
+        phone(tester);
+        await tester.pumpWidget(
+          MediaQuery(
+            data: MediaQueryData(size: const Size(390, 844), alwaysUse24HourFormat: true, textScaler: TextScaler.linear(textScale)),
+            child: StafettApp(app: scene.bench.app, hasRadio: true, now: () => noon, useInheritedMediaQuery: true),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        await tester.tap(find.text('#vandring'));
+        await tester.pumpAndSettle();
+        final name = tester.renderObject<RenderParagraph>(find.text(longest));
+        expect(name.didExceedMaxLines, isFalse);
+        expect(name.size.height, textScale == 1 ? lessThan(25) : greaterThan(50), reason: 'one line, or a second at the largest text');
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     testWidgets('a title too long for the bar is cut, in one line', (tester) async {
       final scene = await really(tester, () => Scene.open());
       const long = 'SE-XXX-A-very-long-name-on-a-hill-1A2B';

@@ -1564,6 +1564,17 @@ class _Row extends StatelessWidget {
     final at = conversation.lastMessageAt;
     final unread = conversation.unread;
     final isUnread = unread > 0;
+    // Beside the name, the time would leave a long name too little room at the phone's largest text sizes.
+    final under = labelsStacked(context);
+    final time = at == null
+        ? null
+        : Text(
+            strings.listTime(at.toLocal(), now, use24Hour: MediaQuery.alwaysUse24HourFormatOf(context)),
+            maxLines: 1,
+            style: isUnread
+                ? StafettType.metaBold.copyWith(color: colors.ink)
+                : StafettType.meta.copyWith(color: colors.inkMuted),
+          );
     return InkWell(
       onTap: onTap,
       onLongPress: onHold,
@@ -1577,6 +1588,7 @@ class _Row extends StatelessWidget {
               const SizedBox(width: Space.m),
               Expanded(
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     // The name, and when the latest message came.
@@ -1589,23 +1601,15 @@ class _Row extends StatelessWidget {
                             conversation.title,
                             // A read row's name is medium, not regular: a name stands out from the line under it.
                             style: (isUnread ? StafettType.bodyBold : StafettType.body.copyWith(fontWeight: StafettType.medium)).copyWith(color: colors.ink),
-                            maxLines: labelsStacked(context) ? 3 : 1,
+                            maxLines: under ? 3 : 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
                         if (clash) ...[const SizedBox(width: Space.s), const NameClashMark()],
-                        if (at != null) ...[
-                          const SizedBox(width: Space.s),
-                          Text(
-                            strings.listTime(at.toLocal(), now, use24Hour: MediaQuery.alwaysUse24HourFormatOf(context)),
-                            maxLines: 1,
-                            style: isUnread
-                                ? StafettType.metaBold.copyWith(color: colors.ink)
-                                : StafettType.meta.copyWith(color: colors.inkMuted),
-                          ),
-                        ],
+                        if (time != null && !under) ...[const SizedBox(width: Space.s), time],
                       ],
                     ),
+                    if (time != null && under) time,
                     const SizedBox(height: Space.xs),
                     // The latest message, and the unread count under the time. As high as the count's
                     // disc on every row, so that rows with one-line names are the same height.

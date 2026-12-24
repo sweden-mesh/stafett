@@ -25,6 +25,7 @@ import 'person_screen.dart';
 import '../widgets/delivery_mark.dart';
 import '../widgets/sender_picture.dart';
 import '../widgets/fold.dart';
+import '../widgets/label_row.dart';
 import '../widgets/mute_sheet.dart';
 import '../widgets/name_clash_mark.dart';
 import '../widgets/sheet.dart';
@@ -965,7 +966,7 @@ class _Theirs extends StatelessWidget {
               onLongPress: onPage,
               child: Text(
                 name,
-                maxLines: 1,
+                maxLines: labelsStacked(context) ? 3 : 1,
                 overflow: TextOverflow.ellipsis,
                 style: StafettType.metaBold.copyWith(color: senderColor(context, name)),
               ),

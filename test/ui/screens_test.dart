@@ -1665,6 +1665,32 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    for (final textScale in [1.0, 2.0]) {
+      testWidgets('the longest name a radio keeps, text $textScale: whole at the largest, with the time under it', (tester) async {
+        const longest = 'SE-JKG-Forserum-MobilRp-Norra-7'; // 31 characters
+        final scene = await really(tester, Scene.open);
+        await really(tester, () => scene.heardFrom(person(41, longest), 'Back at the cabin now'));
+        await show(tester, scene.bench.app, textScale: textScale);
+        Finder inList(Finder of) => find.descendant(of: find.byKey(const PageStorageKey('people')), matching: of);
+        final row = find.ancestor(of: inList(find.text(longest)), matching: find.byType(InkWell)).first;
+        final texts = find.descendant(of: row, matching: find.byType(Text));
+        final times = [for (final t in tester.widgetList<Text>(texts)) t.data].where((t) => RegExp(r'^\d\d:\d\d$').hasMatch(t ?? ''));
+        expect(times, hasLength(1), reason: 'the time stands there once');
+        final name = tester.getRect(inList(find.text(longest)));
+        final time = tester.getRect(find.descendant(of: row, matching: find.text(times.single!)));
+        final cut = tester.renderObject<RenderParagraph>(inList(find.text(longest))).didExceedMaxLines;
+        if (textScale == 2) {
+          expect(cut, isFalse);
+          expect(time.top, greaterThanOrEqualTo(name.bottom));
+          expect(time.left, name.left);
+        } else {
+          expect(time.left, greaterThan(name.right), reason: 'beside the name, as before');
+          expect(name.height, lessThan(30), reason: 'one line');
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     testWidgets('with no favourite it opens on All: the chats with people, then everyone else the radio knows by name, no repeater, and no plus', (tester) async {
       final scene = await withLake(tester);
       chosen(tester, 'people-all', true);
