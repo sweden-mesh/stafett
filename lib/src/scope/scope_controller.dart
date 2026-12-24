@@ -214,6 +214,10 @@ class ScopeController {
   /// What the radio holds, as far as is known: read from it, or last sent to it.
   String? _onRadio;
   bool _known = false;
+
+  /// The radio of this start has not said whether it learns its scope: what [_canLearn] says is about
+  /// the radio before it, and a radio that does not learn would keep `<auto>` as a name.
+  bool _unread = false;
   Future<void> _work = Future<void>.value();
 
   /// The scope in use and where it came from.
@@ -324,6 +328,8 @@ class ScopeController {
     final done = Completer<void>();
     _work = _work.then((_) async {
       try {
+        if (_unread) await _read();
+        if (!_canLearn) throw StateError('the radio does not learn the region');
         await _giveBack();
         await session.request(buildSetDefaultFloodScopeFrame(radioDecidesWord), expect: const {respCodeOk});
         done.complete();
@@ -450,6 +456,8 @@ class ScopeController {
 
   void _onStart() {
     _owed = null; // it may be another radio
+    _unread = true;
+    _lastRead = null; // a first answer that is lost is asked for again at the next tick
     _seedRefused = null;
     _seedFailed = false;
     _inTurn(() async {
@@ -492,7 +500,8 @@ class ScopeController {
     _lastRead = session.now();
     final held = parseDefaultFloodScopeFrame(answer)?.name;
     final saysLearning = answer.length > _learningAt;
-    if (answer.length > 1 || atStart) _canLearn = saysLearning;
+    if (answer.length > 1 || atStart || _unread) _canLearn = saysLearning;
+    _unread = false;
     _handedOver = held != null && saysLearning && answer[_learningAt] == 1;
     _radioScope = held == radioDecidesWord ? null : held;
     _setHeld = _radioScope == null
@@ -509,6 +518,7 @@ class ScopeController {
   /// holds, whether the radio took it or not: that is the one attempt.
   void _reconcile() {
     _inTurn(() async {
+      if (_unread && radioLearns) return; // the next [_reread] goes on
       if (_radioHolds) {
         await _handOver();
         return;

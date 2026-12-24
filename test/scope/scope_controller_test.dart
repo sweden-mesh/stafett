@@ -1085,6 +1085,69 @@ void main() {
       expect(b.controller.choice, const ScopeChoice('vgr', ScopeSource.radio));
     });
 
+    /// A learning radio is connected, then another whose first answer about its scope is lost. The
+    /// answers after that are [answer]'s.
+    Future<Bench> secondRadio(List<int> answer, {bool radioDecides = false}) async {
+      final b = bench(country: 'SE');
+      if (radioDecides) b.controller.letRadioDecide();
+      holds(b, 'ost');
+      await b.start();
+      await b.pass(const Duration(seconds: 5));
+      var lost = true;
+      b.link.onSend = (f) {
+        if (f[0] != cmdGetScope) return b.answer(f);
+        if (!lost) return [answer];
+        lost = false;
+        return const [[1, 2]];
+      };
+      b.link.sent.clear();
+      await b.session.start();
+      await pumpEventQueue();
+      return b;
+    }
+
+    for (final radioDecides in [true, false]) {
+      final who = radioDecides ? 'the radio decides' : '"Decide for me"';
+      test('a stock radio after a learning one, its first answer lost, never gets <auto> ($who)', () async {
+        final b = await secondRadio(scopeOnRadio(null), radioDecides: radioDecides);
+        expect(b.sets, isEmpty); // nothing until the radio has said what it is
+        await b.pass(const Duration(minutes: 1)); // asked again at the next tick
+        expect(b.controller.radioCanDecide, isFalse);
+        expect(b.sets, [setScope('se')]);
+      });
+    }
+
+    test('a learning radio after another, its first answer lost, is set to learn at the next tick', () async {
+      final b = await secondRadio(pinned('vgr'), radioDecides: true);
+      expect(b.sets, isEmpty);
+      await b.pass(const Duration(minutes: 1));
+      expect(b.controller.radioCanDecide, isTrue);
+      expect(b.sets.first, setScope('<auto>'));
+    });
+
+    test('a lost first answer is asked for again at the next tick behind the screen too, not after five minutes', () async {
+      final b = bench(country: 'SE');
+      holds(b, 'ost');
+      await b.start();
+      b.controller.inFront = false;
+      final radio = b.link.onSend!;
+      b.link.onSend = (f) => f[0] == cmdGetScope ? const [[1, 2]] : radio(f);
+      await b.session.start();
+      await pumpEventQueue();
+      final asked = b.scopeCommands.where((f) => f[0] == cmdGetScope).length;
+      await b.pass(const Duration(minutes: 1));
+      expect(b.scopeCommands.where((f) => f[0] == cmdGetScope).length, asked + 1);
+    });
+
+    test('"Ask the relays now" before the radio has said what it is: asked first, and a stock radio gets nothing', () async {
+      final stock = await secondRadio(scopeOnRadio(null), radioDecides: true);
+      await expectLater(stock.controller.askRadios(), throwsStateError);
+      expect(stock.sets, isEmpty);
+      final learns = await secondRadio(learning('vgr'), radioDecides: true);
+      await learns.controller.askRadios();
+      expect(learns.sets, [setScope('<auto>')]);
+    });
+
     test('a region chosen after a refused give-back ends what is owed', () async {
       final b = bench(country: 'SE');
       b.controller.letRadioDecide();
