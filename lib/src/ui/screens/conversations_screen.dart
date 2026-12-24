@@ -495,8 +495,12 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     if (_telling) return;
     _telling = true;
     final messenger = ScaffoldMessenger.of(context);
-    final told = await widget.hello!.send(widget.app);
-    _telling = false;
+    final HelloOutcome told;
+    try {
+      told = await widget.hello!.send(widget.app);
+    } finally {
+      _telling = false;
+    }
     if (told == HelloOutcome.switchedOff) return;
     // The newest outcome takes the place of an earlier note at once.
     messenger.hideCurrentSnackBar();

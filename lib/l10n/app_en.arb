@@ -195,6 +195,7 @@
   "tellNearbyWhat": "Your radio says its name once, so that people close by can find you. MeshCore calls this an advert.",
   "tellNearbyDone": "Done. Your radio has said your name to the radios close by. Ask your friend to do the same, so that your radio hears theirs.",
   "tellNearbyTooSoon": "Your radio did that less than 10 minutes ago. Try again a little later.",
+  "tellUnsure": "The radio did not answer. Your name may or may not have gone out. Check that the radio is connected.",
   "tellAll": "Tell people far away I am here",
   "tellAllWhat": "The same, but relays pass it on, as far as it can go.",
   "tellAllDone": "Done. Your radio has said your name, and relays pass it on.",

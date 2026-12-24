@@ -119,6 +119,9 @@ class SetupRadio {
   bool refuseScope = false;
   bool refuseAdvert = false;
 
+  /// It takes the advert command and says nothing.
+  bool advertUnanswered = false;
+
   /// The board's name in device info.
   String model = 'Heltec V3';
 
@@ -200,6 +203,7 @@ class SetupRadio {
         final now = battery;
         return [now == null ? refused : [respBattery, now & 0xFF, now >> 8, ...u32(120), ...u32(1400)]];
       case cmdSelfAdvert:
+        if (advertUnanswered) return const [];
         return [refuseAdvert ? refused : ok];
       default:
         return rest.answer(f);

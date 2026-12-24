@@ -26,6 +26,7 @@ import 'package:stafett/src/ui/widgets/delivery_mark.dart';
 import 'package:stafett/src/ui/widgets/sender_picture.dart';
 
 import '../radio/support.dart';
+import 'my_radio_test.dart' show tapWithErrors;
 import 'support.dart';
 
 const cmdSetChannel = 32;
@@ -116,6 +117,16 @@ String statusLine(WidgetTester tester) => tester.widget<Text>(find.byKey(const K
 
 Future<AppState> noRadioApp(WidgetTester tester) =>
     really(tester, () => AppState.open(NoLink(), MemoryChatStore(now: () => noon)));
+
+/// Gives [told] at every tap; null for an error nobody foresaw.
+class _ToldHello extends NearbyHello {
+  _ToldHello(this.told) : super(enabled: true);
+
+  HelloOutcome? told;
+
+  @override
+  Future<HelloOutcome> send(AppState app) async => told ?? (throw StateError('not foreseen'));
+}
 
 void main() {
   setUpAll(loadFonts);
@@ -1191,6 +1202,21 @@ void main() {
         expect(told(tester), startsWith('Done.'));
       });
 
+      testWidgets('a radio that may have sent it: says so, in the warning colour', (tester) async {
+        await withHello(tester, _ToldHello(HelloOutcome.unsure));
+        await tapTell(tester);
+        expect(told(tester), 'The radio did not answer. Your name may or may not have gone out. Check that the radio is connected.');
+        expect(tester.widget<Text>(find.byKey(const Key('told'))).style!.color, StafettColors.light.warning);
+      });
+
+      testWidgets('an unforeseen error: the button works again and it does not say "Done"', (tester) async {
+        await withHello(tester, _ToldHello(null));
+        final button = find.byKey(const Key('tell-nearby'));
+        expect(await tapWithErrors(tester, button), [isStateError]);
+        expect(tester.widget<OutlinedButton>(button).enabled, isTrue);
+        expect(told(tester), startsWith('The radio did not answer.'));
+      });
+
       testWidgets('with nobody heard it stands under "People" all the same, above the groups', (tester) async {
         final radio = HelloRadio()..contacts = [];
         await withHello(tester, NearbyHello(enabled: true, now: () => noon), radio: radio);
@@ -1743,6 +1769,17 @@ void main() {
       await tester.tap(find.byKey(const Key('menu')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('menu-tell-nearby')), findsNothing);
+    });
+
+    testWidgets('an unforeseen error on People leaves the button working: the next tap asks again', (tester) async {
+      final scene = await really(tester, () => Scene.open(radio: HelloRadio()..contacts = []));
+      final hello = _ToldHello(null);
+      await show(tester, scene.bench.app, hello: hello);
+      final button = find.byKey(const Key('tell-nearby'));
+      expect(await tapWithErrors(tester, button), [isStateError]);
+      hello.told = HelloOutcome.sent;
+      await tapAndSettle(tester, button);
+      expect(tester.widget<Text>(find.byKey(const Key('told'))).data, startsWith('Done.'));
     });
 
     testWidgets('entries of the menu whose words take two lines stand apart; with one line an entry is as tall as a finger needs', (tester) async {

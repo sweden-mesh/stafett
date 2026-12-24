@@ -15,7 +15,11 @@ enum HelloOutcome {
   /// was asked of the radio.
   tooSoon,
 
-  /// The radio is not started, refused or did not answer. Nothing is remembered.
+  /// The radio was given the command and did not answer, or the connection went off first: it may
+  /// have gone out. Nothing is remembered, so the person can try again.
+  unsure,
+
+  /// The radio is not started or refused. Nothing went out, and nothing is remembered.
   failed,
 }
 
@@ -55,16 +59,18 @@ class NearbyHello {
     if (_sending) return HelloOutcome.tooSoon;
     _sending = true;
     try {
-      final saved = int.tryParse(await app.store.setting(settingKey) ?? '');
+      int? saved;
+      try {
+        saved = int.tryParse(await app.store.setting(settingKey) ?? '');
+      } catch (_) {
+        // A phone that cannot read its settings does not stop the radio: [_sentAt] still holds.
+      }
       final at = now().millisecondsSinceEpoch;
       for (final last in [saved, _sentAt]) {
         if (last != null && last <= at && at - last < atMostEvery.inMilliseconds) return HelloOutcome.tooSoon;
       }
-      try {
-        await app.session.request(buildSendSelfAdvertFrame(flood: false), expect: const {respCodeOk});
-      } on RadioException {
-        return HelloOutcome.failed;
-      }
+      final told = await _advert(app, flood: false);
+      if (told != HelloOutcome.sent) return told;
       _sentAt = at;
       try {
         await app.store.putSetting(settingKey, '$at');
@@ -91,14 +97,30 @@ class NearbyHello {
 
   Future<HelloOutcome> _flood(AppState app) async {
     if (!enabled) return HelloOutcome.switchedOff;
+    var told = HelloOutcome.failed;
     try {
       await app.scope.during(
         SetupAdvert.scopeFor(app.scope.engine.countryCode),
-        () => app.session.request(buildSendSelfAdvertFrame(flood: true), expect: const {respCodeOk}),
+        () async => told = await _advert(app, flood: true),
       );
+    } on RadioException {
+      // The radio did not take the scope: the advert was never asked for.
+    }
+    return told;
+  }
+
+  /// Asks the radio for one advert.
+  Future<HelloOutcome> _advert(AppState app, {required bool flood}) async {
+    if (!app.session.isStarted) return HelloOutcome.failed;
+    try {
+      await app.session.request(buildSendSelfAdvertFrame(flood: flood), expect: const {respCodeOk});
+      return HelloOutcome.sent;
+    } on RadioTimeout {
+      return HelloOutcome.unsure;
+    } on RadioLinkLost {
+      return HelloOutcome.unsure;
     } on RadioException {
       return HelloOutcome.failed;
     }
-    return HelloOutcome.sent;
   }
 }

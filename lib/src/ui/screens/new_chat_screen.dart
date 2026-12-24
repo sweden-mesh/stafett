@@ -23,6 +23,7 @@ import '../widgets/swipe_back.dart';
 String helloWords(HelloOutcome told) => switch (told) {
   HelloOutcome.sent => strings.tellNearbyDone,
   HelloOutcome.tooSoon => strings.tellNearbyTooSoon,
+  HelloOutcome.unsure => strings.tellUnsure,
   HelloOutcome.failed || HelloOutcome.switchedOff => strings.radioNoAnswer,
 };
 
@@ -182,12 +183,16 @@ class _NewChatScreenState extends State<NewChatScreen> {
   Future<void> _tell() async {
     if (_telling) return;
     setState(() => _telling = true);
-    final outcome = await widget.hello!.send(_app);
-    if (mounted) {
-      setState(() {
-        _telling = false;
-        _told = outcome;
-      });
+    HelloOutcome told = HelloOutcome.failed;
+    try {
+      told = await widget.hello!.send(_app);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _telling = false;
+          _told = told;
+        });
+      }
     }
   }
 
@@ -219,7 +224,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
             child: Text(
               helloWords(told),
               key: const Key('told'),
-              style: told == HelloOutcome.failed ? StafettType.metaBold.copyWith(color: colors.warning) : muted,
+              style: told == HelloOutcome.failed || told == HelloOutcome.unsure ? StafettType.metaBold.copyWith(color: colors.warning) : muted,
             ),
           ),
         ),

@@ -10,12 +10,31 @@ import 'support.dart';
 /// A phone with no room left: it reads, and saves nothing.
 class _FullStore extends MemoryChatStore {
   bool full = false;
+  bool unreadable = false;
+
+  @override
+  Future<String?> setting(String key) {
+    if (unreadable) throw StateError('the disk is broken');
+    return super.setting(key);
+  }
 
   @override
   Future<void> putSetting(String key, String? value) {
     if (full) throw StateError('the disk is full');
     return super.putSetting(key, value);
   }
+}
+
+/// Waits for [asked] while the time passes: for a silent radio's answer, and for the pause the app
+/// makes after a silence before it asks the radio anything again.
+Future<HelloOutcome> _inTime(Setup s, Future<HelloOutcome> asked) async {
+  HelloOutcome? told;
+  asked.then((t) => told = t).ignore();
+  for (var i = 0; told == null && i < 20; i++) {
+    await pumpEventQueue();
+    s.timers.elapse(const Duration(seconds: 5));
+  }
+  return told ?? (throw StateError('no outcome in 100 s'));
 }
 
 void main() {
@@ -109,6 +128,34 @@ void main() {
       expect(await s.app.store.setting(NearbyHello.settingKey), isNull);
       s.radio.refuseAdvert = false;
       expect(await h.send(s.app), HelloOutcome.sent);
+    });
+
+    test('a radio that says nothing may have sent it: unsure, nothing remembered, and the next tap may try', () async {
+      final s = await Setup.open(radio: SetupRadio()..advertUnanswered = true);
+      final h = hello(s);
+      expect(await _inTime(s, h.send(s.app)), HelloOutcome.unsure);
+      expect(await s.app.store.setting(NearbyHello.settingKey), isNull);
+      s.radio.advertUnanswered = false;
+      expect(await _inTime(s, h.send(s.app)), HelloOutcome.sent);
+    });
+
+    test('a connection that goes off before the answer: unsure', () async {
+      final s = await Setup.open(radio: SetupRadio()..advertUnanswered = true);
+      final told = hello(s).send(s.app);
+      await pumpEventQueue();
+      s.link.drop();
+      expect(await told, HelloOutcome.unsure);
+      expect(s.adverts, 1);
+    });
+
+    test('a phone that cannot read its settings: it is sent, and the ten minutes hold while the app lives', () async {
+      final store = _FullStore();
+      final s = await Setup.open(store: store);
+      store.unreadable = true;
+      final h = hello(s);
+      expect(await h.send(s.app), HelloOutcome.sent);
+      expect(await h.send(s.app), HelloOutcome.tooSoon);
+      expect(s.adverts, 1);
     });
 
     test('a radio that is not started: failed, and nothing is sent', () async {
@@ -207,6 +254,15 @@ void main() {
       expect(s.adverts, 0);
       s.radio.refuseScope = false;
       expect(await h.sendToAll(s.app), HelloOutcome.sent);
+    });
+
+    test('a radio that says nothing to the advert: unsure; to the scope: failed, for no advert was asked for', () async {
+      final s = await Setup.open(radio: SetupRadio()..advertUnanswered = true);
+      expect(await _inTime(s, hello(s).sendToAll(s.app)), HelloOutcome.unsure);
+      final adverts = s.adverts;
+      s.link.onSend = (_) => const [];
+      expect(await _inTime(s, hello(s).sendToAll(s.app)), HelloOutcome.failed);
+      expect(s.adverts, adverts);
     });
 
     test('a radio that refuses the advert: failed, and it gets the scope in use back', () async {

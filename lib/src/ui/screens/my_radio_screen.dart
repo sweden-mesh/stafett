@@ -556,7 +556,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
       child: _Words(
         words(told),
         key: Key(toldKey),
-        style: told == HelloOutcome.failed ? StafettType.metaBold.copyWith(color: colors.warning) : muted,
+        style: told == HelloOutcome.failed || told == HelloOutcome.unsure ? StafettType.metaBold.copyWith(color: colors.warning) : muted,
       ),
     );
   }
