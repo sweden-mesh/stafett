@@ -23,7 +23,7 @@ class CardRig {
   String get name => adminPasswordName(contact(2, 'SE-JKG-Hästskon'));
 }
 
-Future<CardRig> openCard(WidgetTester tester, {ThemeMode mode = ThemeMode.light, String? remembered, String name = 'SE-JKG-Hästskon'}) async {
+Future<CardRig> openCard(WidgetTester tester, {double textScale = 1, ThemeMode mode = ThemeMode.light, String? remembered, String name = 'SE-JKG-Hästskon'}) async {
   final rig = (await tester.runAsync(() => Rig.open(kept: kept)))!;
   final now = noon.millisecondsSinceEpoch ~/ 1000;
   rig.radio.rest.contacts = [
@@ -39,7 +39,7 @@ Future<CardRig> openCard(WidgetTester tester, {ThemeMode mode = ThemeMode.light,
   final card = CardRig(rig, far);
   if (remembered != null) card.secrets.kept[card.name] = remembered;
   await tester.runAsync(() => rig.app.setShowsRepeaters(true));
-  await showShell(tester, rig, mode: mode);
+  await showShell(tester, rig, mode: mode, textScale: textScale);
   await tester.tap(find.byKey(const Key('tab-2')));
   await changed(tester);
   await tester.tap(find.byKey(Key('repeater-$name')));

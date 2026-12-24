@@ -54,8 +54,8 @@ app_test.Radio regionRadio() {
 }
 
 /// Shows the list and opens the conversation called [title].
-Future<void> openChat(WidgetTester tester, Scene scene, String title, {ThemeMode mode = ThemeMode.light}) async {
-  await show(tester, scene.bench.app, mode: mode);
+Future<void> openChat(WidgetTester tester, Scene scene, String title, {ThemeMode mode = ThemeMode.light, double textScale = 1}) async {
+  await show(tester, scene.bench.app, mode: mode, textScale: textScale);
   // A group is under the other tab.
   if (find.text(title).evaluate().isEmpty) await showGroups(tester);
   await tester.tap(find.text(title));
@@ -622,6 +622,16 @@ void main() {
       expect(mark.left, greaterThan(time.right));
       expect(mark.right, bubble.right - Space.m);
       expect(tester.widget<Text>(find.text('11:47')).style!.color, StafettColors.light.onBubbleOwn);
+    });
+
+    testWidgets('with the phone\'s text set large, "Send again" goes under the words instead of off the screen', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.wrote(hillId, hill, 'Is the gate open?', DeliveryState.notConfirmed, outboxId: 1);
+      await openChat(tester, scene, hill, textScale: 2);
+      expect(tester.takeException(), isNull);
+      final again = tester.getRect(find.widgetWithText(TextButton, 'Send again'));
+      expect(again.top, greaterThanOrEqualTo(tester.getRect(find.widgetWithText(TextButton, 'May not have arrived')).bottom));
+      expect(again.right, lessThanOrEqualTo(390));
     });
 
     testWidgets('"May not have arrived" is quiet, not red: the words and the reason are in the muted ink, the mark in the bubble\'s own, and "Send again" stays', (tester) async {
@@ -1625,6 +1635,22 @@ void main() {
       expect(mark.right, lessThanOrEqualTo(badge.left - Space.s));
       expect(badge.right, 390 - Space.m);
       expect(tester.getSize(rowOf(hill)).height, Shape.chatRow);
+    });
+
+    testWidgets('with the phone\'s text set large, the sheet for "Delete chat" shows both its answers', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await scene.heardFrom(hillContact, 'Are you there?');
+      await openChat(tester, scene, hill, textScale: 2.4);
+      await openMenu(tester);
+      await tester.ensureVisible(find.text('Delete chat'));
+      await tester.tap(find.text('Delete chat'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.text('Cancel'));
+      expect(tester.getRect(find.text('Cancel')).bottom, lessThanOrEqualTo(844));
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete this chat?'), findsNothing);
     });
 
     testWidgets('"Delete chat" asks first, in a sentence that says "from this phone only"; "Cancel" changes nothing', (tester) async {

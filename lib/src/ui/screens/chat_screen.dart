@@ -1100,8 +1100,10 @@ class _Own extends StatelessWidget {
             child: _Bubble(text: message.text, own: true, tail: last, meta: meta),
           ),
           if (isProblem)
-            Row(
-              mainAxisSize: MainAxisSize.min,
+            // One line, or two when the phone's text is large.
+            Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 // The words and the reason are one thing to a screen reader, open or not.
                 Semantics(

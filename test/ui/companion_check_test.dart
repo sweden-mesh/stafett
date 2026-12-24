@@ -16,6 +16,7 @@ import 'support.dart';
 /// app gives a radio in Sweden the country's region, `se`, which is in no county.
 Future<Rig> openCheck(
   WidgetTester tester, {
+  double textScale = 1,
   String country = 'SE',
   bool online = true,
   ThemeMode mode = ThemeMode.light,
@@ -28,7 +29,7 @@ Future<Rig> openCheck(
   if (online) web.answers[nationalGuidelinesUri] = utf8.encode(jsonEncode(vectorRules));
   rig.app.guidelines = NationalGuidelines(web, store: rig.store);
   rig.app.phonePosition = () async => phoneAt;
-  await openMyRadio(tester, rig, mode: mode, tall: tall);
+  await openMyRadio(tester, rig, mode: mode, tall: tall, textScale: textScale);
   await openRadio(tester);
   await tester.scrollUntilVisible(find.byKey(const Key('companion-check')), 300, scrollable: list);
   await tester.pump();
@@ -83,6 +84,15 @@ void main() {
         "Fault: this is not a county's region. Relays here may not pass your messages on. Pick your county to see which region.");
     expect(find.byKey(const Key('cc-scope-fix')), findsNothing);
     expect(words(tester, 'cc-county-from'), 'Stafett does not know your county. Pick it to check the region.');
+  });
+
+  testWidgets('with the phone\'s text set large, "Your county" stays whole, the menu under it', (tester) async {
+    await openCheck(tester, textScale: 1.5);
+    await tapCheck(tester, 'cc-start');
+    expect(tester.takeException(), isNull);
+    final label = tester.getRect(find.text('Your county'));
+    expect(label.height, lessThan(60), reason: 'on one line');
+    expect(tester.getRect(find.byKey(const Key('cc-county'))).top, greaterThanOrEqualTo(label.bottom));
   });
 
   testWidgets('the county from the radio\'s position, else the phone\'s; the name still not judged', (tester) async {

@@ -221,7 +221,7 @@ class _LouSectionState extends State<LouSection> {
                   const SizedBox(width: Space.xs),
                   Icon(Icons.info_outline, size: 18, color: colors.inkMuted),
                 ],
-              )),
+              ), wide: true),
             ),
           if (_relay != null)
             _row('relay', strings.louRelay, DropdownButton<String>(
@@ -281,29 +281,32 @@ class _LouSectionState extends State<LouSection> {
     child: Text(words, style: StafettType.metaBold.copyWith(color: StafettColors.of(context).inkMuted)),
   );
 
-  Widget _row(String key, String label, Widget control) {
+  /// A label, the command key under it, and the control at the right. A [wide] control goes under the
+  /// label when the two do not fit on one line, as with the phone's text set large.
+  Widget _row(String key, String label, Widget control, {bool wide = false}) {
     final colors = StafettColors.of(context);
     final note = _notes[key];
+    final names = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: StafettType.body.copyWith(color: colors.ink)),
+        Text(key, style: StafettType.meta.copyWith(color: colors.inkMuted, fontFamily: StafettType.mono)),
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.only(top: Space.s),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(label, style: StafettType.body.copyWith(color: colors.ink)),
-                    Text(key, style: StafettType.meta.copyWith(color: colors.inkMuted, fontFamily: StafettType.mono)),
-                  ],
-                ),
-              ),
-              const SizedBox(width: Space.s),
-              control,
-            ],
-          ),
+          if (wide)
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: Space.m,
+              children: [names, control],
+            )
+          else
+            Row(children: [Expanded(child: names), const SizedBox(width: Space.s), control]),
           if (note != null)
             Text(
               note,

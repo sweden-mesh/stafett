@@ -11,8 +11,8 @@ import 'my_radio_service_test.dart' show changed, text;
 import 'repeater_card_test.dart';
 import 'support.dart';
 
-Future<CardRig> openOwner(WidgetTester tester, {ThemeMode mode = ThemeMode.light, void Function(CardRig card)? before}) async {
-  final card = await openCard(tester, mode: mode, remembered: 'hemligt');
+Future<CardRig> openOwner(WidgetTester tester, {double textScale = 1, ThemeMode mode = ThemeMode.light, void Function(CardRig card)? before}) async {
+  final card = await openCard(tester, mode: mode, textScale: textScale, remembered: 'hemligt');
   before?.call(card);
   await tapLogIn(tester);
   await changed(tester);

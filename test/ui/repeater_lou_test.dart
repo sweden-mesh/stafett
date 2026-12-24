@@ -12,8 +12,8 @@ import 'support.dart';
 const ownerKey = 'a1c3e5900000000000000000000000000000000000000000000000004b7d21f0';
 
 /// A lou repeater of [version], answering the lou commands; [rc] false answers none of remote control's.
-Future<CardRig> openLou(WidgetTester tester, {String version = 'v1.19.0-lou-23rc2', bool rc = true, ThemeMode mode = ThemeMode.light}) async {
-  final card = await openOwner(tester, mode: mode, before: (c) {
+Future<CardRig> openLou(WidgetTester tester, {double textScale = 1, String version = 'v1.19.0-lou-23rc2', bool rc = true, ThemeMode mode = ThemeMode.light}) async {
+  final card = await openOwner(tester, textScale: textScale, mode: mode, before: (c) {
     keepSettings(c);
     final plain = c.far.answerLine!;
     c.far.console['ver'] = '$version (Build: 18 Dec 2026)';
@@ -102,6 +102,15 @@ void main() {
     expect(find.text('Own'), findsOneWidget);
     expect(text(tester, 'lou-scope'), 'se-jkp');
     expect(find.text('Every 6 h'), findsOneWidget);
+  });
+
+  testWidgets('with the phone\'s text set large, the owner key goes under its label', (tester) async {
+    await openLou(tester, textScale: 1.5);
+    await tester.ensureVisible(find.byKey(const Key('lou-owner-key')));
+    expect(tester.takeException(), isNull);
+    final label = tester.getRect(find.text('Owner key'));
+    expect(label.height, lessThan(60), reason: 'on one line, not a letter to each');
+    expect(tester.getRect(find.text('<a1c3e590…4b7d21f0>')).top, greaterThanOrEqualTo(label.bottom));
   });
 
   testWidgets('a stock repeater shows no lou part and is asked none of its commands', (tester) async {

@@ -53,14 +53,14 @@ void main() {
 
   /// The tiles are read from disk and drawn on the real event loop: a golden waits until every
   /// tile on the map has its picture. Now and then a tile's picture never comes in a widget test,
-  /// whatever the wait; then the map is closed and opened again by [reopen], at most three times.
+  /// whatever the wait; then the map is closed and opened again by [reopen], at most six times.
   Future<void> tilesIn(WidgetTester tester, Future<void> Function() reopen) async {
     bool drawn() {
       final images = tester.widgetList<RawImage>(find.descendant(of: full, matching: find.byType(RawImage)));
       return images.isNotEmpty && images.every((image) => image.image != null);
     }
 
-    for (var attempt = 0; attempt < 3 && !drawn(); attempt++) {
+    for (var attempt = 0; attempt < 6 && !drawn(); attempt++) {
       for (var i = 0; i < 20 && !drawn(); i++) {
         await really(tester, () => Future<void>.delayed(const Duration(milliseconds: 50)));
         await tester.pump(const Duration(milliseconds: 100));

@@ -170,9 +170,13 @@ class _CompanionCheckState extends State<CompanionCheck> {
       const SizedBox(height: Space.s),
       Text(strings.ccFrom(DateFormat('d MMM y', 'en').format(rules.generated.toLocal())), style: muted),
       const SizedBox(height: Space.m),
-      Row(
+      // The menu goes under the label when the two do not fit on one line.
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: Space.m,
         children: [
-          Expanded(child: Text(strings.ccCounty, style: body)),
+          Text(strings.ccCounty, style: body),
           if (_source == CountySource.region)
             Text(_county!.name, key: const Key('cc-county-name'), style: body)
           else
