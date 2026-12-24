@@ -208,7 +208,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
           child: OutlinedButton(
             key: const Key('tell-nearby'),
             onPressed: _telling ? null : _tell,
-            child: Text(strings.tellNearby),
+            child: Text(strings.tellNearby, textAlign: TextAlign.center),
           ),
         ),
       if (told != null && told != HelloOutcome.switchedOff)

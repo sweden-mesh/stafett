@@ -710,6 +710,12 @@ void main() {
         final rig = await openRig(tester, kept: kept, advert: true);
         await openMyRadio(tester, rig, textScale: 2);
         expect(tester.takeException(), isNull);
+        final around = tester.getRect(button);
+        final said = tester.getRect(find.text('Tell people nearby I am here'));
+        expect(said.height, greaterThan(2 * 40), reason: 'two lines at this size');
+        expect(said.top - around.top, greaterThanOrEqualTo(Space.s), reason: 'the words stay off the outline');
+        expect(around.bottom - said.bottom, greaterThanOrEqualTo(Space.s));
+        expect(tester.widget<Text>(find.text('Tell people nearby I am here')).textAlign, TextAlign.center);
         for (final key in ['tell-nearby', 'tell-nearby-what']) {
           final box = tester.getRect(find.byKey(Key(key)));
           expect(box.left, greaterThanOrEqualTo(0), reason: key);

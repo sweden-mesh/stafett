@@ -1193,7 +1193,7 @@ class _Button extends StatelessWidget {
                 ),
               )
             : null,
-        child: Text(words),
+        child: Text(words, textAlign: TextAlign.center),
       ),
     );
   }

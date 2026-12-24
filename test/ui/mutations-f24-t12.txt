@@ -1,0 +1,15 @@
+lib/src/ui/theme/stafett_space.dart
+----
+EdgeInsets.symmetric(horizontal: 12, vertical: Space.s)
+----
+EdgeInsets.symmetric(horizontal: 12)
+----
+test/ui/screens_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+child: Text(words, textAlign: TextAlign.center),
+----
+child: Text(words),
+----
+test/ui/my_radio_test.dart

@@ -917,13 +917,13 @@ class _Menu extends StatelessWidget {
       onSelected: (open) => open(),
       itemBuilder: (_) => [
         if (onOpenRadio != null)
-          PopupMenuItem<VoidCallback>(value: onOpenRadio, height: Shape.touch, child: Text(strings.myRadio)),
+          PopupMenuItem<VoidCallback>(value: onOpenRadio, height: Shape.touch, padding: Shape.menuEntry, child: Text(strings.myRadio)),
         if (onTell != null)
-          PopupMenuItem<VoidCallback>(key: const Key('menu-tell-nearby'), value: onTell, height: Shape.touch, child: Text(strings.tellNearby)),
-        PopupMenuItem<VoidCallback>(value: onOpenTicks, height: Shape.touch, child: Text(strings.ticksTitle)),
+          PopupMenuItem<VoidCallback>(key: const Key('menu-tell-nearby'), value: onTell, height: Shape.touch, padding: Shape.menuEntry, child: Text(strings.tellNearby)),
+        PopupMenuItem<VoidCallback>(value: onOpenTicks, height: Shape.touch, padding: Shape.menuEntry, child: Text(strings.ticksTitle)),
         if (onReport != null)
-          PopupMenuItem<VoidCallback>(value: onReport, height: Shape.touch, child: Text(strings.reportProblem)),
-        PopupMenuItem<VoidCallback>(value: onOpenLicences, height: Shape.touch, child: Text(strings.licences)),
+          PopupMenuItem<VoidCallback>(value: onReport, height: Shape.touch, padding: Shape.menuEntry, child: Text(strings.reportProblem)),
+        PopupMenuItem<VoidCallback>(value: onOpenLicences, height: Shape.touch, padding: Shape.menuEntry, child: Text(strings.licences)),
       ],
     );
   }

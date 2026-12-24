@@ -1,3 +1,5 @@
+import 'package:flutter/painting.dart' show EdgeInsets;
+
 /// The one spacing scale, in logical pixels. A gap that is not on it is a mistake.
 abstract final class Space {
   static const double xs = 4;
@@ -66,6 +68,10 @@ abstract final class Shape {
 
   /// The outline of a control, and the ink edge of a yellow fill on white paper.
   static const double line = 1.5;
+
+  /// Around the words of an entry in the menu behind the three dots. Above and below it keeps two entries
+  /// apart when their words take two lines; one line is lower than [touch] either way.
+  static const EdgeInsets menuEntry = EdgeInsets.symmetric(horizontal: 12, vertical: Space.s);
 
   /// The hairline between list rows.
   static const double hairline = 1;

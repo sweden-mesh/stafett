@@ -1745,6 +1745,20 @@ void main() {
       expect(find.byKey(const Key('menu-tell-nearby')), findsNothing);
     });
 
+    testWidgets('entries of the menu whose words take two lines stand apart; with one line an entry is as tall as a finger needs', (tester) async {
+      final scene = await really(tester, () => Scene.open(radio: HelloRadio()));
+      for (final (scale, apart) in [(2.0, 2 * Space.s), (1.0, 2 * Space.s)]) {
+        await show(tester, scene.bench.app, hello: NearbyHello(enabled: true, now: () => noon), onOpenRadio: () {}, textScale: scale);
+        await tester.tap(find.byKey(const Key('menu')));
+        await tester.pumpAndSettle();
+        final tell = tester.getRect(find.text('Tell people nearby I am here'));
+        final ticks = tester.getRect(find.text('What the ticks mean'));
+        expect(ticks.top - tell.bottom, greaterThanOrEqualTo(apart), reason: 'at $scale');
+        if (scale == 1) expect(tester.getSize(find.byKey(const Key('menu-tell-nearby'))).height, Shape.touch);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
     testWidgets('"Tell people nearby I am here" is the action of People with nobody known; a second within ten minutes says so', (tester) async {
       final scene = await really(tester, () => Scene.open(radio: HelloRadio()..contacts = []));
       await show(tester, scene.bench.app, hello: NearbyHello(enabled: true, now: () => noon));

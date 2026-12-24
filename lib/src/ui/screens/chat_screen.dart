@@ -690,7 +690,7 @@ class _ChatScreenState extends State<ChatScreen> {
             itemBuilder: (_) => [
               PopupMenuItem<VoidCallback>(
                 value: _muted ? () => _chat.setMuted(false) : () => askMute(context, store: widget.app.store, id: widget.id, now: widget.now),
-                height: Shape.touch,
+                height: Shape.touch, padding: Shape.menuEntry,
                 child: Text(_muted ? strings.unmute : strings.mute),
               ),
               // A private group can be handed on: its code is shown plainly, as MeshCore's app does.
@@ -700,7 +700,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   value: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(builder: (_) => GroupCodeScreen(group: invitation)),
                   ),
-                  height: Shape.touch,
+                  height: Shape.touch, padding: Shape.menuEntry,
                   child: Text(strings.groupCodeShow),
                 ),
               // A person is blocked by their key, on a radio that can: the radio drops their messages.
@@ -708,14 +708,14 @@ class _ChatScreenState extends State<ChatScreen> {
                 PopupMenuItem<VoidCallback>(
                   key: const Key('block-person'),
                   value: () => _block(lou, lou.blockOfKey(_chatKey), () => lou.blockKey(LouSettings.keyHex(_chatKey))),
-                  height: Shape.touch,
+                  height: Shape.touch, padding: Shape.menuEntry,
                   child: Text(
                     lou.blockOfKey(_chatKey) == null ? strings.blockPerson(widget.title) : strings.unblockNamed(widget.title),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-              PopupMenuItem<VoidCallback>(value: _askDelete, height: Shape.touch, child: Text(strings.deleteChat)),
+              PopupMenuItem<VoidCallback>(value: _askDelete, height: Shape.touch, padding: Shape.menuEntry, child: Text(strings.deleteChat)),
             ],
           ),
           const SizedBox(width: Space.xs),
