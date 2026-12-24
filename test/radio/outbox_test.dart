@@ -340,6 +340,56 @@ void main() {
       expect(b.states.last, DeliveryState.notConfirmed);
     });
 
+    // The window is 15 s and is open to its last millisecond. The two tests below stand on each side of that edge.
+    test('answered in the last millisecond of the second window is heard nearby, and only the second flood says so', () async {
+      final b = await bench(okToAll);
+      b.outbox.sendChannel(slot, 'hej');
+      await pumpEventQueue();
+      await b.pass(seconds * 15);
+      await b.pass(const Duration(milliseconds: 14999));
+      b.outbox.heardNearby(slot.index);
+      await b.pass(const Duration(milliseconds: 1));
+      expect(b.states.last, DeliveryState.heardNearby);
+      expect(b.outcomes.map((o) => (o.attempt, o.nearby)), [(1, false), (2, true)]);
+    });
+
+    test('answered when the second window has just closed is not confirmed', () async {
+      final b = await bench(okToAll);
+      b.outbox.sendChannel(slot, 'hej');
+      await pumpEventQueue();
+      await b.pass(seconds * 15);
+      await b.pass(seconds * 15);
+      b.outbox.heardNearby(slot.index);
+      await pumpEventQueue();
+      expect(b.states.last, DeliveryState.notConfirmed);
+      expect(b.outcomes.map((o) => o.nearby), [false, false]);
+    });
+
+    test('two at once: an answer nearby is for the one still waiting, not for one a relay has passed on', () async {
+      final b = await bench(okToAll);
+      final passedOn = b.outbox.sendChannel(slot, 'hej');
+      await pumpEventQueue();
+      await b.hear(channelRepeat());
+      final waiting = b.outbox.sendChannel(slot, 'hej igen, lite längre');
+      await pumpEventQueue();
+      b.outbox.heardNearby(slot.index);
+      b.outbox.heardNearby(slot.index); // a second answer says nothing new
+      await pumpEventQueue();
+      DeliveryState last(int id) => b.updates.lastWhere((u) => u.id == id).state;
+      expect(last(passedOn), DeliveryState.repeated);
+      expect(last(waiting), DeliveryState.heardNearby);
+      expect(b.states.where((s) => s == DeliveryState.heardNearby).length, 1);
+    });
+
+    test('a message to one person is never heard nearby: its own answer is what counts', () async {
+      final b = await bench((_) => [sentFrame(flood: true)]);
+      b.outbox.sendDirect(ada, 'hej');
+      await pumpEventQueue();
+      b.outbox.heardNearby(slot.index);
+      await pumpEventQueue();
+      expect(b.states.last, DeliveryState.sent, reason: 'it is waiting for that answer, so the test means something');
+    });
+
     test('whose retry the radio refuses stays heard nearby', () async {
       var sends = 0;
       final b = await bench((f) => f[0] == cmdSendChannel && ++sends == 2 ? [[1, 2]] : [ok]);

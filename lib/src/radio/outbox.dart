@@ -463,7 +463,7 @@ class Outbox {
   void heardNearby(int index) {
     for (final window in _windows) {
       final message = window.message;
-      if (message.channel?.index != index || message.nearby || message.state != DeliveryState.sent) continue;
+      if (message.channel?.index != index || message.state != DeliveryState.sent) continue;
       message.nearby = true;
       _set(message, DeliveryState.heardNearby);
     }
