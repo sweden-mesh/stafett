@@ -167,7 +167,7 @@ class ScopeController {
   /// `<auto>` keeps what the radio holds. Kept for each radio by its public key: one that lost its
   /// link before it got its scope back gets it when it returns, and no other radio does. Not if it
   /// then learns, or holds anything but the scope it was lent: it never took that, or was set since.
-  final Map<String, ({String? scope, Uint8List command, String? lent})> _debts = {};
+  final Map<String, ({String? scope, Uint8List command, String? lent, bool learns})> _debts = {};
   String get _radioKey => base64.encode(session.selfInfo?.publicKey ?? const []);
 
   /// The command that sets the scope the radio said it holds when it was last asked: its own name
@@ -527,7 +527,8 @@ class ScopeController {
     _lastRead = session.now();
     final held = parseDefaultFloodScopeFrame(answer)?.name;
     final saysLearning = answer.length > _learningAt;
-    if (answer.length > 1 || _unread) _canLearn = saysLearning;
+    // One that was lent no region answers with the code alone too, and can learn as before.
+    if (answer.length > 1 || _unread) _canLearn = saysLearning || (answer.length == 1 && (_debts[_radioKey]?.learns ?? false));
     _unread = false;
     _handedOver = held != null && saysLearning && answer[_learningAt] == 1;
     _radioScope = held == radioDecidesWord ? null : held;
@@ -632,7 +633,7 @@ class ScopeController {
       }
       try {
         if (_radioScope != scope) {
-          _debts[_radioKey] = (scope: _radioScope, command: _setHeld, lent: scope);
+          _debts[_radioKey] = (scope: _radioScope, command: _setHeld, lent: scope, learns: _canLearn);
           _handedOver = false;
           await session.request(buildSetDefaultFloodScopeFrame(scope ?? ''), expect: const {respCodeOk});
         }

@@ -1262,6 +1262,22 @@ void main() {
       });
     }
 
+    for (final decides in [true, false]) {
+      final who = decides ? 'the radio decides' : '"Decide for me"';
+      test('a link lost during an advert in a country without a region: the radio is not taken for a stock one ($who)', () async {
+        final b = bench(country: 'DE');
+        b.controller.restoreVotes([vote('ost')]);
+        if (decides) b.controller.letRadioDecide();
+        final radio = firmware(b, 'ost');
+        await b.start();
+        await b.controller.during(null, () async => b.link.drop());
+        await pumpEventQueue();
+        expect(radio.state(), (null, false)); // it answers with the code alone, as a stock radio does
+        await b.start();
+        expect((radio.state(), b.controller.radioCanDecide, b.controller.choice.scope), (('ost', true), true, 'ost'));
+      });
+    }
+
     test('a link lost during an advert, another radio, then the first again: each keeps its own', () async {
       final b = bench(country: 'SE');
       b.controller.letRadioDecide();
