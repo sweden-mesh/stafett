@@ -87,6 +87,13 @@ class Bench {
     await pumpEventQueue();
   }
 
+  /// As [pass], a second at a time: what a timeout sets off has its own timers.
+  Future<void> live(Duration span) async {
+    for (var s = 0; s < span.inSeconds; s++) {
+      await pass(const Duration(seconds: 1));
+    }
+  }
+
   Future<void> hear(List<int> frame) async {
     link.fromRadio(frame);
     await pumpEventQueue();
@@ -638,6 +645,8 @@ void main() {
     ];
     List<int> pinned(String name) => [28, ...padded(name, 31), ...scopeKey(name), 0];
 
+    // What another radio says it is: the same, with its own public key.
+    final another = [...selfInfoFrame().take(4), ...List.filled(32, 7), ...selfInfoFrame().skip(36)];
     // What stock firmware (companion v1.17.1) answers: no byte after the key.
     List<int> stock(String name) => [28, ...padded(name, 31), ...scopeKey(name)];
     final auto = setScope('<auto>');
@@ -953,16 +962,16 @@ void main() {
         String? held;
         var lost = 0;
         b.link.onSend = (f) {
-          if (f[0] == cmdGetScope) return lost++ == 0 ? [[1, 2]] : [scopeOnRadio(held)];
+          if (f[0] == cmdGetScope) return lost++ == 0 ? const [] : [scopeOnRadio(held)];
           if (f[0] != cmdSetScope) return b.answer(f);
           held = f.length == 1 ? null : utf8.decode(f.sublist(1, 32).takeWhile((c) => c != 0).toList());
           return [ok];
         };
         await b.session.start();
         await pumpEventQueue();
-        await b.pass(const Duration(minutes: 2));
+        await b.live(const Duration(minutes: 2));
         final sent = b.sets.length;
-        await b.pass(const Duration(minutes: 10));
+        await b.live(const Duration(minutes: 10));
         expect(b.sets.length, sent);
       });
     }
@@ -1077,12 +1086,153 @@ void main() {
       holds(b, 'vgr');
       final next = b.link.onSend!;
       var silent = true; // its first answer is lost
-      b.link.onSend = (f) => f[0] == cmdGetScope && silent ? [[1, 2]] : next(f);
+      b.link.onSend = (f) => f[0] == cmdGetScope && silent ? const [] : f[0] == cmdAppStart ? [another] : next(f);
       await b.session.start();
       await pumpEventQueue();
+      await b.live(const Duration(seconds: 6));
       silent = false;
-      await b.pass(const Duration(minutes: 2));
+      await b.live(const Duration(minutes: 2));
       expect(b.controller.choice, const ScopeChoice('vgr', ScopeSource.radio));
+    });
+
+    // Found by an independent reader (2026-12-24): each of these lost the radio's own region.
+    HeardVote vote(String region) => HeardVote('01020304', region, 5, phoneTime.millisecondsSinceEpoch);
+
+    for (final decides in [true, false]) {
+      final who = decides ? 'the radio decides' : '"Decide for me"';
+      test('a learning radio whose first answer after the app\'s start is lost keeps its region ($who)', () async {
+        final b = bench(country: 'SE');
+        b.controller.restoreVotes([vote('ost')]);
+        if (decides) b.controller.letRadioDecide();
+        final radio = firmware(b, 'ost');
+        final answers = b.link.onSend!;
+        var lost = 0;
+        b.link.onSend = (f) => f[0] == cmdGetScope && lost++ < 2 ? const [] : answers(f);
+        await b.start();
+        await b.live(const Duration(minutes: 4));
+        expect(b.sets, isEmpty);
+        expect((radio.state(), b.controller.radioCanDecide, b.controller.choice.scope), (('ost', true), true, 'ost'));
+      });
+
+      test('a link lost during an advert: the radio gets its region back when it returns ($who)', () async {
+        final b = bench(country: 'SE');
+        b.controller.restoreVotes([vote('ost')]);
+        if (decides) b.controller.letRadioDecide();
+        final radio = firmware(b, 'ost');
+        await b.start();
+        await b.controller.during('no', () async => b.link.drop());
+        await pumpEventQueue();
+        expect(radio.state(), ('no', false));
+        await b.start();
+        expect((radio.state(), b.controller.choice.scope), (('ost', true), 'ost'));
+      });
+    }
+
+    for (final decides in [true, false]) {
+      test('a second advert before the give-back keeps the first debt (${decides ? 'the radio decides' : '"Decide for me"'})', () async {
+        final b = bench(country: 'SE');
+        b.controller.restoreVotes([vote('ost')]);
+        if (decides) b.controller.letRadioDecide();
+        final radio = firmware(b, 'ost');
+        final answers = b.link.onSend!;
+        await b.start();
+        await b.controller.during('no', () async => b.link.drop());
+        await pumpEventQueue();
+        // It returns, but says nothing about its region: the app does not know that it holds "no".
+        b.link.onSend = (f) => f[0] == cmdGetScope ? const [] : answers(f);
+        await b.start();
+        await b.live(const Duration(seconds: 11));
+        final second = expectLater(b.controller.during('no', () async {}), throwsA(isA<RadioException>()));
+        await b.live(const Duration(seconds: 11)); // the silence is given up
+        await second;
+        b.link.drop();
+        b.link.onSend = answers;
+        final back = b.start();
+        await b.live(const Duration(minutes: 1));
+        await back;
+        expect((radio.state(), b.controller.choice.scope), (('ost', true), 'ost'));
+      });
+    }
+
+    test('a link lost during an advert, another radio, then the first again: each keeps its own', () async {
+      final b = bench(country: 'SE');
+      b.controller.letRadioDecide();
+      final first = firmware(b, 'ost');
+      final firstAnswers = b.link.onSend!;
+      await b.start();
+      await b.controller.during('no', () async => b.link.drop());
+      final second = firmware(b, 'vgr');
+      final secondAnswers = b.link.onSend!;
+      b.link.onSend = (f) => f[0] == cmdAppStart ? [another] : secondAnswers(f);
+      await b.start();
+      await b.live(const Duration(minutes: 2));
+      expect(second.state(), ('vgr', true));
+      b.link.drop();
+      b.link.onSend = firstAnswers;
+      await b.start();
+      expect((first.state(), second.state()), (('ost', true), ('vgr', true)));
+    });
+
+    test('a chosen region that could not be given back is tried again at each tick, until the radio takes it', () async {
+      final b = bench(country: 'SE');
+      b.controller.chooseScope('ost');
+      final radio = firmware(b, 'ost');
+      await b.start();
+      await b.controller.during('se', () async => radio.refuse((f) => f[0] == cmdSetScope));
+      await b.live(const Duration(minutes: 3));
+      expect(radio.state(), ('se', false));
+      radio.refuse(null);
+      await b.live(const Duration(minutes: 1));
+      expect(radio.state(), ('ost', false));
+      final sent = b.sets.length;
+      await b.live(const Duration(minutes: 5));
+      expect(b.sets.length, sent);
+    });
+
+    test('a chosen region is set also on a radio that never says what it holds', () async {
+      final b = bench(country: 'SE');
+      b.controller.chooseScope('ost');
+      b.onGet = [];
+      await b.start();
+      await b.live(const Duration(minutes: 3));
+      expect(b.sets, [setScope('ost')]);
+    });
+
+    test('the region the radio had learned, chosen before it is connected, turns its learning off', () async {
+      final b = bench(country: 'SE');
+      b.controller.chooseScope('ost');
+      final radio = firmware(b, 'ost');
+      await b.start();
+      expect(radio.state(), ('ost', false));
+    });
+
+    test('a give-back that waits when the link goes is not sent to the radio that comes next', () async {
+      final b = bench(country: 'SE');
+      b.controller.letRadioDecide();
+      firmware(b, 'ost');
+      final answers = b.link.onSend!;
+      await b.start();
+      final advert = b.controller.during('no', () async {
+        b.link.onSend = (_) => const []; // silence from here
+        await b.session.request(Uint8List.fromList(const [cmdGetScope]), expect: const {28});
+      });
+      final failed = expectLater(advert, throwsA(isA<RadioException>()));
+      await b.live(const Duration(seconds: 6)); // the answer is given up, the give-back waits for quiet
+      await failed;
+      b.link.drop();
+      final second = firmware(b, 'vgr');
+      final secondAnswers = b.link.onSend!;
+      b.link.onSend = (f) => f[0] == cmdAppStart ? [another] : secondAnswers(f);
+      b.link.sent.clear();
+      final started = b.start();
+      await b.live(const Duration(seconds: 12));
+      await started;
+      expect(b.sets, isEmpty);
+      expect(second.state(), ('vgr', true));
+      b.link.drop();
+      b.link.onSend = answers;
+      await b.start();
+      expect(b.sets.first, setScope('ost'));
     });
 
     /// A learning radio is connected, then another whose first answer about its scope is lost. The
@@ -1098,7 +1248,7 @@ void main() {
         if (f[0] != cmdGetScope) return b.answer(f);
         if (!lost) return [answer];
         lost = false;
-        return const [[1, 2]];
+        return const [];
       };
       b.link.sent.clear();
       await b.session.start();
@@ -1111,7 +1261,7 @@ void main() {
       test('a stock radio after a learning one, its first answer lost, never gets <auto> ($who)', () async {
         final b = await secondRadio(scopeOnRadio(null), radioDecides: radioDecides);
         expect(b.sets, isEmpty); // nothing until the radio has said what it is
-        await b.pass(const Duration(minutes: 1)); // asked again at the next tick
+        await b.live(const Duration(minutes: 1)); // asked again at the next tick
         expect(b.controller.radioCanDecide, isFalse);
         expect(b.sets, [setScope('se')]);
       });
@@ -1120,7 +1270,7 @@ void main() {
     test('a learning radio after another, its first answer lost, is set to learn at the next tick', () async {
       final b = await secondRadio(pinned('vgr'), radioDecides: true);
       expect(b.sets, isEmpty);
-      await b.pass(const Duration(minutes: 1));
+      await b.live(const Duration(minutes: 1));
       expect(b.controller.radioCanDecide, isTrue);
       expect(b.sets.first, setScope('<auto>'));
     });
@@ -1131,20 +1281,24 @@ void main() {
       await b.start();
       b.controller.inFront = false;
       final radio = b.link.onSend!;
-      b.link.onSend = (f) => f[0] == cmdGetScope ? const [[1, 2]] : radio(f);
+      b.link.onSend = (f) => f[0] == cmdGetScope ? const [] : radio(f);
       await b.session.start();
       await pumpEventQueue();
       final asked = b.scopeCommands.where((f) => f[0] == cmdGetScope).length;
-      await b.pass(const Duration(minutes: 1));
+      await b.live(const Duration(seconds: 66)); // the tick, and the quiet after an answer that never came
       expect(b.scopeCommands.where((f) => f[0] == cmdGetScope).length, asked + 1);
     });
 
     test('"Ask the relays now" before the radio has said what it is: asked first, and a stock radio gets nothing', () async {
       final stock = await secondRadio(scopeOnRadio(null), radioDecides: true);
-      await expectLater(stock.controller.askRadios(), throwsStateError);
+      final refused = expectLater(stock.controller.askRadios(), throwsStateError);
+      await stock.live(const Duration(seconds: 11));
+      await refused;
       expect(stock.sets, isEmpty);
       final learns = await secondRadio(learning('vgr'), radioDecides: true);
-      await learns.controller.askRadios();
+      final asked = learns.controller.askRadios();
+      await learns.live(const Duration(seconds: 11));
+      await asked;
       expect(learns.sets, [setScope('<auto>')]);
     });
 

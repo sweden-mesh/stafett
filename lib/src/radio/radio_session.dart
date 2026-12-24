@@ -125,6 +125,7 @@ class RadioSession {
   /// any step fails, except a refused clock.
   Future<void> start() async {
     _started = false;
+    _run++;
     final device = DeviceInfo.parse(await _exchange(buildDeviceQueryFrame(), const {respCodeDeviceInfo}));
     final self = SelfInfo.parse(await _exchange(buildAppStartFrame(appName: appName), const {respCodeSelfInfo}));
     final seconds = now().millisecondsSinceEpoch ~/ 1000;
@@ -227,22 +228,27 @@ class RadioSession {
   Future<Uint8List> _exchange(Uint8List command, Set<int> expect) async =>
       (await _exchangeMany(command, const {}, expect)).last;
 
+  /// Counts the starts: a command asked for in one is never sent in the next, where the radio may be
+  /// another.
+  int _run = 0;
+
   Future<List<Uint8List>> _exchangeMany(Uint8List command, Set<int> collect, Set<int> end) {
-    final before = _turn;
+    final before = _turn, run = _run;
     final done = Completer<void>();
     _turn = done.future;
     return () async {
       await before;
       try {
-        return await _one(command, collect, end);
+        return await _one(command, collect, end, run);
       } finally {
         done.complete();
       }
     }();
   }
 
-  Future<List<Uint8List>> _one(Uint8List command, Set<int> collect, Set<int> end) async {
+  Future<List<Uint8List>> _one(Uint8List command, Set<int> collect, Set<int> end, int run) async {
     if (_unsettled) await _untilQuiet();
+    if (run != _run) throw const RadioLinkLost();
     final waiting = _Waiting(command[0], collect, end);
     final answer = waiting.answer.future..ignore();
     _waiting = waiting;
