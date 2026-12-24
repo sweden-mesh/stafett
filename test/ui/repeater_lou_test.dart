@@ -106,6 +106,8 @@ void main() {
 
   testWidgets('with the phone\'s text set large, the owner key goes under its label', (tester) async {
     await openLou(tester, textScale: 1.5);
+    tester.view.physicalSize = const Size(360, 844);
+    await tester.pump();
     await tester.ensureVisible(find.byKey(const Key('lou-owner-key')));
     expect(tester.takeException(), isNull);
     final label = tester.getRect(find.text('Owner key'));

@@ -25,7 +25,7 @@ String groupRegionInUse(AppState app, ConversationId group, String name) {
   final region = inUse.region;
   switch (inUse.why) {
     case GroupRegionWhy.name:
-      return strings.groupRegionFromName(region!);
+      return strings.groupRegionFromName(wholeRegions(region!));
     case GroupRegionWhy.chosen:
       return region == null ? strings.regionChosenNone : strings.regionChosen(region);
     case GroupRegionWhy.app:
@@ -117,7 +117,7 @@ class _GroupRegionSheetState extends State<GroupRegionSheet> {
               if (fromName != null)
                 _Ring(
                   key: const Key('group-region-name'),
-                  title: strings.groupRegionByName(fromName),
+                  title: strings.groupRegionByName(wholeRegions(fromName)),
                   what: strings.groupRegionByNameWhat,
                   chosen: chosen.isAutomatic,
                   onTap: () => _choose(const GroupRegion.automatic()),

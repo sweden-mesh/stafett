@@ -214,9 +214,11 @@ class _LouSectionState extends State<LouSection> {
               child: _row('cmd.pubkey', strings.louOwnerKey, Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    _ownerKey == null ? strings.louOwnerKeyNone : ownerKeyWords(_ownerKey!),
-                    style: body.copyWith(fontFamily: StafettType.mono),
+                  Flexible(
+                    child: Text(
+                      _ownerKey == null ? strings.louOwnerKeyNone : ownerKeyWords(_ownerKey!),
+                      style: body.copyWith(fontFamily: StafettType.mono),
+                    ),
                   ),
                   const SizedBox(width: Space.xs),
                   Icon(Icons.info_outline, size: 18, color: colors.inkMuted),

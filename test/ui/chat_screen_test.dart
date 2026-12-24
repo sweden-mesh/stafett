@@ -1574,7 +1574,7 @@ void main() {
       await openChat(tester, scene, '#test-se-jkp');
       await openRegion(tester);
       final inUse = find.byKey(const Key('group-region-in-use'));
-      expect(tester.widget<Text>(inUse).data, 'In use now: se-jkp, from the group\'s name.');
+      expect(tester.widget<Text>(inUse).data, 'In use now: se\u2011jkp, from the group\'s name.');
       expect(find.descendant(of: find.byKey(const Key('group-region-name')), matching: find.byKey(const Key('group-region-dot'))), findsOneWidget);
       await tester.tap(find.byKey(const Key('group-region-app')));
       await tester.pump();
