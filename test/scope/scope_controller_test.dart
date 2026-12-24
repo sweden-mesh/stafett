@@ -1347,6 +1347,42 @@ void main() {
       expect(states, [(('ost', true), 1), (('ost', false), 0)]);
     });
 
+    test('a store that never answers holds the advert up for two seconds, no more', () async {
+      final b = bench(country: 'SE');
+      final radio = firmware(b, 'ost');
+      b.controller.keepDebts = () => Completer<void>().future;
+      b.controller.restoreVotes([vote('ost')]);
+      await b.start();
+      var sent = false;
+      await b.controller.during('se', () async => sent = true);
+      await pumpEventQueue();
+      expect((sent, radio.state()), (true, ('ost', true)));
+    });
+
+    test('another radio connected while the store wrote is lent nothing, and the advert is not sent', () async {
+      final b = bench(country: 'SE');
+      b.controller.letRadioDecide();
+      firmware(b, 'ost');
+      await b.start();
+      final writing = Completer<void>();
+      b.controller.keepDebts = () => writing.future;
+      var sent = false;
+      final advert = b.controller.during('se', () async => sent = true);
+      final failed = expectLater(advert, throwsA(isA<RadioLinkLost>()));
+      await pumpEventQueue();
+      b.link.drop();
+      final other = firmware(b, 'vgr');
+      final answer = b.link.onSend!;
+      b.link.onSend = (f) => [
+            for (final a in answer(f)) a[0] == 5 ? ([...a]..[4] ^= 0xff) : a, // the self info: another public key
+          ];
+      await b.start();
+      writing.complete();
+      await failed;
+      await pumpEventQueue();
+      expect((sent, other.state(), b.controller.debts.length), (false, ('vgr', true), 0));
+    });
+
     test('a store that fails does not stop the advert, and the radio gets its region back', () async {
       final b = bench(country: 'SE');
       final radio = firmware(b, 'ost');

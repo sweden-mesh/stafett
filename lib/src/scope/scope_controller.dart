@@ -187,10 +187,11 @@ class ScopeController {
     if (_debts.remove(radio) != null) unawaited(_keepDebts());
   }
 
-  /// A store that fails costs nothing but this: the radio is still owed its scope while the app runs.
+  /// A store that fails or does not answer costs nothing but this: the radio is still owed its scope while
+  /// the app runs, and the work goes on.
   Future<void> _keepDebts() async {
     try {
-      await keepDebts?.call();
+      await keepDebts?.call().timeout(const Duration(seconds: 2));
     } catch (_) {}
   }
 
@@ -660,7 +661,12 @@ class ScopeController {
       try {
         if (_radioScope != scope) {
           _debts[_radioKey] = (scope: _radioScope, command: _setHeld, lent: scope, learns: _canLearn);
+          final radio = _radioKey;
           await _keepDebts();
+          if (!session.isStarted || _radioKey != radio) {
+            _settle(radio); // it was lent nothing, and the one connected now is not to be
+            throw const RadioLinkLost();
+          }
           _handedOver = false;
           await session.request(buildSetDefaultFloodScopeFrame(scope ?? ''), expect: const {respCodeOk});
         }

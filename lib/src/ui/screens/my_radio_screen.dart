@@ -399,7 +399,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     } on RadioRefused {
       note = strings.askRefused;
     } on RadioException {
-      note = strings.askNoRadio;
+      note = strings.radioNoAnswer;
     } on StateError {
       note = strings.askNoRadio;
     }
