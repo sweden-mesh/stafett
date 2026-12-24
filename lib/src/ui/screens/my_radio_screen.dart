@@ -190,6 +190,9 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
   Timer? _batteryAgain;
   StreamSubscription<Object?>? _radioHere;
 
+  /// The public address of the radio last seen here. What a tap gave stands only under that radio.
+  String? _radio;
+
   AppState get _app => widget.app;
 
   @override
@@ -217,8 +220,12 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     });
     _askNotifications();
     _readMapTiles();
-    _radioHere = _app.statuses.listen((_) => _followBattery());
+    _radioHere = _app.statuses.listen((_) {
+      _followBattery();
+      _followRadio();
+    });
     _followBattery();
+    _followRadio();
     if (widget.toUpdate) WidgetsBinding.instance.addPostFrameCallback((_) => _toUpdate(8));
   }
 
@@ -241,6 +248,24 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
       _batteryAgain = Timer.periodic(const Duration(minutes: 1), (_) => _askBattery());
       _askBattery();
     }
+  }
+
+  /// Another radio than before: what became of the taps was about the other one, and a name being
+  /// written was for it. A tap whose answer is still awaited ends when the link drops, so its outcome
+  /// is here before the next radio is.
+  void _followRadio() {
+    final info = _app.session.selfInfo;
+    if (info == null) return;
+    final now = keyHex(info.publicKey);
+    if (now == _radio) return;
+    final first = _radio == null;
+    _radio = now;
+    if (first) return;
+    setState(() {
+      _told = _toldAll = null;
+      _askNote = _settingsProblem = null;
+      _copied = _naming = false;
+    });
   }
 
   Future<void> _askBattery() async {
@@ -392,7 +417,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     _askRest = Timer(const Duration(seconds: 60), () {
       if (mounted) setState(() => _askResting = false);
     });
-    String note;
+    String? note;
     try {
       await _app.scope.askRadios();
       note = strings.askedRadios;
@@ -401,7 +426,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     } on RadioException {
       note = strings.radioNoAnswer;
     } on StateError {
-      note = strings.askNoRadio;
+      note = null; // The radio turned out not to learn, and the button goes with that.
     }
     if (mounted) setState(() => _askNote = note);
   }

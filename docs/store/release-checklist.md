@@ -40,6 +40,8 @@ closed test). Anything marked "check in Play Console" may differ today.
    result if it changed (the header of `lib/src/app/meshmapper_areas.dart` says when it was made):
    `curl -sS -A 'Mozilla/5.0' -o meshmapper.html https://meshmapper.net/` then
    `python3 -I scripts/make-meshmapper-areas.py meshmapper.html > lib/src/app/meshmapper_areas.dart`.
+   Since 2026-12-25 MeshMapper answers scripts with "Automated clients are not allowed", so `curl` gives no list: skip
+   the step, or save the page from an ordinary browser. The list of 2026-12-22 stands until then.
 6. Internal testing > Create release > upload the AAB > roll out to the testers list; then closed or
    production as for GPSim-lo.
 

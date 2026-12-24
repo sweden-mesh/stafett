@@ -1222,7 +1222,6 @@
   "askRadios": "Ask the relays now",
   "askedRadios": "Asked. Answers come within a minute.",
   "askRefused": "The radio said no. Try again in a minute.",
-  "askNoRadio": "The radio is not connected.",
   "publicKey": "Your radio's public address",
   "publicKeyWhat": "It is safe to share, and it is how other radios tell yours from the rest.",
   "copyKey": "Copy the address",

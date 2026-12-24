@@ -129,6 +129,16 @@ Future<void> tapKey(WidgetTester tester, String key) async {
 AppStatus status(LinkState link, {LinkFault? fault, String? name}) =>
     AppStatus(link: link, fault: fault, radioName: name, scope: const ScopeChoice(null, ScopeSource.none));
 
+/// The link drops and comes back by itself; the radio that answers then has the address [key].
+Future<void> comeBack(WidgetTester tester, Rig rig, List<int> key) async {
+  rig.radio.key = key;
+  rig.box.drop(19);
+  await settle(tester);
+  await tester.runAsync(() async => rig.timers.elapse(const Duration(seconds: 30)));
+  await settle(tester);
+  expect(rig.app.status.isStarted, isTrue);
+}
+
 void main() {
   setUpAll(loadFonts);
 
@@ -654,6 +664,18 @@ void main() {
       expect(find.text('Set it for Sweden'), findsNothing);
     });
 
+    testWidgets('that one radio did not take them is not said about the next', (tester) async {
+      final rig = await otherSettings(tester);
+      rig.radio.refuseSettings = true;
+      await openMyRadio(tester, rig);
+      await press(tester, 'Set it for Sweden');
+      await comeBack(tester, rig, rig.radio.key);
+      expect(find.byKey(const Key('settings-problem')), findsOneWidget);
+      await comeBack(tester, rig, List.filled(32, 7));
+      expect(find.byKey(const Key('settings-problem')), findsNothing);
+      expect(enabled(tester, 'Set it for Sweden'), isTrue);
+    });
+
     testWidgets('a country with no usual settings, or none: nothing is said, and the numbers stay in "About this radio"', (tester) async {
       for (final country in ['NO', null]) {
         final rig = await otherSettings(tester, country: country);
@@ -730,6 +752,30 @@ void main() {
         await tapKey(tester, 'tell-all');
         expect(words(tester, 'told-all'), 'The radio said no, so your name did not go out. If it says no every time, its software may need an update.');
         expect(tester.widget<Text>(find.descendant(of: find.byKey(const Key('told-all')), matching: find.byType(Text))).style!.color, StafettColors.light.warning);
+      });
+
+      testWidgets('what a tap gave stands under the same radio after a dropped link, and not under another one', (tester) async {
+        final rig = await openRig(tester, kept: kept, advert: true);
+        await openMyRadio(tester, rig);
+        await tapKey(tester, 'tell-nearby');
+        await tapKey(tester, 'tell-all');
+        await comeBack(tester, rig, rig.radio.key);
+        expect(words(tester, 'told-all'), startsWith('Done.'));
+        expect(words(tester, 'told'), startsWith('Done.'));
+        await comeBack(tester, rig, List.filled(32, 7));
+        expect(find.byKey(const Key('told-all')), findsNothing);
+        expect(find.byKey(const Key('told')), findsNothing);
+        expect(find.byKey(const Key('tell-all-what')), findsOneWidget);
+      });
+
+      testWidgets('an outcome that comes when another radio has taken over is not told under that one', (tester) async {
+        final rig = await openRig(tester, kept: kept, advert: true, setUp: (r) => r.advertUnanswered = true);
+        await openMyRadio(tester, rig);
+        await tester.tap(button);
+        await tester.pump();
+        await comeBack(tester, rig, List.filled(32, 7));
+        expect(find.byKey(const Key('told-all')), findsNothing);
+        expect(tester.widget<OutlinedButton>(button).enabled, isTrue);
       });
 
       testWidgets('an unforeseen error: the button works again and it does not say "Done"', (tester) async {
@@ -903,6 +949,19 @@ void main() {
       expect(words(tester, 'radio-name'), 'Ida Lund');
       expect(find.text(boxName), findsNothing);
       expect(find.descendant(of: find.byKey(const Key('profile')), matching: find.text('IL')), findsOneWidget, reason: 'the same picture as when connected');
+    });
+
+    testWidgets('a name being written stays over a dropped link, and is not written to another radio', (tester) async {
+      final rig = await openRig(tester, kept: kept);
+      await openMyRadio(tester, rig);
+      await openRadio(tester);
+      await tapProfile(tester);
+      await tester.enterText(find.byKey(const Key('name')), 'Karin');
+      await comeBack(tester, rig, rig.radio.key);
+      expect(tester.widget<TextField>(find.byKey(const Key('name'))).controller!.text, 'Karin');
+      await comeBack(tester, rig, List.filled(32, 7));
+      expect(find.byKey(const Key('name')), findsNothing);
+      expect(rig.radio.name, 'Ida Lund');
     });
 
     testWidgets('a new name is remembered too', (tester) async {
@@ -1375,6 +1434,36 @@ void main() {
         expect(rig.count(cmdSetScope), sets + 1, reason: 'nothing more is sent');
       });
 
+      testWidgets('what the last tap gave is not told about another radio', (tester) async {
+        final rig = await learningRig(tester);
+        await tester.tap(find.byKey(const Key('ask-radios')));
+        await settle(tester);
+        await comeBack(tester, rig, rig.radio.key);
+        expect(words(tester, 'ask-note'), startsWith('Asked.'));
+        await comeBack(tester, rig, List.filled(32, 7));
+        expect(find.byKey(const Key('ask-radios')), findsOneWidget);
+        expect(find.byKey(const Key('ask-note')), findsNothing);
+      });
+
+      testWidgets('a radio that turns out not to learn: the button goes, and nothing untrue is said', (tester) async {
+        final rig = await learningRig(tester);
+        rig.radio.silentGetScope = true;
+        await comeBack(tester, rig, List.filled(32, 7));
+        rig.radio
+          ..silentGetScope = false
+          ..learns = false
+          ..learning = false;
+        await tester.tap(find.byKey(const Key('ask-radios')));
+        await settle(tester);
+        // The first question runs out, the session is quiet for a moment, and the tap's own is sent.
+        for (var i = 0; i < 3; i++) {
+          await tester.runAsync(() async => rig.timers.elapse(const Duration(seconds: 11)));
+          await settle(tester);
+        }
+        expect(find.byKey(const Key('ask-radios')), findsNothing);
+        expect(find.textContaining('not connected'), findsNothing);
+      });
+
       testWidgets('a radio that refuses says so in one line', (tester) async {
         final rig = await learningRig(tester);
         rig.radio.refuseScope = true;
@@ -1402,6 +1491,9 @@ void main() {
       expect(copied, hex);
       expect(words(tester, 'key-copied'), 'Copied.');
       expect(rig.count(cmdExportPrivateKey), 0);
+      await comeBack(tester, rig, List.filled(32, 7));
+      expect(find.byKey(const Key('public-key')), findsOneWidget);
+      expect(find.byKey(const Key('key-copied')), findsNothing, reason: 'the clipboard holds the other radio\'s');
     });
 
     testWidgets('the radio goes away while the page is open: the page says so, and holds nothing of the radio\'s', (tester) async {

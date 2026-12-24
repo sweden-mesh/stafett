@@ -52,7 +52,7 @@ lib/src/ui/screens/my_radio_screen.dart
       note = strings.askRefused;
 ----
     } on RadioRefused {
-      note = strings.askNoRadio;
+      note = strings.radioNoAnswer;
 ----
 test/ui/my_radio_test.dart
 ====

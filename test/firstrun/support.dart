@@ -106,6 +106,9 @@ class SetupRadio {
   int versionCode = 14;
   bool refuseGetScope = false;
 
+  /// The question about the scope gets no answer.
+  bool silentGetScope = false;
+
   /// The scope the radio holds; null for none.
   String? scope;
 
@@ -179,6 +182,7 @@ class SetupRadio {
         if (!ignoreTx) txPower = f[1].toSigned(8);
         return [ok];
       case cmdGetScope:
+        if (silentGetScope) return const [];
         if (refuseGetScope) return [refused];
         final held = scope;
         if (learning) {
