@@ -85,6 +85,7 @@ void main() {
     final heading = tester.getRect(find.text('Status'));
     expect(heading.height, lessThan(80), reason: 'on one line');
     expect(tester.getRect(find.byKey(const Key('status-refresh'))).top, greaterThanOrEqualTo(heading.bottom));
+    expect(tester.getRect(find.byKey(const Key('status-refresh'))).left, heading.left, reason: 'under it, not beside it');
   });
 
   testWidgets('Refresh with no answer: "No answer", the last answer\'s time and age, its values muted', (tester) async {
