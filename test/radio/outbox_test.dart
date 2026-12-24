@@ -250,7 +250,7 @@ void main() {
       await b.pass(seconds * 3);
       await b.hear(channelRepeat());
       expect(b.states.last, DeliveryState.repeated);
-      await b.hear(channelRepeat(path: [0x4C, 0x9E]));
+      await b.hear(channelRepeat(path: [0x3B, 0xD7]));
       expect(b.states.length, 3, reason: 'a second repeat changes nothing');
       await b.pass(const Duration(milliseconds: 11999));
       expect(b.outcomes, isEmpty);

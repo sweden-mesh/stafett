@@ -34,7 +34,7 @@ Future<CardRig> openCard(WidgetTester tester, {double textScale = 1, ThemeMode m
   ];
   final far = FakeRepeater(contact(2, 'x').publicKey, waiting: rig.radio.rest.waiting)
     ..console['ver'] = 'lou-23-rc (Build: 18 Dec 2026)'
-    ..console['neighbors'] = '05060708:120:45\n7d75335d:18000:-36\n03040506:1860:-11';
+    ..console['neighbors'] = '05060708:120:45\ne6b1e07c:18000:-36\n03040506:1860:-11';
   rig.radio.rest.before = far.answer;
   final card = CardRig(rig, far);
   if (remembered != null) card.secrets.kept[card.name] = remembered;

@@ -208,10 +208,10 @@ void moreTests() {
       final b = await bench();
       final mast = repeaterContact(40);
       final far = FakeRepeater(mast.publicKey, waiting: b.radio.waiting)
-        ..console['neighbors'] = '7d75335d:18000:-36\nf415473d:120:45\nbad line\n4ac61a7f:1860:-11';
+        ..console['neighbors'] = 'e6b1e07c:18000:-36\nf415473d:120:45\nbad line\ncd28d864:1860:-11';
       b.radio.before = far.answer;
       final all = (await b.app.remote.neighbours(mast))!;
-      expect(all.map((n) => n.keyStart), ['f415473d', '4ac61a7f', '7d75335d']);
+      expect(all.map((n) => n.keyStart), ['f415473d', 'cd28d864', 'e6b1e07c']);
       expect(all.first.snr, 11.25);
       expect(all.first.heardAgo, const Duration(minutes: 2));
       far.console['neighbors'] = '-none-';

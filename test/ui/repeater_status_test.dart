@@ -119,10 +119,10 @@ void main() {
     expect(find.text('Repeaters SE-JKG-Ängsmark hears directly'), findsOneWidget);
     final top = tester.getTopLeft(find.byKey(const Key('neighbour-05060708'))).dy;
     final mid = tester.getTopLeft(find.byKey(const Key('neighbour-03040506'))).dy;
-    final low = tester.getTopLeft(find.byKey(const Key('neighbour-7d75335d'))).dy;
+    final low = tester.getTopLeft(find.byKey(const Key('neighbour-e6b1e07c'))).dy;
     expect(top < mid && mid < low, isTrue);
     expect(find.text('SE-JKP-LOUTEST'), findsOneWidget);
-    expect(find.text('<7d75335d…>'), findsOneWidget);
+    expect(find.text('<e6b1e07c…>'), findsOneWidget);
     expect(find.text('11.25 dB'), findsOneWidget);
     expect(find.text('Heard 2 min ago'), findsOneWidget);
   });

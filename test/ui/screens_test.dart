@@ -1656,7 +1656,7 @@ void main() {
     ];
 
     testWidgets('at the largest text a name beside its time goes on under itself, and is not cut', (tester) async {
-      const long = 'SE-JKG-Norrängen-7016';
+      const long = 'SE-JKG-Norrängen-5B6C';
       final scene = await really(tester, Scene.open);
       await really(tester, () => scene.heardFrom(person(41, long), 'Back at the cabin now'));
       await show(tester, scene.bench.app, textScale: 2);
