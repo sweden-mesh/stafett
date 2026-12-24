@@ -5,6 +5,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 
 import '../link/link.dart';
+import '../radio/battery.dart';
 import '../radio/outbox.dart';
 import '../scope/scope_engine.dart';
 import 'l10n/app_localizations.dart';
@@ -66,6 +67,16 @@ extension Said on AppLocalizations {
     if (channel) return twice ? problemGroupTwice : problemGroupOnce;
     return twice ? problemPersonTwice : problemPersonOnce;
   }
+
+  /// How full the radio's battery is. Null for a voltage that says nothing of it.
+  String? batteryWords(BatteryLevel? level) => switch (level) {
+    null => null,
+    BatteryLevel.full => batteryFull,
+    BatteryLevel.good => batteryGood,
+    BatteryLevel.half => batteryHalf,
+    BatteryLevel.low => batteryLow,
+    BatteryLevel.nearlyEmpty => batteryNearlyEmpty,
+  };
 
   /// [location]: Android 11 and older, where the permission in the phone's settings is "Location".
   String refusedForGood({required bool location}) => location ? refusedForGoodLocation : refusedForGoodNearby;

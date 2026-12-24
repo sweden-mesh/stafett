@@ -8,6 +8,7 @@ import 'package:stafett/src/app/version.dart';
 import 'package:stafett/src/firstrun/kept_radio.dart';
 import 'package:stafett/src/link/ble_radio.dart';
 import 'package:stafett/src/link/link.dart';
+import 'package:stafett/src/radio/battery.dart';
 import 'package:stafett/src/scope/scope_engine.dart';
 import 'package:stafett/src/store/chat_store.dart';
 import 'package:stafett/src/ui/screens/first_run_screen.dart';
@@ -383,7 +384,7 @@ void main() {
       for (final page in ['radio', 'app', 'advanced']) {
         await openPage(tester, page);
         expect(rig.count(cmdExportPrivateKey), 0);
-        for (final never in ['Telemetry', 'Position', 'Latitude', 'Battery', 'Private key']) {
+        for (final never in ['Telemetry', 'Position', 'Latitude', 'Private key']) {
           expect(find.textContaining(never), findsNothing, reason: '$never on $page');
         }
         await back(tester);
@@ -1224,6 +1225,71 @@ void main() {
       expect(words(tester, 'link'), 'Radio out of reach. Trying again.');
       expect(find.byKey(const Key('public-key')), findsNothing);
       expect(find.byKey(const Key('region-automatic')), findsNothing);
+    });
+  });
+
+  group('the radio\'s battery', () {
+    testWidgets('is on the card in words, and in volts under "About this radio"', (tester) async {
+      final rig = await openRig(tester, kept: kept);
+      await openMyRadio(tester, rig);
+      expect(words(tester, 'radio-battery'), 'Battery: good');
+      await openRadio(tester);
+      expect(words(tester, 'about-battery'), '3.92 V');
+    });
+
+    testWidgets('is asked for once a minute while the screen is open, and no more after it is closed', (tester) async {
+      final rig = await openRig(tester, kept: kept);
+      expect(rig.count(cmdGetBattery), 0, reason: 'nobody is looking at it');
+      await openMyRadio(tester, rig);
+      expect(rig.count(cmdGetBattery), 1);
+      rig.radio.battery = 3420;
+      await tester.pump(const Duration(minutes: 1));
+      await settle(tester);
+      expect(rig.count(cmdGetBattery), 2);
+      expect(words(tester, 'radio-battery'), 'Battery: nearly empty. Charge it soon.');
+      await tester.pageBack();
+      await settle(tester);
+      await tester.pump(const Duration(minutes: 3));
+      expect(rig.count(cmdGetBattery), 2);
+    });
+
+    for (final (what, millivolts) in [('measures none', 0), ('refuses the question', null)]) {
+      testWidgets('of a radio that $what is not mentioned', (tester) async {
+        final rig = await openRig(tester, kept: kept);
+        rig.radio.battery = millivolts;
+        await openMyRadio(tester, rig);
+        expect(find.byKey(const Key('radio-battery')), findsNothing);
+        await openRadio(tester);
+        expect(find.byKey(const Key('about-battery')), findsNothing);
+      });
+    }
+
+    testWidgets('at a voltage no battery has gives the volts and no words', (tester) async {
+      final rig = await openRig(tester, kept: kept);
+      rig.radio.battery = 5010;
+      await openMyRadio(tester, rig);
+      expect(find.byKey(const Key('radio-battery')), findsNothing);
+      await openRadio(tester);
+      expect(words(tester, 'about-battery'), '5.01 V');
+    });
+
+    testWidgets('one answer that fails leaves the last one standing; a radio out of reach takes it away', (tester) async {
+      final rig = await openRig(tester, kept: kept);
+      await openMyRadio(tester, rig);
+      rig.radio.battery = null;
+      await tester.pump(const Duration(minutes: 1));
+      await settle(tester);
+      expect(words(tester, 'radio-battery'), 'Battery: good');
+      rig.box.connectError = const BleFailure(BleFailureKind.timeout);
+      rig.box.drop(19);
+      await settle(tester);
+      expect(find.byKey(const Key('radio-battery')), findsNothing);
+      // Back again: it is asked at once, not at the end of the old minute, and shows what it has now.
+      rig.radio.battery = 3600;
+      rig.box.connectError = null;
+      await tester.runAsync(() async => rig.timers.elapse(const Duration(seconds: 1)));
+      await settle(tester);
+      expect(words(tester, 'radio-battery'), 'Battery: low');
     });
   });
 

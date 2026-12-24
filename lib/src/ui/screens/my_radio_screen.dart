@@ -14,6 +14,7 @@ import '../../firstrun/kept_radio.dart';
 import '../../firstrun/phone_permissions.dart';
 import '../../link/chosen_link.dart';
 import '../../link/link.dart';
+import '../../radio/battery.dart';
 import '../../radio/contact_tidy.dart';
 import '../../report/outside.dart';
 import '../../radio/preset.dart';
@@ -58,7 +59,7 @@ String keyInGroups(List<int> key) {
 String keyHex(List<int> key) => key.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 
 /// "Settings": the app's settings in categories (NEWCOMER-APP-60), as chat apps lay theirs out. At
-/// the top a card with a round picture, the name, whether the radio is connected and how many
+/// the top a card with a round picture, the name, whether the radio is connected, its battery and how many
 /// relays nearby pass messages on; under it a radio set for another area, only when it is, and
 /// "Connect" or "Search for radios" while the radio is not connected, so that the way back to a
 /// radio is on the first page. Then four rows, each with one line on what it holds and each
@@ -173,6 +174,12 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
   bool? _mapKeep;
   int _mapBytes = 0;
 
+  /// The radio's battery in millivolts, asked for when this screen opens and once a minute while it
+  /// is open. Null while the radio is away, has not answered, or measures none.
+  int? _battery;
+  Timer? _batteryAgain;
+  StreamSubscription<Object?>? _radioHere;
+
   AppState get _app => widget.app;
 
   @override
@@ -200,6 +207,8 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     });
     _askNotifications();
     _readMapTiles();
+    _radioHere = _app.statuses.listen((_) => _followBattery());
+    _followBattery();
     if (widget.toUpdate) WidgetsBinding.instance.addPostFrameCallback((_) => _toUpdate(8));
   }
 
@@ -210,6 +219,28 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     final end = _scroll.position.maxScrollExtent;
     if (_scroll.offset != end) _scroll.jumpTo(end);
     if (left > 0) WidgetsBinding.instance.addPostFrameCallback((_) => _toUpdate(left - 1));
+  }
+
+  /// Asks for the battery at once when the radio is here, then every minute, until it is away.
+  void _followBattery() {
+    if (_app.status.link != LinkState.connected || !_app.status.isStarted) {
+      _batteryAgain?.cancel();
+      _batteryAgain = null;
+      if (_battery != null) setState(() => _battery = null);
+    } else if (_batteryAgain == null) {
+      _batteryAgain = Timer.periodic(const Duration(minutes: 1), (_) => _askBattery());
+      _askBattery();
+    }
+  }
+
+  Future<void> _askBattery() async {
+    int? now;
+    try {
+      now = await readBattery(_app.session);
+    } on RadioException {
+      return; // The last answer stands until the radio is away.
+    }
+    if (mounted && _batteryAgain != null && now != _battery) setState(() => _battery = now);
   }
 
   Future<void> _readMapTiles() async {
@@ -249,6 +280,8 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
   @override
   void dispose() {
     _front?.cancel();
+    _radioHere?.cancel();
+    _batteryAgain?.cancel();
     _askRest?.cancel();
     _scroll.dispose();
     _name.dispose();
@@ -429,6 +462,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
           name: _known,
           link: _linkState(status),
           todo: linkTodo(status),
+          battery: _battery == null ? null : strings.batteryWords(batteryLevel(_battery!)),
           nearby: info == null ? null : strings.radiosNearby(status.repeatersHeard),
           // What the list's short line leaves out: why the number matters. Not over a radio set for
           // another area: that part says why nobody is heard, and has enough to read.
@@ -731,6 +765,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
       _Heading(strings.aboutRadio),
       if (model != null) _Fact(strings.aboutModel, model, valueKey: const Key('about-model')),
       if (version != null) _Fact(strings.aboutFirmware, version, valueKey: const Key('about-firmware')),
+      if (_battery != null) _Fact(strings.aboutBattery, '${(_battery! / 1000).toStringAsFixed(2)} V', valueKey: const Key('about-battery')),
       if (kept != null)
         _Fact(
           strings.aboutLink,
@@ -898,12 +933,15 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
 /// name's initials, the name, whether the radio is connected and, for a radio that is here, how
 /// many relays nearby pass messages on. A link that is off says what to do under it.
 class _Card extends StatelessWidget {
-  const _Card({required this.name, required this.link, required this.todo, required this.nearby, required this.why});
+  const _Card({required this.name, required this.link, required this.todo, required this.battery, required this.nearby, required this.why});
 
   /// The radio's name. Empty when none is known: the outline of a person, and words that say so.
   final String name;
   final StatusWords link;
   final String? todo;
+
+  /// How full the radio's battery is, in words. Null when that is not known.
+  final String? battery;
   final String? nearby;
   final String? why;
 
@@ -938,6 +976,7 @@ class _Card extends StatelessWidget {
                         ),
                         const SizedBox(height: Space.xs),
                         _LinkLine(state: link, todo: null, inset: false, style: muted),
+                        if (battery != null) Text(battery!, key: const Key('radio-battery'), style: muted),
                       ],
                     ),
                   ),

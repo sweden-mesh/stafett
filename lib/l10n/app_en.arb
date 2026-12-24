@@ -922,6 +922,11 @@
   "saveName": "Save the name",
   "cancel": "Cancel",
   "connected": "Connected.",
+  "batteryFull": "Battery: full, or charging",
+  "batteryGood": "Battery: good",
+  "batteryHalf": "Battery: about half",
+  "batteryLow": "Battery: low",
+  "batteryNearlyEmpty": "Battery: nearly empty. Charge it soon.",
   "radiosNearby": "{radios, plural, =0{Waiting to hear a relay.} one{{radios} relay nearby passes messages on.} other{{radios} relays nearby pass messages on.}}",
   "@radiosNearby": {
     "placeholders": {
@@ -1082,6 +1087,7 @@
   "aboutRadio": "About this radio",
   "aboutModel": "Model",
   "aboutFirmware": "Firmware",
+  "aboutBattery": "Battery",
   "aboutLink": "Connection",
   "onBluetooth": "Bluetooth",
   "onUsb": "USB cable",
