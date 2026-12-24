@@ -759,7 +759,7 @@ void main() {
         expect(rig.count(cmdSelfAdvert), 0);
       });
 
-      testWidgets('a tap sends one with no hop and says so; a second within ten minutes sends nothing and says that', (tester) async {
+      testWidgets('each tap sends one with no hop and says so, with no waiting time', (tester) async {
         final rig = await openRig(tester, kept: kept, advert: true);
         await openMyRadio(tester, rig);
         await tapKey(tester, 'tell-nearby');
@@ -769,8 +769,8 @@ void main() {
         expect(words(tester, 'told'), startsWith('Done. Your radio has said your name'));
         expect(find.byKey(const Key('tell-nearby-what')), findsNothing, reason: 'the outcome takes its place');
         await tapKey(tester, 'tell-nearby');
-        expect(rig.count(cmdSelfAdvert), 1);
-        expect(words(tester, 'told'), 'Your radio did that less than 10 minutes ago. Try again a little later.');
+        expect(rig.count(cmdSelfAdvert), 2);
+        expect(words(tester, 'told'), startsWith('Done.'));
       });
 
       testWidgets('a radio that refuses: the fault in the warning colour, and the next tap may try at once', (tester) async {

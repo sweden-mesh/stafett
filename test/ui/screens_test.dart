@@ -1152,7 +1152,7 @@ void main() {
       });
 
       testWidgets('switched on: an outlined button under the sentence, as wide as the screen\'s margins allow, and nothing is sent before a tap', (tester) async {
-        final scene = await withHello(tester, NearbyHello(enabled: true, now: () => noon));
+        final scene = await withHello(tester, NearbyHello(enabled: true));
         final words = find.widgetWithText(OutlinedButton, 'Tell people nearby I am here');
         expect(words, findsOneWidget);
         expect(find.widgetWithText(TextButton, 'Tell people nearby I am here'), findsNothing, reason: 'not words in a sentence any more');
@@ -1165,7 +1165,7 @@ void main() {
       });
 
       testWidgets('a tap sends one, to direct neighbours only, and says what was done and what the friend can do', (tester) async {
-        final scene = await withHello(tester, NearbyHello(enabled: true, now: () => noon));
+        final scene = await withHello(tester, NearbyHello(enabled: true));
         await tapTell(tester);
         expect(scene.bench.link.sent.where((f) => f[0] == HelloRadio.sayName), [
           [HelloRadio.sayName, 0],
@@ -1177,15 +1177,9 @@ void main() {
         expect(tester.widget<Text>(find.byKey(const Key('told'))).style!.color, StafettColors.light.inkMuted);
       });
 
-      testWidgets('a second tap within ten minutes sends nothing and says so plainly; after ten it sends again', (tester) async {
-        var now = noon;
-        final scene = await withHello(tester, NearbyHello(enabled: true, now: () => now));
+      testWidgets('a second tap sends one more: there is no waiting time', (tester) async {
+        final scene = await withHello(tester, NearbyHello(enabled: true));
         await tapTell(tester);
-        now = noon.add(const Duration(minutes: 9));
-        await tapTell(tester);
-        expect(told(tester), 'Your radio did that less than 10 minutes ago. Try again a little later.');
-        expect(scene.bench.count(HelloRadio.sayName), 1);
-        now = noon.add(const Duration(minutes: 10));
         await tapTell(tester);
         expect(told(tester), startsWith('Done.'));
         expect(scene.bench.count(HelloRadio.sayName), 2);
@@ -1193,7 +1187,7 @@ void main() {
 
       testWidgets('a radio that refuses: the fault in the warning colour, and the next tap may try at once', (tester) async {
         final radio = HelloRadio()..refuseAdvert = true;
-        await withHello(tester, NearbyHello(enabled: true, now: () => noon), radio: radio);
+        await withHello(tester, NearbyHello(enabled: true), radio: radio);
         await tapTell(tester);
         expect(told(tester), 'The radio did not answer. Check that it is connected, then try again.');
         expect(tester.widget<Text>(find.byKey(const Key('told'))).style!.color, StafettColors.light.warning);
@@ -1219,7 +1213,7 @@ void main() {
 
       testWidgets('with nobody heard it stands under "People" all the same, above the groups', (tester) async {
         final radio = HelloRadio()..contacts = [];
-        await withHello(tester, NearbyHello(enabled: true, now: () => noon), radio: radio);
+        await withHello(tester, NearbyHello(enabled: true), radio: radio);
         final order = ['People', 'People show up here once your radio has heard theirs. That can take a while.', 'Tell people nearby I am here'];
         final tops = [for (final words in order) tester.getTopLeft(find.text(words)).dy];
         expect(tops, [...tops]..sort());
@@ -1231,7 +1225,7 @@ void main() {
           scene.bench.link.drop(LinkFault.outOfRange);
           await scene.bench.settle();
         });
-        await opened(tester, scene: scene, hello: NearbyHello(enabled: true, now: () => noon));
+        await opened(tester, scene: scene, hello: NearbyHello(enabled: true));
         expect(find.byKey(const Key('people-how')), findsOneWidget);
         expect(find.byKey(const Key('tell-nearby')), findsNothing);
       });
@@ -1756,7 +1750,7 @@ void main() {
 
     testWidgets('"Tell people nearby I am here" is in the three dots on People: a tap sends one with no hop and says so; not on Groups', (tester) async {
       final scene = await really(tester, () => Scene.open(radio: HelloRadio()));
-      await show(tester, scene.bench.app, hello: NearbyHello(enabled: true, now: () => noon));
+      await show(tester, scene.bench.app, hello: NearbyHello(enabled: true));
       await tester.tap(find.byKey(const Key('menu')));
       await tester.pumpAndSettle();
       expect(hellos(scene), isEmpty, reason: 'nothing is sent before a tap');
@@ -1785,7 +1779,7 @@ void main() {
     testWidgets('entries of the menu whose words take two lines stand apart; with one line an entry is as tall as a finger needs', (tester) async {
       final scene = await really(tester, () => Scene.open(radio: HelloRadio()));
       for (final (scale, apart) in [(2.0, 2 * Space.s), (1.0, 2 * Space.s)]) {
-        await show(tester, scene.bench.app, hello: NearbyHello(enabled: true, now: () => noon), onOpenRadio: () {}, textScale: scale);
+        await show(tester, scene.bench.app, hello: NearbyHello(enabled: true), onOpenRadio: () {}, textScale: scale);
         await tester.tap(find.byKey(const Key('menu')));
         await tester.pumpAndSettle();
         final tell = tester.getRect(find.text('Tell people nearby I am here'));
@@ -1796,21 +1790,21 @@ void main() {
       }
     });
 
-    testWidgets('"Tell people nearby I am here" is the action of People with nobody known; a second within ten minutes says so', (tester) async {
+    testWidgets('"Tell people nearby I am here" is the action of People with nobody known, and each tap sends one', (tester) async {
       final scene = await really(tester, () => Scene.open(radio: HelloRadio()..contacts = []));
-      await show(tester, scene.bench.app, hello: NearbyHello(enabled: true, now: () => noon));
+      await show(tester, scene.bench.app, hello: NearbyHello(enabled: true));
       expect(find.widgetWithText(OutlinedButton, 'Tell people nearby I am here'), findsOneWidget);
       await tapAndSettle(tester, find.byKey(const Key('tell-nearby')));
       expect(hellos(scene), hasLength(1));
       await tapAndSettle(tester, find.byKey(const Key('tell-nearby')));
-      expect(hellos(scene), hasLength(1));
-      expect(find.text('Your radio did that less than 10 minutes ago. Try again a little later.'), findsOneWidget);
+      expect(hellos(scene), hasLength(2));
+      expect(tester.widget<Text>(find.byKey(const Key('told'))).data, startsWith('Done.'));
     });
 
     testWidgets('"Tell people nearby I am here" switched off, or no radio connected: neither place offers it', (tester) async {
       for (final (on, connect) in [(false, true), (true, false)]) {
         final scene = await really(tester, () => Scene.open(radio: HelloRadio()..contacts = [], connect: connect));
-        await show(tester, scene.bench.app, hello: NearbyHello(enabled: on, now: () => noon));
+        await show(tester, scene.bench.app, hello: NearbyHello(enabled: on));
         expect(find.byKey(const Key('tell-nearby')), findsNothing, reason: 'on $on, connected $connect');
         await tester.tap(find.byKey(const Key('menu')));
         await tester.pumpAndSettle();
@@ -1953,7 +1947,7 @@ void main() {
 
       testWidgets('People with nobody known, and its three dots, with "Tell people nearby I am here", ${mode.name}', (tester) async {
         final scene = await really(tester, () => Scene.open(radio: HelloRadio()..contacts = []));
-        await show(tester, scene.bench.app, hello: NearbyHello(enabled: true, now: () => noon), mode: mode);
+        await show(tester, scene.bench.app, hello: NearbyHello(enabled: true), mode: mode);
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/list_people_empty_tell_${mode.name}.png'));
         await tester.tap(find.byKey(const Key('menu')));
         await tester.pumpAndSettle();
@@ -2005,7 +1999,7 @@ void main() {
       // here is a fake; nothing is sent anywhere.
       testWidgets('new chat, and after "Tell people nearby I am here", ${mode.name}', (tester) async {
         final scene = await really(tester, () => Scene.open(radio: HelloRadio()));
-        final hello = NearbyHello(enabled: true, now: () => noon);
+        final hello = NearbyHello(enabled: true);
         await show(tester, scene.bench.app, hello: hello, mode: mode);
         await openPeoplePicker(tester, scene.bench.app, hello);
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/new_chat_${mode.name}.png'));
@@ -2019,7 +2013,7 @@ void main() {
 
       testWidgets('new chat with nobody heard yet, ${mode.name}', (tester) async {
         final scene = await really(tester, () => Scene.open(radio: HelloRadio()..contacts = []));
-        final hello = NearbyHello(enabled: true, now: () => noon);
+        final hello = NearbyHello(enabled: true);
         await show(tester, scene.bench.app, hello: hello, mode: mode);
         await openPeoplePicker(tester, scene.bench.app, hello);
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/new_chat_nobody_${mode.name}.png'));

@@ -1,83 +1,97 @@
 lib/src/firstrun/nearby_hello.dart
 ----
     if (!enabled) return HelloOutcome.switchedOff;
+    if (!app
 ----
-    if (enabled) return HelloOutcome.switchedOff;
-----
-test/firstrun/nearby_hello_test.dart
-====
-lib/src/firstrun/nearby_hello.dart
-----
-    if (_sending) return HelloOutcome.tooSoon;
-----
-    if (!_sending) return HelloOutcome.tooSoon;
+    if (!app
 ----
 test/firstrun/nearby_hello_test.dart
 ====
 lib/src/firstrun/nearby_hello.dart
 ----
-    _sending = true;
+    if (!enabled) return HelloOutcome.switchedOff;
+    var told
 ----
-    _sending = false;
-----
-test/firstrun/nearby_hello_test.dart
-====
-lib/src/firstrun/nearby_hello.dart
-----
-    } finally {
-      _sending = false;
-----
-    } finally {
-      _sending = true;
+    var told
 ----
 test/firstrun/nearby_hello_test.dart
 ====
 lib/src/firstrun/nearby_hello.dart
 ----
-Duration(minutes: 10)
+_nearby ??= _advert(app, flood: false).whenComplete(() => _nearby = null)
 ----
-Duration(minutes: 9)
-----
-test/firstrun/nearby_hello_test.dart
-====
-lib/src/firstrun/nearby_hello.dart
-----
-at - last < atMostEvery.inMilliseconds
-----
-at - last <= atMostEvery.inMilliseconds
+_nearby ??= _advert(app, flood: false)
 ----
 test/firstrun/nearby_hello_test.dart
 ====
 lib/src/firstrun/nearby_hello.dart
 ----
-last != null && last <= at &&
+_nearby ??= _advert(app, flood: false).whenComplete(() => _nearby = null)
 ----
-last != null &&
-----
-test/firstrun/nearby_hello_test.dart
-====
-lib/src/firstrun/nearby_hello.dart
-----
-buildSendSelfAdvertFrame(flood: false)
-----
-buildSendSelfAdvertFrame(flood: true)
+_advert(app, flood: false)
 ----
 test/firstrun/nearby_hello_test.dart
 ====
 lib/src/firstrun/nearby_hello.dart
 ----
-      } on RadioException {
-        return HelloOutcome.failed;
+_nearby ??= _advert(app, flood: false)
 ----
-      } on RadioException {
-        return HelloOutcome.sent;
+_nearby ??= _advert(app, flood: true)
 ----
 test/firstrun/nearby_hello_test.dart
 ====
 lib/src/firstrun/nearby_hello.dart
 ----
-      await app.store.putSetting(settingKey, '$at');
+_toAll ??= _flood(app).whenComplete(() => _toAll = null)
 ----
-      await app.store.putSetting(settingKey, '0');
+_nearby ??= _flood(app).whenComplete(() => _nearby = null)
+----
+test/firstrun/nearby_hello_test.dart
+====
+lib/src/firstrun/nearby_hello.dart
+----
+flood: true),
+      );
+----
+flood: false),
+      );
+----
+test/firstrun/nearby_hello_test.dart
+====
+lib/src/firstrun/nearby_hello.dart
+----
+SetupAdvert.scopeFor(app.scope.engine.countryCode)
+----
+app.scope.automaticScope
+----
+test/firstrun/nearby_hello_test.dart
+====
+lib/src/firstrun/nearby_hello.dart
+----
+on RadioTimeout {
+      return HelloOutcome.unsure
+----
+on RadioTimeout {
+      return HelloOutcome.failed
+----
+test/firstrun/nearby_hello_test.dart
+====
+lib/src/firstrun/nearby_hello.dart
+----
+on RadioLinkLost {
+      return HelloOutcome.unsure
+----
+on RadioLinkLost {
+      return HelloOutcome.failed
+----
+test/firstrun/nearby_hello_test.dart
+====
+lib/src/firstrun/nearby_hello.dart
+----
+on RadioException {
+      return HelloOutcome.failed
+----
+on RadioException {
+      return HelloOutcome.sent
 ----
 test/firstrun/nearby_hello_test.dart

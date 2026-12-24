@@ -536,8 +536,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
 
   /// "Tell people nearby I am here" and "Tell people far away I am here": the radio says its name
   /// once. They stand here whenever a radio is connected, for the places in the lists come and go
-  /// with what is in them. Both are transmissions and follow a tap only. [NearbyHello] refuses a
-  /// second nearby one within ten minutes; the one to the whole mesh has no waiting time.
+  /// with what is in them. Both are transmissions and follow a tap only.
   List<Widget> _tellParts(StafettColors colors) => [
     _Button(strings.tellNearby, key: const Key('tell-nearby'), onTap: _telling ? null : _tell),
     _toldPart(colors, _told, helloWords, 'told', strings.tellNearbyWhat, 'tell-nearby-what'),

@@ -22,7 +22,6 @@ import '../widgets/swipe_back.dart';
 /// What became of a "Tell people nearby I am here", in words.
 String helloWords(HelloOutcome told) => switch (told) {
   HelloOutcome.sent => strings.tellNearbyDone,
-  HelloOutcome.tooSoon => strings.tellNearbyTooSoon,
   HelloOutcome.unsure => strings.tellUnsure,
   HelloOutcome.failed || HelloOutcome.switchedOff => strings.radioNoAnswer,
 };
@@ -42,7 +41,7 @@ String helloWords(HelloOutcome told) => switch (told) {
 /// Under the people, always: one sentence on how a person gets into the list, because the friend a
 /// newcomer looks for is not in it yet. With [hello] switched on and the radio connected, the
 /// outlined button "Tell people nearby I am here" under it makes the radio say its name once. That
-/// is a transmission: it follows a tap only, and [NearbyHello] refuses a second within ten minutes.
+/// is a transmission: it follows a tap only.
 class NewChatScreen extends StatefulWidget {
   const NewChatScreen({super.key, required this.app, this.hello, this.groups});
 

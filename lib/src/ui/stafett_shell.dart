@@ -81,7 +81,7 @@ class _StafettShellState extends State<StafettShell> {
   late final StartConnect _starter = StartConnect(widget.app, timer: widget.firstRun.radios.timer);
 
   /// A transmission, like the setup advert, and behind the same switch.
-  late final NearbyHello _hello = NearbyHello(enabled: widget.firstRun.advert.enabled, now: widget.now);
+  late final NearbyHello _hello = NearbyHello(enabled: widget.firstRun.advert.enabled);
   StreamSubscription<ConversationId>? _taps;
   StreamSubscription<AppStatus>? _names;
   StreamSubscription<GroupLink>? _offers;

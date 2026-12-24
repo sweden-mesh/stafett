@@ -1344,8 +1344,8 @@ void main() {
           expect(find.byKey(const Key('told')), findsOneWidget);
           await tester.tap(find.byKey(const Key('tell-nearby')));
           await settle(tester);
-          expect(rig.count(cmdSelfAdvert), 1, reason: 'a second within ten minutes is refused');
-          expect(words(tester, 'told'), 'Your radio did that less than 10 minutes ago. Try again a little later.');
+          expect(rig.count(cmdSelfAdvert), 2, reason: 'there is no waiting time');
+          expect(words(tester, 'told'), startsWith('Done.'));
         }
         await tester.pumpWidget(const SizedBox());
       }

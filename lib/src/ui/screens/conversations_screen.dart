@@ -490,7 +490,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
   /// "Tell people nearby I am here", from People's empty list or the three dots on People: the radio
   /// says its name once, as in "New chat", and a short note says what became of it. A transmission:
-  /// it follows a tap only, and [NearbyHello] refuses a second within ten minutes.
+  /// it follows a tap only.
   Future<void> _tell() async {
     if (_telling) return;
     _telling = true;
