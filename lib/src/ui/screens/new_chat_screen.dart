@@ -23,8 +23,12 @@ import '../widgets/swipe_back.dart';
 String helloWords(HelloOutcome told) => switch (told) {
   HelloOutcome.sent => strings.tellNearbyDone,
   HelloOutcome.unsure => strings.tellUnsure,
+  HelloOutcome.refused => strings.tellRefused,
   HelloOutcome.failed || HelloOutcome.switchedOff => strings.radioNoAnswer,
 };
+
+/// Whether [helloWords] is a fault, in the warning colour. The switched-off build has no buttons.
+bool helloFailed(HelloOutcome told) => told != HelloOutcome.sent && told != HelloOutcome.switchedOff;
 
 /// Pick who to write to: a person the radio has heard, one of the radio's channels, or a hashtag
 /// channel by its name. A channel is a "group" in every word on the screen.
@@ -223,7 +227,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
             child: Text(
               helloWords(told),
               key: const Key('told'),
-              style: told == HelloOutcome.failed || told == HelloOutcome.unsure ? StafettType.metaBold.copyWith(color: colors.warning) : muted,
+              style: helloFailed(told) ? StafettType.metaBold.copyWith(color: colors.warning) : muted,
             ),
           ),
         ),

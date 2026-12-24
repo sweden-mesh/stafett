@@ -35,7 +35,7 @@ import '../widgets/swipe_back.dart';
 import '../widgets/update_offer.dart';
 import 'about_screen.dart';
 import 'companion_check.dart';
-import 'new_chat_screen.dart' show helloWords;
+import 'new_chat_screen.dart' show helloFailed, helloWords;
 
 part 'my_radio_lou.dart';
 
@@ -555,7 +555,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
       child: _Words(
         words(told),
         key: Key(toldKey),
-        style: told == HelloOutcome.failed || told == HelloOutcome.unsure ? StafettType.metaBold.copyWith(color: colors.warning) : muted,
+        style: helloFailed(told) ? StafettType.metaBold.copyWith(color: colors.warning) : muted,
       ),
     );
   }

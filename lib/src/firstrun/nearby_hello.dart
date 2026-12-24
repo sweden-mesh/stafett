@@ -15,7 +15,10 @@ enum HelloOutcome {
   /// have gone out.
   unsure,
 
-  /// The radio is not started or refused. Nothing went out.
+  /// The radio answered with an error, to the advert or to the scope before it. Nothing went out.
+  refused,
+
+  /// The radio is not started, or did not answer about the scope. Nothing went out.
   failed,
 }
 
@@ -52,16 +55,19 @@ class NearbyHello {
 
   Future<HelloOutcome> _flood(AppState app) async {
     if (!enabled) return HelloOutcome.switchedOff;
-    var told = HelloOutcome.failed;
+    HelloOutcome? told;
     try {
       await app.scope.during(
         SetupAdvert.scopeFor(app.scope.engine.countryCode),
         () async => told = await _advert(app, flood: true),
       );
-    } on RadioException {
+    } on RadioRefused {
       // The radio did not take the scope: the advert was never asked for.
+      told ??= HelloOutcome.refused;
+    } on RadioException {
+      told ??= HelloOutcome.failed;
     }
-    return told;
+    return told ?? HelloOutcome.failed;
   }
 
   /// Asks the radio for one advert.
@@ -75,6 +81,8 @@ class NearbyHello {
       return HelloOutcome.unsure;
     } on RadioLinkLost {
       return HelloOutcome.unsure;
+    } on RadioRefused {
+      return HelloOutcome.refused;
     } on RadioException {
       return HelloOutcome.failed;
     }

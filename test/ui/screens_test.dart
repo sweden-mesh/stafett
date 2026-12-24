@@ -1189,7 +1189,7 @@ void main() {
         final radio = HelloRadio()..refuseAdvert = true;
         await withHello(tester, NearbyHello(enabled: true), radio: radio);
         await tapTell(tester);
-        expect(told(tester), 'The radio did not answer. Check that it is connected, then try again.');
+        expect(told(tester), 'The radio said no, so your name did not go out. If it says no every time, its software may need an update.');
         expect(tester.widget<Text>(find.byKey(const Key('told'))).style!.color, StafettColors.light.warning);
         radio.refuseAdvert = false;
         await tapTell(tester);

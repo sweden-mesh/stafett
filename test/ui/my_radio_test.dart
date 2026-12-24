@@ -728,7 +728,7 @@ void main() {
         final rig = await openRig(tester, kept: kept, advert: true, setUp: (r) => r.refuseAdvert = true);
         await openMyRadio(tester, rig);
         await tapKey(tester, 'tell-all');
-        expect(words(tester, 'told-all'), 'The radio did not answer. Check that it is connected, then try again.');
+        expect(words(tester, 'told-all'), 'The radio said no, so your name did not go out. If it says no every time, its software may need an update.');
         expect(tester.widget<Text>(find.descendant(of: find.byKey(const Key('told-all')), matching: find.byType(Text))).style!.color, StafettColors.light.warning);
       });
 
@@ -779,7 +779,7 @@ void main() {
         final rig = await openRig(tester, kept: kept, advert: true, setUp: (r) => radio = r..refuseAdvert = true);
         await openMyRadio(tester, rig);
         await tapKey(tester, 'tell-nearby');
-        expect(words(tester, 'told'), 'The radio did not answer. Check that it is connected, then try again.');
+        expect(words(tester, 'told'), 'The radio said no, so your name did not go out. If it says no every time, its software may need an update.');
         expect(tester.widget<Text>(find.descendant(of: find.byKey(const Key('told')), matching: find.byType(Text))).style!.color, StafettColors.light.warning);
         radio.refuseAdvert = false;
         await tapKey(tester, 'tell-nearby');

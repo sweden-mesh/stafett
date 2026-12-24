@@ -48,10 +48,10 @@ void main() {
       expect(s.adverts, 3);
     });
 
-    test('a radio that refuses: failed, and the next tap may try at once', () async {
+    test('a radio that refuses: refused, not silent, and the next tap may try at once', () async {
       final s = await Setup.open(radio: SetupRadio()..refuseAdvert = true);
       final h = hello(s);
-      expect(await h.send(s.app), HelloOutcome.failed);
+      expect(await h.send(s.app), HelloOutcome.refused);
       s.radio.refuseAdvert = false;
       expect(await h.send(s.app), HelloOutcome.sent);
     });
@@ -153,10 +153,10 @@ void main() {
       expect(s.adverts, 1);
     });
 
-    test('a radio that does not take the scope: failed, no advert, and the next tap may try', () async {
+    test('a radio that does not take the scope: refused, no advert, and the next tap may try', () async {
       final s = await Setup.open(radio: SetupRadio()..refuseScope = true);
       final h = hello(s);
-      expect(await h.sendToAll(s.app), HelloOutcome.failed);
+      expect(await h.sendToAll(s.app), HelloOutcome.refused);
       expect(s.adverts, 0);
       s.radio.refuseScope = false;
       expect(await h.sendToAll(s.app), HelloOutcome.sent);
@@ -171,11 +171,11 @@ void main() {
       expect(s.adverts, adverts);
     });
 
-    test('a radio that refuses the advert: failed, and it gets the scope in use back', () async {
+    test('a radio that refuses the advert: refused, and it gets the scope in use back', () async {
       final s = await Setup.open(radio: SetupRadio()..refuseAdvert = true);
       s.app.scope.chooseScope('se-jkp');
       await s.settle();
-      expect(await hello(s).sendToAll(s.app), HelloOutcome.failed);
+      expect(await hello(s).sendToAll(s.app), HelloOutcome.refused);
       await s.settle();
       expect(s.radio.scope, 'se-jkp');
     });
