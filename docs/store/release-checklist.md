@@ -33,11 +33,14 @@ closed test). Anything marked "check in Play Console" may differ today.
    commit 521eb1de, signed with the release key, certificate SHA-256 D5:B7:EB:D1...).
 2. Version: `pubspec.yaml` `version: <name>+<code>`; every upload needs a higher code than the last.
 3. Before each upload: install the release APK of the same commit on a phone and open it once.
-4. Before each release: refresh MeshMapper's country areas for "See where relays are" and commit the
+4. Before each release, a GitHub beta too: somebody who did not write it has read every change since the last one, the
+   fixes from a review included. beta.20 (2026-12-24) went out with a fault that a review's own fix had brought in; the
+   next review found it two hours later.
+5. Before each release: refresh MeshMapper's country areas for "See where relays are" and commit the
    result if it changed (the header of `lib/src/app/meshmapper_areas.dart` says when it was made):
    `curl -sS -A 'Mozilla/5.0' -o meshmapper.html https://meshmapper.net/` then
    `python3 -I scripts/make-meshmapper-areas.py meshmapper.html > lib/src/app/meshmapper_areas.dart`.
-5. Internal testing > Create release > upload the AAB > roll out to the testers list; then closed or
+6. Internal testing > Create release > upload the AAB > roll out to the testers list; then closed or
    production as for GPSim-lo.
 
 ## 3. Store listing and App content
