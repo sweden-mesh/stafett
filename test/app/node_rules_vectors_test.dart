@@ -45,6 +45,7 @@ RepeaterSettings settingsOf(Map<String, Object?> s) => RepeaterSettings(
     _ => null,
   },
   ownerInfo: s['ownerInfo'] as String?,
+  clockOff: (s['clockOff'] as num?)?.toInt(),
 );
 
 /// A finding as the vectors write it: what is at its default left out.

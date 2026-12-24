@@ -67,7 +67,25 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     _start();
   }
 
-  Future<String?> _ask(String line) => widget.app.remote.command(widget.contact, line);
+  /// The latest answer's stamp against the phone's clock, in seconds; null before the first answer.
+  int? _clockOff;
+
+  Future<String?> _ask(String line) async {
+    final answer = await widget.app.remote.command(widget.contact, line);
+    if (widget.app.remote.clock case final clock? when answer != null && mounted) _clockOff = clock.difference(widget.now()).inSeconds;
+    return answer;
+  }
+
+  /// The line that sets the clock, with the time it is made.
+  String _timeLine() => 'time ${widget.now().millisecondsSinceEpoch ~/ 1000}';
+
+  /// [check], and for a clock that is behind the line that sets it.
+  List<Finding> _check(RepeaterSettings settings) => [
+    for (final f in check(_rules!, settings))
+      f.setting == 'clock' && f.weight != null && settings.clockOff! < 0
+          ? Finding(f.setting, weight: f.weight, fix: [_timeLine()], expected: f.expected)
+          : f,
+  ];
 
   Future<void> _start() async {
     final rules = await widget.app.guidelines.get();
@@ -138,6 +156,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
         rxGain: rxGain == null ? null : rxGainIn(rxGain),
         mqttSlots: slots.any((p) => p != null) ? slots : null,
         ownerInfo: owner == null ? null : ownerInfoIn(owner),
+        clockOff: _clockOff,
         // Off needs no key; on, the key counts only when it was read.
         remoteControl: switch (cmdOn) {
           false => (on: false, key: false),
@@ -180,6 +199,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     'mqtt_slots' => strings.glMqttSlots,
     'remote_control' => strings.louRemote,
     'owner_info' => strings.glOwnerInfo,
+    'clock' => strings.glClock,
     _ => strings.advPreset,
   };
 
@@ -199,6 +219,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     'mqtt_slots' => 'mqtt1-6.preset',
     'remote_control' => 'cmd',
     'owner_info' => 'owner.info',
+    'clock' => 'clock',
     _ => 'radio',
   };
 
@@ -224,8 +245,21 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     'mqtt_slots' => _slots(s.mqttSlots!),
     'remote_control' => strings.glRemoteValue(!s.remoteControl!.on ? 'off' : (s.remoteControl!.key ? 'key' : 'nokey')),
     'owner_info' => s.ownerInfo!.trim().isEmpty ? strings.glNone : s.ownerInfo!,
+    'clock' => _clockWords(s.clockOff!),
     _ => _radioWords(s.radio!),
   };
+
+  /// "28 h ahead", in the largest unit that gives at least 2; "right" under a minute. The site's words.
+  static String _clockWords(int off) {
+    final minutes = (off.abs() / 60).round();
+    if (minutes < 1) return strings.glClockRight;
+    final time = minutes < 120
+        ? strings.glClockMinutes(minutes)
+        : minutes < 2880
+        ? strings.glClockHours((minutes / 60).round())
+        : strings.glClockDays((minutes / 1440).round());
+    return off > 0 ? strings.glClockAhead(time) : strings.glClockBehind(time);
+  }
 
   /// The slots that hold a preset other than none: "1 meshat.se, 3 mccontrol"; none when all are none.
   static String _slots(List<String?> slots) {
@@ -250,6 +284,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     'mqtt_slots' => strings.glMqttNational(rules.observerPresets.join(', ')),
     'remote_control' => strings.glRemoteKey,
     'owner_info' => strings.glOwnerNational,
+    'clock' => strings.glClockNational(int.parse(finding.expected)),
     _ => rules.radioName.isNotEmpty ? rules.radioName : '${rules.radio}',
   };
 
@@ -383,8 +418,10 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     final taken = <Finding>[];
     String? reply;
     Finding? stopped;
+    int? clockOff; // as the answer to the line that set it was stamped: nothing more to ask
     for (final finding in findings) {
-      for (final line in finding.fix) {
+      // The clock's line is made again here: the question may have stood on the screen for a while.
+      for (final line in finding.setting == 'clock' ? [_timeLine()] : finding.fix) {
         reply = await _ask(line);
         if (reply == null || _refused(reply)) break;
       }
@@ -394,9 +431,11 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
         break;
       }
       taken.add(finding);
+      if (finding.setting == 'clock') clockOff = _clockOff;
     }
     final back = <String, String?>{};
     for (final finding in taken) {
+      if (finding.setting == 'clock') continue;
       back[finding.setting] = await _ask(_readLine[finding.setting]!);
       if (!mounted) return;
     }
@@ -405,9 +444,11 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
       for (final finding in taken) {
         final answer = back[finding.setting];
         // No readable answer to the read-back: the lines were taken, so the card shows what they set.
-        final now = (answer == null ? null : _readInto(_settings!, finding.setting, answer)) ?? _fixed(_settings!, _rules!, finding);
+        final now = finding.setting == 'clock'
+            ? _settings!.copyWith(clockOff: clockOff)
+            : (answer == null ? null : _readInto(_settings!, finding.setting, answer)) ?? _fixed(_settings!, _rules!, finding);
         _settings = now;
-        final after = check(_rules!, now).where((f) => f.setting == finding.setting).firstOrNull;
+        final after = _check(now).where((f) => f.setting == finding.setting).firstOrNull;
         if (after != null && after.weight != null && after.fix.isNotEmpty) {
           _notFixed.add(finding.setting);
           _changed.remove(finding.setting);
@@ -435,7 +476,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     if (rules == null || settings == null) return const SizedBox.shrink();
     final colors = StafettColors.of(context);
     final muted = StafettType.meta.copyWith(color: colors.inkMuted);
-    final findings = check(rules, settings);
+    final findings = _check(settings);
     final faults = findings.where((f) => f.weight == Weight.fault).length;
     final advice = findings.where((f) => f.weight == Weight.advice).length;
     final fixable = [for (final f in findings) if (f.weight == Weight.fault && f.fix.isNotEmpty) f];
@@ -561,6 +602,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
                 'remote_control' => strings.glRemoteNoKey,
                 'mqtt_slots' => strings.glMqttOutside(finding.extra.join(', ')),
                 'owner_info' => strings.glOwnerByHand,
+                'clock' => strings.glClockAheadByHand,
                 _ => strings.glRadioUsb,
               },
               key: Key('gl-${finding.setting}-note'),

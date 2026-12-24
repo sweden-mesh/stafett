@@ -57,6 +57,12 @@ class RepeaterControl {
 
   bool _unreachable = false;
 
+  /// The time the repeater stamped its last answer to [command] with: its own clock, so it is known
+  /// without asking (simple_repeater/MyMesh.cpp, onPeerDataRecv). Null before the first answer; read it only after an
+  /// answer, since the next line in the queue may be on its way already.
+  DateTime? get clock => _clock;
+  DateTime? _clock;
+
   /// The last request ended because the phone's own radio could not be reached, or no radio is
   /// connected now. What a null from [status], [command] or [neighbours] means: true is "the radio is
   /// out of reach", false is "no answer from the repeater".
@@ -122,7 +128,10 @@ class RepeaterControl {
     final done = Completer<String?>();
     Timer? timer;
     final replies = inbox.cliReplies.listen((message) {
-      if (!done.isCompleted && _hasPrefix(Uint8List.fromList(message.senderKeyPrefix), 0, prefix)) done.complete(message.text);
+      if (!done.isCompleted && _hasPrefix(Uint8List.fromList(message.senderKeyPrefix), 0, prefix)) {
+        _clock = DateTime.fromMillisecondsSinceEpoch(message.senderTime * 1000);
+        done.complete(message.text);
+      }
     });
     var gone = false;
     final link = session.link.states.listen((state) {

@@ -1882,6 +1882,57 @@
   "glOwnerInfo": "Owner contact",
   "glOwnerNational": "a way to reach the owner",
   "glOwnerByHand": "Write how others can reach you, for example set owner.info Discord: yourname. Stafett does not write it for you.",
+  "glClock": "Clock",
+  "glClockRight": "right",
+  "glClockMinutes": "{n} min",
+  "@glClockMinutes": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "glClockHours": "{n} h",
+  "@glClockHours": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "glClockDays": "{n} days",
+  "@glClockDays": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "glClockAhead": "{time} ahead",
+  "@glClockAhead": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "glClockBehind": "{time} behind",
+  "@glClockBehind": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "glClockNational": "at most {n} min wrong",
+  "@glClockNational": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "glClockAheadByHand": "The firmware cannot set a clock back. Send the command clkreboot to the repeater: it restarts with the clock set to May 2024. Then open this page again and tap Fix.",
   "glFixAll": "Fix all faults",
   "glFixAllTitle": "Fix {count} faults?",
   "@glFixAllTitle": {

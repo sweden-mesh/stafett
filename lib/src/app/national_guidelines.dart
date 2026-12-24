@@ -104,6 +104,7 @@ class Guidelines {
     this.rxGain,
     this.rxGainOffBoards = const [],
     this.observerPresets = const [],
+    this.clockSlackMinutes,
   });
 
   /// When the rule set was built, the date the screen gives.
@@ -150,6 +151,9 @@ class Guidelines {
   /// The site's own MQTT presets, lower case (`observer_presets`: ["meshat.se", "mccontrol"]). Empty:
   /// an Observer's MQTT slots are not checked.
   final List<String> observerPresets;
+
+  /// How many minutes wrong a repeater's clock may be; null when the rule set does not say.
+  final int? clockSlackMinutes;
 
   /// The TX power that stays inside the limit on [board], when its amplifier is in the rule set: the
   /// board's name is the rule's, or starts with it and goes on after a space or a dot ("Heltec V4.3
@@ -244,6 +248,7 @@ class Guidelines {
           _ => null,
         },
         rxGainOffBoards: [for (final board in (national['rx_gain_off_boards'] as List?) ?? const []) '$board'],
+        clockSlackMinutes: (national['clock_slack_minutes'] as num?)?.toInt(),
         observerPresets: [for (final preset in (national['observer_presets'] as List?) ?? const []) '$preset'.toLowerCase()],
       );
     } on Object {
@@ -280,6 +285,7 @@ class RepeaterSettings {
     this.mqttSlots,
     this.remoteControl,
     this.ownerInfo,
+    this.clockOff,
   });
 
   final RadioParameters? radio;
@@ -327,6 +333,10 @@ class RepeaterSettings {
   /// The owner's contact text (`get owner.info`), "" when empty; null when not read.
   final String? ownerInfo;
 
+  /// How many seconds the repeater's clock is ahead of the right time, negative when behind; null
+  /// when not known.
+  final int? clockOff;
+
   /// Whether remote control is on (`get cmd`) and whether it has an owner key (`get cmd.pubkey`).
   /// The key itself is never kept.
   final ({bool on, bool key})? remoteControl;
@@ -343,6 +353,7 @@ class RepeaterSettings {
     int? advertInterval,
     String? loopDetect,
     String? rxGain,
+    int? clockOff,
   }) =>
       RepeaterSettings(
         radio: radio,
@@ -364,6 +375,7 @@ class RepeaterSettings {
         mqttSlots: mqttSlots,
         remoteControl: remoteControl,
         ownerInfo: ownerInfo,
+        clockOff: clockOff ?? this.clockOff,
       );
 }
 
@@ -373,7 +385,7 @@ class Finding {
 
   /// `home_region`, `regions`, `path_hash_mode`, `default_region`, `flood_max_unscoped`, `name`,
   /// `observer_iata`, `radio`, `tx_power`, `flood_advert_interval`, `advert_interval`,
-  /// `loop_detect`, `rx_gain`, `mqtt_slots`, `remote_control` or `owner_info`: the guidelines' names.
+  /// `loop_detect`, `rx_gain`, `mqtt_slots`, `remote_control`, `owner_info` or `clock`: the guidelines' names.
   final String setting;
 
   /// What the guidelines expect, for the settings that need the county: the county's region, the
@@ -420,7 +432,9 @@ class Finding {
 /// - MQTT slots: a preset that is not none, not custom and not in `observer_presets` is `outside`,
 ///   advice with no fix, each such slot named in `extra` ("mqtt2 analyzer-eu");
 /// - remote control: on with no owner key is `no_key`. No fix: the key is the owner's to give;
-/// - owner contact: empty (or only spaces) is `empty`. No fix: only the owner knows what to write.
+/// - owner contact: empty (or only spaces) is `empty`. No fix: only the owner knows what to write;
+/// - clock: more than `clock_slack_minutes` off is `ahead` or `behind`. No fix line here: the line that
+///   sets it holds the time it is sent, and the firmware refuses to set a clock back.
 ///
 /// The site's judge (meshcore-regional-template assets/js/configcheck/judge.js) mirrors this, and
 /// the shared vectors (test/data/node-rules-vectors.json) pin both.
@@ -450,6 +464,16 @@ List<Finding> check(Guidelines rules, RepeaterSettings settings) {
     ..._cfg1(rules, settings),
     if (settings.ownerInfo case final text? when rules.checks.containsKey('owner_info'))
       Finding('owner_info', weight: text.trim().isNotEmpty ? null : rules._weight('owner_info', 'empty')),
+    if ((settings.clockOff, rules.clockSlackMinutes) case (final off?, final minutes?) when rules.checks.containsKey('clock'))
+      Finding(
+        'clock',
+        weight: off > minutes * 60
+            ? rules._weight('clock', 'ahead')
+            : off < -minutes * 60
+            ? rules._weight('clock', 'behind')
+            : null,
+        expected: '$minutes',
+      ),
   ];
 }
 

@@ -79,6 +79,16 @@ final Map<String, Object?> fourRules = {
   },
 };
 
+/// The guidelines with the clock (NEWCOMER-APP-63).
+final Map<String, Object?> clockRules = {
+  ...ruleSet,
+  'national': {...(ruleSet['national']! as Map), 'clock_slack_minutes': 10},
+  'checks': {
+    ...(ruleSet['checks']! as Map),
+    'clock': {'behind': 'fault', 'ahead': 'fault'},
+  },
+};
+
 /// A web reader with one file, and a count of what was asked of it.
 class FakeWeb implements UpdateWeb {
   FakeWeb(this.files);
@@ -109,10 +119,12 @@ Future<CardRig> openChecked(
   String iata = '',
   Map<String, String> answers = const {},
   String? ver,
+  int clockOff = 0,
 }) async {
   late FakeWeb web;
   final card = await openOwner(tester, mode: mode, before: (c) {
     if (ver != null) c.far.console['ver'] = ver;
+    c.far.stamp = noon.millisecondsSinceEpoch ~/ 1000 + clockOff;
     web = FakeWeb(offline ? {} : {nationalGuidelinesUri: utf8.encode(jsonEncode(rules ?? ruleSet))});
     c.rig.app.guidelines = NationalGuidelines(web);
     keepSettings(c);
@@ -718,6 +730,58 @@ void main() {
         'set radio.rxgain off',
         'set tx 22',
       ]);
+    });
+  });
+
+  group('the clock (NEWCOMER-APP-63), from the stamp on the answers', () {
+    testWidgets('28 hours behind: a fault; Fix sends the time now, and the answer to it shows the new clock', (tester) async {
+      final now = noon.millisecondsSinceEpoch ~/ 1000;
+      final card = await openChecked(tester, rules: clockRules, clockOff: -28 * 3600, answers: {'time $now': 'OK - clock set'});
+      expect(find.text('28 h behind'), findsOneWidget);
+      expect(text(tester, 'gl-clock-mark'), 'Fault. National: at most 10 min wrong');
+      final sent = card.far.lines.length;
+      await tapVisible(tester, find.byKey(const Key('gl-clock-fix')));
+      expect(find.text('time $now'), findsOneWidget);
+      card.far.stamp = now;
+      await tester.tap(find.byKey(const Key('gl-send-it')));
+      for (var round = 0; round < 40 && card.far.lines.length == sent; round++) {
+        await changed(tester);
+      }
+      await changed(tester);
+      expect(card.far.lines.sublist(sent), ['time $now']);
+      expect(text(tester, 'gl-clock-mark'), 'Changed at 12:00. Follows the national guidelines');
+    });
+
+    testWidgets('taken but stamped as before: not fixed, Fix stays', (tester) async {
+      final now = noon.millisecondsSinceEpoch ~/ 1000;
+      final card = await openChecked(tester, rules: clockRules, clockOff: -3 * 86400, answers: {'time $now': 'OK - clock set'});
+      final sent = card.far.lines.length;
+      await tapVisible(tester, find.byKey(const Key('gl-clock-fix')));
+      await tester.tap(find.byKey(const Key('gl-send-it')));
+      for (var round = 0; round < 40 && card.far.lines.length == sent; round++) {
+        await changed(tester);
+      }
+      await changed(tester);
+      expect(text(tester, 'gl-clock-notfixed'), startsWith('Not fixed: the repeater still reports 3 days behind.'));
+      expect(find.byKey(const Key('gl-clock-fix')), findsOneWidget);
+    });
+
+    testWidgets('28 hours ahead: a fault, no Fix, and how the owner sets it back', (tester) async {
+      await openChecked(tester, rules: clockRules, clockOff: 28 * 3600);
+      expect(find.text('28 h ahead'), findsOneWidget);
+      expect(find.byKey(const Key('gl-clock-fix')), findsNothing);
+      expect(text(tester, 'gl-clock-note'), contains('clkreboot'));
+    });
+
+    testWidgets('ten minutes wrong follows', (tester) async {
+      await openChecked(tester, rules: clockRules, clockOff: 600);
+      expect(find.text('10 min ahead'), findsOneWidget);
+      expect(text(tester, 'gl-clock-mark'), 'Follows the national guidelines');
+    });
+
+    testWidgets('a rule set without the clock does not judge it', (tester) async {
+      await openChecked(tester, clockOff: 28 * 3600);
+      expect(find.byKey(const Key('gl-clock')), findsNothing);
     });
   });
 

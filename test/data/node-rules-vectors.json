@@ -18,6 +18,7 @@
    "loop_detect": "moderate",
    "rx_gain": "on",
    "rx_gain_off_boards": ["Station G2", "Station G3"],
+   "clock_slack_minutes": 10,
    "observer_presets": ["meshat.se", "mccontrol"]
   },
   "checks": {
@@ -36,7 +37,8 @@
    "rx_gain": { "differs": "advice" },
    "mqtt_slots": { "outside": "advice" },
    "remote_control": { "no_key": "advice" },
-   "owner_info": { "empty": "advice" }
+   "owner_info": { "empty": "advice" },
+   "clock": { "behind": "fault", "ahead": "fault" }
   },
   "never_checked": ["passwords", "key", "position", "wifi", "broker"],
   "counties": {
@@ -293,6 +295,10 @@
    "name": "nothing read, nothing judged",
    "settings": {},
    "findings": []
-  }
+  },
+  { "name": "a clock 10 minutes wrong is right enough", "settings": { "clockOff": -600 }, "findings": [{ "setting": "clock", "expected": "10" }] },
+  { "name": "a clock a minute ahead is right enough", "settings": { "clockOff": 60 }, "findings": [{ "setting": "clock", "expected": "10" }] },
+  { "name": "a clock over 10 minutes behind is a fault", "settings": { "clockOff": -601 }, "findings": [{ "setting": "clock", "weight": "fault", "expected": "10" }] },
+  { "name": "a clock 28 hours ahead is a fault", "settings": { "clockOff": 100800 }, "findings": [{ "setting": "clock", "weight": "fault", "expected": "10" }] }
  ]
 }
