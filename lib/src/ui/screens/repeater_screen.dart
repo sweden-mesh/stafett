@@ -139,7 +139,7 @@ class _RepeaterScreenState extends State<RepeaterScreen> {
     final contact = _contact;
     final label = repeaterLabel(contact.type);
     final now = widget.now();
-    final heard = contact.lastAdvert == 0 ? null : DateTime.fromMillisecondsSinceEpoch(contact.lastAdvert * 1000).toLocal();
+    final heard = contact.lastHeard == 0 ? null : DateTime.fromMillisecondsSinceEpoch(contact.lastHeard * 1000).toLocal();
     final kind = switch (contact.type) {
       ContactType.room => strings.kindRoom,
       ContactType.sensor => strings.kindSensor,

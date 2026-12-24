@@ -1,4 +1,5 @@
 import '../radio/contact.dart';
+import '../radio/device_info.dart';
 import '../store/chat_store.dart';
 import 'person_names.dart';
 
@@ -42,7 +43,7 @@ class NameHistory {
 
   /// The names of [publicKey] other than [current], the latest given up first.
   List<KeptName> earlier(List<int> publicKey, String current) =>
-      [for (final name in of(publicKey)) if (name.name != current) name]..sort((a, b) => b.lastSeen.compareTo(a.lastSeen));
+      [for (final name in of(publicKey)) if (wholeName(name.name) != current) name]..sort((a, b) => b.lastSeen.compareTo(a.lastSeen));
 
   /// Whether the key [publicKey] has ever had [name], compared as [sameName] writes both.
   bool hadName(List<int> publicKey, String name) {

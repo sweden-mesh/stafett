@@ -1,10 +1,12 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/connector/meshcore_protocol.dart' show contactNameOffset;
 import 'package:stafett/src/link/scripted_link.dart';
 import 'package:stafett/src/radio/channel_list.dart';
 import 'package:stafett/src/radio/contact.dart';
 import 'package:stafett/src/radio/contact_book.dart';
+import 'package:stafett/src/radio/device_info.dart' show wholeName;
 import 'package:stafett/src/radio/inbox.dart';
 import 'package:stafett/src/radio/incoming_message.dart';
 import 'package:stafett/src/radio/radio_exception.dart';
@@ -116,6 +118,30 @@ void main() {
       expect(c.latitude, closeTo(57.782614, 1e-9));
       expect(c.longitude, closeTo(-14.1619, 1e-9));
       expect(c.lastModified, 1700000002);
+    });
+
+    test('was last heard by the radio\'s own clock, whatever the contact\'s clock says', () {
+      int heard(int advert, int modified) =>
+          Contact.parse(bytes(contactFrame(lastAdvert: advert, lastModified: modified))).lastHeard;
+      expect(heard(1717200000, 1798115000), 1798115000, reason: 'a repeater that started again in 2024');
+      expect(heard(3218000000, 1798115000), 1798115000, reason: 'one that is in 2071');
+      expect(heard(1798114000, 0), 1798114000, reason: 'a radio that kept no time of its own');
+      expect(heard(0, 1798115000), 0, reason: 'put in by hand, never heard');
+      expect(heard(0, 0), 0);
+    });
+
+    test('a name keeps nothing of a last emoji the radio cut', () {
+      const name = 'SE-JKG-Forserum-Norra-Mob 27';
+      const wizard = [0xF0, 0x9F, 0xA7, 0x99];
+      for (var left = 0; left < 4; left++) {
+        final frame = contactFrame(name: name)..setRange(contactNameOffset + 28, contactNameOffset + 28 + left, wizard);
+        expect(Contact.parse(bytes(frame)).name, name, reason: '$left of 4 bytes');
+      }
+      expect(wholeName('Ada \u{1F9D9}'), 'Ada \u{1F9D9}', reason: 'a whole one stays');
+      expect(wholeName('A\uFFFDda'), 'A\uFFFDda', reason: 'only the end can be cut');
+      expect(wholeName('\u{1F9D9}\u200D\uFFFD'), '\u{1F9D9}', reason: 'the joiner before a cut half goes too');
+      expect(wholeName(''), '');
+      expect(wholeName('\uFFFD'), '\uFFFD', reason: 'a name is never emptied');
     });
 
     test('with path length 0xFF has no path and no hop count', () {
@@ -650,6 +676,7 @@ void main() {
     const split = IncomingMessage.splitSender;
     expect(split('Ada: hej'), ('Ada', 'hej'));
     expect(split('Ada:hej'), ('Ada', 'hej'), reason: 'the space is not needed');
+    expect(split('Ada \uFFFD: hej\uFFFD'), ('Ada', 'hej\uFFFD'), reason: 'a cut last emoji goes from the name, and only there');
     expect(split('Ada:  hej'), ('Ada', ' hej'), reason: 'only one space is dropped');
     expect(split('Ada: kl 10:30'), ('Ada', 'kl 10:30'), reason: 'the first colon');
     expect(split('ingen avsändare'), (null, 'ingen avsändare'));

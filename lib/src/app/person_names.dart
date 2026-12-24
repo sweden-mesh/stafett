@@ -5,14 +5,16 @@
 /// - [sameName] is the form two names are compared in, on both sides: the letters written as one
 ///   character where a letter and its mark can be one ("a" + ring is "å"), the invisible format
 ///   characters left out (U+200B to U+200D, U+2060, U+FE0E, U+FE0F, U+FEFF), and the spaces at the
-///   ends trimmed. Case counts: "ada" is not "Ada". Only the Latin letters with the usual marks are
-///   joined, not all of Unicode's composition;
+///   ends trimmed, with what is left of a cut last emoji ([wholeName]). Case counts: "ada" is not
+///   "Ada". Only the Latin letters with the usual marks are joined, not all of Unicode's composition;
 /// - [closeOneOf] is for when no name is the same: the one person whose name is the same after a
 ///   leading region part of the form `XX-YYY-` (two letters, a dash, two to four letters or digits,
 ///   a dash) is left out of both, or, for names of six letters or more, differs by one or two letters
 ///   ([editDistance]). Several such people, or none: null. It only suggests; nothing picks for the
 ///   person.
 library;
+
+import '../radio/device_info.dart';
 
 /// The invisible characters left out of a name: zero width space, non-joiner and joiner, word
 /// joiner, the two variation selectors, and the byte order mark.
@@ -33,7 +35,7 @@ const Map<int, (String, String)> _marks = {
 /// [name] in the form names are compared in.
 String sameName(String name) {
   final out = <int>[];
-  for (final rune in name.runes) {
+  for (final rune in wholeName(name).runes) {
     if (invisible.contains(rune)) continue;
     final mark = _marks[rune];
     if (mark != null && out.isNotEmpty) {

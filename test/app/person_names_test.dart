@@ -12,6 +12,10 @@ void main() {
       expect(sameName(louHome), sameName('SE-JKP-LouHome-AA04 \u{1F9D9}'));
     });
 
+    test('a cut emoji at the end is left out, so an older name kept with one is still the same name', () {
+      expect(sameName('SE-JKP-LouHome-AA04 \uFFFD'), 'SE-JKP-LouHome-AA04');
+    });
+
     test('every invisible character is left out, wherever it stands', () {
       for (final rune in [0x200B, 0x200C, 0x200D, 0x2060, 0xFE0E, 0xFE0F, 0xFEFF]) {
         final odd = 'Kar${String.fromCharCode(rune)}in';

@@ -98,6 +98,15 @@ void main() {
       expect([for (final kept in b.app.names.earlier(key(1), 'Ada')) kept.name], ['Ada 2']);
     });
 
+    test('a name kept with a cut emoji, before they were left out, is not an earlier name', () async {
+      final store = MemoryChatStore(now: () => phoneTime);
+      final hex = ConversationId.contactKey(key(1)).value.substring(2);
+      await store.keepName(hex, 'Ada \uFFFD', phoneTime);
+      await store.keepName(hex, 'Adele', phoneTime);
+      final names = await NameHistory.load(store);
+      expect([for (final kept in names.earlier(key(1), 'Ada')) kept.name], ['Adele']);
+    });
+
     test('the same names again write nothing, also after a restart; an empty name changes nothing', () async {
       final store = CountingStore(now: () => phoneTime);
       final radio = Radio();

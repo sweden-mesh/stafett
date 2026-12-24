@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../../connector/meshcore_protocol.dart';
+import 'device_info.dart';
 import 'radio_exception.dart';
 
 /// A message the radio received and kept for the app: the answer to "next message" (command 10).
@@ -105,7 +106,7 @@ sealed class IncomingMessage {
     if (colon <= 0 || colon >= text.length - 1 || colon >= 50) return (null, text);
     final name = text.substring(0, colon);
     if (name.contains('[') || name.contains(']')) return (null, text);
-    return (name, text.substring(text[colon + 1] == ' ' ? colon + 2 : colon + 1));
+    return (wholeName(name), text.substring(text[colon + 1] == ' ' ? colon + 2 : colon + 1));
   }
 }
 

@@ -1,0 +1,79 @@
+lib/src/radio/contact.dart
+----
+lastAdvert == 0 || lastModified == 0 ? lastAdvert : lastModified
+----
+lastModified == 0 ? lastAdvert : lastModified
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact.dart
+----
+lastAdvert == 0 || lastModified == 0 ? lastAdvert : lastModified
+----
+lastModified
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact.dart
+----
+wholeName(fixedText(frame, contactNameOffset, 32))
+----
+fixedText(frame, contactNameOffset, 32)
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/device_info.dart
+----
+whole.isEmpty ? name : whole
+----
+whole
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/incoming_message.dart
+----
+(wholeName(name), text
+----
+(name, text
+----
+test/radio/radio_data_test.dart
+====
+lib/src/app/person_names.dart
+----
+wholeName(name).runes
+----
+name.runes
+----
+test/app/person_names_test.dart
+====
+lib/src/app/name_history.dart
+----
+wholeName(name.name) != current
+----
+name.name != current
+----
+test/app/name_history_test.dart
+====
+lib/src/ui/screens/repeaters_list.dart
+----
+b.lastHeard.compareTo(a.lastHeard)
+----
+b.lastAdvert.compareTo(a.lastAdvert)
+----
+test/ui/repeaters_tab_test.dart
+====
+lib/src/ui/screens/repeaters_list.dart
+----
+contact.lastHeard * 1000
+----
+contact.lastAdvert * 1000
+----
+test/ui/repeaters_tab_test.dart
+====
+lib/src/ui/screens/repeater_screen.dart
+----
+contact.lastHeard * 1000
+----
+contact.lastAdvert * 1000
+----
+test/ui/repeater_card_test.dart

@@ -14,8 +14,8 @@ import 'first_run_support.dart';
 import 'my_radio_service_test.dart' show changed, kept;
 import 'support.dart';
 
-Contact contact(int seed, String name, {int type = 2, int pathLength = 0xFF, int lastAdvert = 1700000000}) =>
-    Contact.parse(Uint8List.fromList(contactFrame(seed: seed, name: name, type: type, pathLength: pathLength, lastAdvert: lastAdvert)));
+Contact contact(int seed, String name, {int type = 2, int pathLength = 0xFF, int lastAdvert = 1700000000, int? lastModified}) =>
+    Contact.parse(Uint8List.fromList(contactFrame(seed: seed, name: name, type: type, pathLength: pathLength, lastAdvert: lastAdvert, lastModified: lastModified ?? lastAdvert)));
 
 /// The third tab (NEWCOMER-APP-27): repeaters, rooms and sensors, the one heard last first.
 void main() {
@@ -30,6 +30,12 @@ void main() {
 
     test('every contact but a person\'s, the one heard last first, ties in the radio\'s order', () {
       expect(repeatersNamed([person, mast, room, sensor, near], ''), [room, near, sensor, mast]);
+    });
+
+    test('a repeater whose own clock is wrong is placed by when your radio heard it', () {
+      final lost = contact(6, 'SE-JKG-Granarp', lastAdvert: 1600000000, lastModified: 1700000900);
+      final ahead = contact(7, 'SE-JKG-Kilallen', lastAdvert: 1900000000, lastModified: 1700000200);
+      expect(repeatersNamed([mast, ahead, near, lost], ''), [lost, near, ahead, mast]);
     });
 
     test('what is typed narrows them by name, in any case', () {
@@ -56,11 +62,11 @@ void main() {
     final rig = (await tester.runAsync(() => Rig.open(kept: kept)))!;
     final now = noon.millisecondsSinceEpoch ~/ 1000;
     rig.radio.rest.contacts = [
-      contactFrame(seed: 1, name: hill, lastAdvert: now - 60),
-      contactFrame(seed: 2, name: 'SE-JKG-Hästskon', type: 2, pathLength: 0, lastAdvert: now - 600),
-      contactFrame(seed: 3, name: 'Rabbitwalker BBS', type: 3, pathLength: 2, lastAdvert: now - 9000),
-      contactFrame(seed: 4, name: 'Väder Bråneryd', type: 4, lastAdvert: now - 90000),
-      contactFrame(seed: 5, name: 'SE-JKG-Söder', type: 2, pathLength: 1, lastAdvert: now - 3000),
+      contactFrame(seed: 1, name: hill, lastAdvert: now - 60, lastModified: now - 60),
+      contactFrame(seed: 2, name: 'SE-JKG-Hästskon', type: 2, pathLength: 0, lastAdvert: now - 600, lastModified: now - 600),
+      contactFrame(seed: 3, name: 'Rabbitwalker BBS', type: 3, pathLength: 2, lastAdvert: now - 9000, lastModified: now - 9000),
+      contactFrame(seed: 4, name: 'Väder Bråneryd', type: 4, lastAdvert: now - 90000, lastModified: now - 90000),
+      contactFrame(seed: 5, name: 'SE-JKG-Söder', type: 2, pathLength: 1, lastAdvert: now - 3000, lastModified: now - 3000),
     ];
     await tester.runAsync(() => rig.app.setShowsRepeaters(true));
     await showShell(tester, rig, mode: mode, textScale: textScale);
@@ -189,6 +195,13 @@ void main() {
       final words = [for (final text in tester.widgetList<Text>(find.byType(Text))) text.data];
       expect(words, ['SE-JKG-Granarp', 'Way not known yet'], reason: 'text $textScale');
     }
+  });
+
+  testWidgets('the row\'s time is when your radio heard the repeater, not what the repeater\'s clock says', (tester) async {
+    final heard = noon.millisecondsSinceEpoch ~/ 1000 - 600;
+    await showRow(tester, contact(7, 'SE-JKG-Granarp', lastAdvert: 1717200000, lastModified: heard), 1);
+    expect(find.text('1 Jun 2024'), findsNothing);
+    expect(find.textContaining('11:50'), findsOneWidget);
   });
 
   testWidgets('at the largest text nothing in a row is cut, with the longest name a radio keeps', (tester) async {

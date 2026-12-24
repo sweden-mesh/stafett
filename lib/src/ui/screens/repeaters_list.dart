@@ -22,7 +22,7 @@ List<Contact> repeatersNamed(List<Contact> contacts, String typed) {
   // A stable sort: List.sort is not.
   final order = {for (var i = 0; i < rows.length; i++) rows[i]: i};
   rows.sort((a, b) {
-    final byTime = b.lastAdvert.compareTo(a.lastAdvert);
+    final byTime = b.lastHeard.compareTo(a.lastHeard);
     return byTime != 0 ? byTime : order[a]!.compareTo(order[b]!);
   });
   return rows;
@@ -105,10 +105,10 @@ class RepeaterRow extends StatelessWidget {
     final label = repeaterLabel(contact.type);
     // Beside the name, the label and the time would leave the name no room at the phone's largest text sizes.
     final under = labelsStacked(context);
-    final heard = contact.lastAdvert == 0
+    final heard = contact.lastHeard == 0
         ? null
         : strings.listTime(
-            DateTime.fromMillisecondsSinceEpoch(contact.lastAdvert * 1000),
+            DateTime.fromMillisecondsSinceEpoch(contact.lastHeard * 1000),
             now,
             use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
           );

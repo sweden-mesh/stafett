@@ -10,6 +10,13 @@ String fixedText(Uint8List frame, int start, int size) {
   return utf8.decode(end < 0 ? field : field.sublist(0, end), allowMalformed: true);
 }
 
+/// [name] without what is left of a last emoji that did not fit: a radio keeps 31 bytes of a name.
+/// A name of nothing else stays as it is.
+String wholeName(String name) {
+  final whole = name.replaceFirst(RegExp('\\s*[\uFFFD\u200D]+\$'), '');
+  return whole.isEmpty ? name : whole;
+}
+
 /// What the radio is: the answer to the device query (response 13).
 ///
 /// The layout is the companion firmware's (MyMesh.cpp, CMD_DEVICE_QUERY):

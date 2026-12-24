@@ -71,6 +71,11 @@ class Contact {
   /// Seconds since the epoch, by the radio's clock.
   final int lastModified;
 
+  /// When the radio last heard the contact, in seconds since the epoch. 0 when it never did. The radio
+  /// moves [lastModified] at every advert, message and way back from the contact. [lastAdvert] can be
+  /// years wrong: a repeater that lost its power may start again in 2024.
+  int get lastHeard => lastAdvert == 0 || lastModified == 0 ? lastAdvert : lastModified;
+
   ContactType get type => switch (typeCode) {
     advTypeChat => ContactType.chat,
     advTypeRepeater => ContactType.repeater,
@@ -107,7 +112,7 @@ class Contact {
       flags: frame[contactFlagsOffset],
       outPathLength: pathLength,
       outPath: frame.sublist(contactPathOffset, contactPathOffset + pathBytes),
-      name: fixedText(frame, contactNameOffset, 32),
+      name: wholeName(fixedText(frame, contactNameOffset, 32)),
       lastAdvert: data.getUint32(contactTimestampOffset, Endian.little),
       latitude: data.getInt32(contactLatOffset, Endian.little) / 1000000.0,
       longitude: data.getInt32(contactLonOffset, Endian.little) / 1000000.0,
