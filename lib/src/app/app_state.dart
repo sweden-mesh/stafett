@@ -554,11 +554,16 @@ class AppState {
   /// [LinkException] when the link cannot be opened.
   ///
   /// A connect is asked for by the person ("Connect", the first run) or by the tries that run only
-  /// while nothing is held: it ends [heldByYou].
+  /// while nothing is held: it ends [heldByYou], also when the phone cannot save that. Then only the
+  /// app's next start waits for "Connect" again.
   Future<bool> connect() async {
     if (_held) {
       _held = false;
-      await store.putSetting(heldKey, null);
+      try {
+        await store.putSetting(heldKey, null);
+      } catch (_) {
+        // A full phone is no reason to leave the radio alone.
+      }
       _tell();
     }
     await link.open();

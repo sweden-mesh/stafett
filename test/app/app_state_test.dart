@@ -247,6 +247,17 @@ void main() {
     expect(b.app.status.heldByYou, isTrue);
   });
 
+  test('"Connect" opens the link also when the phone cannot save that it is wanted again', () async {
+    final store = FullStore();
+    final b = await bench(store: store);
+    await b.app.disconnect();
+    store.full = true;
+    expect(await b.app.connect(), isTrue);
+    expect(b.app.status.link, LinkState.connected);
+    expect(b.app.heldByYou, isFalse);
+    expect(await store.setting(AppState.heldKey), 'on', reason: 'what the phone could save last');
+  });
+
   group('opening', () {
     test('sends nothing, and the status says: link off, radio not started', () async {
       final b = await bench(connect: false);

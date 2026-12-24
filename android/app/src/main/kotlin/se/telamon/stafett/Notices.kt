@@ -74,7 +74,8 @@ class Notices(private val activity: Activity, messenger: BinaryMessenger) : Meth
                 result.success(LinkService.show(activity, notice.build()))
             }
             "serviceStop" -> {
-                LinkService.stop(activity)
+                // An older screen that is on its way out does not end a newer screen's service.
+                if (LinkService.onDisconnect === disconnect) LinkService.stop(activity)
                 result.success(null)
             }
             "show" -> {
