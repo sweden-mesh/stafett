@@ -73,9 +73,10 @@ void main() {
       await s.settle();
       expect(s.onAir, [
         setScope('se'),
-        setScope('se'),
         [cmdSelfAdvert, 1],
-      ], reason: 'the scope is set again right before, so it is not a guess; command 7 with 1 is a flood');
+      ], reason: 'the radio is asked right before, and holds it already; command 7 with 1 is a flood');
+      final asked = s.link.sent.lastIndexWhere((f) => f[0] == cmdGetScope), sent = s.link.sent.indexWhere((f) => f[0] == cmdSelfAdvert);
+      expect(asked, sent - 1);
       expect(await s.app.store.advertSent(s.radio.key), isTrue);
     });
 
@@ -96,9 +97,8 @@ void main() {
         await s.settle();
         expect(s.onAir, [
           [cmdSetScope],
-          [cmdSetScope],
           [cmdSelfAdvert, 1],
-        ], reason: 'the scope the radio came with is cleared at the start, and once more right before');
+        ], reason: 'the scope the radio came with is cleared at the start');
         expect(s.radio.scope, isNull);
       }
     });

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:stafett/connector/meshcore_protocol.dart' show floodScopeKeyForRegion;
 import 'package:stafett/src/radio/battery.dart';
 import 'package:stafett/src/app/app_state.dart';
 import 'package:stafett/src/background/app_lifecycle.dart';
@@ -182,11 +183,11 @@ class SetupRadio {
         final held = scope;
         if (learning) {
           return [
-            [28, ...padded(held ?? '<auto>', 31), ...List.filled(16, held == null ? 0 : 7), 1],
+            [28, ...padded(held ?? '<auto>', 31), ...(held == null ? List.filled(16, 0) : floodScopeKeyForRegion(held)), 1],
           ];
         }
         return [
-          held == null ? [28] : [28, ...padded(held, 31), ...List.filled(16, 7), if (learns) 0],
+          held == null ? [28] : [28, ...padded(held, 31), ...floodScopeKeyForRegion(held), if (learns) 0],
         ];
       case cmdSetScope:
         if (refuseScope) return [refused];

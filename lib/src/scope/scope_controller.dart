@@ -161,8 +161,14 @@ class ScopeController {
   /// The scope the radio said it holds when it was last asked. Null for none, and when not known.
   String? _radioScope;
 
-  /// [during] put another scope on the radio, and [_radioScope] has not been given back yet.
-  bool _borrowed = false;
+  /// The scope [during] took from the radio and has not given back yet, null name for none, and the
+  /// command that gives it back. Nothing may turn the radio's learning on before that, since
+  /// `<auto>` keeps what the radio holds.
+  ({String? scope, Uint8List command})? _owed;
+
+  /// The command that sets the scope the radio said it holds when it was last asked: its own name
+  /// and key, byte for byte, also when the app could not write that name itself.
+  Uint8List _setHeld = buildSetDefaultFloodScopeFrame('');
 
   /// The radio said it learns by itself when its scope was last read, and nothing was set since.
   bool _handedOver = false;
@@ -318,9 +324,10 @@ class ScopeController {
     final done = Completer<void>();
     _work = _work.then((_) async {
       try {
+        await _giveBack();
         await session.request(buildSetDefaultFloodScopeFrame(radioDecidesWord), expect: const {respCodeOk});
         done.complete();
-      } on RadioException catch (error, stack) {
+      } catch (error, stack) {
         done.completeError(error, stack);
         return;
       }
@@ -330,7 +337,7 @@ class ScopeController {
       }
       try {
         await _read(keepOnFailure: true);
-      } on RadioException {
+      } catch (_) {
         return;
       }
       _evaluate();
@@ -442,10 +449,11 @@ class ScopeController {
   }
 
   void _onStart() {
+    _owed = null; // it may be another radio
     _seedRefused = null;
     _seedFailed = false;
     _inTurn(() async {
-      await _read();
+      await _read(atStart: true);
       final held = _handedOver ? _radioScope : null;
       _doubted = held != null && !_voteFor(held) ? held : null;
       _evaluate();
@@ -461,15 +469,17 @@ class ScopeController {
     _lastRead = session.now();
     _inTurn(() async {
       // What the radio holds is not its own scope until that is given back: this tries it again.
-      if (_borrowed && _radioHolds) return _handOver();
+      if (_owed != null) return _radioHolds ? _handOver() : _seed();
       await _read(keepOnFailure: true);
       _evaluate();
       _reconcile();
     });
   }
 
-  /// Asks the radio which scope it holds, and whether it learns it by itself.
-  Future<void> _read({bool keepOnFailure = false}) async {
+  /// Asks the radio which scope it holds, and whether it learns it by itself. A radio that can learn
+  /// answers with the code alone while it holds no scope and its learning is off, as one that cannot
+  /// does: that answer counts only at a start, where the radio may be another.
+  Future<void> _read({bool keepOnFailure = false, bool atStart = false}) async {
     final wasKnown = _known;
     _known = false;
     final Uint8List answer;
@@ -481,12 +491,15 @@ class ScopeController {
     }
     _lastRead = session.now();
     final held = parseDefaultFloodScopeFrame(answer)?.name;
-    _canLearn = answer.length > _learningAt;
-    _handedOver = held != null && _canLearn && answer[_learningAt] == 1;
+    final saysLearning = answer.length > _learningAt;
+    if (answer.length > 1 || atStart) _canLearn = saysLearning;
+    _handedOver = held != null && saysLearning && answer[_learningAt] == 1;
     _radioScope = held == radioDecidesWord ? null : held;
+    _setHeld = _radioScope == null
+        ? buildSetDefaultFloodScopeFrame('')
+        : Uint8List.fromList([cmdSetDefaultFloodScope, ...answer.sublist(1, _learningAt)]);
     _onRadio = held;
     _known = true;
-    _borrowed = false;
   }
 
   /// Where the answer to command 64 says whether the radio learns: the byte after name and key.
@@ -510,6 +523,7 @@ class ScopeController {
       _onRadio = wanted;
       _handedOver = false;
       await session.request(buildSetDefaultFloodScopeFrame(wanted ?? ''), expect: const {respCodeOk});
+      _owed = null;
     });
   }
 
@@ -517,14 +531,9 @@ class ScopeController {
   /// Only for a radio that can ([_radioHolds]). Like every other change of the radio's scope it is
   /// tried once: when the choice changes, at a start, and after [during]. On a session that is not
   /// started the request fails, which is not an error here.
-  ///
-  /// `<auto>` lets the radio keep the scope it holds. After [during] that is the scope of that work,
-  /// so the one it held before is given back first, or none.
   Future<void> _handOver() async {
     if (_known && _handedOver) return;
-    if (_borrowed) {
-      await session.request(buildSetDefaultFloodScopeFrame(_radioScope ?? ''), expect: const {respCodeOk});
-    }
+    await _giveBack();
     await session.request(buildSetDefaultFloodScopeFrame(radioDecidesWord), expect: const {respCodeOk});
     await _read();
     _evaluate();
@@ -535,6 +544,7 @@ class ScopeController {
   /// `<auto>`, and asked what it holds. Tried once, like every other change of the radio's scope.
   Future<void> _seed() async {
     if (!session.isStarted) return;
+    await _giveBack();
     if (_learnedByRadio != null) {
       if (_known && _handedOver) return;
       await session.request(buildSetDefaultFloodScopeFrame(radioDecidesWord), expect: const {respCodeOk});
@@ -561,35 +571,60 @@ class ScopeController {
   }
 
   /// Sets [scope] as the radio's default (null for none), whatever the choice is, does [work], and
-  /// then lets the radio have the chosen scope back. It takes its turn with the other work
-  /// on the radio's scope, so nothing changes the scope while [work] runs. Fails as [work] does,
-  /// and as the session does when the radio does not take [scope]; then [work] is not done.
+  /// gives the radio the scope it held before. It takes its turn with the other work on the radio's
+  /// scope, so nothing changes the scope while [work] runs. What the radio holds is read first, not
+  /// guessed: it may have learned another since the last look. A radio that holds [scope] already is
+  /// left as it is, since every change is a write to its flash. Fails as [work] does, and as the
+  /// session does when the radio does not say what it holds or does not take [scope]; then [work] is
+  /// not done.
   Future<void> during(String? scope, Future<void> Function() work) {
     final done = Completer<void>();
     _work = _work.then((_) async {
       try {
         if (!session.isStarted) throw const RadioNotStarted();
-        // Always sent, also when the radio is thought to hold it: what was sent to the radio once
-        // counts as held even if the radio refused it, and [work] must not run on a guess.
-        _known = false;
-        _borrowed = _radioHolds;
-        await session.request(buildSetDefaultFloodScopeFrame(scope ?? ''), expect: const {respCodeOk});
-        _onRadio = scope;
-        _known = true;
-        _handedOver = false;
+        await _giveBack();
+        await _read(keepOnFailure: true);
+        _evaluate();
+      } catch (error, stack) {
+        done.completeError(error, stack);
+        return;
+      }
+      try {
+        if (_radioScope != scope) {
+          _owed = (scope: _radioScope, command: _setHeld);
+          _handedOver = false;
+          await session.request(buildSetDefaultFloodScopeFrame(scope ?? ''), expect: const {respCodeOk});
+        }
         await work();
         done.complete();
       } catch (error, stack) {
         done.completeError(error, stack);
+      }
+      try {
+        await _giveBack();
+      } catch (_) {
+        _known = false; // so that the choice, or the radio's learning, is sent again
       }
     });
     _reconcile();
     return done.future;
   }
 
+  /// Gives the radio the scope that [during] took from it, if it is still owed. Fails as the session
+  /// does, and then it is still owed.
+  Future<void> _giveBack() async {
+    final owed = _owed;
+    if (owed == null) return;
+    await session.request(owed.command, expect: const {respCodeOk});
+    _owed = null;
+    _onRadio = _radioScope = owed.scope;
+    _handedOver = false;
+    _known = true;
+  }
+
   /// One piece of work with the radio at a time, in the order asked. A radio that fails is not an
-  /// error here.
+  /// error here, and no error may stop the work that comes after.
   void _inTurn(Future<void> Function() work) {
-    _work = _work.then((_) => work()).catchError((Object _) {}, test: (e) => e is RadioException);
+    _work = _work.then((_) => work()).catchError((Object _) {});
   }
 }

@@ -129,10 +129,10 @@ void main() {
       final s = await Setup.open(country: 'US');
       final before = s.onAir.length;
       expect(await hello(s).sendToAll(s.app), HelloOutcome.sent);
+      expect(s.radio.scope, isNull);
       expect(s.onAir.sublist(before), [
-        [cmdSetScope],
         [cmdSelfAdvert, 1],
-      ]);
+      ], reason: 'the radio holds none already and is left as it is');
     });
 
     test('has no waiting time, and goes beside a nearby one', () async {

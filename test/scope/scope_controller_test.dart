@@ -881,6 +881,302 @@ void main() {
       expect(b.sets[b.sets.length - 2], setScope('ost'));
     });
 
+    /// A radio with the learning firmware: `<auto>` turns learning on and keeps the scope, a name or
+    /// none turns it off, and with no scope and no learning the answer is the code alone.
+    ({(String?, bool) Function() state, void Function(String) learn, void Function(bool Function(Uint8List)?) refuse}) firmware(Bench b, String? name) {
+      var held = name;
+      var on = true;
+      bool Function(Uint8List)? refused;
+      b.link.onSend = (f) {
+        if (f[0] != cmdSetScope && f[0] != cmdGetScope) return b.answer(f);
+        if (refused?.call(f) ?? false) return [[1, 2]];
+        if (f[0] == cmdGetScope) return held == null && !on ? [[28]] : [[...learning(held).take(48), on ? 1 : 0]];
+        final word = f.length == 1 ? '' : utf8.decode(f.sublist(1, 32).takeWhile((c) => c != 0).toList());
+        if (word == '<auto>') {
+          on = true;
+        } else {
+          held = word.isEmpty ? null : word;
+          on = false;
+        }
+        return [ok];
+      };
+      return (state: () => (held, on), learn: (s) => held = s, refuse: (r) => refused = r);
+    }
+
+    for (final (before, now) in [('ost', 'vgr'), (null, 'ost'), ('ost', 'no')]) {
+      test('"Decide for me": $now, learned since the last look at $before, is kept through an advert', () async {
+        final b = bench(country: 'SE');
+        final radio = firmware(b, null);
+        await b.start();
+        if (before != null) radio.learn(before);
+        await b.pass(const Duration(minutes: 1));
+        radio.learn(now);
+        await b.controller.during('no', () async {});
+        await pumpEventQueue();
+        expect((radio.state(), b.controller.choice.scope), ((now, true), now));
+      });
+    }
+
+    test('a chosen region refused twice after an advert is still owed when the radio is to decide', () async {
+      final b = bench(country: 'SE');
+      final radio = firmware(b, 'ost');
+      b.controller.chooseScope('ost');
+      await b.start();
+      await b.controller.during('se', () async => radio.refuse((f) => f[0] == cmdSetScope));
+      await pumpEventQueue();
+      radio.refuse(null);
+      b.controller.letRadioDecide();
+      await pumpEventQueue();
+      expect((radio.state(), b.controller.choice.scope), (('ost', true), 'ost'));
+    });
+
+    test('a learning radio without a scope can still decide after an advert', () async {
+      final b = bench(country: 'SE');
+      final radio = firmware(b, 'ost');
+      await b.start();
+      b.controller.chooseNoScope();
+      await pumpEventQueue();
+      await b.controller.during('se', () async {});
+      await pumpEventQueue();
+      expect(b.controller.radioCanDecide, isTrue);
+      b.controller.letRadioDecide();
+      await pumpEventQueue();
+      expect(radio.state(), (null, true));
+    });
+
+    for (final decides in [true, false]) {
+      test('a stock radio after one that learns, its first answer lost, is not written again and again (${decides ? 'radio' : 'app'})', () async {
+        final b = bench(country: 'SE');
+        if (decides) b.controller.letRadioDecide();
+        firmware(b, 'ost');
+        await b.start();
+        String? held;
+        var lost = 0;
+        b.link.onSend = (f) {
+          if (f[0] == cmdGetScope) return lost++ == 0 ? [[1, 2]] : [scopeOnRadio(held)];
+          if (f[0] != cmdSetScope) return b.answer(f);
+          held = f.length == 1 ? null : utf8.decode(f.sublist(1, 32).takeWhile((c) => c != 0).toList());
+          return [ok];
+        };
+        await b.session.start();
+        await pumpEventQueue();
+        await b.pass(const Duration(minutes: 2));
+        final sent = b.sets.length;
+        await b.pass(const Duration(minutes: 10));
+        expect(b.sets.length, sent);
+      });
+    }
+
+    test('a stock radio with no scope, connected after one that learns, cannot decide', () async {
+      final b = bench(country: null);
+      firmware(b, 'ost');
+      await b.start();
+      expect(b.controller.radioCanDecide, isTrue);
+      b.link.onSend = (f) => f[0] == cmdGetScope ? [scopeOnRadio(null)] : b.answer(f);
+      await b.session.start();
+      await pumpEventQueue();
+      expect(b.controller.radioCanDecide, isFalse);
+    });
+
+    test('a name the app cannot write is given back byte for byte, and the next advert goes out', () async {
+      final b = bench(country: 'SE');
+      b.controller.letRadioDecide();
+      final held = [...utf8.encode('a' * 29), 0xC3, 0, ...List.filled(16, 7)];
+      b.link.onSend = (f) => f[0] == cmdGetScope ? [[28, ...held, 1]] : b.answer(f);
+      await b.start();
+      var sent = 0;
+      for (var i = 0; i < 2; i++) {
+        await b.controller.during('se', () async => sent++);
+        await pumpEventQueue();
+      }
+      expect(sent, 2);
+      expect(b.sets, containsAllInOrder([setScope('se'), [cmdSetScope, ...held], auto]));
+    });
+
+    test('an error that is not the radio\'s does not stop the work after it', () async {
+      final b = bench(country: 'SE');
+      holds(b, 'ost');
+      await b.start();
+      final radio = b.link.onSend!;
+      b.link.onSend = (f) => f[0] == cmdSetScope ? throw StateError('the link') : radio(f);
+      b.controller.letRadioDecide();
+      await expectLater(b.controller.askRadios(), throwsStateError);
+      b.controller.chooseScope('ost');
+      await pumpEventQueue();
+      b.link.onSend = radio;
+      var sent = false;
+      await b.controller.during('no', () async => sent = true).timeout(const Duration(seconds: 2));
+      expect(sent, isTrue);
+    });
+
+    for (final mode in ['chosen', 'none', 'app', 'radio']) {
+      test('one refused command, wherever it falls: the radio ends as before the advert ($mode)', () async {
+        for (final learned in ['ost', null]) {
+          for (var at = 0; at < 9; at++) {
+            final b = bench(country: 'SE');
+            if (mode == 'chosen') b.controller.chooseScope('test');
+            if (mode == 'none') b.controller.chooseNoScope();
+            if (mode == 'radio') b.controller.letRadioDecide();
+            final radio = firmware(b, null);
+            await b.start();
+            if (learned != null && (mode == 'app' || mode == 'radio')) radio.learn(learned);
+            await b.pass(const Duration(minutes: 1));
+            final before = radio.state();
+            var n = 0;
+            radio.refuse((_) => n++ == at);
+            await b.controller.during('no', () async {}).catchError((Object _) {}, test: (e) => e is RadioException);
+            await pumpEventQueue();
+            await b.pass(const Duration(minutes: 1));
+            final sent = b.sets.length;
+            await b.pass(const Duration(minutes: 10));
+            expect((radio.state(), b.controller.choice.scope, b.sets.length), (before, before.$1, sent), reason: 'learned $learned, refused $at');
+          }
+        }
+      });
+    }
+
+    for (final chosen in [true, false]) {
+      test('the choice handed to the radio while the work runs, from ${chosen ? 'a chosen region' : '"Decide for me"'}', () async {
+        final b = bench(country: 'SE');
+        holds(b, 'ost');
+        await b.start();
+        if (chosen) b.controller.chooseScope('ost');
+        await pumpEventQueue();
+        await b.controller.during('vgr', () async => b.controller.letRadioDecide());
+        await pumpEventQueue();
+        // "Decide for me" had given the radio the country's before the work.
+        expect(b.controller.choice, ScopeChoice(chosen ? 'ost' : 'se', ScopeSource.radio));
+        expect(b.sets.last, auto);
+      });
+    }
+
+    test('"ask the relays now" after a refused give-back gives the scope back first', () async {
+      final b = bench(country: 'SE');
+      b.controller.letRadioDecide();
+      holds(b, 'ost');
+      await b.start();
+      final radio = b.link.onSend!;
+      await b.controller.during('se', () async => b.link.onSend = (f) => f[0] == cmdSetScope ? [[1, 2]] : radio(f));
+      await pumpEventQueue();
+      await expectLater(b.controller.askRadios(), throwsA(isA<RadioException>()));
+      b.link.onSend = radio;
+      await b.controller.askRadios();
+      await pumpEventQueue();
+      expect(b.controller.choice, const ScopeChoice('ost', ScopeSource.radio));
+      expect(b.sets.sublist(b.sets.length - 2), [setScope('ost'), auto]);
+    });
+
+    test('a scope owed to one radio is not given to the next', () async {
+      final b = bench(country: 'SE');
+      b.controller.letRadioDecide();
+      holds(b, 'ost');
+      await b.start();
+      final radio = b.link.onSend!;
+      await b.controller.during('se', () async => b.link.onSend = (f) => f[0] == cmdSetScope ? [[1, 2]] : radio(f));
+      await pumpEventQueue();
+      holds(b, 'vgr');
+      final next = b.link.onSend!;
+      var silent = true; // its first answer is lost
+      b.link.onSend = (f) => f[0] == cmdGetScope && silent ? [[1, 2]] : next(f);
+      await b.session.start();
+      await pumpEventQueue();
+      silent = false;
+      await b.pass(const Duration(minutes: 2));
+      expect(b.controller.choice, const ScopeChoice('vgr', ScopeSource.radio));
+    });
+
+    test('a region chosen after a refused give-back ends what is owed', () async {
+      final b = bench(country: 'SE');
+      b.controller.letRadioDecide();
+      holds(b, 'ost');
+      await b.start();
+      final radio = b.link.onSend!;
+      await b.controller.during('se', () async => b.link.onSend = (f) => f[0] == cmdSetScope ? [[1, 2]] : radio(f));
+      await pumpEventQueue();
+      b.link.onSend = radio;
+      b.controller.chooseScope('test');
+      await pumpEventQueue();
+      b.controller.letRadioDecide();
+      await pumpEventQueue();
+      expect(b.controller.choice, const ScopeChoice('test', ScopeSource.radio));
+    });
+
+    test('"Decide for me" gives a refused scope back too, before the radio learns again', () async {
+      final b = bench(country: null);
+      holds(b, null);
+      await b.start();
+      final radio = b.link.onSend!;
+      await b.controller.during('se', () async => b.link.onSend = (f) => f[0] == cmdSetScope ? [[1, 2]] : radio(f));
+      await pumpEventQueue();
+      b.link.onSend = radio;
+      await b.pass(const Duration(minutes: 1));
+      expect(b.controller.choice.scope, isNull);
+      expect(b.sets.sublist(b.sets.length - 2), [[cmdSetScope], auto]);
+    });
+
+    test('a chosen region the radio refused back is sent once more', () async {
+      final b = bench(country: 'SE');
+      holds(b, null);
+      await b.start();
+      b.controller.chooseScope('ost');
+      await pumpEventQueue();
+      final radio = b.link.onSend!;
+      var refuse = 0;
+      await b.controller.during('se', () async => b.link.onSend = (f) => f[0] == cmdSetScope && refuse++ == 0 ? [[1, 2]] : radio(f));
+      await pumpEventQueue();
+      expect(refuse, 2);
+      expect(b.sets.last, setScope('ost'));
+    });
+
+    test('a radio that holds the scope already is left as it is', () async {
+      final b = bench(country: 'SE');
+      b.controller.letRadioDecide();
+      holds(b, 'se');
+      await b.start();
+      final sent = b.sets.length;
+      var done = false;
+      await b.controller.during('se', () async => done = true);
+      await pumpEventQueue();
+      expect((done, b.sets.length), (true, sent));
+    });
+
+    test('a radio that takes its scope back and then says nothing is not given it every minute', () async {
+      final b = bench(country: 'SE');
+      b.controller.letRadioDecide();
+      holds(b, 'ost');
+      await b.start();
+      final radio = b.link.onSend!;
+      await b.controller.during('se', () async => b.link.onSend = (f) => f[0] == cmdGetScope ? [[1, 2]] : radio(f));
+      await pumpEventQueue();
+      final sent = b.sets.length;
+      await b.pass(const Duration(minutes: 10));
+      expect(b.sets.length, sent);
+    });
+
+    test('a scope the radio learned since the last look is the one given back', () async {
+      final b = bench(country: 'SE');
+      b.controller.letRadioDecide();
+      holds(b, 'ost');
+      await b.start();
+      holds(b, 'vgr');
+      await b.controller.during('se', () async {});
+      await pumpEventQueue();
+      expect(b.controller.choice, const ScopeChoice('vgr', ScopeSource.radio));
+    });
+
+    test('a radio that does not say what it holds is not given another scope, and the work is not done', () async {
+      final b = bench(country: 'SE');
+      b.controller.letRadioDecide();
+      holds(b, 'ost');
+      await b.start();
+      final radio = b.link.onSend!, sent = b.sets.length;
+      b.link.onSend = (f) => f[0] == cmdGetScope ? [[1, 2]] : radio(f);
+      var done = false;
+      await expectLater(b.controller.during('se', () async => done = true), throwsA(isA<RadioException>()));
+      await pumpEventQueue();
+      expect((done, b.sets.length), (false, sent));
+    });
+
     test('it holds its scope again also when the work fails, and is then only told what is new', () async {
       final b = bench(country: 'SE');
       b.controller.letRadioDecide();
