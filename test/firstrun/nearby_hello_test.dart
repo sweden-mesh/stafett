@@ -3,6 +3,7 @@ import 'package:stafett/src/firstrun/nearby_hello.dart';
 import 'package:stafett/src/store/memory_chat_store.dart';
 
 import '../radio/support.dart';
+import '../scope/scope_controller_test.dart' show setScope;
 import 'setup_advert_test.dart' show Setup;
 import 'support.dart';
 
@@ -126,6 +127,101 @@ void main() {
       expect(s.adverts, 1);
       s.timers.time += NearbyHello.atMostEvery;
       expect(await h.send(s.app), HelloOutcome.sent, reason: 'the guard is let go when the first has ended');
+    });
+  });
+
+  group('"Tell people far away I am here"', () {
+    NearbyHello hello(Setup s, {bool enabled = true}) =>
+        NearbyHello(enabled: enabled, now: () => phoneTime.add(s.timers.time));
+
+    test('is not sent while the switch is off, and the scope is left alone', () async {
+      final s = await Setup.open();
+      final before = s.onAir.length;
+      expect(await hello(s, enabled: false).sendToAll(s.app), HelloOutcome.switchedOff);
+      await s.settle();
+      expect(s.onAir.length, before);
+    });
+
+    test('is one flood with the country\'s scope, and the radio gets the scope in use back', () async {
+      final s = await Setup.open();
+      s.app.scope.chooseScope('se-jkp');
+      await s.settle();
+      final before = s.onAir.length;
+      expect(await hello(s).sendToAll(s.app), HelloOutcome.sent);
+      await s.settle();
+      expect(s.onAir.sublist(before), [
+        setScope('se'),
+        [cmdSelfAdvert, 1],
+        setScope('se-jkp'),
+      ], reason: 'a county\'s scope would not reach the whole mesh; 1 is a flood');
+    });
+
+    test('takes the country\'s scope also when a county\'s was learned from the relays nearby', () async {
+      final s = await Setup.open();
+      s.app.scope.restoreLearned('se-jkp', phoneTime.millisecondsSinceEpoch ~/ 1000);
+      await s.settle();
+      expect(s.app.scope.automaticScope, 'se-jkp', reason: 'it is the one in use');
+      final before = s.onAir.length;
+      expect(await hello(s).sendToAll(s.app), HelloOutcome.sent);
+      expect(s.onAir.sublist(before, before + 2), [
+        setScope('se'),
+        [cmdSelfAdvert, 1],
+      ]);
+    });
+
+    test('goes out with no scope where the country table has none', () async {
+      final s = await Setup.open(country: 'US');
+      final before = s.onAir.length;
+      expect(await hello(s).sendToAll(s.app), HelloOutcome.sent);
+      expect(s.onAir.sublist(before), [
+        [cmdSetScope],
+        [cmdSelfAdvert, 1],
+      ]);
+    });
+
+    test('has no waiting time, and neither opens nor closes the nearby one\'s', () async {
+      final s = await Setup.open();
+      final h = hello(s);
+      expect(await h.sendToAll(s.app), HelloOutcome.sent);
+      expect(await h.sendToAll(s.app), HelloOutcome.sent);
+      expect(s.adverts, 2);
+      expect(await s.app.store.setting(NearbyHello.settingKey), isNull);
+      expect(await h.send(s.app), HelloOutcome.sent);
+      expect(await h.sendToAll(s.app), HelloOutcome.sent);
+      expect(await h.send(s.app), HelloOutcome.tooSoon);
+      expect(s.adverts, 4);
+    });
+
+    test('a second tap while the first is going out gets its outcome, and one advert goes out', () async {
+      final s = await Setup.open();
+      final h = hello(s);
+      final both = [h.sendToAll(s.app), h.sendToAll(s.app)];
+      expect(await Future.wait(both), [HelloOutcome.sent, HelloOutcome.sent]);
+      expect(s.adverts, 1);
+    });
+
+    test('a radio that does not take the scope: failed, no advert, and the next tap may try', () async {
+      final s = await Setup.open(radio: SetupRadio()..refuseScope = true);
+      final h = hello(s);
+      expect(await h.sendToAll(s.app), HelloOutcome.failed);
+      expect(s.adverts, 0);
+      s.radio.refuseScope = false;
+      expect(await h.sendToAll(s.app), HelloOutcome.sent);
+    });
+
+    test('a radio that refuses the advert: failed, and it gets the scope in use back', () async {
+      final s = await Setup.open(radio: SetupRadio()..refuseAdvert = true);
+      s.app.scope.chooseScope('se-jkp');
+      await s.settle();
+      expect(await hello(s).sendToAll(s.app), HelloOutcome.failed);
+      await s.settle();
+      expect(s.radio.scope, 'se-jkp');
+    });
+
+    test('a radio that is not started: failed, and nothing is sent', () async {
+      final s = await Setup.open(connect: false);
+      expect(await hello(s).sendToAll(s.app), HelloOutcome.failed);
+      expect(s.link.sent, isEmpty);
     });
   });
 }

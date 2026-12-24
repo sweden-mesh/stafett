@@ -534,26 +534,31 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     );
   }
 
-  /// "Tell people nearby I am here": the radio says its name once. It stands here whenever a radio
-  /// is connected, for the places in the lists come and go with what is in them. It is a transmission: it follows a
-  /// tap only, and [NearbyHello] refuses a second within ten minutes.
-  List<Widget> _tellParts(StafettColors colors) {
+  /// "Tell people nearby I am here" and "Tell people far away I am here": the radio says its name
+  /// once. They stand here whenever a radio is connected, for the places in the lists come and go
+  /// with what is in them. Both are transmissions and follow a tap only. [NearbyHello] refuses a
+  /// second nearby one within ten minutes; the one to the whole mesh has no waiting time.
+  List<Widget> _tellParts(StafettColors colors) => [
+    _Button(strings.tellNearby, key: const Key('tell-nearby'), onTap: _telling ? null : _tell),
+    _toldPart(colors, _told, helloWords, 'told', strings.tellNearbyWhat, 'tell-nearby-what'),
+    _Button(strings.tellAll, key: const Key('tell-all'), onTap: _tellingAll ? null : _tellAll),
+    _toldPart(colors, _toldAll, _allWords, 'told-all', strings.tellAllWhat, 'tell-all-what'),
+  ];
+
+  static String _allWords(HelloOutcome told) => told == HelloOutcome.sent ? strings.tellAllDone : helloWords(told);
+
+  /// What a tap does or, after one, what became of it.
+  Widget _toldPart(StafettColors colors, HelloOutcome? told, String Function(HelloOutcome) words, String toldKey, String what, String whatKey) {
     final muted = StafettType.meta.copyWith(color: colors.inkMuted);
-    final told = _told;
-    return [
-      _Button(strings.tellNearby, key: const Key('tell-nearby'), onTap: _telling ? null : _tell),
-      if (told == null)
-        _Words(strings.tellNearbyWhat, key: const Key('tell-nearby-what'), style: muted)
-      else
-        Semantics(
-          liveRegion: true,
-          child: _Words(
-            helloWords(told),
-            key: const Key('told'),
-            style: told == HelloOutcome.failed ? StafettType.metaBold.copyWith(color: colors.warning) : muted,
-          ),
-        ),
-    ];
+    if (told == null) return _Words(what, key: Key(whatKey), style: muted);
+    return Semantics(
+      liveRegion: true,
+      child: _Words(
+        words(told),
+        key: Key(toldKey),
+        style: told == HelloOutcome.failed ? StafettType.metaBold.copyWith(color: colors.warning) : muted,
+      ),
+    );
   }
 
   HelloOutcome? _told;
@@ -569,6 +574,24 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
         setState(() {
           _telling = false;
           _told = told;
+        });
+      }
+    }
+  }
+
+  HelloOutcome? _toldAll;
+  bool _tellingAll = false;
+
+  Future<void> _tellAll() async {
+    setState(() => _tellingAll = true);
+    HelloOutcome told = HelloOutcome.failed;
+    try {
+      told = await widget.hello!.sendToAll(_app);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _tellingAll = false;
+          _toldAll = told;
         });
       }
     }

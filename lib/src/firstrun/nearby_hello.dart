@@ -1,6 +1,7 @@
 import '../../connector/meshcore_protocol.dart';
 import '../app/app_state.dart';
 import '../radio/radio_exception.dart';
+import 'setup_advert.dart';
 
 /// What became of a tap on "Tell people nearby I am here".
 enum HelloOutcome {
@@ -24,7 +25,7 @@ enum HelloOutcome {
 /// The rules:
 /// - it is a transmission, so it only ever follows a tap, and it is behind [enabled], the same
 ///   switch as the setup advert's: off unless the build turns it on;
-/// - it reaches direct neighbours only: command 7 with the byte 0 (MyMesh.cpp,
+/// - [send] reaches direct neighbours only: command 7 with the byte 0 (MyMesh.cpp,
 ///   CMD_SEND_SELF_ADVERT: 0 is sent with no hop, 1 is a flood). No other radio passes it on, and
 ///   it carries no scope;
 /// - at most one in [atMostEvery], whatever radio is connected. The time of the last one the radio
@@ -74,5 +75,30 @@ class NearbyHello {
     } finally {
       _sending = false;
     }
+  }
+
+  Future<HelloOutcome>? _toAll;
+
+  /// "Tell people far away I am here": the same, as a flood, so repeaters pass it on. It has no
+  /// waiting time: how often is the person's own choice. A tap while one is going out gets the
+  /// outcome of that one, and no second goes out. It leaves the time of the last nearby one alone.
+  ///
+  /// It carries the country's scope, as the setup advert does and for the same reason: the scope in
+  /// use may be a county's, which would not reach the whole mesh. The radio gets the scope in use
+  /// back afterwards.
+  Future<HelloOutcome> sendToAll(AppState app) =>
+      _toAll ??= _flood(app).whenComplete(() => _toAll = null);
+
+  Future<HelloOutcome> _flood(AppState app) async {
+    if (!enabled) return HelloOutcome.switchedOff;
+    try {
+      await app.scope.during(
+        SetupAdvert.scopeFor(app.scope.engine.countryCode),
+        () => app.session.request(buildSendSelfAdvertFrame(flood: true), expect: const {respCodeOk}),
+      );
+    } on RadioException {
+      return HelloOutcome.failed;
+    }
+    return HelloOutcome.sent;
   }
 }

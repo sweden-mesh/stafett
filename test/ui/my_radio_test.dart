@@ -45,6 +45,9 @@ class BrokenHello extends NearbyHello {
 
   @override
   Future<HelloOutcome> send(AppState app) async => throw StateError('not foreseen');
+
+  @override
+  Future<HelloOutcome> sendToAll(AppState app) async => throw StateError('not foreseen');
 }
 
 /// "Settings" alone on the screen, with calls of the test's own.
@@ -691,6 +694,56 @@ void main() {
       expect(rig.link.hasRadio, isTrue);
       expect(rig.link.state, LinkState.connected);
       expect(await rig.store.loadKeptRadio(), kept);
+    });
+
+    group('"Tell people far away I am here" on the top page', () {
+      const cmdSelfAdvert = 7;
+      final button = find.widgetWithText(OutlinedButton, 'Tell people far away I am here');
+
+      testWidgets('it stands under the nearby one, says that relays pass it on, and sends nothing before a tap', (tester) async {
+        final rig = await openRig(tester, kept: kept, advert: true);
+        await openMyRadio(tester, rig);
+        expect(tester.getTopLeft(button).dy, greaterThan(tester.getTopLeft(find.byKey(const Key('tell-nearby-what'))).dy));
+        expect(words(tester, 'tell-all-what'), contains('relays pass it on'));
+        expect(rig.count(cmdSelfAdvert), 0);
+      });
+
+      testWidgets('each tap sends one flood and says so, with no waiting time; the nearby words stay', (tester) async {
+        final rig = await openRig(tester, kept: kept, advert: true);
+        await openMyRadio(tester, rig);
+        await tapKey(tester, 'tell-all');
+        expect(words(tester, 'told-all'), 'Done. Your radio has said your name, and relays pass it on.');
+        expect(find.byKey(const Key('tell-all-what')), findsNothing, reason: 'the outcome takes its place');
+        expect(find.byKey(const Key('tell-nearby-what')), findsOneWidget);
+        await tapKey(tester, 'tell-all');
+        expect(rig.sent.where((f) => f[0] == cmdSelfAdvert), [
+          [cmdSelfAdvert, 1],
+          [cmdSelfAdvert, 1],
+        ]);
+        expect(words(tester, 'told-all'), startsWith('Done.'));
+      });
+
+      testWidgets('a radio that refuses: the fault in the warning colour', (tester) async {
+        final rig = await openRig(tester, kept: kept, advert: true, setUp: (r) => r.refuseAdvert = true);
+        await openMyRadio(tester, rig);
+        await tapKey(tester, 'tell-all');
+        expect(words(tester, 'told-all'), 'The radio did not answer. Check that it is connected, then try again.');
+        expect(tester.widget<Text>(find.descendant(of: find.byKey(const Key('told-all')), matching: find.byType(Text))).style!.color, StafettColors.light.warning);
+      });
+
+      testWidgets('an unforeseen error: the button works again and it does not say "Done"', (tester) async {
+        final rig = await openRig(tester, kept: kept);
+        await showSettings(tester, rig, hello: BrokenHello());
+        expect(await tapWithErrors(tester, button), [isStateError]);
+        expect(tester.widget<OutlinedButton>(button).enabled, isTrue);
+        expect(words(tester, 'told-all'), startsWith('The radio did not answer.'));
+      });
+
+      testWidgets('not offered when the build does not allow it', (tester) async {
+        final off = await openRig(tester, kept: kept);
+        await openMyRadio(tester, off);
+        expect(button, findsNothing);
+      });
     });
 
     group('"Tell people nearby I am here" on the top page', () {
