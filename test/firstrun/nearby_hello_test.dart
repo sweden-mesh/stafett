@@ -1,9 +1,21 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/firstrun/nearby_hello.dart';
+import 'package:stafett/src/store/memory_chat_store.dart';
 
 import '../radio/support.dart';
 import 'setup_advert_test.dart' show Setup;
 import 'support.dart';
+
+/// A phone with no room left: it reads, and saves nothing.
+class _FullStore extends MemoryChatStore {
+  bool full = false;
+
+  @override
+  Future<void> putSetting(String key, String? value) {
+    if (full) throw StateError('the disk is full');
+    return super.putSetting(key, value);
+  }
+}
 
 void main() {
   group('"Tell people nearby I am here"', () {
@@ -73,6 +85,20 @@ void main() {
       final s = await Setup.open();
       await s.app.store.putSetting(NearbyHello.settingKey, 'soon');
       expect(await hello(s).send(s.app), HelloOutcome.sent);
+    });
+
+    test('a phone that cannot save: it was sent, and the ten minutes hold while the app lives', () async {
+      final store = _FullStore();
+      final s = await Setup.open(store: store);
+      store.full = true;
+      final h = hello(s);
+      expect(await h.send(s.app), HelloOutcome.sent, reason: 'the radio took it, whatever the phone saves');
+      expect(await store.setting(NearbyHello.settingKey), isNull);
+      s.timers.time += const Duration(minutes: 9, seconds: 59);
+      expect(await h.send(s.app), HelloOutcome.tooSoon);
+      s.timers.time += const Duration(seconds: 1);
+      expect(await h.send(s.app), HelloOutcome.sent);
+      expect(s.adverts, 2);
     });
 
     test('a radio that refuses: failed, nothing remembered, and the next tap may try at once', () async {

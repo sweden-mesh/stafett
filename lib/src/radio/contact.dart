@@ -80,6 +80,10 @@ class Contact {
   /// direction, and one that runs ahead would make a silent contact look newly heard. Without the
   /// radio's, the later of the two counts, since a clock that was never set is behind. A time after
   /// [now] cannot be right.
+  ///
+  /// A radio with no clock of its own starts at its newest contact's time (MyMesh.cpp,
+  /// bootstrapRTCfromContacts). After a long time off, what it hears before the app sets its clock
+  /// looks old until it is heard again; the two times cannot tell that from a contact that runs ahead.
   DateTime? lastHeard(DateTime now) {
     if (lastAdvert == 0) return null;
     final latest = now.add(const Duration(minutes: 1));

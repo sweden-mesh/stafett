@@ -28,7 +28,8 @@ enum HelloOutcome {
 ///   CMD_SEND_SELF_ADVERT: 0 is sent with no hop, 1 is a flood). No other radio passes it on, and
 ///   it carries no scope;
 /// - at most one in [atMostEvery], whatever radio is connected. The time of the last one the radio
-///   took is kept among the settings, so a restart does not open the limit;
+///   took is kept among the settings, so a restart does not open the limit, and in memory, so a
+///   phone that cannot save does not either;
 /// - a clock that was set back does not lock the limit: a remembered time in the future counts
 ///   as none;
 /// - while one is going out, a second tap is too soon.
@@ -45,20 +46,30 @@ class NearbyHello {
 
   bool _sending = false;
 
+  /// The time of the last one since this screen started, in milliseconds since 1970.
+  int? _sentAt;
+
   Future<HelloOutcome> send(AppState app) async {
     if (!enabled) return HelloOutcome.switchedOff;
     if (_sending) return HelloOutcome.tooSoon;
     _sending = true;
     try {
-      final last = int.tryParse(await app.store.setting(settingKey) ?? '');
+      final saved = int.tryParse(await app.store.setting(settingKey) ?? '');
       final at = now().millisecondsSinceEpoch;
-      if (last != null && last <= at && at - last < atMostEvery.inMilliseconds) return HelloOutcome.tooSoon;
+      for (final last in [saved, _sentAt]) {
+        if (last != null && last <= at && at - last < atMostEvery.inMilliseconds) return HelloOutcome.tooSoon;
+      }
       try {
         await app.session.request(buildSendSelfAdvertFrame(flood: false), expect: const {respCodeOk});
       } on RadioException {
         return HelloOutcome.failed;
       }
-      await app.store.putSetting(settingKey, '$at');
+      _sentAt = at;
+      try {
+        await app.store.putSetting(settingKey, '$at');
+      } catch (_) {
+        // It is on the air: a phone that cannot save does not make it unsent.
+      }
       return HelloOutcome.sent;
     } finally {
       _sending = false;

@@ -24,13 +24,13 @@ class Setup {
   final FakeTimers timers;
   final AppState app;
 
-  static Future<Setup> open({String? country = 'SE', SetupRadio? radio, bool connect = true}) async {
+  static Future<Setup> open({String? country = 'SE', SetupRadio? radio, bool connect = true, MemoryChatStore? store}) async {
     final timers = FakeTimers();
     radio ??= SetupRadio();
     final link = ScriptedLink()..onSend = radio.answer;
     final app = await AppState.open(
       link,
-      MemoryChatStore(),
+      store ?? MemoryChatStore(),
       now: () => phoneTime.add(timers.time),
       newTimer: timers.call,
       countryCode: country,

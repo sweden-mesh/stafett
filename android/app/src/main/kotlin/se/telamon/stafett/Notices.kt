@@ -25,6 +25,22 @@ class Notices(private val activity: Activity, messenger: BinaryMessenger) : Meth
         const val MESSAGES_CHANNEL = "messages"
         const val MESSAGE_ID = 2
         const val OPEN_SCHEME = "stafett-open"
+
+        /** The screens that want the service, the last that asked last. Two can be open at the same time. */
+        val wanting = mutableListOf<Notices>()
+
+        /**
+         * One of them owns it: the last that is connected, or else the last that asked. Its
+         * notification is shown. The button in it lets the radio go in every screen that is
+         * connected. With none left the service ends. True when it ran already.
+         */
+        fun settle(context: Context): Boolean {
+            val owner = wanting.lastOrNull { it.connected } ?: wanting.lastOrNull()
+            LinkService.onDisconnect = owner?.let { { wanting.filter { it.connected || it === owner }.forEach { it.disconnect() } } }
+            owner?.notice?.let { return LinkService.show(context, it) }
+            LinkService.stop(context)
+            return false
+        }
     }
 
     private val channel = MethodChannel(messenger, "stafett/notices")
@@ -35,19 +51,23 @@ class Notices(private val activity: Activity, messenger: BinaryMessenger) : Meth
     /** What the tap that started the app carried, until the Dart side has asked for it. */
     private var launch: String? = carried(activity.intent)
 
+    /** What this screen last asked the service to show, and whether it was connected then. */
+    private var notice: Notification? = null
+    private var connected = false
+    private var closed = false
+
     init {
         channel.setMethodCallHandler(this)
-        LinkService.onDisconnect = disconnect
     }
 
     /**
-     * The screen is gone: ends the service, unless a newer screen has taken it over. Android may
-     * start the new one before it ends the old one.
+     * The screen is gone: the service goes over to another that wants it, or ends. Android may start
+     * a new screen before it ends the old one.
      */
     fun close() {
-        if (LinkService.onDisconnect !== disconnect) return
-        LinkService.onDisconnect = null
-        LinkService.stop(activity)
+        closed = true
+        wanting.remove(this)
+        settle(activity.applicationContext)
     }
 
     /** A tap on a notification while the app was running. */
@@ -62,7 +82,12 @@ class Notices(private val activity: Activity, messenger: BinaryMessenger) : Meth
                 launch = null
             }
             "serviceStart" -> {
-                val notice = builder(call, SERVICE_CHANNEL, NotificationManager.IMPORTANCE_LOW)
+                if (closed) {   // a call that was still in the queue
+                    result.success(false)
+                    return
+                }
+                val button = call.argument<String>("button")
+                val next = builder(call, SERVICE_CHANNEL, NotificationManager.IMPORTANCE_LOW)
                     .setOngoing(true)
                     .setOnlyAlertOnce(true)
                     .setShowWhen(false)
@@ -70,12 +95,16 @@ class Notices(private val activity: Activity, messenger: BinaryMessenger) : Meth
                     .setVisibility(Notification.VISIBILITY_SECRET)
                     .setCategory(Notification.CATEGORY_SERVICE)
                     .setContentIntent(opens(null))
-                call.argument<String>("button")?.let { notice.addAction(Notification.Action.Builder(null, it, disconnects()).build()) }
-                result.success(LinkService.show(activity, notice.build()))
+                button?.let { next.addAction(Notification.Action.Builder(null, it, disconnects()).build()) }
+                notice = next.build()
+                connected = button != null
+                wanting.remove(this)
+                wanting.add(this)
+                result.success(settle(activity.applicationContext))
             }
             "serviceStop" -> {
-                // An older screen that is on its way out does not end a newer screen's service.
-                if (LinkService.onDisconnect === disconnect) LinkService.stop(activity)
+                wanting.remove(this)
+                settle(activity.applicationContext)
                 result.success(null)
             }
             "show" -> {

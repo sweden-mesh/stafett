@@ -46,6 +46,7 @@ class LinkService : Service() {
 
         fun stop(context: Context) {
             notice = null
+            running = false
             context.stopService(Intent(context, LinkService::class.java))
         }
     }

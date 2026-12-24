@@ -39,12 +39,12 @@ String words(WidgetTester tester, String key) {
 bool enabled(WidgetTester tester, String label) =>
     tester.widget<ButtonStyleButton>(find.ancestor(of: find.text(label), matching: find.bySubtype<ButtonStyleButton>())).enabled;
 
-/// As it goes when the phone cannot save: the advert is out, and then the time cannot be kept.
-class FullPhoneHello extends NearbyHello {
-  FullPhoneHello() : super(enabled: true);
+/// An advert that ends in an error nobody foresaw, as when the phone's storage cannot be read.
+class BrokenHello extends NearbyHello {
+  BrokenHello() : super(enabled: true);
 
   @override
-  Future<HelloOutcome> send(AppState app) async => throw StateError('the phone is full');
+  Future<HelloOutcome> send(AppState app) async => throw StateError('not foreseen');
 }
 
 /// "Settings" alone on the screen, with calls of the test's own.
@@ -732,9 +732,9 @@ void main() {
         expect(words(tester, 'told'), startsWith('Done.'));
       });
 
-      testWidgets('a phone that cannot save: the button works again and it does not say "Done"', (tester) async {
+      testWidgets('an unforeseen error: the button works again and it does not say "Done"', (tester) async {
         final rig = await openRig(tester, kept: kept);
-        await showSettings(tester, rig, hello: FullPhoneHello());
+        await showSettings(tester, rig, hello: BrokenHello());
         expect(await tapWithErrors(tester, button), [isStateError]);
         expect(tester.widget<OutlinedButton>(button).enabled, isTrue);
         expect(words(tester, 'told'), startsWith('The radio did not answer.'));
