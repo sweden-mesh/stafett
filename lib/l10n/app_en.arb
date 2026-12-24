@@ -631,6 +631,7 @@
   "wayOutSent": "Your radio has sent it. The other radio has not answered so far.",
   "wayOutGroupWaiting": "Your radio has sent it. So far no relay was heard passing it on.",
   "wayOutPassedOn": "A relay nearby was heard passing it on. That does not say who has got it.",
+  "wayOutNearby": "No relay was heard passing it on, but somebody close by wrote right after it. Radios close by hear yours.",
   "wayOutDelivered": "The other person's radio answered: it has the message.",
   "wayOutTwice": "Your radio sent it twice.",
   "wayToStraight": "Your radio reaches the other radio straight, with no relay between them.",

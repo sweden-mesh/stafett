@@ -1560,6 +1560,7 @@ List<String> wayWords(StoredMessage message, {required bool channel, Contact? co
     else
       switch (tickFor(state, group: channel)) {
         Tick.clock => state == DeliveryState.sending ? strings.wayOutSending : strings.wayOutGroupWaiting,
+        Tick.one when channel && state == DeliveryState.heardNearby => strings.wayOutNearby,
         Tick.one => channel ? strings.wayOutPassedOn : strings.wayOutSent,
         _ => strings.wayOutDelivered,
       },

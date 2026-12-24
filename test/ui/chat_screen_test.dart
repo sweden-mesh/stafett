@@ -2126,6 +2126,10 @@ void main() {
       expect(said(DeliveryState.sending), ['Your radio is sending it.']);
       expect(said(DeliveryState.sent), ['Your radio has sent it. So far no relay was heard passing it on.']);
       expect(said(DeliveryState.repeated), ['A relay nearby was heard passing it on. That does not say who has got it.']);
+      // No relay was heard here, so the words must not claim one. With a second send, both sentences stand.
+      const nearby = 'No relay was heard passing it on, but somebody close by wrote right after it. Radios close by hear yours.';
+      expect(said(DeliveryState.heardNearby), [nearby]);
+      expect(said(DeliveryState.heardNearby, attempts: 2), [nearby, 'Your radio sent it twice.']);
       expect(said(DeliveryState.repeated, attempts: 2), hasLength(2));
       expect(said(DeliveryState.repeated, attempts: 2).last, 'Your radio sent it twice.');
       expect(said(DeliveryState.notConfirmed, attempts: 2), ['The message went out twice and no relay was heard passing it on. Radios close by may still have it.']);
