@@ -191,4 +191,15 @@ void main() {
     expect(field.decoration.filled ?? StafettTheme.light.inputDecorationTheme.filled, isTrue);
     expect(Shape.field, 24);
   });
+
+  testWidgets('a question box stands out from the page behind it, by day and by night', (tester) async {
+    for (final (theme, want) in [
+      (StafettTheme.light, StafettColors.light.paper),
+      (StafettTheme.dark, StafettColors.dark.surface),
+    ]) {
+      await tester.pumpWidget(MaterialApp(key: UniqueKey(), theme: theme, home: const AlertDialog(title: Text('Sure?'))));
+      final box = tester.widget<Material>(find.descendant(of: find.byType(AlertDialog), matching: find.byType(Material)).first);
+      expect(box.color, want);
+    }
+  });
 }

@@ -172,6 +172,9 @@ abstract final class StafettTheme {
         errorBorder: field(c.warning, Shape.line),
         focusedErrorBorder: field(c.warning, 2),
       ),
+      // A question over the dimmed screen. By night the paper is as dark as what is behind it, so the box
+      // takes the tone of a field, as a sheet does.
+      dialogTheme: DialogThemeData(backgroundColor: brightness == Brightness.dark ? c.surface : c.paper),
       // The menu behind the three dots: flat paper with a control's outline and a bubble's corner.
       // No shadow.
       popupMenuTheme: PopupMenuThemeData(
