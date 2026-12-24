@@ -636,7 +636,7 @@ void main() {
 
   group('what the service\'s notification says', () {
     test('one short line when connected, without the radio\'s name, and how to hand the radio to another app; else the status line\'s words', () {
-      const connected = NoticeWords('Connected to your radio.', "To use the radio in another app, tap Disconnect in Stafett's Settings first.");
+      const connected = NoticeWords('Connected to your radio.', 'Disconnect to use it in another app.', 'Disconnect');
       expect(serviceWords(status(LinkState.connected, name: 'Räven', repeaters: 3)), connected);
       expect(serviceWords(status(LinkState.connected, name: '')), connected);
       expect(serviceWords(status(LinkState.connected)), const NoticeWords('Connecting…'));
@@ -675,6 +675,11 @@ void main() {
       }
     });
 
+    test('words with and without the button are two different notices, or the button would stay when the radio is gone', () {
+      expect(const NoticeWords('a', 'b', 'c'), isNot(const NoticeWords('a', 'b')));
+      expect(const NoticeWords('a', 'b', 'c'), const NoticeWords('a', 'b', 'c'));
+    });
+
     test('it runs while a radio is chosen and the switch is on', () {
       expect(serviceWanted(hasRadio: true, switchedOn: true), isTrue);
       expect(serviceWanted(hasRadio: true, switchedOn: false), isFalse);
@@ -701,6 +706,29 @@ void main() {
       await back.b.hear(regionFrame(2));
       expect(back.app.status.repeatersHeard, 2);
       expect(back.notifier.said('service:'), hasLength(before));
+    });
+
+    test('its button lets the radio go as Settings does: the service ends, and nothing connects by itself', () async {
+      final store = MemoryChatStore(now: () => phoneTime);
+      final back = await Back.open(store: store);
+      back.notifier.tapDisconnect();
+      await back.settle();
+      expect(back.app.status.link, LinkState.off);
+      expect(back.app.status.heldByYou, isTrue);
+      expect(back.notifier.service, isNull);
+      expect(back.notifier.radioGone, isNull, reason: 'the person asked for it');
+    });
+
+    test('the button is there only while the radio is connected, and a late tap does no harm', () async {
+      final back = await Back.open();
+      expect(back.notifier.service!.button, 'Disconnect');
+      back.b.link.drop();
+      await back.settle();
+      expect(back.notifier.service!.button, isNull);
+      back.notifier.tapDisconnect();
+      await back.settle();
+      expect(back.app.status.heldByYou, isTrue);
+      expect(back.notifier.service, isNull);
     });
 
     test('with no radio chosen it does not run; it starts when one is chosen', () async {
@@ -767,6 +795,9 @@ void main() {
       final back = await Back.open();
       final calls = back.notifier.calls.length;
       await back.background.dispose();
+      back.notifier.tapDisconnect();
+      await back.settle();
+      expect(back.app.status.heldByYou, isFalse);
       back.b.link.drop();
       await back.chosen.choose(null);
       await pumpEventQueue();

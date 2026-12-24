@@ -38,6 +38,14 @@ class FakeNotifier implements Notifier {
   @override
   Stream<ConversationId> get opened => _opened.stream;
 
+  final StreamController<void> _disconnects = StreamController<void>.broadcast();
+
+  /// The person taps the button in the service's notification.
+  void tapDisconnect() => _disconnects.add(null);
+
+  @override
+  Stream<void> get disconnects => _disconnects.stream;
+
   @override
   Future<bool> keepAlive(NoticeWords words) async {
     calls.add('service: ${words.title}${words.text == null ? '' : ' | ${words.text}'}');

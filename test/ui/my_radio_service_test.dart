@@ -113,7 +113,7 @@ void main() {
       expect(phone.notifier.service!.title, 'Connected to your radio.');
       expect(
         phone.notifier.service!.text,
-        "To use the radio in another app, tap Disconnect in Stafett's Settings first.",
+        'Disconnect to use it in another app.',
         reason: 'one short line, and under it how to hand the radio over: another app cannot find it while connected',
       );
       expect(find.byKey(const Key('notifications-refused')), findsNothing);

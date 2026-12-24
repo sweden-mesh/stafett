@@ -14,6 +14,7 @@ class PhoneNotifier implements Notifier {
   PhoneNotifier() {
     _phone.setMethodCallHandler((call) async {
       if (call.method == 'opened') _open(call.arguments);
+      if (call.method == 'disconnect') _disconnects.add(null);
     });
     _ask<Object?>('launch').then(_open);
   }
@@ -38,6 +39,11 @@ class PhoneNotifier implements Notifier {
   @override
   Stream<ConversationId> get opened => _opened.stream;
 
+  final StreamController<void> _disconnects = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get disconnects => _disconnects.stream;
+
   void _open(Object? conversation) {
     if (conversation is! String) return;
     try {
@@ -59,7 +65,8 @@ class PhoneNotifier implements Notifier {
 
   @override
   Future<bool> keepAlive(NoticeWords words) async =>
-      await _ask<bool>('serviceStart', {..._serviceChannel, 'title': words.title, 'text': words.text}) ?? false;
+      await _ask<bool>('serviceStart', {..._serviceChannel, 'title': words.title, 'text': words.text, 'button': words.button}) ??
+      false;
 
   @override
   Future<void> letGo() => _ask<void>('serviceStop');

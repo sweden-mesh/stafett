@@ -1,0 +1,31 @@
+lib/src/background/link_service.dart
+----
+strings.serviceOtherApp, strings.disconnectRadio)
+----
+strings.serviceOtherApp)
+----
+test/background/background_test.dart
+====
+lib/src/background/link_service.dart
+----
+      notifier.disconnects.listen((_) => app.disconnect()),
+----
+
+----
+test/background/background_test.dart
+====
+lib/src/background/link_service.dart
+----
+      notifier.disconnects.listen((_) => app.disconnect()),
+----
+      notifier.disconnects.listen((_) => service.setOn(false)),
+----
+test/background/background_test.dart
+====
+lib/src/background/notifier.dart
+----
+ && other.button == button
+----
+
+----
+test/background/background_test.dart

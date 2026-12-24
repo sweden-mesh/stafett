@@ -1095,7 +1095,7 @@
   "@@x-part-service-notice": "The notification while Stafett stays connected: one short line, and nothing that sounds like an alarm.",
   "serviceConnected": "Connected to your radio.",
   "serviceOpenToFix": "Open Stafett to fix it.",
-  "serviceOtherApp": "To use the radio in another app, tap Disconnect in Stafett's Settings first.",
+  "serviceOtherApp": "Disconnect to use it in another app.",
   "serviceChannel": "Staying connected to your radio",
   "serviceChannelAbout": "One quiet notification while Stafett stays connected to your radio.",
   "@@x-part-message-notices": "The notifications for messages.",

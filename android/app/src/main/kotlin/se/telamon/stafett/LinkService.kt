@@ -20,6 +20,10 @@ import android.os.IBinder
 class LinkService : Service() {
     companion object {
         const val NOTICE_ID = 1
+        const val DISCONNECT = "se.telamon.stafett.DISCONNECT"
+
+        /** The button in the notification was tapped. Set while the app's Dart side can be told. */
+        var onDisconnect: (() -> Unit)? = null
 
         @Volatile
         private var running = false
@@ -49,6 +53,7 @@ class LinkService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == DISCONNECT) onDisconnect?.invoke()
         val next = notice
         if (next == null) {
             stopSelf()

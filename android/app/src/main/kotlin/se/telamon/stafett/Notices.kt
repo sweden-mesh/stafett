@@ -35,6 +35,7 @@ class Notices(private val activity: Activity, messenger: BinaryMessenger) : Meth
 
     init {
         channel.setMethodCallHandler(this)
+        LinkService.onDisconnect = { channel.invokeMethod("disconnect", null) }
     }
 
     /** A tap on a notification while the app was running. */
@@ -57,8 +58,8 @@ class Notices(private val activity: Activity, messenger: BinaryMessenger) : Meth
                     .setVisibility(Notification.VISIBILITY_SECRET)
                     .setCategory(Notification.CATEGORY_SERVICE)
                     .setContentIntent(opens(null))
-                    .build()
-                result.success(LinkService.show(activity, notice))
+                call.argument<String>("button")?.let { notice.addAction(Notification.Action.Builder(null, it, disconnects()).build()) }
+                result.success(LinkService.show(activity, notice.build()))
             }
             "serviceStop" -> {
                 LinkService.stop(activity)
@@ -123,6 +124,11 @@ class Notices(private val activity: Activity, messenger: BinaryMessenger) : Meth
         }
         return PendingIntent.getActivity(activity, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
+
+    /** Tells the running service, and through it the Dart side, to let the radio go. Opens nothing. */
+    private fun disconnects(): PendingIntent = PendingIntent.getService(
+        activity, 0, Intent(activity, LinkService::class.java).setAction(LinkService.DISCONNECT), PendingIntent.FLAG_IMMUTABLE
+    )
 
     private fun carried(intent: Intent?): String? =
         intent?.data?.takeIf { it.scheme == OPEN_SCHEME }?.schemeSpecificPart

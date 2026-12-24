@@ -10,10 +10,12 @@ import 'notifier.dart';
 
 /// What the service's notification says: one short line while all is well, where the status line
 /// counts the relays nearby, and under it how to hand the radio to another app (a connected radio
-/// does not show itself to other apps); else the link's state in the status line's words, and for a
+/// does not show itself to other apps), short enough for the folded notification; else the link's state in the status line's words, and for a
 /// fault what to do about it. A fault is never connected, so the hint never hides its advice.
 NoticeWords serviceWords(AppStatus status) {
-  if (status.link == LinkState.connected && status.isStarted) return NoticeWords(strings.serviceConnected, strings.serviceOtherApp);
+  if (status.link == LinkState.connected && status.isStarted) {
+    return NoticeWords(strings.serviceConnected, strings.serviceOtherApp, strings.disconnectRadio);
+  }
   final line = statusWords(status).words;
   return switch (status.link == LinkState.off ? status.fault : null) {
     null => NoticeWords(line),
@@ -43,6 +45,7 @@ extension ServiceSetting on ChatStore {
 /// The rules:
 /// - it is looked at again whenever a radio is chosen or let go, the status changes, or the owner
 ///   turns the switch;
+/// - the notification's button lets the radio go as "Disconnect" in the settings does;
 /// - the notification is written again only when its words change;
 /// - a start that Android has not confirmed is asked for again at the next of those moments: the
 ///   phone refuses a start while the radio's permission is not given yet;
@@ -56,6 +59,7 @@ class LinkService {
     service._subscriptions = [
       link.choices.listen((_) => service._look()),
       app.statuses.listen((_) => service._look()),
+      notifier.disconnects.listen((_) => app.disconnect()),
     ];
     await service._look();
     return service;

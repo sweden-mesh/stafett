@@ -211,6 +211,7 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         // The Dart side ends with this screen, and the link with it: a service left running would
         // say "connected" for a link that is gone.
+        LinkService.onDisconnect = null
         LinkService.stop(this)
         usbFunctions.dispose()
         super.onDestroy()

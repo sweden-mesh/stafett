@@ -1,20 +1,23 @@
 import '../store/chat_store.dart';
 
-/// The words of one notification: a first line, and a second where there is more to say.
+/// The words of one notification: a first line, and a second where there is more to say. The
+/// service's can have a button, which disconnects the radio.
 class NoticeWords {
-  const NoticeWords(this.title, [this.text]);
+  const NoticeWords(this.title, [this.text, this.button]);
 
   final String title;
   final String? text;
+  final String? button;
 
   @override
-  bool operator ==(Object other) => other is NoticeWords && other.title == title && other.text == text;
+  bool operator ==(Object other) =>
+      other is NoticeWords && other.title == title && other.text == text && other.button == button;
 
   @override
-  int get hashCode => Object.hash(title, text);
+  int get hashCode => Object.hash(title, text, button);
 
   @override
-  String toString() => text == null ? 'NoticeWords($title)' : 'NoticeWords($title | $text)';
+  String toString() => 'NoticeWords(${[title, ?text, ?button].join(' | ')})';
 }
 
 /// The one notification of a conversation with messages the person has not seen.
@@ -73,4 +76,7 @@ abstract interface class Notifier {
 
   /// The conversation of each message notification the person tapped.
   Stream<ConversationId> get opened;
+
+  /// One event each time the person taps the button in the service's notification.
+  Stream<void> get disconnects;
 }
