@@ -120,7 +120,7 @@ void main() {
       expect(c.lastModified, 1700000002);
     });
 
-    test('was last heard at the later of its own time and the radio\'s, of those that can be right', () {
+    test('was last heard by the radio\'s clock, and by its own only when the radio\'s cannot be right', () {
       const now = 1798115600;
       int? heard(int advert, int modified) {
         final contact = Contact.parse(bytes(contactFrame(lastAdvert: advert, lastModified: modified)));
@@ -133,6 +133,10 @@ void main() {
       expect(heard(1798115000, 1715770351), 1798115000, reason: 'heard before an app had set the radio\'s clock');
       expect(heard(1798115000, 1893456000), 1798115000, reason: 'a radio that is in 2030');
       expect(heard(3218000000, 1893456000), isNull, reason: 'neither can be right');
+      expect(heard(now - 60, now - 30 * 86400), now - 30 * 86400, reason: 'silent for 30 days, its own clock 30 days ahead');
+      expect(heard(now - 60, 1735689600), 1735689600, reason: 'the first second of 2025 is a clock that was set');
+      expect(heard(now - 60, 1735689599), now - 60, reason: 'the second before is one that was not');
+      expect(heard(1717200000, 1715770351), 1717200000, reason: 'neither was set: the later of them');
       expect(heard(1798114000, 0), 1798114000, reason: 'a radio that kept no time of its own');
       expect(heard(3218000000, 0), isNull, reason: 'no time at all is not 1970');
       expect(heard(1717200000, now + 60), now + 60, reason: 'a minute ahead is no wrong clock');

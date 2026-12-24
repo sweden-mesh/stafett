@@ -46,6 +46,12 @@ class StartConnect {
 
   void start() {
     _watch ??= app.link.states.listen((_) => _dropped());
+    // "Disconnect" in the notification came while a try waited: that try is over, and this is a new start.
+    if (_timer != null && app.heldByYou) {
+      _timer!.cancel();
+      _timer = null;
+      _trying = false;
+    }
     if (_trying || app.link.state != LinkState.off) return;
     _begin();
   }

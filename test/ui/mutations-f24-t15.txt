@@ -1,0 +1,59 @@
+lib/src/radio/contact.dart
+----
+if (!byRadio.isBefore(_clockSet) && !byRadio.isAfter(latest)) return byRadio;
+----
+
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact.dart
+----
+!byRadio.isBefore(_clockSet) && 
+----
+
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact.dart
+----
+ && !byRadio.isAfter(latest)) return byRadio;
+----
+) return byRadio;
+----
+test/radio/radio_data_test.dart
+====
+lib/src/radio/contact.dart
+----
+DateTime.utc(2025);
+----
+DateTime.utc(2025, 1, 1, 0, 0, 1);
+----
+test/radio/radio_data_test.dart
+====
+lib/src/firstrun/start_connect.dart
+----
+if (_timer != null && app.heldByYou) {
+----
+if (false) {
+----
+test/background/reconnect_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+      if (mounted) setState(() => _busy = false);
+    }
+----
+    }
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+      if (mounted) {
+        setState(() {
+          _telling = false;
+----
+      if (mounted) {
+        setState(() {
+----
+test/ui/my_radio_test.dart

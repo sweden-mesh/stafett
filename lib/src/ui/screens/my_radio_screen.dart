@@ -343,8 +343,12 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
 
   Future<void> _disconnect() async {
     setState(() => _busy = true);
-    await widget.onDisconnect!();
-    if (mounted) setState(() => _busy = false);
+    try {
+      await widget.onDisconnect!();
+    } finally {
+      // Also when the phone could not save it: the radio is let go, and "Connect" must work.
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _connect() async {
@@ -530,8 +534,8 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     );
   }
 
-  /// "Tell people nearby I am here": the radio says its name once. It stands here at all times, for
-  /// the places in the lists come and go with what is in them. It is a transmission: it follows a
+  /// "Tell people nearby I am here": the radio says its name once. It stands here whenever a radio
+  /// is connected, for the places in the lists come and go with what is in them. It is a transmission: it follows a
   /// tap only, and [NearbyHello] refuses a second within ten minutes.
   List<Widget> _tellParts(StafettColors colors) {
     final muted = StafettType.meta.copyWith(color: colors.inkMuted);
@@ -557,12 +561,17 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
 
   Future<void> _tell() async {
     setState(() => _telling = true);
-    final told = await widget.hello!.send(_app);
-    if (!mounted) return;
-    setState(() {
-      _telling = false;
-      _told = told;
-    });
+    HelloOutcome told = HelloOutcome.failed;
+    try {
+      told = await widget.hello!.send(_app);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _telling = false;
+          _told = told;
+        });
+      }
+    }
   }
 
   /// "Connect" for a radio the person disconnected, "Search for radios" for one that is away.

@@ -112,7 +112,7 @@ abstract final class StafettTheme {
             ),
           ),
           minimumSize: const WidgetStatePropertyAll(Size(Shape.touch, Shape.touch)),
-          // Above and below counts only for words that take two lines: one line leaves more by itself.
+          // Above and below is for words that take two lines: at the usual text size one line leaves more by itself.
           padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: Space.l, vertical: Space.s)),
           shape: const WidgetStatePropertyAll(corner),
           textStyle: WidgetStatePropertyAll(face(StafettType.bodyBold)),
@@ -134,7 +134,7 @@ abstract final class StafettTheme {
             (states) => BorderSide(color: states.contains(WidgetState.disabled) ? c.surface : ink, width: Shape.line),
           ),
           minimumSize: const WidgetStatePropertyAll(Size(Shape.touch, Shape.touch)),
-          // Above and below counts only for words that take two lines: one line leaves more by itself.
+          // Above and below is for words that take two lines: at the usual text size one line leaves more by itself.
           padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: Space.l, vertical: Space.s)),
           shape: const WidgetStatePropertyAll(corner),
           textStyle: WidgetStatePropertyAll(face(StafettType.bodyBold)),

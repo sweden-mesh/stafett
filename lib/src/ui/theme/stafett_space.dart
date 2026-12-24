@@ -70,7 +70,7 @@ abstract final class Shape {
   static const double line = 1.5;
 
   /// Around the words of an entry in the menu behind the three dots. Above and below it keeps two entries
-  /// apart when their words take two lines; one line is lower than [touch] either way.
+  /// apart when their words take two lines; at the usual text size one line is lower than [touch] either way.
   static const EdgeInsets menuEntry = EdgeInsets.symmetric(horizontal: 12, vertical: Space.s);
 
   /// The hairline between list rows.

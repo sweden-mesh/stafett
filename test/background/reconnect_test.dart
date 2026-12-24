@@ -174,6 +174,21 @@ void main() {
       expect(back.app.heldByYou, isFalse);
     });
 
+    test('is opened by "Connect" at once after "Disconnect" in the notification, while the last try still waits', () async {
+      final (back, starter, _) = await onCable();
+      back.b.link.refuseOpen = LinkFault.other;
+      await back.drop();
+      back.notifier.tapDisconnect();
+      await back.settle();
+      expect(starter.trying, isTrue, reason: 'the wait is not over');
+      back.b.link.refuseOpen = null;
+      starter.start();
+      await back.settle();
+      expect(back.app.status.link, LinkState.connected);
+      expect(back.app.heldByYou, isFalse);
+      expect(starter.trying, isFalse);
+    });
+
     test('is not opened when it drops just after "Disconnect", before the link was closed', () async {
       final (back, starter, states) = await onCable(store: SlowSettings());
       final done = back.app.disconnect();

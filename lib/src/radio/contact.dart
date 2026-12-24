@@ -71,14 +71,20 @@ class Contact {
   /// Seconds since the epoch, by the radio's clock.
   final int lastModified;
 
+  /// A radio's clock before this has not been set: MeshCore starts it in May 2024.
+  static final DateTime _clockSet = DateTime.utc(2025);
+
   /// When the radio last heard the contact. Null for one that never advertised, or when no time can be
-  /// right. Either clock can be years wrong: the contact's own ([lastAdvert]) after a power loss, and
-  /// the radio's ([lastModified], moved by an advert, a text or a way back from the contact) until an
-  /// app has set it. A wrong clock is mostly behind, so the later time counts; one after [now] cannot
-  /// be right.
+  /// right. The radio's own time ([lastModified], moved by an advert, a text or a way back from the
+  /// contact) counts when its clock was set: the contact's ([lastAdvert]) can be wrong in either
+  /// direction, and one that runs ahead would make a silent contact look newly heard. Without the
+  /// radio's, the later of the two counts, since a clock that was never set is behind. A time after
+  /// [now] cannot be right.
   DateTime? lastHeard(DateTime now) {
     if (lastAdvert == 0) return null;
     final latest = now.add(const Duration(minutes: 1));
+    final byRadio = DateTime.fromMillisecondsSinceEpoch(lastModified * 1000);
+    if (!byRadio.isBefore(_clockSet) && !byRadio.isAfter(latest)) return byRadio;
     DateTime? heard;
     for (final seconds in [lastAdvert, lastModified]) {
       if (seconds == 0) continue;

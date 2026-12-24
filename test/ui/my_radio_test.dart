@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/app/app_state.dart';
 import 'package:stafett/src/app/version.dart';
 import 'package:stafett/src/firstrun/kept_radio.dart';
+import 'package:stafett/src/firstrun/nearby_hello.dart';
 import 'package:stafett/src/link/ble_radio.dart';
 import 'package:stafett/src/link/link.dart';
 import 'package:stafett/src/radio/battery.dart';
@@ -36,6 +38,44 @@ String words(WidgetTester tester, String key) {
 
 bool enabled(WidgetTester tester, String label) =>
     tester.widget<ButtonStyleButton>(find.ancestor(of: find.text(label), matching: find.bySubtype<ButtonStyleButton>())).enabled;
+
+/// As it goes when the phone cannot save: the advert is out, and then the time cannot be kept.
+class FullPhoneHello extends NearbyHello {
+  FullPhoneHello() : super(enabled: true);
+
+  @override
+  Future<HelloOutcome> send(AppState app) async => throw StateError('the phone is full');
+}
+
+/// "Settings" alone on the screen, with calls of the test's own.
+Future<void> showSettings(WidgetTester tester, Rig rig, {Future<void> Function()? onDisconnect, NearbyHello? hello}) async {
+  await showShell(tester, rig);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: StafettTheme.light,
+      home: MyRadioScreen(
+        app: rig.app,
+        link: rig.link,
+        countryCode: 'SE',
+        onSearch: () {},
+        onUseAnother: () async {},
+        onDisconnect: onDisconnect,
+        onConnect: () async {},
+        hello: hello,
+      ),
+    ),
+  );
+  await settle(tester);
+}
+
+/// Taps [target] and gives the errors that nobody caught, which the app only writes in its log.
+Future<List<Object>> tapWithErrors(WidgetTester tester, Finder target) async {
+  final errors = <Object>[];
+  await runZonedGuarded(() => tester.tap(target), (error, _) => errors.add(error));
+  await settle(tester);
+  await tester.pump(const Duration(seconds: 1));
+  return errors;
+}
 
 /// The app started with a remembered radio, and the status line tapped: the top page of Settings.
 /// [tall] makes the screen long enough to hold all of a page, so that a test need not scroll.
@@ -692,6 +732,14 @@ void main() {
         expect(words(tester, 'told'), startsWith('Done.'));
       });
 
+      testWidgets('a phone that cannot save: the button works again and it does not say "Done"', (tester) async {
+        final rig = await openRig(tester, kept: kept);
+        await showSettings(tester, rig, hello: FullPhoneHello());
+        expect(await tapWithErrors(tester, button), [isStateError]);
+        expect(tester.widget<OutlinedButton>(button).enabled, isTrue);
+        expect(words(tester, 'told'), startsWith('The radio did not answer.'));
+      });
+
       testWidgets('not offered when the build does not allow it, or while the radio is disconnected', (tester) async {
         final off = await openRig(tester, kept: kept);
         await openMyRadio(tester, off);
@@ -722,6 +770,22 @@ void main() {
           expect(box.right, lessThanOrEqualTo(390), reason: key);
         }
       });
+    });
+
+    testWidgets('"Connect" can be tapped after a "Disconnect" that the phone could not save', (tester) async {
+      final rig = await openRig(tester, kept: kept);
+      await showSettings(
+        tester,
+        rig,
+        onDisconnect: () async {
+          await rig.app.disconnect();
+          throw StateError('the phone is full');
+        },
+      );
+      await openRadio(tester);
+      expect(await tapWithErrors(tester, find.byKey(const Key('disconnect'))), [isStateError]);
+      expect(rig.link.state, LinkState.off);
+      expect(tester.widget<FilledButton>(find.byKey(const Key('connect'))).enabled, isTrue);
     });
 
     testWidgets('"Forget this radio" disconnects, forgets it and opens the pairing in place of Settings and its page', (tester) async {
