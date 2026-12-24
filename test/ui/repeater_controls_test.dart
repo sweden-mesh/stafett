@@ -74,8 +74,8 @@ void keepSettings(CardRig card, {String name = 'SE-JKG-Hästskon', String home =
   };
 }
 
-Future<CardRig> openControls(WidgetTester tester, {String name = 'SE-JKG-Hästskon'}) async {
-  return openOwner(tester, before: (c) => keepSettings(c, name: name));
+Future<CardRig> openControls(WidgetTester tester, {String name = 'SE-JKG-Hästskon', double textScale = 1}) async {
+  return openOwner(tester, textScale: textScale, before: (c) => keepSettings(c, name: name));
 }
 
 Future<void> tapVisible(WidgetTester tester, Finder finder) async {

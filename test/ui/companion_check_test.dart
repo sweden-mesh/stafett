@@ -95,6 +95,15 @@ void main() {
     expect(tester.getRect(find.byKey(const Key('cc-county'))).top, greaterThanOrEqualTo(label.bottom));
   });
 
+  testWidgets('at twice the text size the value goes under its label, and the county menu fits', (tester) async {
+    await openCheck(tester, textScale: 2);
+    await tapCheck(tester, 'cc-start');
+    expect(tester.takeException(), isNull);
+    final value = tester.getRect(find.byKey(const Key('cc-radio-value')));
+    expect(value.top, greaterThanOrEqualTo(tester.getRect(find.text('Radio settings')).bottom));
+    expect(value.height, lessThan(80), reason: '"EU/UK (Narrow)" on one line');
+  });
+
   testWidgets('the county from the radio\'s position, else the phone\'s; the name still not judged', (tester) async {
     await openCheck(tester, setUp: (radio) => radio
       ..latitude = 57782614

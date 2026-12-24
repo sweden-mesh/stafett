@@ -9,6 +9,7 @@ import '../../radio/preset.dart';
 import '../../radio/radio_exception.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
+import '../widgets/label_row.dart';
 
 /// "Check my radio's settings" under Settings, Advanced (NEWCOMER-APP-58): the connected radio
 /// held against its county's recommended settings, four rows each with a plain line why, and a Fix
@@ -182,6 +183,7 @@ class _CompanionCheckState extends State<CompanionCheck> {
           else
             DropdownButton<String>(
               key: const Key('cc-county'),
+              isExpanded: labelsStacked(context),
               value: _countyCode,
               hint: Text(strings.ccPickCounty),
               onChanged: _busy
@@ -261,12 +263,15 @@ class _CompanionCheckState extends State<CompanionCheck> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Text(_label(row), style: body),
-              const SizedBox(width: Space.m),
-              Expanded(child: Text(_value(row, rules, r), key: Key('cc-$id-value'), textAlign: TextAlign.end, style: body)),
-            ],
+          LabelRow(
+            label: Text(_label(row), style: body),
+            value: Text(
+              _value(row, rules, r),
+              key: Key('cc-$id-value'),
+              textAlign: labelsStacked(context) ? TextAlign.start : TextAlign.end,
+              style: body,
+            ),
+            beside: (label, value) => Row(children: [label, const SizedBox(width: Space.m), Expanded(child: value)]),
           ),
           const SizedBox(height: Space.xs),
           Container(

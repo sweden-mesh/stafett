@@ -26,8 +26,8 @@ import 'support.dart';
 final familyKey = List<int>.generate(16, (i) => i);
 
 /// The page of the group called [title], from its chat's top bar.
-Future<void> openPage(WidgetTester tester, Scene scene, String title, {ThemeMode mode = ThemeMode.light}) async {
-  await openChat(tester, scene, title, mode: mode);
+Future<void> openPage(WidgetTester tester, Scene scene, String title, {ThemeMode mode = ThemeMode.light, double textScale = 1}) async {
+  await openChat(tester, scene, title, mode: mode, textScale: textScale);
   await tester.tap(find.byKey(const Key('bar-group')));
   await tester.pumpAndSettle();
   expect(find.byType(GroupScreen), findsOneWidget);
@@ -227,6 +227,14 @@ void main() {
       expect(wordsOf(tester, 'group-link-copied'), 'Copied.');
       await tapOn(tester, 'group-page-code');
       expect(tester.widget<GroupCodeScreen>(find.byType(GroupCodeScreen)).group.link, copied.single);
+    });
+
+    testWidgets('at twice the text size "Copy the group\'s link" stays on the screen', (tester) async {
+      final scene = await withFamily(tester);
+      await openPage(tester, scene, 'Family', textScale: 2);
+      await tester.scrollUntilVisible(find.byKey(const Key('group-link-copy')), 200, scrollable: find.byType(Scrollable).first);
+      expect(tester.takeException(), isNull);
+      expect(tester.getRect(find.byKey(const Key('group-link-copy'))).right, lessThanOrEqualTo(390));
     });
 
     testWidgets('a private group says it stays on this radio (NEWCOMER-APP-55)', (tester) async {

@@ -236,7 +236,8 @@ class _OwnerAdvancedState extends State<OwnerAdvanced> {
     key,
     label,
     SizedBox(
-      width: unit == null ? 72 : 104,
+      // The number grows with the phone's text size, and the room for it with it.
+      width: MediaQuery.textScalerOf(context).scale(unit == null ? 72 : 104),
       child: TextField(
         key: Key('adv-$key'),
         controller: _field(key),

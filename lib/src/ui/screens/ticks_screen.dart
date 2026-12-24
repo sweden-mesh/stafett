@@ -41,7 +41,7 @@ class TicksScreen extends StatelessWidget {
                 children: [
                   // The widest drawing is two ticks: every sentence starts at the same place.
                   SizedBox(
-                    width: Space.xl + Space.s,
+                    width: MediaQuery.textScalerOf(context).scale(Space.xl + Space.s),
                     child: Padding(
                       // In the middle of the first line of the words.
                       padding: const EdgeInsets.only(top: 5),

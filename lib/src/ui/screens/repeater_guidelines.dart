@@ -10,6 +10,7 @@ import '../theme/stafett_theme.dart';
 import 'repeater_advanced.dart' show radioIn;
 import 'repeater_controls.dart' show getValue, regionIn, regionLines;
 import 'repeater_lou.dart' show ownerKeyIn;
+import '../widgets/label_row.dart';
 
 /// The loop detection mode in a `get loop.detect` answer ("> moderate"); null for anything else, such
 /// as an older firmware's "??: loop.detect".
@@ -492,28 +493,27 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(_label(finding.setting), style: StafettType.body.copyWith(color: colors.ink)),
-                    Text(_key(finding.setting), style: StafettType.meta.copyWith(color: colors.inkMuted, fontFamily: StafettType.mono)),
-                  ],
-                ),
-              ),
-              const SizedBox(width: Space.m),
-              // An owner text or a list of regions can be long: it wraps, and the label keeps its place.
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.55),
-                child: Text(
-                  _value(finding.setting, settings),
-                  textAlign: TextAlign.end,
-                  style: StafettType.body.copyWith(color: colors.ink),
-                ),
-              ),
-            ],
+          LabelRow(
+            label: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_label(finding.setting), style: StafettType.body.copyWith(color: colors.ink)),
+                Text(_key(finding.setting), style: StafettType.meta.copyWith(color: colors.inkMuted, fontFamily: StafettType.mono)),
+              ],
+            ),
+            value: Text(
+              _value(finding.setting, settings),
+              textAlign: labelsStacked(context) ? TextAlign.start : TextAlign.end,
+              style: StafettType.body.copyWith(color: colors.ink),
+            ),
+            beside: (label, value) => Row(
+              children: [
+                Expanded(child: label),
+                const SizedBox(width: Space.m),
+                // An owner text or a list of regions can be long: it wraps, and the label keeps its place.
+                ConstrainedBox(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.55), child: value),
+              ],
+            ),
           ),
           const SizedBox(height: Space.xs),
           Container(

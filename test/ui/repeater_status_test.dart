@@ -71,6 +71,15 @@ void main() {
     expect(find.text('Log in as owner'), findsNothing);
   });
 
+  testWidgets('at twice the text size a value goes under its label, whole', (tester) async {
+    await openOwner(tester, textScale: 2);
+    final label = find.text('Airtime sent');
+    await tester.ensureVisible(label);
+    expect(tester.takeException(), isNull);
+    expect(tester.getRect(label).height, lessThan(80), reason: 'on one line');
+    expect(tester.getRect(find.byKey(const Key('status-Airtime sent'))).top, greaterThanOrEqualTo(tester.getRect(label).bottom));
+  });
+
   testWidgets('Refresh with no answer: "No answer", the last answer\'s time and age, its values muted', (tester) async {
     final card = await openOwner(tester);
     card.far.silent = true;

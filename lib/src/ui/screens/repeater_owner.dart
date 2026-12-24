@@ -6,6 +6,7 @@ import '../../radio/contact.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
 import '../widgets/delivery_mark.dart';
+import '../widgets/label_row.dart';
 import '../widgets/swipe_back.dart';
 
 /// A span of time as the status says it: days and hours, hours and minutes, or minutes.
@@ -219,11 +220,10 @@ class _Row extends StatelessWidget {
     final style = StafettType.body.copyWith(color: muted ? colors.inkMuted : colors.ink);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: Space.xs),
-      child: Row(
-        children: [
-          Expanded(child: Text(label, style: StafettType.body.copyWith(color: colors.inkMuted))),
-          Text(value, key: Key('status-$label'), style: style),
-        ],
+      child: LabelRow(
+        label: Text(label, style: StafettType.body.copyWith(color: colors.inkMuted)),
+        value: Text(value, key: Key('status-$label'), style: style),
+        beside: (label, value) => Row(children: [Expanded(child: label), value]),
       ),
     );
   }

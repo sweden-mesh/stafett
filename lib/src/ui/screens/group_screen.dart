@@ -238,7 +238,9 @@ class _GroupScreenState extends State<GroupScreen> {
                   const SizedBox(height: Space.xs),
                   Row(
                     children: [
-                      OutlinedButton(key: const Key('group-link-copy'), onPressed: () => _copyLink(invitation), child: Text(strings.groupLinkCopy)),
+                      Flexible(
+                        child: OutlinedButton(key: const Key('group-link-copy'), onPressed: () => _copyLink(invitation), child: Text(strings.groupLinkCopy)),
+                      ),
                       if (_copied) ...[
                         const SizedBox(width: Space.s),
                         Flexible(child: Text(strings.keyCopied, key: const Key('group-link-copied'), style: muted)),

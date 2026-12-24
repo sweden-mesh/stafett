@@ -10,8 +10,8 @@ import 'repeater_card_test.dart';
 import 'repeater_controls_test.dart' show openControls, tapVisible;
 import 'support.dart';
 
-Future<CardRig> openAdvanced(WidgetTester tester) async {
-  final card = await openControls(tester);
+Future<CardRig> openAdvanced(WidgetTester tester, {double textScale = 1}) async {
+  final card = await openControls(tester, textScale: textScale);
   await tapVisible(tester, find.byKey(const Key('adv-fold')));
   for (var round = 0; round < 30 && !card.far.lines.contains('get advert.interval'); round++) {
     await changed(tester);
@@ -62,6 +62,13 @@ void main() {
     expect(text(tester, 'adv-preset'), 'EU/UK (Narrow)');
     expect(find.text('3 bytes · default'), findsOneWidget);
     expect(find.text('Every 4 h'), findsOneWidget);
+  });
+
+  testWidgets('at twice the text size there is room for the transmit power beside its unit', (tester) async {
+    await openAdvanced(tester, textScale: 2);
+    final number = find.descendant(of: find.byKey(const Key('adv-tx')), matching: find.byType(EditableText));
+    await tester.ensureVisible(number);
+    expect(tester.getSize(number).width, greaterThan(40), reason: 'two digits');
   });
 
   testWidgets('a hop limit is sent with set when submitted', (tester) async {
