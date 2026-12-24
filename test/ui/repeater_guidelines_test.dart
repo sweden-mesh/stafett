@@ -351,7 +351,7 @@ void main() {
     final card = await openChecked(tester, rules: countyRuleSet, until: 'get mqtt.iata', iata: 'JKG');
     expect(card.far.lines, containsAll(['region home', 'region', 'get name', 'get mqtt.iata']));
     expect(text(tester, 'gl-home_region-mark'), 'Follows the national guidelines');
-    expect(text(tester, 'gl-regions-mark'), 'Advice. National: * eu europe se se-jkp');
+    expect(text(tester, 'gl-regions-mark'), 'Advice. National: * eu europe se se\u2011jkp');
     expect(text(tester, 'gl-name-mark'), 'Advice. National: SE-JKP-<place>');
     expect(text(tester, 'gl-observer_iata-mark'), 'Follows the national guidelines');
     expect(text(tester, 'gl-count'), '1 fault, advice on 4 settings');
@@ -367,9 +367,9 @@ void main() {
     await changed(tester);
     expect(card.far.lines.sublist(sent), ['region put eu', 'region put europe eu', 'region save', 'region']);
     // Nothing is missing now; se-jkp-jkp is no region of the guidelines, which stays advice with no fix.
-    expect(text(tester, 'gl-regions-mark'), 'Advice. National: * eu europe se se-jkp');
+    expect(text(tester, 'gl-regions-mark'), 'Advice. National: * eu europe se se\u2011jkp');
     expect(find.byKey(const Key('gl-regions-fix')), findsNothing);
-    expect(text(tester, 'gl-regions-note'), startsWith('Not in the guidelines: se-jkp-jkp.'));
+    expect(text(tester, 'gl-regions-note'), startsWith('Not in the guidelines: se\u2011jkp\u2011jkp.'));
 
     await tapVisible(tester, find.byKey(const Key('gl-name-fix')));
     expect(find.text('set name SE-JKP-Hästskon'), findsOneWidget);
@@ -496,6 +496,17 @@ void main() {
       },
     };
     const observer = 'v1.19.0-lou-23-arrc-observer-915d25df (Build: 20 Dec 2026)';
+
+    testWidgets('a long value wraps on the right, and the label keeps its place', (tester) async {
+      const owner = 'Ida Lund, ida@example.org, 070-000 00 00, the red house by the old water tower';
+      await openChecked(tester, rules: f20, until: 'get owner.info', answers: {'get owner.info': '> $owner'});
+      await changed(tester);
+      final screen = tester.view.physicalSize.width / tester.view.devicePixelRatio;
+      await tester.ensureVisible(find.byKey(const Key('gl-owner_info')));
+      expect(tester.takeException(), isNull);
+      expect(tester.getRect(find.text(owner)).right, lessThanOrEqualTo(screen - 16));
+      expect(tester.getSize(find.text(owner)).width, lessThan(screen * 0.6));
+    });
 
     testWidgets('on an Observer: all four read, advice; loop and gain have a Fix, slots and owner a note', (tester) async {
       final card = await openChecked(tester, rules: f20, ver: observer, until: 'get mqtt6.preset', answers: {

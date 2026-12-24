@@ -208,12 +208,12 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
   String _radioWords(RadioParameters radio) => radio == europeNarrow ? strings.advPresetEuNarrow : '$radio';
 
   String _value(String setting, RepeaterSettings s) => switch (setting) {
-    'home_region' => s.homeRegion ?? strings.glNone,
-    'regions' => s.allowedRegions!.join(' '),
+    'home_region' => wholeRegions(s.homeRegion ?? strings.glNone),
+    'regions' => wholeRegions(s.allowedRegions!.join(' ')),
     'name' => s.name!,
     'observer_iata' => s.observerIata!.isEmpty ? strings.glNotSet : s.observerIata!,
     'path_hash_mode' => strings.glPathHashBytes(s.pathHashMode! + 1),
-    'default_region' => s.defaultRegion ?? strings.glNone,
+    'default_region' => wholeRegions(s.defaultRegion ?? strings.glNone),
     'flood_max_unscoped' => '${s.floodMaxUnscoped}',
     'tx_power' => strings.advTxValue(s.txPower!),
     'flood_advert_interval' => _hours(s.floodAdvertInterval!),
@@ -237,9 +237,10 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
 
   String _national(Finding finding, Guidelines rules) => switch (finding.setting) {
     'home_region' when finding.expected.isEmpty => strings.glCountyRegion,
-    'home_region' || 'regions' || 'name' || 'observer_iata' => finding.expected,
+    'home_region' || 'regions' => wholeRegions(finding.expected),
+    'name' || 'observer_iata' => finding.expected,
     'path_hash_mode' => strings.glPathHashBytes(rules.pathHashMode + 1),
-    'default_region' => rules.defaultRegion,
+    'default_region' => wholeRegions(rules.defaultRegion),
     'flood_max_unscoped' => strings.glHops(rules.floodMaxUnscoped),
     'tx_power' => strings.advTxValue(int.parse(finding.expected)),
     'flood_advert_interval' => _hours(int.parse(finding.expected)),
@@ -502,7 +503,16 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
                   ],
                 ),
               ),
-              Text(_value(finding.setting, settings), style: StafettType.body.copyWith(color: colors.ink)),
+              const SizedBox(width: Space.m),
+              // An owner text or a list of regions can be long: it wraps, and the label keeps its place.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.55),
+                child: Text(
+                  _value(finding.setting, settings),
+                  textAlign: TextAlign.end,
+                  style: StafettType.body.copyWith(color: colors.ink),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: Space.xs),
@@ -546,7 +556,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
             Text(
               switch (finding.setting) {
                 'home_region' => strings.glHomeByHand,
-                'regions' => strings.glRegionsExtra(finding.extra.join(' ')),
+                'regions' => strings.glRegionsExtra(wholeRegions(finding.extra.join(' '))),
                 'observer_iata' => strings.glMapCodeByHand,
                 'remote_control' => strings.glRemoteNoKey,
                 'mqtt_slots' => strings.glMqttOutside(finding.extra.join(', ')),

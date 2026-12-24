@@ -95,7 +95,7 @@ void main() {
     expect(words(tester, 'cc-name-why'), 'Not part of the recommended settings.');
     expect(find.byKey(const Key('cc-name-fix')), findsNothing, reason: 'the name is the owner\'s');
     expect(words(tester, 'cc-scope-why'),
-        "Fault: this is not a county's region. Relays here may not pass your messages on. Recommended: se-jkp.");
+        "Fault: this is not a county's region. Relays here may not pass your messages on. Recommended: se\u2011jkp.");
   });
 
   testWidgets('the phone\'s position when the radio has none', (tester) async {
@@ -114,7 +114,7 @@ void main() {
     await tapCheck(tester, 'cc-scope-fix');
     expect(rig.radio.scope, 'se-jkp');
     expect(rig.app.scope.choice, const ScopeChoice('se-jkp', ScopeSource.chosen));
-    expect(words(tester, 'cc-scope-value'), 'se-jkp');
+    expect(words(tester, 'cc-scope-value'), 'se\u2011jkp', reason: 'a region name is not broken at its hyphen');
     expect(words(tester, 'cc-scope-why'), 'Follows the recommended setting.');
     expect(words(tester, 'cc-scope-fixed'), 'Fixed. Read back from the radio.');
     expect(words(tester, 'cc-county-from'), "From your radio's region.");

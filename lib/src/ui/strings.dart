@@ -31,6 +31,9 @@ void useStrings(AppLocalizations words) => _strings = words;
 AppLocalizations stringsFor(List<Locale> wanted) =>
     lookupAppLocalizations(basicLocaleListResolution(wanted, AppLocalizations.supportedLocales));
 
+/// Region names as they are drawn in a sentence: "se-jkp" stays whole at the end of a line.
+String wholeRegions(String regions) => regions.replaceAll('-', '\u2011');
+
 /// The app's name is the same in every language.
 const appName = 'Stafett';
 

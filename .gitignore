@@ -49,3 +49,6 @@ app.*.map.json
 
 # The words, generated from lib/l10n/*.arb at every build (l10n.yaml)
 /lib/src/ui/l10n/
+
+# What a failed picture test leaves behind.
+**/failures/

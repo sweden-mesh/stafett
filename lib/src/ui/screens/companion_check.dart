@@ -220,7 +220,7 @@ class _CompanionCheckState extends State<CompanionCheck> {
     CompanionRow.name => r.name,
     CompanionRow.scope when r.scope != ScopeReading.ok => '',
     CompanionRow.scope when r.region == stillLearning => strings.ccLearning,
-    CompanionRow.scope => r.region ?? strings.ccNoRegion,
+    CompanionRow.scope => wholeRegions(r.region ?? strings.ccNoRegion),
   };
 
   /// The plain line why.
@@ -241,7 +241,7 @@ class _CompanionCheckState extends State<CompanionCheck> {
           CompanionRow.name => strings.ccInfo,
           CompanionRow.scope => [
             v.reason == 'missing' ? strings.ccRegionMissing : strings.ccRegionOutside,
-            v.expected.isEmpty ? strings.ccRegionPick : strings.ccRegionWant(v.expected),
+            v.expected.isEmpty ? strings.ccRegionPick : strings.ccRegionWant(wholeRegions(v.expected)),
           ].join(' '),
         };
     }
