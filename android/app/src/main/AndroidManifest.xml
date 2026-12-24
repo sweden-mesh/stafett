@@ -32,12 +32,13 @@
         android:allowBackup="false"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
-        <!-- Ends with the app when it is swiped away: the link lives in the app's process. -->
+        <!-- Not stopWithTask: it would end the service for every copy of the app when one is swiped
+             away. The screen that closes ends it when it was the last one (Notices.close). -->
         <service
             android:name=".LinkService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice"
-            android:stopWithTask="true" />
+            android:stopWithTask="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
