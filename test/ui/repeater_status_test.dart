@@ -94,6 +94,15 @@ void main() {
     expect(valueColour(tester), labelColour(tester), reason: 'muted, as the labels');
   });
 
+  testWidgets('at twice the text size the neighbours\' heading has the whole width, "Refresh" under it', (tester) async {
+    await openOwner(tester, textScale: 2);
+    await tester.ensureVisible(find.byKey(const Key('neighbours')));
+    await tester.tap(find.byKey(const Key('neighbours')));
+    await changed(tester);
+    final heading = tester.getRect(find.text('Repeaters SE-JKG-Hästskon hears directly'));
+    expect(tester.getRect(find.byKey(const Key('neighbours-refresh'))).top, greaterThanOrEqualTo(heading.bottom));
+  });
+
   testWidgets('neighbours: names the radio knows, the start of a key it does not, strongest first', (tester) async {
     await openOwner(tester);
     await tester.ensureVisible(find.byKey(const Key('neighbours')));

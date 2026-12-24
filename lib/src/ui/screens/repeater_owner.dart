@@ -291,31 +291,28 @@ class _NeighboursScreenState extends State<NeighboursScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, Space.l),
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(strings.neighboursWhat(widget.contact.name), style: StafettType.bodyBold.copyWith(color: colors.ink)),
-                      if (at != null)
-                        Text(
-                          strings.neighboursReadAt(
-                            strings.clock(at, use24Hour: MediaQuery.alwaysUse24HourFormatOf(context)),
-                            agoWords(now.difference(at)),
-                          ),
-                          style: muted,
-                        ),
-                    ],
-                  ),
-                ),
-                OutlinedButton.icon(
-                  key: const Key('neighbours-refresh'),
-                  onPressed: _reading ? null : _read,
-                  icon: const Icon(Icons.refresh),
-                  label: Text(_reading ? strings.statusReading : strings.statusRefresh),
-                ),
-              ],
+            LabelRow(
+              label: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(strings.neighboursWhat(widget.contact.name), style: StafettType.bodyBold.copyWith(color: colors.ink)),
+                  if (at != null)
+                    Text(
+                      strings.neighboursReadAt(
+                        strings.clock(at, use24Hour: MediaQuery.alwaysUse24HourFormatOf(context)),
+                        agoWords(now.difference(at)),
+                      ),
+                      style: muted,
+                    ),
+                ],
+              ),
+              value: OutlinedButton.icon(
+                key: const Key('neighbours-refresh'),
+                onPressed: _reading ? null : _read,
+                icon: const Icon(Icons.refresh),
+                label: Text(_reading ? strings.statusReading : strings.statusRefresh),
+              ),
+              beside: (label, value) => Row(children: [Expanded(child: label), value]),
             ),
             if (_lost) ...[
               const SizedBox(height: Space.s),
