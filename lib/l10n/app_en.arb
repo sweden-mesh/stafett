@@ -1331,7 +1331,7 @@
   "labelRoom": "room",
   "labelSensor": "sensor",
   "routeDirect": "Direct · your radio hears it",
-  "routeThrough": "{count, plural, =1{Through 1 radio} other{Through {count} radios}}",
+  "routeThrough": "{count, plural, =1{Through 1 relay} other{Through {count} relays}}",
   "@routeThrough": {
     "placeholders": {
       "count": {
@@ -1744,7 +1744,7 @@
   },
   "glTitle": "National guidelines",
   "glAllFollow": "All follow the national guidelines",
-  "glCount": "{faults, plural, =0{} =1{1 fault} other{{faults} faults}}{both, select, yes{, } other{}}{advice, plural, =0{} other{{advice} advice}}",
+  "glCount": "{faults, plural, =0{} =1{1 fault} other{{faults} faults}}{advice, plural, =0{} =1{{both, select, yes{, advice} other{Advice}} on 1 setting} other{{both, select, yes{, advice} other{Advice}} on {advice} settings}}",
   "@glCount": {
     "placeholders": {
       "both": {

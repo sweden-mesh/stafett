@@ -35,7 +35,7 @@ class AboutScreen extends StatelessWidget {
           padding: const EdgeInsets.only(top: Space.s, bottom: Space.l),
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(Space.m, 0, Space.l, 0),
+              padding: const EdgeInsets.fromLTRB(Space.m, 0, Space.m, 0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

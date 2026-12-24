@@ -70,7 +70,7 @@ void main() {
     await openCard(tester, name: 'Rabbitwalker BBS');
     expect(find.text('room'), findsOneWidget);
     expect(text(tester, 'card-where'), 'No position shared');
-    expect(text(tester, 'card-way'), 'Through 2 radios');
+    expect(text(tester, 'card-way'), 'Through 2 relays');
     expect(find.descendant(of: find.byKey(const Key('way-list')), matching: find.text('SE-JKG-Hästskon')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const Key('way-list')), matching: find.text('SE-JKP-LOUTEST')), findsOneWidget);
     expect(find.textContaining('A room server keeps messages'), findsOneWidget);

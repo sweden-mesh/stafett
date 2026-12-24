@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/app/app_update.dart';
 import 'package:stafett/src/app/national_guidelines.dart';
 import 'package:stafett/src/radio/preset.dart';
+import 'package:stafett/src/ui/l10n/app_localizations.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
 
 import 'my_radio_service_test.dart' show changed, text;
@@ -280,9 +281,16 @@ void main() {
     });
   });
 
+  test('the count reads as a sentence, whatever there is to say', () {
+    final strings = lookupAppLocalizations(const Locale('en'));
+    expect(strings.glCount('no', 1, 0), '1 fault');
+    expect(strings.glCount('no', 0, 1), 'Advice on 1 setting');
+    expect(strings.glCount('yes', 2, 3), '2 faults, advice on 3 settings');
+  });
+
   testWidgets('the card counts faults and advice and marks each setting', (tester) async {
     await openChecked(tester);
-    expect(text(tester, 'gl-count'), '1 fault, 2 advice');
+    expect(text(tester, 'gl-count'), '1 fault, advice on 2 settings');
     expect(text(tester, 'gl-path_hash_mode-mark'), 'Fault. National: 3 bytes');
     expect(text(tester, 'gl-default_region-mark'), 'Advice. National: se');
     expect(text(tester, 'gl-flood_max_unscoped-mark'), 'Advice. National: 16 hops');
@@ -346,7 +354,7 @@ void main() {
     expect(text(tester, 'gl-regions-mark'), 'Advice. National: * eu europe se se-jkp');
     expect(text(tester, 'gl-name-mark'), 'Advice. National: SE-JKP-<place>');
     expect(text(tester, 'gl-observer_iata-mark'), 'Follows the national guidelines');
-    expect(text(tester, 'gl-count'), '1 fault, 4 advice');
+    expect(text(tester, 'gl-count'), '1 fault, advice on 4 settings');
 
     final sent = card.far.lines.length;
     await tapVisible(tester, find.byKey(const Key('gl-regions-fix')));
@@ -409,7 +417,7 @@ void main() {
     expect(find.byKey(const Key('gl-remote_control-fix')), findsNothing, reason: 'the owner key is never sent from the app');
     expect(text(tester, 'gl-remote_control-note'), startsWith('Give it an owner key over USB'));
     expect(find.text('On, no owner key'), findsOneWidget);
-    expect(text(tester, 'gl-count'), '1 fault, 5 advice');
+    expect(text(tester, 'gl-count'), '1 fault, advice on 5 settings');
 
     final sent = card.far.lines.length;
     await tapVisible(tester, find.byKey(const Key('gl-tx_power-fix')));
@@ -560,7 +568,7 @@ void main() {
 
     testWidgets('one dialog lists every fault\'s lines and no advice; sent in order, then one get per setting', (tester) async {
       final card = await openChecked(tester, rules: twoFaults);
-      expect(text(tester, 'gl-count'), '2 faults, 1 advice');
+      expect(text(tester, 'gl-count'), '2 faults, advice on 1 setting');
       final sent = card.far.lines.length;
       await tapVisible(tester, find.byKey(const Key('gl-fix-all')));
       expect(find.byKey(const Key('gl-fix-all-preview')), findsOneWidget);

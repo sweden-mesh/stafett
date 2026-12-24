@@ -37,9 +37,9 @@ void main() {
 
     test('the way: direct, through so many radios, or not known', () {
       expect(routeWords(near), 'Direct · your radio hears it');
-      expect(routeWords(room), 'Through 2 radios');
-      expect(routeWords(contact(6, 'x', pathLength: 1)), 'Through 1 radio');
-      expect(routeWords(contact(6, 'x', pathLength: 0x41)), 'Through 1 radio', reason: 'two bytes a hop, one hop');
+      expect(routeWords(room), 'Through 2 relays');
+      expect(routeWords(contact(6, 'x', pathLength: 1)), 'Through 1 relay');
+      expect(routeWords(contact(6, 'x', pathLength: 0x41)), 'Through 1 relay', reason: 'two bytes a hop, one hop');
       expect(routeWords(mast), 'Way not known yet');
     });
 

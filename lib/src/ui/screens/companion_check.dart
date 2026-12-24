@@ -140,7 +140,7 @@ class _CompanionCheckState extends State<CompanionCheck> {
     final readings = _readings;
     return Padding(
       key: const Key('companion-check'),
-      padding: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.l, 0),
+      padding: const EdgeInsets.fromLTRB(Space.m, Space.l, Space.m, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
