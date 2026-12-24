@@ -1347,6 +1347,13 @@ void main() {
       expect(states, [(('ost', true), 1), (('ost', false), 0)]);
     });
 
+    test('with no radio connected the work fails at once, and nothing is owed', () async {
+      final b = bench(country: 'SE');
+      var sent = false;
+      await expectLater(b.controller.during('se', () async => sent = true), throwsA(isA<RadioNotStarted>()));
+      expect((sent, b.controller.debts.length), (false, 0));
+    });
+
     test('a store that never answers holds the advert up for two seconds, no more', () async {
       final b = bench(country: 'SE');
       final radio = firmware(b, 'ost');
