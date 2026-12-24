@@ -20,6 +20,7 @@ import '../store/chat_store.dart';
 import '../store/kept_group_regions.dart';
 import '../store/kept_owner_scope.dart';
 import '../store/kept_region.dart';
+import '../store/kept_scope_debts.dart';
 import '../store/kept_votes.dart';
 import 'contact_tidier.dart';
 import 'heard_ways.dart';
@@ -250,6 +251,7 @@ class AppState {
     app._ownerScope = await KeptOwnerScope.attach(store, scope);
     app._region = await KeptRegion.attach(store, scope);
     app._votes = await KeptVotes.attach(store, scope);
+    await KeptScopeDebts.attach(store, scope);
     app.groupRegions = await KeptGroupRegions.load(store);
     scope.regionsOfGroups((channel) => app.groupRegions.of(ConversationId.channel(channel)).inUse(channel.name));
     app._subscriptions.add(link.states.listen(app._onLink));

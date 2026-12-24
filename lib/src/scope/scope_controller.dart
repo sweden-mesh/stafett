@@ -11,6 +11,10 @@ import 'group_region.dart';
 import 'region_announcement.dart';
 import 'scope_engine.dart';
 
+/// What a radio is owed after an advert: its own [scope] (null for none), the [command] that sets it, the
+/// scope it was [lent], and whether it [learns] by itself.
+typedef ScopeDebt = ({String? scope, Uint8List command, String? lent, bool learns});
+
 /// Keeps the radio's default flood scope the same as the scope engine's choice.
 ///
 /// What it feeds the engine:
@@ -167,7 +171,29 @@ class ScopeController {
   /// `<auto>` keeps what the radio holds. Kept for each radio by its public key: one that lost its
   /// link before it got its scope back gets it when it returns, and no other radio does. Not if it
   /// then learns, or holds anything but the scope it was lent: it never took that, or was set since.
-  final Map<String, ({String? scope, Uint8List command, String? lent, bool learns})> _debts = {};
+  final Map<String, ScopeDebt> _debts = {};
+
+  /// Keeps [debts] across a restart, called whenever they change. [during] waits for it before the radio is
+  /// lent a scope, so the app can be ended at any moment after that.
+  Future<void> Function()? keepDebts;
+
+  /// What each radio is owed, by its public key.
+  Map<String, ScopeDebt> get debts => Map.unmodifiable(_debts);
+
+  /// Takes back what was owed before a restart.
+  void restoreDebts(Map<String, ScopeDebt> kept) => _debts.addAll(kept);
+
+  void _settle(String radio) {
+    if (_debts.remove(radio) != null) unawaited(_keepDebts());
+  }
+
+  /// A store that fails costs nothing but this: the radio is still owed its scope while the app runs.
+  Future<void> _keepDebts() async {
+    try {
+      await keepDebts?.call();
+    } catch (_) {}
+  }
+
   String get _radioKey => base64.encode(session.selfInfo?.publicKey ?? const []);
 
   /// The command that sets the scope the radio said it holds when it was last asked: its own name
@@ -532,7 +558,7 @@ class ScopeController {
     _unread = false;
     _handedOver = held != null && saysLearning && answer[_learningAt] == 1;
     _radioScope = held == radioDecidesWord ? null : held;
-    if (_handedOver || _radioScope != _debts[_radioKey]?.lent) _debts.remove(_radioKey);
+    if (_handedOver || _radioScope != _debts[_radioKey]?.lent) _settle(_radioKey);
     _setHeld = _radioScope == null
         ? buildSetDefaultFloodScopeFrame('')
         : Uint8List.fromList([cmdSetDefaultFloodScope, ...answer.sublist(1, _learningAt)]);
@@ -564,7 +590,7 @@ class ScopeController {
       _onRadio = wanted;
       _handedOver = false;
       await session.request(buildSetDefaultFloodScopeFrame(wanted ?? ''), expect: const {respCodeOk});
-      _debts.remove(_radioKey);
+      _settle(_radioKey);
     });
   }
 
@@ -634,6 +660,7 @@ class ScopeController {
       try {
         if (_radioScope != scope) {
           _debts[_radioKey] = (scope: _radioScope, command: _setHeld, lent: scope, learns: _canLearn);
+          await _keepDebts();
           _handedOver = false;
           await session.request(buildSetDefaultFloodScopeFrame(scope ?? ''), expect: const {respCodeOk});
         }
@@ -658,7 +685,7 @@ class ScopeController {
     final radio = _radioKey, owed = _debts[radio];
     if (owed == null) return;
     await session.request(owed.command, expect: const {respCodeOk});
-    _debts.remove(radio);
+    _settle(radio);
     _onRadio = _radioScope = owed.scope;
     _handedOver = false;
     _known = true;

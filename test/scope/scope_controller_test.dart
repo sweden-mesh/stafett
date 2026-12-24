@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -12,6 +13,8 @@ import 'package:stafett/src/radio/radio_session.dart';
 import 'package:stafett/src/scope/group_region.dart';
 import 'package:stafett/src/scope/scope_controller.dart';
 import 'package:stafett/src/scope/scope_engine.dart';
+import 'package:stafett/src/store/kept_scope_debts.dart';
+import 'package:stafett/src/store/memory_chat_store.dart';
 
 import '../radio/support.dart';
 
@@ -1277,6 +1280,84 @@ void main() {
         expect((radio.state(), b.controller.radioCanDecide, b.controller.choice.scope), (('ost', true), true, 'ost'));
       });
     }
+
+    /// The app ended while the radio is lent the country's region: the advert never comes to an end, and a new
+    /// app meets the same radio with the same store.
+    /// Both apps have heard of [region], as the kept votes see to.
+    Future<(Bench, MemoryChatStore)> endedInAdvert(Bench b, String? lent, {bool decides = false, String region = 'ost'}) async {
+      final store = MemoryChatStore();
+      b.controller.restoreVotes([vote('ost')]);
+      await KeptScopeDebts.attach(store, b.controller);
+      await b.start();
+      unawaited(b.controller.during(lent, () => Completer<void>().future).catchError((Object _) {}));
+      await pumpEventQueue();
+      final again = bench(country: b.controller.engine.countryCode)..link.onSend = b.link.onSend;
+      again.controller.restoreVotes([vote(region)]);
+      if (decides) again.controller.letRadioDecide();
+      await KeptScopeDebts.attach(store, again.controller);
+      return (again, store);
+    }
+
+    for (final decides in [true, false]) {
+      for (final (country, lent) in [('SE', 'se'), ('DE', null)]) {
+        test('the app ended in an advert to $lent: the radio gets its region back (${decides ? 'radio' : 'app'} decides)', () async {
+          final b = bench(country: country);
+          if (decides) b.controller.letRadioDecide();
+          final radio = firmware(b, 'ost');
+          final (again, store) = await endedInAdvert(b, lent, decides: decides);
+          expect(radio.state(), (lent, false));
+          await again.start();
+          expect((radio.state(), again.controller.radioCanDecide), (('ost', true), true));
+          expect(await store.setting(KeptScopeDebts.settingKey), isNull);
+        });
+      }
+    }
+
+    test('the app ended before the radio took the region: it is owed nothing', () async {
+      final b = bench(country: 'SE');
+      final radio = firmware(b, 'ost');
+      radio.refuse((f) => f[0] == cmdSetScope);
+      final (again, store) = await endedInAdvert(b, 'se', region: 'vgr');
+      radio.refuse(null);
+      radio.learn('vgr');
+      await again.start();
+      expect((radio.state(), again.controller.choice.scope), (('vgr', true), 'vgr'));
+      expect(await store.setting(KeptScopeDebts.settingKey), isNull);
+    });
+
+    test('a region the owner chose wins over what the radio was owed when the app ended', () async {
+      final b = bench(country: 'SE');
+      final radio = firmware(b, 'ost');
+      final (again, store) = await endedInAdvert(b, 'se');
+      again.controller.chooseScope('vgr');
+      await again.start();
+      expect(radio.state(), ('vgr', false));
+      expect(await store.setting(KeptScopeDebts.settingKey), isNull);
+    });
+
+    test('what a radio is owed is stored before it is lent the region, and gone after', () async {
+      final b = bench(country: 'SE');
+      final radio = firmware(b, 'ost');
+      final states = <((String?, bool), int)>[];
+      b.controller.restoreVotes([vote('ost')]);
+      b.controller.keepDebts = () async => states.add((radio.state(), b.controller.debts.length));
+      await b.start();
+      await b.controller.during('se', () async {});
+      await pumpEventQueue();
+      expect(states, [(('ost', true), 1), (('ost', false), 0)]);
+    });
+
+    test('a store that fails does not stop the advert, and the radio gets its region back', () async {
+      final b = bench(country: 'SE');
+      final radio = firmware(b, 'ost');
+      b.controller.keepDebts = () async => throw StateError('disk full');
+      b.controller.restoreVotes([vote('ost')]);
+      await b.start();
+      var sent = false;
+      await b.controller.during('se', () async => sent = true);
+      await pumpEventQueue();
+      expect((sent, radio.state()), (true, ('ost', true)));
+    });
 
     test('a link lost during an advert, another radio, then the first again: each keeps its own', () async {
       final b = bench(country: 'SE');
