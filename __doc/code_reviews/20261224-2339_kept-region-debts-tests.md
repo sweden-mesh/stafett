@@ -40,7 +40,7 @@ connected, which no test had reached.
   kept_scope_debts.dart 20 of 21 lines, 13 of 14 branches, the missing one is the private constructor that is never
   called. scope_controller.dart 276 of 283 lines and 126 of 136 branches before the last test. None of the missing
   lines belong to this change.
-- Good and bad path in the new tests: 8 good (given back, stored first, taken away after, read back), 14 bad (failing
+- Good and bad path in the new tests: 9 good (given back, stored first, taken away after, read back), 15 bad (failing
   store, silent store, broken text in the store, swapped radio, no radio, refused region).
 - Whole suite on caecde5c: 2,372 passed, 1 skipped. The controller's file with the last test: 160 passed.
 
