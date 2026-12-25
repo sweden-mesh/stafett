@@ -738,7 +738,7 @@ void main() {
   });
 
   group('the Repeaters tab is off until switched on (NEWCOMER-APP-51)', () {
-    final mastFrame = contactFrame(seed: 2, name: 'SE-JKG-Söder', type: 2);
+    final mastFrame = contactFrame(seed: 2, name: 'SE-JKG-Näset', type: 2);
     final mast = Contact.parse(Uint8List.fromList(mastFrame));
     Radio withMast() => Radio()..contacts = [contactFrame(seed: 1, name: 'Ada'), mastFrame];
 

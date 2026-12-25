@@ -29,7 +29,7 @@ Future<CardRig> openCard(WidgetTester tester, {double textScale = 1, ThemeMode m
   rig.radio.rest.contacts = [
     contactFrame(seed: 1, name: hill, lastAdvert: now - 60, lastModified: now - 60),
     contactFrame(seed: 2, name: 'SE-JKG-Ängsmark', type: 2, pathLength: 0, lastAdvert: 1717200000, lastModified: now - 720, lat: 57763100, lon: 14190200),
-    contactFrame(seed: 3, name: 'Rabbitwalker BBS', type: 3, pathLength: 2, path: [2, 5], lastAdvert: now - 7200, lastModified: now - 7200),
+    contactFrame(seed: 3, name: 'Hillwanderer BBS', type: 3, pathLength: 2, path: [2, 5], lastAdvert: now - 7200, lastModified: now - 7200),
     contactFrame(seed: 5, name: 'SE-JKP-LOUTEST', type: 2, pathLength: 0, lastAdvert: now - 3000, lastModified: now - 3000),
   ];
   final far = FakeRepeater(contact(2, 'x').publicKey, waiting: rig.radio.rest.waiting)
@@ -67,7 +67,7 @@ void main() {
   });
 
   testWidgets('a room\'s card: its label, no position, and the way as a list of names', (tester) async {
-    await openCard(tester, name: 'Rabbitwalker BBS');
+    await openCard(tester, name: 'Hillwanderer BBS');
     expect(find.text('room'), findsOneWidget);
     expect(text(tester, 'card-where'), 'No position shared');
     expect(text(tester, 'card-way'), 'Through 2 relays');
@@ -189,7 +189,7 @@ void main() {
   });
 
   testWidgets('how a room\'s card looks', (tester) async {
-    await openCard(tester, name: 'Rabbitwalker BBS');
+    await openCard(tester, name: 'Hillwanderer BBS');
     await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/repeater_room_light.png'));
   });
 }

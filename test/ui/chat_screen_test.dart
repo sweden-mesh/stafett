@@ -1341,7 +1341,7 @@ void main() {
 
     for (final textScale in [1.0, 2.0]) {
       testWidgets('the longest name a radio keeps, above a group message, text $textScale', (tester) async {
-        const longest = 'SE-JKG-Forserum-MobilRp-Norra-7'; // 31 characters
+        const longest = 'SE-JKG-Almserum-MobilRp-Norra-7'; // 31 characters
         final scene = await really(tester, () => Scene.open());
         await really(tester, () => scene.heardOnChannel(trailSlot, '$longest: Hello', time: 1));
         phone(tester);

@@ -23,9 +23,9 @@ void main() {
 
   group('the rows', () {
     final person = contact(1, 'Karin', type: 1, lastAdvert: 1700000900);
-    final mast = contact(2, 'SE-JKG-Söder', lastAdvert: 1700000100);
-    final room = contact(3, 'Rabbitwalker BBS', type: 3, pathLength: 2, lastAdvert: 1700000500);
-    final sensor = contact(4, 'Väder Bråneryd', type: 4, lastAdvert: 1700000300);
+    final mast = contact(2, 'SE-JKG-Näset', lastAdvert: 1700000100);
+    final room = contact(3, 'Hillwanderer BBS', type: 3, pathLength: 2, lastAdvert: 1700000500);
+    final sensor = contact(4, 'Väder Gråneryd', type: 4, lastAdvert: 1700000300);
     final near = contact(5, 'SE-JKG-Ängsmark', pathLength: 0, lastAdvert: 1700000500);
 
     test('every contact but a person\'s, the one heard last first, ties in the radio\'s order', () {
@@ -33,8 +33,8 @@ void main() {
     });
 
     test('a repeater whose own clock is wrong is placed by when your radio heard it', () {
-      final lost = contact(6, 'SE-JKG-Granarp', lastAdvert: 1600000000, lastModified: 1700000900);
-      final ahead = contact(7, 'SE-JKG-Kilallen', lastAdvert: 1900000000, lastModified: 1700000200);
+      final lost = contact(6, 'SE-JKG-Lindarp', lastAdvert: 1600000000, lastModified: 1700000900);
+      final ahead = contact(7, 'SE-JKG-Kvarnbyn', lastAdvert: 1900000000, lastModified: 1700000200);
       expect(repeatersNamed([mast, ahead, near, lost], '', noon), [lost, near, ahead, mast]);
     });
 
@@ -64,9 +64,9 @@ void main() {
     rig.radio.rest.contacts = [
       contactFrame(seed: 1, name: hill, lastAdvert: now - 60, lastModified: now - 60),
       contactFrame(seed: 2, name: 'SE-JKG-Ängsmark', type: 2, pathLength: 0, lastAdvert: now - 600, lastModified: now - 600),
-      contactFrame(seed: 3, name: 'Rabbitwalker BBS', type: 3, pathLength: 2, lastAdvert: now - 9000, lastModified: now - 9000),
-      contactFrame(seed: 4, name: 'Väder Bråneryd', type: 4, lastAdvert: now - 90000, lastModified: now - 90000),
-      contactFrame(seed: 5, name: 'SE-JKG-Söder', type: 2, pathLength: 1, lastAdvert: now - 3000, lastModified: now - 3000),
+      contactFrame(seed: 3, name: 'Hillwanderer BBS', type: 3, pathLength: 2, lastAdvert: now - 9000, lastModified: now - 9000),
+      contactFrame(seed: 4, name: 'Väder Gråneryd', type: 4, lastAdvert: now - 90000, lastModified: now - 90000),
+      contactFrame(seed: 5, name: 'SE-JKG-Näset', type: 2, pathLength: 1, lastAdvert: now - 3000, lastModified: now - 3000),
     ];
     await tester.runAsync(() => rig.app.setShowsRepeaters(true));
     await showShell(tester, rig, mode: mode, textScale: textScale);
@@ -120,7 +120,7 @@ void main() {
       await changed(tester);
       await tester.pump(const Duration(seconds: 1));
       expect(find.byKey(const Key('tab-2')), findsNothing);
-      expect(find.byKey(const Key('repeater-SE-JKG-Söder')), findsNothing);
+      expect(find.byKey(const Key('repeater-SE-JKG-Näset')), findsNothing);
       expect(find.byKey(const Key('new-chat')), findsOneWidget, reason: 'the button is on Groups only');
       expect(tester.getSemantics(find.byKey(const Key('tab-0'))), isSemantics(isSelected: true, isButton: true));
       expect(tester.widget<PageView>(find.byKey(const Key('tabs-view'))).controller!.page, 0, reason: 'the Groups list is in view');
@@ -129,8 +129,8 @@ void main() {
 
   testWidgets('at twice the text size a sensor keeps its name, and the tab its whole word', (tester) async {
     await openTab(tester, textScale: 2);
-    expect(tester.getSize(find.text('Väder Bråneryd')).width, greaterThan(80));
-    expect(tester.getRect(find.text('sensor')).top, greaterThanOrEqualTo(tester.getRect(find.text('Väder Bråneryd')).bottom));
+    expect(tester.getSize(find.text('Väder Gråneryd')).width, greaterThan(80));
+    expect(tester.getRect(find.text('sensor')).top, greaterThanOrEqualTo(tester.getRect(find.text('Väder Gråneryd')).bottom));
     final tab = tester.getRect(find.byKey(const Key('tab-2')));
     final word = tester.getRect(find.descendant(of: find.byKey(const Key('tab-2')), matching: find.text('Repeaters')));
     expect(word.left >= tab.left && word.right <= tab.right, isTrue);
@@ -140,7 +140,7 @@ void main() {
   testWidgets('the tab lists the repeaters, the room and the sensor, with no button to add one', (tester) async {
     await openTab(tester);
     expect(find.text('Repeaters'), findsOneWidget);
-    for (final name in ['SE-JKG-Ängsmark', 'SE-JKG-Söder', 'Rabbitwalker BBS', 'Väder Bråneryd']) {
+    for (final name in ['SE-JKG-Ängsmark', 'SE-JKG-Näset', 'Hillwanderer BBS', 'Väder Gråneryd']) {
       expect(find.byKey(Key('repeater-$name')), findsOneWidget, reason: name);
     }
     expect(find.byKey(const Key('repeater-$hill')), findsNothing, reason: 'a person is in People');
@@ -149,7 +149,7 @@ void main() {
     expect(find.text('Direct · your radio hears it'), findsOneWidget);
     expect(find.byKey(const Key('new-chat')), findsNothing);
     final top = tester.getTopLeft(find.byKey(const Key('repeater-SE-JKG-Ängsmark'))).dy;
-    final next = tester.getTopLeft(find.byKey(const Key('repeater-SE-JKG-Söder'))).dy;
+    final next = tester.getTopLeft(find.byKey(const Key('repeater-SE-JKG-Näset'))).dy;
     expect(top, lessThan(next), reason: 'heard last first');
   });
 
@@ -157,7 +157,7 @@ void main() {
   for (final textScale in [1.0, 1.5, 2.0]) {
     testWidgets('names that begin alike can be told apart, text $textScale', (tester) async {
       await openTab(tester, textScale: textScale);
-      for (final name in ['SE-JKG-Ängsmark', 'SE-JKG-Söder']) {
+      for (final name in ['SE-JKG-Ängsmark', 'SE-JKG-Näset']) {
         expect(tester.renderObject<RenderParagraph>(find.descendant(of: find.byKey(Key('repeater-$name')), matching: find.text(name))).didExceedMaxLines, isFalse, reason: name);
       }
       expect(tester.takeException(), isNull);
@@ -191,22 +191,22 @@ void main() {
 
   testWidgets('a repeater with no time is listed without one, at both text sizes', (tester) async {
     for (final textScale in [1.0, 2.0]) {
-      await showRow(tester, contact(7, 'SE-JKG-Granarp', lastAdvert: 0), textScale);
+      await showRow(tester, contact(7, 'SE-JKG-Lindarp', lastAdvert: 0), textScale);
       final words = [for (final text in tester.widgetList<Text>(find.byType(Text))) text.data];
-      expect(words, ['SE-JKG-Granarp', 'Way not known yet'], reason: 'text $textScale');
+      expect(words, ['SE-JKG-Lindarp', 'Way not known yet'], reason: 'text $textScale');
     }
   });
 
   testWidgets('the row\'s time is when your radio heard the repeater, not what the repeater\'s clock says', (tester) async {
     final heard = noon.millisecondsSinceEpoch ~/ 1000 - 600;
-    await showRow(tester, contact(7, 'SE-JKG-Granarp', lastAdvert: 1717200000, lastModified: heard), 1);
+    await showRow(tester, contact(7, 'SE-JKG-Lindarp', lastAdvert: 1717200000, lastModified: heard), 1);
     expect(find.text('1 Jun 2024'), findsNothing);
     expect(find.textContaining('11:50'), findsOneWidget);
   });
 
   testWidgets('at the largest text nothing in a row is cut, with the longest name a radio keeps', (tester) async {
     // 31 characters: the radio's field holds 32 bytes, the last one a zero.
-    await showRow(tester, contact(7, 'SE-JKG-Forserum-MobilRp-Norra-7', type: 4), 2);
+    await showRow(tester, contact(7, 'SE-JKG-Almserum-MobilRp-Norra-7', type: 4), 2);
     for (final line in tester.renderObjectList<RenderParagraph>(find.byType(RichText))) {
       expect(line.didExceedMaxLines, isFalse, reason: line.text.toPlainText());
     }
@@ -215,7 +215,7 @@ void main() {
 
   testWidgets('People lists chats with people only: a chat with a room is not there', (tester) async {
     final rig = await openTab(tester);
-    final room = contact(3, 'Rabbitwalker BBS', type: 3);
+    final room = contact(3, 'Hillwanderer BBS', type: 3);
     final person = contact(1, hill, type: 1);
     await tester.runAsync(() async {
       await rig.store.keepConversation(ConversationId.contact(room), title: room.name);
@@ -224,7 +224,7 @@ void main() {
     await tester.tap(find.byKey(const Key('tab-1')));
     await changed(tester);
     expect(find.text(hill), findsOneWidget);
-    expect(find.text('Rabbitwalker BBS'), findsNothing);
+    expect(find.text('Hillwanderer BBS'), findsNothing);
   });
 
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {

@@ -93,7 +93,7 @@ void main() {
     test('the name pattern, and a suggestion from the home region and the first word', () {
       expect(followsNamePattern('SE-JKG-Ängsmark'), isTrue);
       expect(followsNamePattern('Ängsmark rep 2'), isFalse);
-      expect(followsNamePattern('se-jkg-hästskon'), isFalse);
+      expect(followsNamePattern('se-jkg-björkhem'), isFalse);
       expect(suggestedName('Ängsmark rep 2', 'se-jkp'), 'SE-JKP-Ängsmark');
       expect(suggestedName('Ängsmark rep 2', null), isNull);
       expect(suggestedName('Ängsmark', 'se'), isNull, reason: 'no county in the home region');

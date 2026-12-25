@@ -1676,7 +1676,7 @@ void main() {
     ];
 
     testWidgets('at the largest text a name beside its time goes on under itself, and is not cut', (tester) async {
-      const long = 'SE-JKG-Norrängen-5B6C';
+      const long = 'SE-JKG-Storängen-5B6C';
       final scene = await really(tester, Scene.open);
       await really(tester, () => scene.heardFrom(person(41, long), 'Back at the cabin now'));
       await show(tester, scene.bench.app, textScale: 2);
@@ -1687,7 +1687,7 @@ void main() {
 
     for (final textScale in [1.0, 2.0]) {
       testWidgets('the longest name a radio keeps, text $textScale: whole at the largest, with the time under it', (tester) async {
-        const longest = 'SE-JKG-Forserum-MobilRp-Norra-7'; // 31 characters
+        const longest = 'SE-JKG-Almserum-MobilRp-Norra-7'; // 31 characters
         final scene = await really(tester, Scene.open);
         await really(tester, () => scene.heardFrom(person(41, longest), 'Back at the cabin now'));
         await show(tester, scene.bench.app, textScale: textScale);
