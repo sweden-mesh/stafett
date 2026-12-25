@@ -29,7 +29,7 @@ closed test). Anything marked "check in Play Console" may differ today.
 
 1. Build the bundle: `flutter build appbundle --release` with `ANDROID_HOME` set (the AAB, not the APK,
    goes to Play). Signed with the release key through `android/key.properties`.
-   Ready 2026-12-12: `/srv/share/stafett/releases/stafett-0.1.0-beta.2-2.aab` (0.1.0-beta.2, versionCode 2,
+   Ready 2026-12-12: `/srv/share/meshcore/stafett/releases/stafett-0.1.0-beta.2-2.aab` (0.1.0-beta.2, versionCode 2,
    commit 521eb1de, signed with the release key, certificate SHA-256 D5:B7:EB:D1...).
 2. Version: `pubspec.yaml` `version: <name>+<code>`; every upload needs a higher code than the last.
 3. Before each upload: install the release APK of the same commit on a phone and open it once.
