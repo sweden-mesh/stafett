@@ -18,6 +18,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Phones write the place a picture was taken into the file: such a picture is never published.
+      - name: No picture holds a position
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libimage-exiftool-perl >/dev/null
+          scripts/check-picture-positions.sh
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
