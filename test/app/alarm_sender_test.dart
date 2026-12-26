@@ -736,6 +736,38 @@ void main() {
       expect(console.lines, ['sos', line, line]);
     });
 
+    testWidgets('follows a new alarm also when an earlier one had it, and the new one\'s answer was lost', (tester) async {
+      await open(tester, at: here);
+      expect(await send(tester), isTrue);
+      place.here = null;
+      await next(tester, const Duration(minutes: 5));
+      console.silent = true;
+      unawaited(alarm.send());
+      await next(tester, Alarm.glance);
+      await next(tester, const Duration(seconds: 1));
+      expect(alarm.state, AlarmState.waitingUnsure);
+      console.silent = false;
+      console.instead['sos'] = tooSoon;
+      await next(tester, Alarm.again);
+      await next(tester, Alarm.again);
+      expect([alarm.state, alarm.follow], [AlarmState.sent, AlarmFollow.looking]);
+      place.here = (1, 2);
+      await finish(tester);
+      expect(console.lines.last, 'sos 1.00000,2.00000');
+    });
+
+    testWidgets('does not follow one that had it when a new hold is too soon', (tester) async {
+      await open(tester, at: here);
+      await send(tester);
+      place.here = null;
+      console.instead['sos'] = tooSoon;
+      await next(tester, const Duration(seconds: 20));
+      expect(await outcome(tester, alarm.send), AlarmState.tooSoon);
+      expect([alarm.follow, place.searching], [AlarmFollow.none, false]);
+      await finish(tester);
+      expect(console.lines, [line, 'sos']);
+    });
+
     testWidgets('that went while an all-clear waited does not go once more when the all-clear is refused', (tester) async {
       await open(tester);
       await send(tester);

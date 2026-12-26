@@ -373,31 +373,6 @@ test/app/alarm_sender_test.dart
 ====
 lib/src/app/alarm_sender.dart
 ----
-    if (went == _Went.out) _placeOut = at != null;
-
-----
-
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
-    if (went == _Went.out) _placeOut = at != null;
-----
-    if (at != null) _placeOut = true;
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
-withPlace && !_placeOut
-----
-withPlace
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
 gone.isNegative || gone >= rest ? rest : rest - gone
 ----
 rest
@@ -469,18 +444,6 @@ lib/src/app/alarm_sender.dart
 ----
 test/app/alarm_sender_test.dart
 ====
-lib/src/app/alarm_sender.dart
-----
-    if (said == AlarmState.cleared) _out = _placeOut = false;
-    if (said != AlarmState.notCleared) _clearedAt = now();
-    if (turn != _turn) return;
-----
-    if (turn != _turn) return;
-    if (said == AlarmState.cleared) _out = _placeOut = false;
-    if (said != AlarmState.notCleared) _clearedAt = now();
-----
-test/app/alarm_sender_test.dart
-====
 lib/src/ui/screens/my_radio_screen.dart
 ----
 info == null || !(_app.louSettings?.has('sos') ?? false)
@@ -496,3 +459,53 @@ info == null || !(_app.louSettings?.has('sos') ?? false)
 false
 ----
 test/ui/my_radio_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+(at == null || now().difference(at) >= rest)
+----
+at == null
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+(at == null || now().difference(at) >= rest)
+----
+true
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    if (went == _Went.out) _placeAt = at == null ? null : now();
+----
+    if (at != null) _placeAt = now();
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    if (went == _Went.out) _placeAt = at == null ? null : now();
+
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    if (said != AlarmState.notCleared) _clearedAt = now();
+
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    if (said == AlarmState.cleared) _out = false;
+----
+    if (said == AlarmState.cleared && turn == _turn) _out = false;
+----
+test/app/alarm_sender_test.dart

@@ -138,8 +138,8 @@ class Alarm {
   /// When an all-clear, and an alarm, last went out, or may have.
   DateTime? _clearedAt, _alarmAt;
 
-  /// The alarm that is out has said where the phone is.
-  bool _placeOut = false;
+  /// When the last alarm went, if it said where the phone was.
+  DateTime? _placeAt;
 
   /// Reads the switch, and whether Android still allows it: the owner can take that back at any time.
   Future<void> read() async {
@@ -243,9 +243,11 @@ class Alarm {
     _set(placed ? AlarmState.sentPlace : AlarmState.sent);
   }
 
-  /// The alarm that is out is followed by one with the place, when it had none.
+  /// The alarm that is out is followed by one with the place, unless one with it went within the
+  /// radio's rest: that is then the one that is out.
   void _followUp(int turn) {
-    final look = withPlace && !_placeOut;
+    final at = _placeAt;
+    final look = withPlace && (at == null || now().difference(at) >= rest);
     if (!look) _endSearch();
     _follow = look ? AlarmFollow.looking : AlarmFollow.none;
     if (look) unawaited(_sendPlace(turn));
@@ -299,7 +301,7 @@ class Alarm {
     }
     _asked--;
     if (went == _Went.out || went == _Went.unsure) _alarmAt = now();
-    if (went == _Went.out) _placeOut = at != null;
+    if (went == _Went.out) _placeAt = at == null ? null : now();
     if (went != _Went.no) _out = true; // too soon: one is out, though perhaps not from this phone
     if (_stopped == _turn && _asked == 0) {
       _stopped = null;
@@ -337,7 +339,8 @@ class Alarm {
         return _tell();
       }
       // A try without an answer is made again soon: within the radio's rest its answer tells whether
-      // the first one went. Only the radio's own no settles it.
+      // the first one went. Only the radio's own no settles it. A radio that is away for longer than
+      // that is given the place once more: twice is better than not at all.
       if (went != null) unsure = went == _Went.unsure;
       await Future<void>.delayed(went == _Went.unsure || !there ? again : (went == null ? pause : rest));
     }
@@ -383,7 +386,7 @@ class Alarm {
         // As for an alarm: nobody knows whether it went.
       }
     }
-    if (said == AlarmState.cleared) _out = _placeOut = false;
+    if (said == AlarmState.cleared) _out = false;
     if (said != AlarmState.notCleared) _clearedAt = now();
     if (turn != _turn) return;
     if (said == AlarmState.notCleared && looked) _followUp(turn);
