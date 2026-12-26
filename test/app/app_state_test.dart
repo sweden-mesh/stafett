@@ -2329,7 +2329,7 @@ void main() {
         await b.settle();
         expect([for (final f in b.link.sent) if (f[0] == cmdAddUpdateContact || f[0] == cmdSendDirect) f[0]], [cmdAddUpdateContact, cmdSendDirect]);
         final got = Contact.parse(Uint8List.fromList(b.radio.contacts.last));
-        expect((got.name, got.flags, got.hasPath, got.lastAdvert, got.lastModified), ('Bo', 0, false, 1700000100, 1700000200));
+        expect((got.name, got.flags, got.hasPath, got.lastAdvert, got.lastModified), ('Bo', 1, false, 1700000100, 1700000200));
         expect(await b.texts(boId), ['hej']);
         expect(Chat(b.app, boId).send('igen'), isNull);
         await b.settle();
@@ -2587,6 +2587,240 @@ void main() {
         final b = await bench();
         final kept = (await b.app.store.keptContacts()).single;
         expect((kept.name, kept.radios.single), ('Ada', ConversationId.contactKey(b.app.session.selfInfo!.publicKey).value.substring(2)));
+      });
+    });
+
+    group('and the favourites', () {
+      Radio marked(Map<int, int> flags) =>
+          Radio()..contacts = [for (final MapEntry(:key, :value) in flags.entries) contactFrame(seed: key, name: 'P$key', flags: value, type: key == 3 ? 2 : 1)];
+
+      /// The seeds of the contacts with the mark on [radio].
+      String on(Radio radio) => [for (final contact in radio.contacts) if (contact[34] & 1 == 1) contact[1]].join(',');
+      int written(ScriptedLink link) => link.sent.where((f) => f[0] == cmdAddUpdateContact).length;
+
+      test('those of both are kept the first time, and both radios get them; a repeater\'s mark is left', () async {
+        final b = await bench(radio: marked({1: 0x03, 9: 0}));
+        final (link, other) = await second(b, like: marked({1: 0, 9: 0x01, 3: 0x01}));
+        await b.settle();
+        expect((b.app.isFavourite(adaId), b.app.isFavourite(boId)), (true, true));
+        expect((on(b.radio), on(other)), ('1,9', '1,9,3'));
+        expect(b.radio.contacts.first[34], 0x03, reason: 'only the mark changes');
+        expect((written(b.link), written(link)), (1, 1));
+        expect(await b.store.setting(AppState.favouritesKey), isNotNull);
+      });
+
+      test('marked and unmarked last through a change of radio in both directions, and a restart', () async {
+        final b = await bench(radio: marked({1: 0x01, 9: 0}));
+        final (link, other) = await second(b, like: marked({1: 0, 9: 0}));
+        await b.settle();
+        link.drop();
+        await b.settle();
+        await b.app.setFavourite(adaId, on: false);
+        await b.app.setFavourite(boId, on: true);
+        await b.settle();
+        expect((on(b.radio), on(other)), ('9', '1'), reason: 'the second is away');
+        await link.open();
+        await b.settle();
+        expect(on(other), '9');
+        b.link.drop();
+        await b.settle();
+        expect((b.app.isFavourite(adaId), b.app.isFavourite(boId)), (false, true));
+        await b.app.setFavourite(boId, on: false);
+        await b.settle();
+        expect((b.app.showsFavourites, on(other)), (false, ''));
+        await back(b);
+        await b.settle();
+        expect((on(b.radio), b.app.isFavourite(boId)), ('', false), reason: 'its old mark does not come back');
+        await b.app.setFavourite(adaId, on: true);
+        await b.settle();
+        final again = await bench(store: b.store, connect: false);
+        expect((again.app.isFavourite(adaId), again.app.isFavourite(boId)), (true, false));
+      });
+
+      test('a list that could not be read takes no mark in and away', () async {
+        final b = await bench(radio: marked({1: 0x01}));
+        final (link, other) = await second(b, like: marked({1: 0x01, 9: 0x01})..contactsAnswer = [[1, 2]]);
+        await b.settle();
+        expect(b.app.isFavourite(boId), isFalse);
+        other.contactsAnswer = null;
+        link.drop();
+        await link.open();
+        await b.settle();
+        expect((b.app.isFavourite(boId), on(other)), (true, '1,9'));
+      });
+
+      test('one that does not answer holds up nothing, and is set at its next start', () async {
+        final b = await bench(radio: marked({1: 0}));
+        final (link, other) = await second(b, like: marked({1: 0}));
+        await b.settle();
+        other.before = (f) => f[0] == cmdAddUpdateContact ? const [] : null;
+        await b.app.setFavourite(adaId, on: true);
+        await pumpEventQueue();
+        expect((b.app.isFavourite(adaId), on(b.radio)), (true, '1'));
+        await b.pass(const Duration(seconds: 30));
+        expect(on(other), '');
+        other.before = null;
+        link.drop();
+        await link.open();
+        await b.settle();
+        // The app gives a radio that was silent a moment before it asks again.
+        await b.pass(const Duration(seconds: 10));
+        expect(on(other), '1');
+        expect(b.errors, isEmpty);
+      });
+
+      test('a mark the radio has not answered yet when the second one comes is kept', () async {
+        final b = await bench(radio: marked({1: 0}));
+        var held = false;
+        b.radio.before = (f) => f[0] == cmdAddUpdateContact && !held && (held = true) ? const [] : null;
+        final marking = b.app.setFavourite(adaId, on: true);
+        await pumpEventQueue();
+        final link = ScriptedLink();
+        await b.app.addRadio(link);
+        await pumpEventQueue();
+        expect(await b.store.setting(AppState.markedFromKey), isNotNull, reason: 'the marks were taken in meanwhile');
+        b.link.fromRadio([0]);
+        await marking;
+        await b.settle();
+        expect(b.app.isFavourite(adaId), isTrue);
+        expect(b.app.contacts.contacts.single.isFavourite, isTrue);
+      });
+
+      test('the star answers at once when the radio does not', () async {
+        final b = await bench(radio: marked({1: 0x01}));
+        await second(b, like: marked({1: 0}));
+        await b.settle();
+        b.radio.before = (f) => f[0] == cmdAddUpdateContact ? const [] : null;
+        await b.app.setFavourite(adaId, on: false);
+        expect(b.app.contacts.contacts.single.isFavourite, isTrue, reason: 'the radio has not taken it');
+        expect((b.app.isFavourite(adaId), b.app.showsFavourites), (false, false));
+        await b.pass(const Duration(seconds: 30));
+      });
+
+      test('after a restart an old mark on a radio that was away does not come back', () async {
+        final b = await bench(radio: marked({1: 0x01, 9: 0x01}));
+        final (link, other) = await second(b, like: marked({1: 0x01, 9: 0x01}));
+        await b.settle();
+        link.drop();
+        await b.app.setFavourite(boId, on: false);
+        await b.settle();
+        expect((on(b.radio), on(other)), ('1', '1,9'));
+        final again = await bench(store: b.store, radio: b.radio);
+        await second(again, like: other);
+        await again.settle();
+        expect((on(b.radio), on(other), again.app.isFavourite(boId)), ('1', '1', false));
+      });
+
+      test('those of a radio that has gone are there while the other one is met', () async {
+        final b = await bench(radio: marked({1: 0x01, 9: 0}));
+        b.link.drop();
+        await b.settle();
+        final (_, other) = await second(b, like: marked({1: 0, 9: 0}));
+        await b.settle();
+        expect((b.app.isFavourite(adaId), on(other)), (true, '1'));
+        await b.app.setFavourite(adaId, on: false);
+        await back(b);
+        await b.settle();
+        expect((b.app.isFavourite(adaId), on(b.radio)), (false, ''));
+      });
+
+      test('what a radio with nobody new brings reaches the other one', () async {
+        final b = await bench(radio: marked({1: 0, 9: 0}));
+        final (_, other) = await second(b, like: marked({1: 0, 9: 0}));
+        await b.settle();
+        // The phone knows who both hold, and has met neither.
+        await b.store.putSetting(AppState.markedFromKey, null);
+        other.contacts = marked({1: 0, 9: 0x01}).contacts;
+        final again = await bench(store: b.store, radio: b.radio);
+        await second(again, like: other);
+        await again.settle();
+        expect((on(b.radio), on(other)), ('9', '9'));
+      });
+
+      test('marks the phone could not keep are kept later', () async {
+        final store = _MarklessStore();
+        final b = await bench(store: store, radio: marked({1: 0x01, 9: 0}));
+        store.fails = true;
+        final (_, other) = await second(b, like: marked({1: 0, 9: 0}));
+        await b.settle();
+        expect(b.errors, isNotEmpty);
+        await b.app.setFavourite(boId, on: true);
+        expect(b.app.isFavourite(boId), isTrue);
+        await b.settle();
+        expect((on(b.radio), on(other)), ('1,9', '1,9'), reason: 'the radios get them all the same');
+        expect(await store.setting(AppState.markedFromKey), isNull);
+        store.fails = false;
+        await b.hear([0x80, ...key(1)]);
+        await b.app.setFavourite(boId, on: true);
+        await b.settle();
+        expect((await store.setting(AppState.markedFromKey))!.split(' '), hasLength(2));
+        expect((await store.setting(AppState.favouritesKey))!.split(' '), hasLength(2));
+      });
+
+      test('marks whose keeping failed while earlier ones were still being kept are kept later', () async {
+        final store = _MarklessStore();
+        final b = await bench(store: store, radio: marked({1: 0, 9: 0}));
+        await second(b, like: marked({1: 0, 9: 0}));
+        await b.settle();
+        store.gate = Completer<void>();
+        final first = b.app.setFavourite(adaId, on: true);
+        store.fails = true;
+        await b.app.setFavourite(boId, on: true);
+        await pumpEventQueue();
+        store.fails = false;
+        store.gate!.complete();
+        store.gate = null;
+        await first;
+        // Nothing changes, but it asks for a pass.
+        await b.app.setFavourite(boId, on: true);
+        await b.settle();
+        expect((await store.setting(AppState.favouritesKey))!.split(' '), hasLength(2));
+      });
+
+      test('a radio that lists somebody twice is not asked for ever', () async {
+        final b = await bench(radio: marked({1: 0x01}));
+        final twice = marked({1: 0x01})..contacts.add(contactFrame(seed: 1, name: 'P1'));
+        final (link, _) = await second(b, like: twice);
+        await b.settle();
+        expect(written(link), lessThan(3));
+      });
+
+      test('a list read after its start failed is set then', () async {
+        final b = await bench(radio: marked({1: 0x01}));
+        final (link, other) = await second(b, like: marked({1: 0, 9: 0x01})..contactsAnswer = [[1, 2]]);
+        await b.settle();
+        expect(on(other), '9');
+        other.contactsAnswer = null;
+        link.fromRadio([0x81, ...key(9)]);
+        await b.settle();
+        b.app.sendDirect(b.app.contacts.contacts.first, 'hej');
+        await b.settle();
+        await b.settle();
+        expect((on(other), b.app.isFavourite(boId)), ('1,9', true));
+      });
+
+      test('a marked repeater makes no favourites to show', () async {
+        final b = await bench(radio: marked({1: 0, 3: 0x01}));
+        await second(b, like: marked({3: 0x01}));
+        await b.settle();
+        expect(b.app.showsFavourites, isFalse);
+      });
+
+      test('one given to a radio gets the mark there', () async {
+        final b = await bench(radio: marked({1: 0x01}));
+        await b.app.store.keepConversation(adaId, title: 'Ada');
+        final (link, other) = await second(b, like: Radio()..contacts = []);
+        await b.settle();
+        expect((on(other), written(link)), ('1', 1), reason: 'at once');
+      });
+
+      test('a full radio is set too', () async {
+        final b = await bench(radio: marked({1: 0x01, 9: 0}));
+        await b.app.store.keepConversation(boId, title: 'Bo');
+        await b.app.store.keepConversation(adaId, title: 'Ada');
+        final (_, other) = await second(b, like: Radio(room: 2)..contacts = [contactFrame(seed: 1, name: 'Ada'), contactFrame(seed: 3, name: 'Hill', type: 2, flags: 1)]);
+        await b.settle();
+        expect(on(other), '1,3');
       });
     });
 
@@ -3424,4 +3658,19 @@ void main() {
     expect(b.count(cmdNextMessage), 3, reason: 'only those at the start: the inbox\'s, one before the groups are copied, one before the tidying');
     expect(b.link.state, LinkState.connected, reason: 'the link is not the app state\'s to close');
   });
+}
+
+/// A store that cannot keep the favourites while [fails].
+class _MarklessStore extends MemoryChatStore {
+  bool fails = false;
+
+  /// When set, a save that began waits for it.
+  Completer<void>? gate;
+
+  @override
+  Future<void> putSetting(String key, String? value) async {
+    if (fails && key.startsWith('people.favourites')) throw StateError('full');
+    if (gate case final gate?) await gate.future;
+    return super.putSetting(key, value);
+  }
 }

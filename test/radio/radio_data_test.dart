@@ -244,6 +244,23 @@ void main() {
 
     List<String> names(List<Contact> list) => list.map((c) => c.name).toList();
 
+    test('a mark is set on the contact as it is when its turn comes, and not on one that is gone', () async {
+      final (link, book, _) = await bookWith([ada, cesar]);
+      final [first, last] = book.contacts;
+      final newer = contactFrame(seed: 1, name: 'Ada', flags: 0x02, pathLength: 1, path: [0x4C]);
+      link.onSend = (f) => f[0] == cmdContactByKey ? [newer] : [[0]];
+      link.fromRadio([0x81, ...key(1)]);
+      link.fromRadio([0x8F, ...key(3)]);
+      await pumpEventQueue();
+      await book.markFavourite(first, on: true);
+      await book.markFavourite(last, on: true);
+      await book.markFavourite(first, on: true);
+      final sent = link.sent.where((f) => f[0] == 9);
+      expect(sent, hasLength(1));
+      expect((sent.single[34], sent.single[35]), (0x03, 1));
+      expect(names(book.contacts), ['Ada']);
+    });
+
     group('given a contact of another radio', () {
       Contact of(List<int> frame) => Contact.parse(Uint8List.fromList(frame));
       Iterable<Uint8List> given(ScriptedLink link) => link.sent.where((f) => f[0] == 9);

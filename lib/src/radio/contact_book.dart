@@ -46,6 +46,9 @@ class ContactBook {
   /// The [RadioSession.startCount] that the list was last read in: another phone can change it between two.
   int? _readIn;
 
+  /// Whether the list was read since the radio's last start.
+  bool get isCurrent => _readIn != null && _readIn == session.startCount;
+
   /// Every contact, in the radio's order, new ones last. Cannot be changed.
   List<Contact> get contacts => _contacts;
 
@@ -111,13 +114,13 @@ class ContactBook {
   }
 
   /// Sees to it that the radio holds [contact]. One it has stays as it is, with its way and its marks. Else
-  /// the radio is given the contact's words, with no way and no marks: those are another radio's. The
-  /// list is read first when it was not since the radio's last start.
+  /// the radio is given the contact's words, with no way and no marks: those are another radio's. Only
+  /// [favourite] is the owner's, and goes with it. The list is read first when it was not since the radio's last start.
   ///
   /// Throws [RadioNoRoom] when the radio is full, and gives it nothing then: some radios make room by
   /// dropping somebody else. Throws another [RadioException] when the radio fails.
-  Future<void> give(Contact contact) => _inTurn(() async {
-    if (_readIn != session.startCount) await _refresh();
+  Future<void> give(Contact contact, {bool favourite = false}) => _inTurn(() async {
+    if (!isCurrent) await _refresh();
     bool held() => _contacts.any((c) => c.hasKey(contact.publicKey));
     if (held()) return;
     if (_mayHoldMore) {
@@ -125,7 +128,7 @@ class ContactBook {
       if (held()) return;
     }
     if (_noRoomFor(_contacts.length)) throw const RadioNoRoom();
-    final command = _frame(contact, flags: 0, path: Uint8List(0), pathLength: Contact.pathUnknown);
+    final command = _frame(contact, flags: favourite ? 0x01 : 0, path: Uint8List(0), pathLength: Contact.pathUnknown);
     await session.request(command, expect: const {respCodeOk});
     _full = _noRoomFor(_contacts.length + 1);
     _put(Contact.parse(command));
@@ -159,7 +162,15 @@ class ContactBook {
   /// bit changed (command 9, CMD_ADD_UPDATE_CONTACT, its last-modified time too). A favourite is one
   /// the radio never overwrites when its list is full (BaseChatMesh.cpp). Throws a
   /// [RadioException] and leaves the list as it was when the radio refuses or does not answer.
-  Future<void> setFavourite(Contact contact, {required bool on}) => _inTurn(() async {
+  Future<void> setFavourite(Contact contact, {required bool on}) => _inTurn(() => _setFavourite(contact, on));
+
+  /// The same for the contact as the list has it when its turn comes. One that is gone by then stays gone.
+  Future<void> markFavourite(Contact contact, {required bool on}) => _inTurn(() async {
+    final now = _contacts.where((c) => c.hasKey(contact.publicKey)).firstOrNull;
+    if (now != null && now.isFavourite != on) await _setFavourite(now, on);
+  });
+
+  Future<void> _setFavourite(Contact contact, bool on) async {
     final command = _frame(
       contact,
       flags: on ? contact.flags | 0x01 : contact.flags & ~0x01,
@@ -168,7 +179,7 @@ class ContactBook {
     );
     await session.request(command, expect: const {respCodeOk});
     _put(Contact.parse(command));
-  });
+  }
 
   /// What the radio answers in the moment the book is disposed of is told to nobody.
   void _tell() {

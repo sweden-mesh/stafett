@@ -169,6 +169,8 @@ class Arrival {
 /// - a person is a favourite ([isFavourite]) when the radio's contact has the favourite bit, or when
 ///   the phone keeps them as one. [setFavourite] writes the bit on the radio when the person is among
 ///   its contacts, and keeps the favourite on the phone only when they are not or the radio fails.
+///   With several radios the phone's own marks are the ones that count: those of each radio are taken in
+///   the first time it is met, and after that every radio is set to the phone's.
 ///   People shows the favourites or everyone ([showsFavourites]) (NEWCOMER-APP-49);
 /// - the Repeaters tab is off until it is switched on ([showsRepeaters]). Before any choice, the first
 ///   time the contacts list a repeater or a room, the phone looks for a password it remembers for one:
@@ -230,6 +232,7 @@ class AppState {
     app._autoChannels = await store.setting(autoChannelsKey) != 'off';
     final favourites = await store.setting(favouritesKey);
     app._favourites = {for (final id in (favourites ?? '').split(' ')) if (id.isNotEmpty) ConversationId.parse(id)};
+    app._markedFrom = {...((await store.setting(markedFromKey)) ?? '').split(' ').where((key) => key.isNotEmpty)};
     app._peopleView = await store.setting(peopleViewKey);
     app._repeatersTab = await store.setting(repeatersTabKey);
     final groups = await store.setting(radioGroupsKey);
@@ -412,7 +415,10 @@ class AppState {
   /// What gives [radio] a contact only another one holds, just before it is needed. With one radio nothing
   /// is given: it holds everyone the app knows.
   Future<void> Function(Contact) _holds(RadioParts radio) =>
-      (contact) async => _radios.length == 1 ? null : await radio.contacts.give(contact);
+      (contact) async => _radios.length == 1 ? null : await _give(radio, contact);
+
+  Future<void> _give(RadioParts radio, Contact contact) =>
+      radio.contacts.give(contact, favourite: _favourites.contains(ConversationId.contact(contact)));
 
   /// Everyone the owner has a chat with is given to every radio that lacks them, the latest chat first: a
   /// radio reads only messages from those it holds. The others, and repeaters, are given when they are
@@ -433,6 +439,8 @@ class AppState {
     await radio.lists;
     radio.shareAsked = false;
     if (_disposed) return;
+    // Before the giving, which ends at a full radio.
+    if (radio.contacts.isCurrent) await _markFavourites(radio);
     final chats = await store.conversations();
     final everyone = {for (final contact in known) ConversationId.contact(contact): contact};
     final has = {for (final contact in radio.contacts.contacts) ConversationId.contact(contact)};
@@ -440,7 +448,7 @@ class AppState {
       final contact = everyone[chat.id];
       if (contact == null || has.contains(chat.id) || _isRadio(radio, chat.id)) continue;
       if (_disposed) return;
-      await radio.contacts.give(contact);
+      await _give(radio, contact);
     }
   }
 
@@ -743,23 +751,91 @@ class AppState {
     _tell();
   }
 
-  /// The setting that keeps the favourites the radio does not hold: their ids, a space between two.
+  /// The setting that keeps the favourites the radio does not hold, and with several radios all of them:
+  /// their ids, a space between two.
   static const String favouritesKey = 'people.favourites';
   Set<ConversationId> _favourites = {};
 
+  /// The setting that keeps the public keys of the radios whose favourites were taken into the phone's own.
+  /// Empty with one radio. When it is not, the phone's marks are the ones that count.
+  static const String markedFromKey = 'people.favourites.radios';
+  Set<String> _markedFrom = {};
+
+  /// The marks changed since they were last kept, and could not be kept yet.
+  bool _marksUnkept = false;
+  int _marksKeeping = 0;
+
   /// Whether the person of [id] is a favourite: their contact on the radio has the favourite bit, or
   /// the phone keeps them as one.
-  bool isFavourite(ConversationId id) => _favourites.contains(id) || (_contactOf(id, known)?.isFavourite ?? false);
+  bool isFavourite(ConversationId id) =>
+      _favourites.contains(id) || (_markedFrom.isEmpty && (_contactOf(id, known)?.isFavourite ?? false));
 
   /// Makes the person of [id] a favourite, or no longer one. On the radio when they are among its
-  /// contacts and it says OK; else on this phone, kept across restarts. Clearing clears both.
+  /// contacts and it says OK; else on this phone, kept across restarts. Clearing clears both. With several
+  /// radios it is done on the phone, and each radio is then set to it, one that is away at its next start.
   Future<void> setFavourite(ConversationId id, {required bool on}) async {
-    final contact = _contactOf(id, contacts.contacts);
-    final onRadio = contact != null && await _quietly(() => contacts.setFavourite(contact, on: on));
-    final keep = on && !onRadio;
-    if (keep == _favourites.contains(id)) return;
-    _favourites = keep ? {..._favourites, id} : ({..._favourites}..remove(id));
-    await store.putSetting(favouritesKey, _favourites.isEmpty ? null : [for (final id in _favourites) id.value].join(' '));
+    var onRadio = false;
+    if (_markedFrom.isEmpty) {
+      final contact = _contactOf(id, contacts.contacts);
+      onRadio = contact != null && await _quietly(() => contacts.setFavourite(contact, on: on));
+    }
+    // Asked again: the radios' marks can have been taken in while the radio answered.
+    final keep = on && (!onRadio || _markedFrom.isNotEmpty);
+    if (keep != _favourites.contains(id)) {
+      _favourites = keep ? {..._favourites, id} : ({..._favourites}..remove(id));
+      if (_markedFrom.isEmpty) return _saveFavourites();
+      await _keepMarks();
+    }
+    _share();
+  }
+
+  Future<void> _saveFavourites() =>
+      store.putSetting(favouritesKey, _favourites.isEmpty ? null : [for (final id in _favourites) id.value].join(' '));
+
+  /// First the favourites, then whose they are: cut off between the two, the marks are only taken in once more.
+  /// Marks that cannot be kept count until the app is closed, and are tried again with the next pass.
+  Future<void> _keepMarks() async {
+    final keeping = ++_marksKeeping;
+    _marksUnkept = true;
+    try {
+      await _saveFavourites();
+      await store.putSetting(markedFromKey, _markedFrom.join(' '));
+      // Not when others were to be kept meanwhile: they say so themselves.
+      if (keeping == _marksKeeping) _marksUnkept = false;
+    } catch (error) {
+      if (!_errors.isClosed) _errors.add(error);
+    }
+  }
+
+  /// Sets the marks on [radio], whose list was read since its start, to the phone's. Before that, the marks of
+  /// every radio whose list the app has and that was not met before are added to the phone's, so that none is
+  /// lost. Those of a radio that has been away since the app started come when it does. Only people: the app
+  /// marks nobody else.
+  Future<void> _markFavourites(RadioParts radio) async {
+    bool isPerson(Contact contact) => contact.type == ContactType.chat;
+    var met = false;
+    for (final one in _radios) {
+      final key = RadioParts.keyText(one.contacts.readFrom);
+      if (key == null || _markedFrom.contains(key)) continue;
+      met = true;
+      _markedFrom = {..._markedFrom, key};
+      _favourites = {
+        ..._favourites,
+        for (final contact in one.contacts.contacts)
+          if (isPerson(contact) && contact.isFavourite) ConversationId.contact(contact),
+      };
+    }
+    if (met || _marksUnkept) await _keepMarks();
+    if (met) {
+      _contactsChanged.add(null);
+      // The others get what this one brought.
+      _share();
+    }
+    for (final contact in radio.contacts.contacts) {
+      if (_disposed) return;
+      final on = _favourites.contains(ConversationId.contact(contact));
+      if (isPerson(contact) && contact.isFavourite != on) await radio.contacts.markFavourite(contact, on: on);
+    }
   }
 
   /// The setting that keeps the owner's last choice on People: 'favourites' or 'all'.
@@ -803,7 +879,7 @@ class AppState {
     await setShowsRepeaters(false);
   }
 
-  bool get _hasFavourite => _favourites.isNotEmpty || known.any((contact) => contact.type == ContactType.chat && contact.isFavourite);
+  bool get _hasFavourite => _favourites.isNotEmpty || _markedFrom.isEmpty && known.any((contact) => contact.type == ContactType.chat && contact.isFavourite);
 
   static Contact? _contactOf(ConversationId id, List<Contact> among) {
     for (final contact in among) {
