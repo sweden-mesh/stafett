@@ -18,9 +18,13 @@ const tooSoon = 'Error, sent less than a minute ago, wait 42 s';
 class SometimesFull extends MemoryChatStore {
   bool failing = false;
 
+  /// Each note of the alarm that was written: the app can be ended after any of them.
+  final List<String> notes = [];
+
   @override
   Future<void> putSetting(String key, String? value) async {
     if (failing) throw StateError('full');
+    if (key == Alarm.noteKey) notes.add(value ?? '');
     await super.putSetting(key, value);
   }
 }
@@ -1085,6 +1089,24 @@ void main() {
       final cleared = tester.binding.clock.now().millisecondsSinceEpoch;
       await outcome(tester, alarm.allClear);
       expect(await store.setting(Alarm.noteKey), 'cleared=$cleared');
+      await finish(tester);
+    });
+
+    testWidgets('no note ever says that an alarm that went is still to be tried', (tester) async {
+      await open(tester);
+      await send(tester);
+      expect(store.notes, hasLength(greaterThan(1)));
+      expect(store.notes.last, 'out');
+      expect(store.notes.where((note) => note.contains('try=') && note.contains('out')), isEmpty);
+      await finish(tester);
+    });
+
+    testWidgets('a late yes to a stopped alarm is no answer for the new one', (tester) async {
+      await stopped(tester);
+      unawaited(alarm.send());
+      (radio!.session.link as ScriptedLink).fromRadio([29, ...'> sent: !SOS no GPS bat78%'.codeUnits]);
+      await settle(tester);
+      expect(await store.setting(Alarm.noteKey), matches(RegExp(r'^try=\d+ maybe$')));
       await finish(tester);
     });
 

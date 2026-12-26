@@ -45,3 +45,28 @@ alarm go out while the first one was still out. That test was added, and catches
 `alarm_sender.dart` 207 of 208 (the last is a one-line getter the pages use), and every changed line of the other two.
 Branches: not measured, Flutter's coverage counts lines only.
 
+## [QA Architect] Third and fourth review
+
+Two more readings by people who had not written the code, each trying to break the promise: after a restart at any moment
+a stopped, cleared or confirmed alarm is not sent again, one that is out is not forgotten, and one that did not go is not
+said to have gone.
+
+| Issue | Severity | Fix | Status |
+| --- | --- | --- | --- |
+| Three notes were written one after the other, and the app could end between them: a stopped alarm could go once more | Low | One note, written in one go | Fixed, 0c81afe4 |
+| An all-clear answered after a new alarm was asked for was not kept | Medium | Kept at once | Fixed, 0c81afe4 |
+| No answer for the place that follows an alarm made the alarm itself unsure | Medium | An alarm that went stays so | Fixed, 0c81afe4 |
+| A clock set back made a new alarm look like the one before it | Low | No times are compared any more | Fixed, 0c81afe4 |
+| A region just given to the radio was taken for the old one when the next step failed | Low | It counts as unknown until the radio is asked | Fixed, 0c81afe4 |
+| A new alarm stopped or cleared while the radio was away was said to have gone, because an earlier one had | Medium | Whether the newest alarm went is one fact | Fixed, 4a4f8728 |
+| A note the store refused was never written again, so a stopped alarm could go after a restart | Low | Tried again every five seconds while it is the newest | Fixed, 4a4f8728 |
+
+The last reading, of 4a4f8728, found nothing.
+
+## [QA Architect] Verdict
+
+Approved. 88 of 88 deliberate faults caught: 86 in the full run, the last two after a test each (no note says that an
+alarm that went is still to be tried, and a late yes to a stopped alarm is no answer for the new one). Whole suite 2,532 of
+2,532 at 4a4f8728, and the changed test file 89 of 89 after that. Not tried on a phone: the bench waits for the test phone.
+
+Commits: a16b615b, f08b1fc8, ef21a9a3, 36bf1880, 0c81afe4, 4a4f8728, and the one with this report.
