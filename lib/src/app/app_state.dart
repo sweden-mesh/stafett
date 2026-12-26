@@ -48,6 +48,7 @@ class AppStatus {
     this.repeatersHeard = 0,
     this.heldByYou = false,
     this.groupsWithoutRoom = const [],
+    this.radiosHere = 1,
   });
 
   final LinkState link;
@@ -72,6 +73,9 @@ class AppStatus {
   /// See [AppState.groupsWithoutRoom].
   final List<String> groupsWithoutRoom;
 
+  /// How many of the owner's radios are connected and started, when any is: 1 with one radio.
+  final int radiosHere;
+
   /// The link is up and the radio answered the start.
   bool get isStarted => radioName != null;
 
@@ -84,10 +88,11 @@ class AppStatus {
       other.scope == scope &&
       other.repeatersHeard == repeatersHeard &&
       other.heldByYou == heldByYou &&
+      other.radiosHere == radiosHere &&
       other.groupsWithoutRoom.join('\n') == groupsWithoutRoom.join('\n');
 
   @override
-  int get hashCode => Object.hash(link, fault, radioName, scope, repeatersHeard, heldByYou, Object.hashAll(groupsWithoutRoom));
+  int get hashCode => Object.hash(link, fault, radioName, scope, repeatersHeard, heldByYou, radiosHere, Object.hashAll(groupsWithoutRoom));
 
   @override
   String toString() => 'AppStatus(${link.name}, ${radioName ?? 'not started'}, $scope)';
@@ -466,16 +471,22 @@ class AppState {
   /// before the radio is back.
   final Map<String, List<ChannelMessage>> _waiting = {};
 
-  AppStatus get status =>
-      AppStatus(
-        link: _main.link.state,
-        fault: _main.link.fault,
-        radioName: session.selfInfo?.name,
-        scope: scope.choice,
-        repeatersHeard: _repeaters.count,
-        heldByYou: _held,
-        groupsWithoutRoom: _withoutRoom,
-      );
+  /// Of the radio in use. When none is connected: of the one that was in use last, unless that one was
+  /// closed on purpose and another is on its way or out of reach.
+  AppStatus get status {
+    bool closed(RadioParts radio) => radio.link.state == LinkState.off && radio.link.fault == null;
+    final radio = closed(_main) ? _radios.firstWhere((radio) => !closed(radio), orElse: () => _main) : _main;
+    return AppStatus(
+      link: radio.link.state,
+      fault: radio.link.fault,
+      radioName: radio.session.selfInfo?.name,
+      scope: scope.choice,
+      repeatersHeard: _repeaters.count,
+      heldByYou: _held,
+      groupsWithoutRoom: _withoutRoom,
+      radiosHere: _since.length > 1 ? _since.length : 1,
+    );
+  }
 
   /// Every change of [status].
   Stream<AppStatus> get statuses => _statuses.stream;
@@ -514,6 +525,9 @@ class AppState {
   /// The setting that keeps [heldByYou] across a restart.
   static const String heldKey = 'link.held';
   bool _held = false;
+
+  /// The radios "Disconnect" let go of.
+  final Set<RadioParts> _closed = {};
 
   /// The person disconnected the radio, and nothing is to connect it again until they do.
   bool get heldByYou => _held;
@@ -701,7 +715,7 @@ class AppState {
     return null;
   }
 
-  /// "Disconnect": closes the link on purpose, which ends a Bluetooth link's own tries, and
+  /// "Disconnect": closes the link of every radio on purpose, which ends a Bluetooth link's own tries, and
   /// remembers it, so that the next start of the app does not open it either. The tries from
   /// outside (`StartConnect`) end by [heldByYou]. The radio stays remembered, and it is let go also
   /// when the phone cannot save that it was.
@@ -710,7 +724,11 @@ class AppState {
     try {
       await store.putSetting(heldKey, 'on');
     } finally {
-      await link.close();
+      // The one in use last: no other is to take over on the way.
+      for (final radio in [..._radios.where((radio) => !identical(radio, _main)), _main]) {
+        if (radio.link.state != LinkState.off || radio.link.fault != null) _closed.add(radio);
+        await radio.link.close();
+      }
       _tell();
     }
   }
@@ -721,6 +739,8 @@ class AppState {
   /// A connect is asked for by the person ("Connect", the first run) or by the tries that run only
   /// while nothing is held: it ends [heldByYou], also when the phone cannot save that. Then only the
   /// app's next start waits for "Connect" again.
+  /// The other radios "Disconnect" let go of are opened again too. Nobody waits for them, and one that is
+  /// not there says nothing here.
   Future<bool> connect() async {
     if (_held) {
       _held = false;
@@ -731,6 +751,10 @@ class AppState {
       }
       _tell();
     }
+    for (final radio in _closed.where((radio) => !identical(radio, _first))) {
+      unawaited(radio.link.open().catchError((Object _) {}, test: (error) => error is LinkException));
+    }
+    _closed.clear();
     await link.open();
     return _startSession(_first);
   }
@@ -826,6 +850,8 @@ class AppState {
     radio.outbox.radioResends = false;
     radio.lists = _readLists(radio);
     if (!_choose() && identical(radio, _main)) _takeOver();
+    // One more is here, whichever sends.
+    _tell();
   }
 
   /// The radio in use started, or became the one in use: what it adds to a stock radio is asked for, and

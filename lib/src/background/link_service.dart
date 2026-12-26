@@ -8,14 +8,18 @@ import '../ui/status_line.dart';
 import '../ui/strings.dart';
 import 'notifier.dart';
 
-/// What the service's notification says: one short line while all is well, where the status line
+/// What the service's notification says: one short line while all is well (with several radios, how many
+/// and which one sends), where the status line
 /// counts the relays nearby, and under it how to hand the radio to another app (a connected radio
 /// does not show itself to other apps), short enough for the folded notification; else the link's
 /// state in the status line's words, and for a fault what to do about it. A fault is never
 /// connected, so the hint never hides its advice.
 NoticeWords serviceWords(AppStatus status) {
   if (status.link == LinkState.connected && status.isStarted) {
-    return NoticeWords(strings.serviceConnected, strings.serviceOtherApp, strings.disconnectRadio);
+    final line = status.radiosHere > 1 && status.radioName!.isNotEmpty
+        ? strings.serviceSeveral(status.radiosHere, status.radioName!)
+        : strings.serviceConnected;
+    return NoticeWords(line, strings.serviceOtherApp, strings.disconnectRadio);
   }
   final line = statusWords(status).words;
   return switch (status.link == LinkState.off ? status.fault : null) {

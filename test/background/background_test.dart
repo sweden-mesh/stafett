@@ -11,6 +11,7 @@ import 'package:stafett/src/background/notifier.dart';
 import 'package:stafett/src/background/radio_gone.dart';
 import 'package:stafett/src/link/ble_link.dart';
 import 'package:stafett/src/link/link.dart';
+import 'package:stafett/src/link/scripted_link.dart';
 import 'package:stafett/src/scope/scope_engine.dart';
 import 'package:stafett/src/store/chat_store.dart';
 import 'package:stafett/src/store/memory_chat_store.dart';
@@ -22,7 +23,8 @@ import '../radio/support.dart';
 import '../scope/scope_controller_test.dart' show announcement;
 import 'support.dart';
 
-AppStatus status(LinkState link, {LinkFault? fault, String? name, int repeaters = 0}) => AppStatus(
+AppStatus status(LinkState link, {LinkFault? fault, String? name, int repeaters = 0, int radios = 1}) => AppStatus(
+  radiosHere: radios,
   link: link,
   fault: fault,
   radioName: name,
@@ -572,6 +574,90 @@ void main() {
       expect(back.background.radioGone.said, isTrue);
     });
 
+    /// A second radio, connected and started.
+    Future<ScriptedLink> another(Back back) async {
+      final link = ScriptedLink(), radio = Radio();
+      final self = selfInfoFrame(name: 'Fickan');
+      self[4] = 0xB0;
+      link.onSend = (f) => f[0] == cmdAppStart ? [self] : radio.answer(f);
+      await back.app.addRadio(link);
+      await link.open();
+      await back.settle();
+      return link;
+    }
+
+    test('nothing while another radio is there; from when the last one goes, 2 minutes and once', () async {
+      final back = await Back.open();
+      final link = await another(back);
+      await back.drop();
+      await back.pass(const Duration(minutes: 10));
+      expect(back.notifier.radioGone, isNull);
+      link.drop(LinkFault.bluetoothOff);
+      await back.settle();
+      await back.pass(RadioGone.grace - const Duration(milliseconds: 1));
+      expect(back.notifier.radioGone, isNull);
+      await back.pass(const Duration(milliseconds: 1));
+      expect(back.notifier.radioGone, radioGoneWords(LinkFault.bluetoothOff));
+      await link.open();
+      await back.settle();
+      expect(back.notifier.radioGone, isNull, reason: 'any of them ends it');
+      expect(back.notifier.said('radio gone:'), hasLength(1));
+    });
+
+    test('is said when the one in use was closed on purpose and the other is out of reach', () async {
+      final back = await Back.open();
+      final link = await another(back);
+      await back.drop();
+      await link.close();
+      await back.settle();
+      expect(back.app.status.fault, LinkFault.radioGone);
+      await back.pass(RadioGone.grace);
+      expect(back.notifier.radioGone, radioGoneWords(LinkFault.radioGone));
+    });
+
+    test('the service line counts the radios as they come and go', () async {
+      final back = await Back.open();
+      expect(back.app.status.radiosHere, 1);
+      final link = await another(back);
+      final both = back.app.status;
+      expect(both.radiosHere, 2);
+      expect(back.b.statuses.last, both, reason: 'and it is told');
+      link.drop();
+      await back.settle();
+      expect(back.b.statuses.last.radiosHere, 1);
+    });
+
+    test('"Disconnect" lets go of all with no change of radio on the way, and "Connect" takes all back', () async {
+      final back = await Back.open();
+      final link = await another(back);
+      final first = back.app.session;
+      final asked = link.sent.length;
+      await back.app.disconnect();
+      await back.settle();
+      expect((back.b.link.state, link.state), (LinkState.off, LinkState.off));
+      expect(back.app.session, first);
+      expect(link.sent, hasLength(asked));
+      expect(back.notifier.radioGone, isNull);
+      await back.app.connect();
+      await back.settle();
+      expect((back.b.link.state, link.state), (LinkState.connected, LinkState.connected));
+      expect(back.app.status.radiosHere, 2);
+    });
+
+    test('"Connect" does not fail for another radio that is not there, and leaves a radio nobody let go of alone', () async {
+      final back = await Back.open();
+      final link = await another(back);
+      await back.app.disconnect();
+      link.refuseOpen = LinkFault.outOfRange;
+      expect(await back.app.connect(), isTrue);
+      await back.settle();
+      link.refuseOpen = null;
+      await link.close();
+      await back.app.connect();
+      await back.settle();
+      expect(link.state, LinkState.off);
+    });
+
     test('it is said once, however long the link stays down and whatever it tries', () async {
       final back = await Back.open();
       await back.drop();
@@ -687,6 +773,12 @@ void main() {
       expect(serviceWords(status(LinkState.connecting)), const NoticeWords('Connecting…'));
       expect(serviceWords(status(LinkState.connecting, name: 'Räven')), const NoticeWords('Connecting to Räven…'));
       expect(serviceWords(status(LinkState.off)), const NoticeWords('Not connected.'));
+    });
+
+    test('with several radios: how many, and which one sends', () {
+      expect(serviceWords(status(LinkState.connected, name: 'Räven', radios: 2)).title, 'Connected to 2 radios. Räven sends.');
+      expect(serviceWords(status(LinkState.connected, name: '', radios: 2)).title, 'Connected to your radio.');
+      expect(serviceWords(status(LinkState.connecting, name: 'Räven', radios: 2)).title, 'Connecting to Räven…');
     });
 
     test('a fault: the status line\'s sentence, then what to do', () {

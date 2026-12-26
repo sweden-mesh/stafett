@@ -1053,6 +1053,7 @@ void main() {
       expect(a, const AppStatus(link: LinkState.connected, fault: null, radioName: 'R', scope: ScopeChoice('se', ScopeSource.country)));
       expect(a.hashCode, const AppStatus(link: LinkState.connected, fault: null, radioName: 'R', scope: ScopeChoice('se', ScopeSource.country)).hashCode);
       expect(a, isNot(const AppStatus(link: LinkState.off, fault: null, radioName: 'R', scope: ScopeChoice('se', ScopeSource.country))));
+      expect(a, isNot(const AppStatus(link: LinkState.connected, fault: null, radioName: 'R', radiosHere: 2, scope: ScopeChoice('se', ScopeSource.country))));
       expect(a, isNot(const AppStatus(link: LinkState.connected, fault: LinkFault.other, radioName: 'R', scope: ScopeChoice('se', ScopeSource.country))));
       expect(a, isNot(const AppStatus(link: LinkState.connected, fault: null, radioName: 'S', scope: ScopeChoice('se', ScopeSource.country))));
       expect(a, isNot(const AppStatus(link: LinkState.connected, fault: null, radioName: 'R', scope: ScopeChoice('se', ScopeSource.learned))));

@@ -39,6 +39,8 @@ NoticeWords radioGoneWords(LinkFault? fault) => switch (fault) {
 /// Says once that the radio is gone, when a link that worked has been down for [grace].
 ///
 /// The rules:
+/// - with several radios the link is that of the one in use: as long as one is connected there is one, and
+///   nothing is said until the last is gone;
 /// - the wait starts when a link that was [LinkHealth.working] is [LinkHealth.down], and runs on
 ///   through the tries to reconnect, which are all "down";
 /// - when it runs out and the link is still down, ONE notification is shown, with the words of the
