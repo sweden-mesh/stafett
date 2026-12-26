@@ -31,7 +31,7 @@ class ContactTidier {
   Future<int> pass() => _running ??= _pass().whenComplete(() => _running = null);
 
   Future<int> _pass() async {
-    final kept = [for (final conversation in await store.conversations()) conversation.id];
+    var kept = await _conversations();
     bool chattedWith(Contact contact) =>
         kept.any((id) => id == ConversationId.contact(contact) || id.isPrefixOf(contact.publicKey));
     final going = contactsToRemove(
@@ -42,7 +42,8 @@ class ContactTidier {
     );
     var removed = 0;
     for (final contact in going) {
-      if (await store.conversation(ConversationId.contact(contact)) != null) continue;
+      kept = await _conversations();
+      if (chattedWith(contact)) continue;
       try {
         await contacts.remove(contact);
       } on RadioException {
@@ -52,4 +53,7 @@ class ContactTidier {
     }
     return removed;
   }
+
+  Future<List<ConversationId>> _conversations() async =>
+      [for (final conversation in await store.conversations()) conversation.id];
 }

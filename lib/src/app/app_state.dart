@@ -1,6 +1,8 @@
 import 'alarm_sender.dart';
 import 'dart:async';
-import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show listEquals;
+
 
 import '../../connector/meshcore_protocol.dart';
 import '../background/app_lifecycle.dart';
@@ -25,7 +27,7 @@ import '../store/kept_region.dart';
 import '../store/kept_scope_debts.dart';
 import '../store/kept_votes.dart';
 import 'contact_tidier.dart';
-import 'heard_ways.dart';
+import 'heard_ways.dart' show HeardWay;
 import 'radio_parts.dart';
 import 'name_history.dart';
 import 'repeater_control.dart';
@@ -170,6 +172,7 @@ class Arrival {
 class AppState {
   AppState._(
     this._main,
+    this._build,
     this.store,
     DateTime Function() now,
     this._newTimer,
@@ -177,8 +180,7 @@ class AppState {
     this.secrets,
   ) : tidier = ContactTidier(_main.contacts, store),
       attention = Attention(lifecycle),
-      _repeaters = RepeatersHeard(now: now),
-      _ways = HeardWays(now: now);
+      _repeaters = RepeatersHeard(now: now);
 
   /// Builds everything on [link], which may be off: [connect] opens it. [now] is the phone's clock
   /// and [newTimer] makes every timer, so a test waits for nothing. [countryCode] is the phone's
@@ -193,11 +195,14 @@ class AppState {
     AppLifecycle lifecycle = const AlwaysInFront(),
     Secrets? secrets,
   }) async {
-    final main = RadioParts(link, now: now, newTimer: newTimer, timeout: timeout, countryCode: countryCode);
-    final RadioParts(:session, :contacts, :channels, :outbox, :scope) = main;
-    scope.inFront = lifecycle.inFront;
+    RadioParts build(Link link, String name) =>
+        RadioParts(link, name: name, now: now, newTimer: newTimer, timeout: timeout, countryCode: countryCode)
+          ..scope.inFront = lifecycle.inFront;
+    final main = build(link, '');
+    final RadioParts(:session, :contacts, :channels, :scope) = main;
     final app = AppState._(
       main,
+      build,
       store,
       now,
       newTimer,
@@ -218,25 +223,21 @@ class AppState {
     app._last = app.status;
     app._subscriptions = [
       session.starts.listen((_) => app._onStart()),
-      app.inbox.messages.listen((message) => app._inTurn(() => app._place(message, _keyText(message.radio)))),
-      // The radio is read when the news comes: its turn at the store can be after the link is gone.
-      outbox.updates.listen((message) {
-        final radio = app._radioKey;
-        app._inTurn(() => app._follow(message, radio));
-      }),
-      contacts.changed.listen((_) => app._inTurn(app._mergeKnown)),
+      ...app._storeFrom(main),
       contacts.changed.listen((_) => app._inTurn(app._retitle)),
       contacts.changed.listen((_) => app._inTurn(() => app.names.follow(app.contacts.contacts))),
       contacts.changed.listen((_) => app._inTurn(app._firstRepeatersTab)),
-      channels.changed.listen((_) => app._inTurn(app._placeWaiting)),
       channels.changed.listen((_) => app._inTurn(app._retitle)),
       channels.changed.listen((_) => app._inTurn(app._keepChannels)),
       channels.changed.listen((_) => app._inTurn(app._followGroups)),
       scope.choices.listen((_) => app._tell()),
-      lifecycle.changes.listen((inFront) => scope.inFront = inFront),
+      lifecycle.changes.listen((inFront) {
+        for (final radio in app._radios) {
+          radio.scope.inFront = inFront;
+        }
+      }),
       session.pushes.listen((frame) {
         if (frame[0] == pushCodeContactsFull) app._tidy();
-        app._ways.take(frame);
         if (app._repeaters.take(frame)) app._heardRepeater();
       }),
     ];
@@ -249,7 +250,7 @@ class AppState {
     scope.regionsOfGroups((channel) => app.groupRegions.of(ConversationId.channel(channel)).inUse(channel.name));
     app._subscriptions.add(link.states.listen(app._onLink));
     app._tell();
-    if (link.state == LinkState.connected) await app._startSession();
+    if (link.state == LinkState.connected) await app._startSession(main);
     return app;
   }
 
@@ -257,6 +258,41 @@ class AppState {
 
   /// The radio that sends, and the one the screens speak of.
   final RadioParts _main;
+
+  /// Every radio the app holds, [_main] too.
+  late final List<RadioParts> _radios = [_main];
+  final RadioParts Function(Link link, String name) _build;
+
+  /// Holds one more radio, on [link]: what it hands over comes into the same store, each message once,
+  /// whether the main radio is there or not. No message goes out through it and its groups are only read.
+  /// A person it hears and did not keep is given to it, as to any radio; its region is set by itself,
+  /// not yet by the owner's choice. The link is opened and closed by whoever gave it, before [dispose].
+  RadioParts addRadio(Link link) {
+    final radio = _build(link, 'radio-${_radios.length + 1}');
+    _radios.add(radio);
+    _subscriptions.addAll([
+      radio.session.starts.listen((_) => radio.lists = _readLists(radio)),
+      ..._storeFrom(radio),
+      link.states.listen((state) {
+        if (state == LinkState.connected) _startSession(radio);
+      }),
+    ]);
+    if (link.state == LinkState.connected) _startSession(radio);
+    return radio;
+  }
+
+  /// Everything that brings what [radio] hears and sends into the store.
+  List<StreamSubscription<Object?>> _storeFrom(RadioParts radio) => [
+    radio.inbox.messages.listen((message) => _inTurn(() => _place(radio, message, RadioParts.keyText(message.radio)), radio)),
+    // The key is read when the news comes: its turn at the store can be after the link is gone.
+    radio.outbox.updates.listen((message) {
+      final key = radio.key;
+      _inTurn(() => _follow(radio, message, key), radio);
+    }),
+    radio.contacts.changed.listen((_) => _inTurn(() => _mergeKnown(), radio)),
+    radio.channels.changed.listen((_) => _inTurn(() => _placeWaiting(radio), radio)),
+    radio.session.pushes.listen(radio.ways.take),
+  ];
   Link get link => _main.link;
   RadioSession get session => _main.session;
   ContactBook get contacts => _main.contacts;
@@ -290,9 +326,6 @@ class AppState {
   /// Login, status and commands to a repeater over the mesh (NEWCOMER-APP-27).
   late final RepeaterControl remote = RepeaterControl(session, inbox, newTimer: _newTimer);
   final RepeatersHeard _repeaters;
-
-  /// The paths of the text packets heard lately, for the messages they carried.
-  final HeardWays _ways;
   final Timer Function(Duration, void Function()) _newTimer;
   Timer? _repeaterLeaves;
   Timer? _batteryCheck;
@@ -315,14 +348,6 @@ class AppState {
   late final NameHistory names;
   late AppStatus _last;
 
-  /// The conversation and its title, by the outbox's id, of every message sent from here.
-  final Map<int, (ConversationId, String)> _sent = {};
-  final Set<int> _stored = {};
-  Future<void> _work = Future<void>.value();
-
-  /// The reading of the contacts and the groups at the last start. True when the contacts were read.
-  Future<bool> _lists = Future<bool>.value(false);
-  Future<bool>? _starting;
   int _unplaced = 0;
 
   /// Group messages, by the key of the radio they came through, that wait until its slots are read
@@ -359,11 +384,12 @@ class AppState {
 
   /// Ends when everything that has come in so far is in the store.
   Future<void> get settled async {
-    Future<void> work;
+    List<Future<void>> work() => [for (final radio in _radios) radio.work];
+    List<Future<void>> now;
     do {
-      work = _work;
-      await work;
-    } while (!identical(work, _work));
+      now = work();
+      await Future.wait(now);
+    } while (!listEquals(now, work()));
     await _ownerScope.saved;
     await _votes.saved;
     await _region.saved;
@@ -586,7 +612,7 @@ class AppState {
       _tell();
     }
     await link.open();
-    return _startSession();
+    return _startSession(_main);
   }
 
   /// Sends [text] on a channel and stores it. Gives the outbox's id of the message. Throws
@@ -594,7 +620,7 @@ class AppState {
   int sendChannel(ChannelSlot channel, String text) {
     final conversation = ConversationId.channel(channel);
     final id = outbox.sendChannel(channel, text);
-    _sent[id] = (conversation, channel.name);
+    _main.sent[id] = (conversation, channel.name);
     return id;
   }
 
@@ -602,7 +628,7 @@ class AppState {
   /// [ArgumentError] as [Outbox.sendDirect] does.
   int sendDirect(Contact to, String text) {
     final id = outbox.sendDirect(to, text);
-    _sent[id] = (ConversationId.contact(to), to.name);
+    _main.sent[id] = (ConversationId.contact(to), to.name);
     return id;
   }
 
@@ -623,7 +649,9 @@ class AppState {
     await _votes.dispose();
     await _region.dispose();
     await groupRegions.dispose();
-    await _main.dispose();
+    for (final radio in _radios) {
+      await radio.dispose();
+    }
     await attention.dispose();
     await alarm.dispose();
     await _louSettings?.dispose();
@@ -654,11 +682,12 @@ class AppState {
 
   void _onLink(LinkState state) {
     _tell();
-    if (state == LinkState.connected) _startSession();
+    if (state == LinkState.connected) _startSession(_main);
   }
 
   /// One start at a time: who asks while one runs gets that one's end.
-  Future<bool> _startSession() => _starting ??= _quietly(session.start).whenComplete(() => _starting = null);
+  Future<bool> _startSession(RadioParts radio) =>
+      radio.starting ??= _quietly(radio.session.start).whenComplete(() => radio.starting = null);
 
   void _onStart() {
     final had = _louSettings != null;
@@ -670,12 +699,13 @@ class AppState {
     if (had && !_louChanged.isClosed) _louChanged.add(null);
     outbox.radioResends = false;
     _tell();
-    _lists = () async {
-      final read = await _quietly(contacts.refresh);
-      await _quietly(channels.read);
-      return read;
-    }();
-    unawaited(_afterLists(_lists));
+    unawaited(_afterLists(_main.lists = _readLists(_main)));
+  }
+
+  static Future<bool> _readLists(RadioParts radio) async {
+    final read = await _quietly(radio.contacts.refresh);
+    await _quietly(radio.channels.read);
+    return read;
   }
 
   Future<void> _afterLists(Future<bool> lists) async {
@@ -775,9 +805,11 @@ class AppState {
     }
   }
 
-  /// One piece of work with the store at a time, in the order it came.
-  void _inTurn(Future<void> Function() work) {
-    _work = _work.then((_) => work()).catchError((Object error) {
+  /// One piece of work with the store at a time for each radio, in the order it came. The main radio's
+  /// when none is named.
+  void _inTurn(Future<void> Function() work, [RadioParts? of]) {
+    final radio = of ?? _main;
+    radio.work = radio.work.then((_) => work()).catchError((Object error) {
       if (!_errors.isClosed) _errors.add(error);
     });
   }
@@ -786,46 +818,44 @@ class AppState {
   /// can be said to be missing. False while no radio is started.
   bool get groupsKnown => session.isStarted && channels.isCurrent;
 
-  /// The public key of the radio in use as the store keeps it. Null while no radio is started.
-  String? get _radioKey => _keyText(session.selfInfo?.publicKey);
-
-  static String? _keyText(Uint8List? key) => key == null ? null : ConversationId.contactKey(key).value.substring(2);
-
-  Future<void> _place(IncomingMessage message, String? radio) async {
-    await _lists;
+  /// Puts a message [radio] handed over in its conversation. [key] is the radio's at that time: another
+  /// one can have been connected on the same link since.
+  Future<void> _place(RadioParts radio, IncomingMessage message, String? key) async {
+    await radio.lists;
     switch (message) {
       case ChannelMessage():
-        if (message.hops == 0 && radio == _radioKey) outbox.heardNearby(message.channelIndex);
-        var slot = _slot(message.channelIndex, radio);
-        if (slot == null && radio == _radioKey) {
-          await _quietly(channels.read);
-          slot = _slot(message.channelIndex, radio);
+        if (message.hops == 0 && key == radio.key) radio.outbox.heardNearby(message.channelIndex);
+        var slot = _slot(radio, message.channelIndex, key);
+        if (slot == null && key == radio.key) {
+          await _quietly(radio.channels.read);
+          slot = _slot(radio, message.channelIndex, key);
         }
-        if (slot == null && radio != null && !_slotsKnown(radio)) {
-          (_waiting[radio] ??= []).add(message);
+        if (slot == null && key != null && !_slotsKnown(radio, key)) {
+          (_waiting[key] ??= []).add(message);
           return;
         }
-        await _placeWaiting();
-        final way = slot == null ? null : _ways.claim(group: true, pathLength: message.pathLength, mark: slot.hash);
-        await _placeInGroup(message, slot, way, radio);
+        await _placeWaiting(radio);
+        final way = slot == null ? null : radio.ways.claim(group: true, pathLength: message.pathLength, mark: slot.hash);
+        await _placeInGroup(message, slot, way, key);
       case DirectMessage():
-        final way = _ways.claim(group: false, pathLength: message.pathLength, mark: message.senderKeyPrefix[0]);
+        final way = radio.ways.claim(group: false, pathLength: message.pathLength, mark: message.senderKeyPrefix[0]);
         final unknown = ConversationId.unknownSender(message.senderKeyPrefix);
         var sender = _sender(unknown);
         if (sender == null) {
-          await _quietly(contacts.refresh);
+          await _quietly(radio.contacts.refresh);
           sender = _sender(unknown);
         }
         if (sender == null) {
-          await _keep(unknown, message, unknown.value.substring(2), way, radio);
+          await _keep(unknown, message, unknown.value.substring(2), way, key);
         } else {
-          await _keep(ConversationId.contact(sender), message, sender.name, way, radio);
+          await _keep(ConversationId.contact(sender), message, sender.name, way, key);
         }
     }
   }
 
-  /// The slots of [radio] are read, and since its last start.
-  bool _slotsKnown(String radio) => channels.isCurrent && _keyText(channels.readFrom) == radio;
+  /// The slots read last are those of the radio with [key], and read since its last start.
+  bool _slotsKnown(RadioParts radio, String key) =>
+      radio.channels.isCurrent && RadioParts.keyText(radio.channels.readFrom) == key;
 
   Future<void> _placeInGroup(ChannelMessage message, ChannelSlot? slot, HeardWay? way, String? radio) async {
     if (slot == null) {
@@ -845,13 +875,13 @@ class AppState {
   /// Puts the messages that waited for the slots read last in their groups, in the order they came. How
   /// they were heard is not looked for: the packets noted now are newer than they are. One that cannot
   /// be stored is told of and counted, and keeps nothing after it back.
-  Future<void> _placeWaiting() async {
-    final radio = _keyText(channels.readFrom), waiting = _waiting[radio];
+  Future<void> _placeWaiting(RadioParts radio) async {
+    final key = RadioParts.keyText(radio.channels.readFrom), waiting = _waiting[key];
     // Another radio can be started meanwhile: the rest then go on waiting.
-    while (radio != null && waiting != null && waiting.isNotEmpty && _slotsKnown(radio)) {
+    while (key != null && waiting != null && waiting.isNotEmpty && _slotsKnown(radio, key)) {
       final message = waiting.removeAt(0);
       try {
-        await _placeInGroup(message, _slot(message.channelIndex, radio), null, radio);
+        await _placeInGroup(message, _slot(radio, message.channelIndex, key), null, key);
       } catch (error) {
         _unplaced++;
         if (!_errors.isClosed) _errors.add(error);
@@ -859,7 +889,10 @@ class AppState {
     }
   }
 
-  Future<void> _keep(ConversationId id, IncomingMessage message, String title, HeardWay? way, String? radio) async {
+  /// [own] is the name by the radio it came through. The main radio's comes first: the others can still
+  /// have an old one, and the chat's title would change with each message.
+  Future<void> _keep(ConversationId id, IncomingMessage message, String own, HeardWay? way, String? radio) async {
+    final title = _titleOf(id, own);
     // The matched packet's SNR, else the one the message frame itself carries (protocol 3); that
     // frame has no RSSI.
     final snr = way?.snr ?? message.snr;
@@ -867,31 +900,38 @@ class AppState {
     if (!_arrivals.isClosed) _arrivals.add(Arrival(id, title, senderNameOf(message), message.text));
   }
 
-  /// The group in slot [index] of [radio], the one a message came through. Null when the slot is
+  /// The group in slot [index] of the radio with [key], the one a message came through. Null when the slot is
   /// empty, and when the slots known are another radio's or from before this start: the message can
   /// wait its turn here while its radio goes and another one comes, or another phone can have put
   /// another group in the slot, and it must not be kept in a wrong one.
-  ChannelSlot? _slot(int index, String? radio) {
-    if (radio == null || !_slotsKnown(radio)) return null;
-    for (final slot in channels.slots) {
+  ChannelSlot? _slot(RadioParts radio, int index, String? key) {
+    if (key == null || !_slotsKnown(radio, key)) return null;
+    for (final slot in radio.channels.slots) {
       if (slot.index == index && !slot.isEmpty) return slot;
     }
     return null;
   }
 
-  /// The contact an unknown sender's bytes belong to.
+  /// The contact an unknown sender's bytes belong to. The main radio's come first, for its name,
+  /// but one with a name goes before one without.
   Contact? _sender(ConversationId unknown) {
-    for (final contact in contacts.contacts) {
-      if (unknown.isPrefixOf(contact.publicKey)) return contact;
+    Contact? nameless;
+    for (final radio in _radios) {
+      for (final contact in radio.contacts.contacts) {
+        if (!unknown.isPrefixOf(contact.publicKey)) continue;
+        if (contact.name.isNotEmpty) return contact;
+        nameless ??= contact;
+      }
     }
-    return null;
+    return nameless;
   }
 
   Future<void> _mergeKnown() async {
     for (final conversation in await store.conversations()) {
       if (!conversation.id.isUnknownSender) continue;
       final sender = _sender(conversation.id);
-      if (sender != null) await store.mergeConversation(conversation.id, ConversationId.contact(sender), title: sender.name);
+      if (sender == null) continue;
+      await store.mergeConversation(conversation.id, ConversationId.contact(sender), title: sender.name);
     }
   }
 
@@ -939,13 +979,19 @@ class AppState {
     return null;
   }
 
-  Future<void> _follow(OutgoingMessage message, String? radio) async {
-    final where = _sent[message.id];
+  /// The main radio's name for a chat, else [own].
+  String _titleOf(ConversationId id, String own) {
+    final name = _nameOf(id);
+    return name == null || name.isEmpty ? own : name;
+  }
+
+  Future<void> _follow(RadioParts radio, OutgoingMessage message, String? key) async {
+    final where = radio.sent[message.id];
     if (where == null) return;
-    if (_stored.add(message.id)) {
-      await store.addOutgoing(where.$1, message, title: where.$2, radio: radio);
+    if (radio.stored.add(message.id)) {
+      await store.addOutgoing(where.$1, message, title: where.$2, outbox: radio.name, radio: key);
     } else {
-      await store.updateOutgoing(message, radio: radio);
+      await store.updateOutgoing(message, outbox: radio.name, radio: key);
     }
   }
 }

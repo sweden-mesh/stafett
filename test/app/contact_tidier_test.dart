@@ -102,6 +102,19 @@ void main() {
     expect(b.names, contains('Nr 1'));
   });
 
+  test('so does one of an unknown sender that begins during the pass', () async {
+    late final Bench b;
+    b = await bench(
+      room: 8,
+      onRemove: (f) {
+        if (f[1] == 1) b.store.keepConversation(ConversationId.unknownSender(key(9).sublist(0, 6)), title: 'okänd');
+        return [ok];
+      },
+    );
+    expect(await b.tidier.pass(), 3);
+    expect(b.asked, [1, 17, 25]);
+  });
+
   test('a pass takes at most the number given, 20 when none is', () async {
     final b = await bench(room: 2, most: 3);
     expect(await b.tidier.pass(), 3);

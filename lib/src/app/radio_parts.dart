@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import '../link/link.dart';
 import '../radio/channel_list.dart';
@@ -8,15 +9,19 @@ import '../radio/outbox.dart';
 import '../radio/radio_session.dart';
 import '../scope/scope_controller.dart';
 import '../scope/scope_engine.dart';
+import '../store/chat_store.dart';
+import 'heard_ways.dart';
 
 /// What belongs to one radio: its link, and everything that talks to the radio over it. Nothing here
 /// is shared with another radio.
 class RadioParts {
-  RadioParts._(this.link, this.session, this.contacts, this.channels, this.inbox, this.outbox, this.scope);
+  RadioParts._(this.link, this.session, this.contacts, this.channels, this.inbox, this.outbox, this.scope, this.name, this.ways);
 
-  /// Builds the parts on [link], which may be off. The rest is as for `AppState.open`.
+  /// Builds the parts on [link], which may be off. [name] is another one for each radio the app holds.
+  /// The rest is as for `AppState.open`.
   factory RadioParts(
     Link link, {
+    String name = '',
     required DateTime Function() now,
     required Timer Function(Duration, void Function()) newTimer,
     required Duration timeout,
@@ -32,6 +37,8 @@ class RadioParts {
       Inbox(session),
       outbox,
       ScopeController(session, outbox, engine: ScopeEngine(countryCode: countryCode)),
+      name,
+      HeardWays(now: now),
     );
   }
 
@@ -42,6 +49,32 @@ class RadioParts {
   final Inbox inbox;
   final Outbox outbox;
   final ScopeController scope;
+
+  /// What the store calls this radio's [outbox]: every outbox counts its messages from 1.
+  final String name;
+
+  /// The paths of the text packets this radio heard lately, for the messages they carried.
+  final HeardWays ways;
+
+  /// The conversation and its title, by the outbox's id, of every message sent through this radio, and
+  /// the ids of those that are in the store.
+  final Map<int, (ConversationId, String)> sent = {};
+  final Set<int> stored = {};
+
+  /// The reading of the contacts and the groups at the last start. True when the contacts were read.
+  Future<bool> lists = Future<bool>.value(false);
+
+  /// The start under way, null when there is none.
+  Future<bool>? starting;
+
+  /// This radio's work with the store, one piece at a time. A queue for each radio: one that does not
+  /// answer holds up nothing that came through another.
+  Future<void> work = Future<void>.value();
+
+  /// The radio's public key as the store keeps it. Null while it is not started.
+  String? get key => keyText(session.selfInfo?.publicKey);
+
+  static String? keyText(Uint8List? key) => key == null ? null : ConversationId.contactKey(key).value.substring(2);
 
   /// The session last, as the others use it. The link is not closed: it is whoever gave it that does.
   Future<void> dispose() async {
