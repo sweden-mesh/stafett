@@ -26,6 +26,7 @@ import '../store/kept_scope_debts.dart';
 import '../store/kept_votes.dart';
 import 'contact_tidier.dart';
 import 'heard_ways.dart';
+import 'radio_parts.dart';
 import 'name_history.dart';
 import 'repeater_control.dart';
 import 'repeaters_heard.dart';
@@ -168,19 +169,13 @@ class Arrival {
 ///   else goes wrong while storing goes to [errors], and the next message is still handled.
 class AppState {
   AppState._(
-    this.link,
+    this._main,
     this.store,
-    this.session,
-    this.contacts,
-    this.channels,
-    this.inbox,
-    this.outbox,
-    this.scope,
     DateTime Function() now,
     this._newTimer,
     AppLifecycle lifecycle,
     this.secrets,
-  ) : tidier = ContactTidier(contacts, store),
+  ) : tidier = ContactTidier(_main.contacts, store),
       attention = Attention(lifecycle),
       _repeaters = RepeatersHeard(now: now),
       _ways = HeardWays(now: now);
@@ -198,21 +193,12 @@ class AppState {
     AppLifecycle lifecycle = const AlwaysInFront(),
     Secrets? secrets,
   }) async {
-    final session = RadioSession(link, now: now, timeout: timeout, newTimer: newTimer);
-    final contacts = ContactBook(session);
-    final channels = ChannelList(session);
-    final outbox = Outbox(session);
-    final scope = ScopeController(session, outbox, engine: ScopeEngine(countryCode: countryCode));
+    final main = RadioParts(link, now: now, newTimer: newTimer, timeout: timeout, countryCode: countryCode);
+    final RadioParts(:session, :contacts, :channels, :outbox, :scope) = main;
     scope.inFront = lifecycle.inFront;
     final app = AppState._(
-      link,
+      main,
       store,
-      session,
-      contacts,
-      channels,
-      Inbox(session),
-      outbox,
-      scope,
       now,
       newTimer,
       lifecycle,
@@ -267,14 +253,17 @@ class AppState {
     return app;
   }
 
-  final Link link;
   final ChatStore store;
-  final RadioSession session;
-  final ContactBook contacts;
-  final ChannelList channels;
-  final Inbox inbox;
-  final Outbox outbox;
-  final ScopeController scope;
+
+  /// The radio that sends, and the one the screens speak of.
+  final RadioParts _main;
+  Link get link => _main.link;
+  RadioSession get session => _main.session;
+  ContactBook get contacts => _main.contacts;
+  ChannelList get channels => _main.channels;
+  Inbox get inbox => _main.inbox;
+  Outbox get outbox => _main.outbox;
+  ScopeController get scope => _main.scope;
   final ContactTidier tidier;
   final Attention attention;
 
@@ -634,12 +623,7 @@ class AppState {
     await _votes.dispose();
     await _region.dispose();
     await groupRegions.dispose();
-    await scope.dispose();
-    await outbox.dispose();
-    await inbox.dispose();
-    await channels.dispose();
-    await contacts.dispose();
-    await session.dispose();
+    await _main.dispose();
     await attention.dispose();
     await alarm.dispose();
     await _louSettings?.dispose();
