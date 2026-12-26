@@ -627,6 +627,7 @@ class ScopeController {
       }
       _doubted = null;
       _seeded = wanted;
+      _handedOver = false; // what it said before is not its own scope any more: it is asked below
       await session.request(buildSetDefaultFloodScopeFrame(radioDecidesWord), expect: const {respCodeOk});
       await _read();
       _seedFailed = _radioScope != wanted;

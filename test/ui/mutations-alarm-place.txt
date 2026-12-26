@@ -689,3 +689,12 @@ lib/src/radio/radio_session.dart
 
 ----
 test/radio/radio_session_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+      _handedOver = false; // what it said before is not its own scope any more: it is asked below
+
+----
+
+----
+test/scope/scope_controller_test.dart

@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/link/scripted_link.dart';
 import 'package:stafett/src/radio/channel_list.dart';
@@ -1747,6 +1747,41 @@ void main() {
       await b.hear(announcement('jkp'));
       expect(b.scopeCommands.sublist(before), [[cmdGetScope]]);
     });
+
+    for (final (moment, held) in [
+      ('while the radio is given the new region', setScope('test')),
+      ('while its learning is turned on again', auto),
+      ('while it is asked what it holds', Uint8List.fromList([cmdGetScope])),
+    ]) {
+      test('a second relay heard $moment does not bring the old region back', () async {
+        final b = bench(country: 'SE');
+        String? holds;
+        Uint8List? hold;
+        Iterable<List<int>> radio(Uint8List f) {
+          if (f[0] == cmdGetScope) return [learning(holds)];
+          if (f[0] == cmdSetScope && !listEquals(f, auto)) holds = listEquals(f, setScope('test')) ? 'test' : 'se';
+          return b.answer(f);
+        }
+
+        b.link.onSend = (f) {
+          if (holds != 'se' && holds != 'test' || hold != null) return radio(f);
+          // The read that the announcement itself asks for comes before the new region is given.
+          final given = b.sets.any((s) => listEquals(s, setScope('test')));
+          if (!given || !listEquals(f, held)) return radio(f);
+          hold = f;
+          return [];
+        };
+        await b.start();
+        expect(b.controller.choice, const ScopeChoice('se', ScopeSource.country));
+        await b.hear(announcement('test'));
+        expect(hold, isNotNull);
+        await b.hear(announcement('test', repeater: 2));
+        radio(hold!).forEach(b.link.fromRadio);
+        await pumpEventQueue();
+        expect(b.controller.choice, const ScopeChoice('test', ScopeSource.learned));
+        expect([holds, b.controller.learnedRegion.$1], ['test', 'test']);
+      });
+    }
 
     test('a radio that cannot learn is never asked again: stock firmware', () async {
       final b = bench(country: 'SE')..onGet = [scopeOnRadio('se')];
