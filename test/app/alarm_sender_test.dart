@@ -1152,6 +1152,55 @@ void main() {
       await finish(tester);
     });
 
+    for (final (how, act) in [
+      ('stopped while the radio was away', () async => alarm.cancel()),
+      ('followed by an all-clear that did not go', () => alarm.allClear()),
+    ]) {
+      testWidgets('nor when it was $how', (tester) async {
+        await open(tester, on: false);
+        await send(tester);
+        await next(tester, const Duration(minutes: 5));
+        radio = null;
+        await send(tester);
+        await outcome(tester, act);
+        await startAgain(tester);
+        expect([alarm.state, alarm.out], [AlarmState.gaveUp, true]);
+        await finish(tester);
+      });
+    }
+
+    testWidgets('a store that failed when the alarm was stopped is told again', (tester) async {
+      await open(tester, on: false);
+      final there = radio;
+      radio = null;
+      await send(tester);
+      store.failing = true;
+      alarm.cancel();
+      await settle(tester);
+      expect(await store.setting(Alarm.noteKey), startsWith('try='));
+      await next(tester, Alarm.again);
+      store.failing = false;
+      await next(tester, Alarm.again);
+      await startAgain(tester);
+      radio = there;
+      expect(alarm.state, AlarmState.none);
+      await finish(tester);
+      expect(console.lines, isEmpty);
+    });
+
+    testWidgets('but not with an old note once there is a newer one', (tester) async {
+      await open(tester, on: false);
+      store.failing = true;
+      radio = null;
+      await send(tester);
+      store.failing = false;
+      alarm.cancel();
+      await settle(tester);
+      await next(tester, Alarm.again);
+      expect(await store.setting(Alarm.noteKey), isEmpty);
+      await finish(tester);
+    });
+
     testWidgets('the store that fails holds no alarm up', (tester) async {
       await open(tester);
       store.failing = true;

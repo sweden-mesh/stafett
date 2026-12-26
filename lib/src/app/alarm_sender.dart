@@ -120,12 +120,10 @@ class Alarm {
   bool get out => _out;
   bool _out = false;
 
-  /// When the newest alarm was asked for, and whether the radio said that this one went.
+  /// When the newest alarm was asked for, and whether the radio said that this one went, whatever
+  /// is known of one before it.
   DateTime? _askedAt;
   bool _gone = false;
-
-  /// The radio said so of the newest one that is out.
-  bool _sure = false;
 
   /// What the store holds, and the writes to it, one at a time.
   String? _keptNote;
@@ -171,11 +169,11 @@ class Alarm {
     _keptNote = note;
     final said = {for (final word in (note ?? '').split(' ')) word.split('=').first: word.split('=').last};
     _clearedAt = _time(said['cleared']);
-    _sure = said.containsKey('out');
-    _out = _sure || said.containsKey('maybe');
+    _gone = said.containsKey('out');
+    _out = _gone || said.containsKey('maybe');
     final asked = _askedAt = _time(said['try']);
     if (asked == null) {
-      if (_out) _state = _sure ? AlarmState.sent : AlarmState.gaveUp;
+      if (_out) _state = _gone ? AlarmState.sent : AlarmState.gaveUp;
       return;
     }
     final age = now().difference(asked);
@@ -197,12 +195,22 @@ class Alarm {
     final cleared = _clearedAt;
     final note = [
       if (trying) 'try=${_askedAt!.millisecondsSinceEpoch}',
-      if (_out || _asked > 0) _out && _sure ? 'out' : 'maybe',
+      if (_out || _asked > 0) _out && _gone ? 'out' : 'maybe',
       if (cleared != null) 'cleared=${cleared.millisecondsSinceEpoch}',
     ].join(' ');
     if (note == (_keptNote ?? '')) return;
     _keptNote = note;
-    _saving = _saving.then((_) => _store.putSetting(noteKey, note)).catchError((Object _) {});
+    _save(note);
+  }
+
+  /// One that fails is tried again as long as it is the newest: the store may still hold an alarm
+  /// that was stopped since, and the next start would send it.
+  void _save(String note) {
+    _saving = _saving.then((_) => _store.putSetting(noteKey, note)).catchError((Object _) {
+      Timer(again, () {
+        if (note == _keptNote && !_changed.isClosed) _save(note);
+      });
+    });
   }
 
   Future<void> setWithPlace(bool on) async {
@@ -347,7 +355,7 @@ class Alarm {
   /// something else since.
   Future<_Went> _try((double, double)? at) async {
     if (!_ready) return _Went.no;
-    final turn = _turn;
+    final asked = _askedAt;
     _asked++;
     _remember();
     var went = _Went.unsure;
@@ -365,9 +373,9 @@ class Alarm {
     if (went == _Went.out) _placeAt = at == null ? null : now();
     if (went != _Went.no) {
       // Too soon: one is out, though perhaps not from this phone.
-      if (went != _Went.unsure && turn == _turn) _gone = true;
-      // The place that follows an alarm that went takes nothing from it.
-      _sure = went != _Went.unsure || (_gone && turn == _turn);
+      // Not when a newer alarm was asked for since. And one that went stays so, also when nobody
+      // answers for the place that follows it.
+      if (went != _Went.unsure && asked == _askedAt) _gone = true;
       _out = true;
     }
     _remember();
@@ -464,8 +472,6 @@ class Alarm {
 
   void _set(AlarmState state) {
     _state = state;
-    // One before it may be out, but the newest one is not known to be.
-    if (state == AlarmState.gaveUp) _sure = false;
     _remember();
     _tell();
   }

@@ -504,14 +504,6 @@ test/app/alarm_sender_test.dart
 ====
 lib/src/app/alarm_sender.dart
 ----
-if (_out) _state = _sure ? AlarmState.sent : AlarmState.gaveUp;
-----
-if (_out) _state = AlarmState.sent;
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
 age.isNegative || age >= limit
 ----
 age >= limit
@@ -561,27 +553,10 @@ test/app/alarm_sender_test.dart
 ====
 lib/src/app/alarm_sender.dart
 ----
-.catchError((Object _) {})
-----
-
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
     if (went != _Went.no) {
 
 ----
     if (went == _Went.out || went == _Went.unsure) {
-
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
-    if (state == AlarmState.gaveUp) _sure = false;
-
-----
 
 ----
 test/app/alarm_sender_test.dart
@@ -634,22 +609,6 @@ test/app/alarm_sender_test.dart
 ====
 lib/src/app/alarm_sender.dart
 ----
-_sure = said.containsKey('out');
-----
-_sure = said.containsKey('out') || said.containsKey('maybe');
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
-_out = _sure || said.containsKey('maybe');
-----
-_out = _sure;
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
 final trying = !_gone && (
 ----
 final trying = (
@@ -666,22 +625,6 @@ test/app/alarm_sender_test.dart
 ====
 lib/src/app/alarm_sender.dart
 ----
-if (_out || _asked > 0) _out && _sure ? 'out' : 'maybe',
-----
-if (_out) _out && _sure ? 'out' : 'maybe',
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
-if (_out || _asked > 0) _out && _sure ? 'out' : 'maybe',
-----
-if (_out || _asked > 0) _sure ? 'out' : 'maybe',
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
       if (cleared != null) 'cleared=${cleared.millisecondsSinceEpoch}',
 
 ----
@@ -691,42 +634,10 @@ test/app/alarm_sender_test.dart
 ====
 lib/src/app/alarm_sender.dart
 ----
-putSetting(noteKey, note)).catchError((Object _) {});
-----
-putSetting(noteKey, note));
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
     _gone = false;
 
 ----
 
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
-if (went != _Went.unsure && turn == _turn) _gone = true;
-----
-if (went != _Went.unsure) _gone = true;
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
-_sure = went != _Went.unsure || (_gone && turn == _turn);
-----
-_sure = went != _Went.unsure;
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
-_sure = went != _Went.unsure || (_gone && turn == _turn);
-----
-_sure = true;
 ----
 test/app/alarm_sender_test.dart
 ====
@@ -754,3 +665,75 @@ _handedOver = _known = false; // what
 _known = false; // what
 ----
 test/scope/scope_controller_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+_gone = said.containsKey('out');
+----
+_gone = said.containsKey('out') || said.containsKey('maybe');
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+_out = _gone || said.containsKey('maybe');
+----
+_out = _gone;
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+_out && _gone ? 'out' : 'maybe',
+----
+_out ? 'out' : 'maybe',
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+if (went != _Went.unsure && asked == _askedAt) _gone = true;
+----
+if (went != _Went.unsure) _gone = true;
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+if (went != _Went.unsure && asked == _askedAt) _gone = true;
+----
+_gone = went != _Went.unsure && asked == _askedAt;
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+if (went != _Went.unsure && asked == _askedAt) _gone = true;
+----
+if (asked == _askedAt) _gone = true;
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+if (note == _keptNote && !_changed.isClosed) _save(note);
+----
+if (!_changed.isClosed) _save(note);
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+if (note == _keptNote && !_changed.isClosed) _save(note);
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+_state = _gone ? AlarmState.sent : AlarmState.gaveUp;
+----
+_state = AlarmState.sent;
+----
+test/app/alarm_sender_test.dart
