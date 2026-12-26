@@ -25,6 +25,9 @@ enum SendRefusal {
 
   /// The conversation's channel is in none of the radio's slots.
   channelGone,
+
+  /// Which channels the radio has is not known yet: it was connected a moment ago.
+  channelsUnread,
 }
 
 /// One conversation while its screen is open: what may be sent in it, and who its senders are. No
@@ -113,7 +116,8 @@ class Chat {
     if (text.trim().isEmpty) return SendRefusal.empty;
     if (!app.session.isStarted) return SendRefusal.noRadio;
     if (id.isChannel ? channel == null : contact == null) {
-      return id.isChannel ? SendRefusal.channelGone : SendRefusal.personGone;
+      if (!id.isChannel) return SendRefusal.personGone;
+      return app.groupsKnown ? SendRefusal.channelGone : SendRefusal.channelsUnread;
     }
     if (remaining(text) < 0) return SendRefusal.tooLong;
     return null;

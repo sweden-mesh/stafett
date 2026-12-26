@@ -321,6 +321,7 @@
   "notSentNoRadio": "The radio is not connected, so the message was not sent. Switch the radio on and hold it near your phone, then send again.",
   "notSentPersonGone": "The radio no longer has this person in its list, so the message was not sent. They are back when the radio hears theirs again.",
   "notSentChannelGone": "This group is not on the radio any more, so the message was not sent. Join it again under New chat.",
+  "notSentChannelsUnread": "The app is still asking the radio which groups it has, so the message was not sent. Send it again in a moment. If that does not help, switch the radio off and on.",
   "notSentTooLong": "The message is too long for the radio, so it was not sent. Write a shorter one.",
   "problemNotSent": "Your radio did not send the message. Check that it is connected.",
   "problemGroupOnce": "No relay was heard passing the message on. Radios close by may still have it.",

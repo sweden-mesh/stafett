@@ -767,6 +767,10 @@ class AppState {
     });
   }
 
+  /// Whether the slots of the radio in use have been read, since the app started: before that no group
+  /// can be said to be missing. False while no radio is started.
+  bool get groupsKnown => session.isStarted && _keyText(channels.readFrom) == _radioKey;
+
   /// The public key of the radio in use as the store keeps it. Null while no radio is started.
   String? get _radioKey => _keyText(session.selfInfo?.publicKey);
 

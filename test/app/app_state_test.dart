@@ -1097,9 +1097,37 @@ void main() {
       await b.app.connect();
       await b.settle();
       expect(b.app.session.isStarted, isTrue);
-      expect(chat.send('hemligt'), SendRefusal.channelGone);
+      expect(b.app.groupsKnown, isFalse);
+      expect(chat.send('hemligt'), SendRefusal.channelsUnread);
       await b.settle();
       expect(b.count(cmdSendChannel), 0);
+      // The groups are read after all: the new radio has no such group, and then it has.
+      b.radio
+        ..slots = {}
+        ..before = (f) => f[0] == cmdAppStart ? [self] : null;
+      await b.app.channels.read();
+      expect(b.app.groupsKnown, isTrue);
+      expect(chat.send('hemligt'), SendRefusal.channelGone);
+      b.radio.slots = {3: channelFrame(3, '#prat', secret: secret)};
+      await b.app.channels.read();
+      expect(chat.send('hej'), isNull);
+      await b.settle();
+      expect(b.count(cmdSendChannel), 1);
+    });
+
+    test('the groups are not known before the first reading, nor with no radio there, and known at once when the same radio is back', () async {
+      final b = await bench(connect: false);
+      expect(b.app.groupsKnown, isFalse);
+      await b.app.connect();
+      await b.settle();
+      expect(b.app.groupsKnown, isTrue);
+      b.link.drop();
+      await b.settle();
+      expect(b.app.groupsKnown, isFalse);
+      b.radio.before = (f) => f[0] == cmdGetChannel ? [[1, 4]] : null;
+      await b.app.connect();
+      await b.settle();
+      expect(b.app.groupsKnown, isTrue);
     });
 
     /// The link goes and comes back with a radio whose key starts with 0xB0. [slotTwo] is its slot 2.
