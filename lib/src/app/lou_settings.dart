@@ -284,7 +284,10 @@ class LouSettings {
   /// went out. This transmits: it is only ever called from the hold-to-send control.
   Future<String> sendSos({double? latitude, double? longitude}) async {
     final where = latitude == null || longitude == null ? '' : ' ${latitude.toStringAsFixed(5)},${longitude.toStringAsFixed(5)}';
-    return _transmit('sos$where', '!SOS');
+    final sent = await _transmit('sos$where', '!SOS');
+    // Without the place it was given, it is the late answer to an alarm before this one.
+    if (where.isNotEmpty && sent.startsWith('!SOS no GPS')) throw LouRefused('sos$where', null);
+    return sent;
   }
 
   /// Sends the all-clear on #sos. This transmits.
@@ -292,12 +295,16 @@ class LouSettings {
 
   Future<void> dispose() => _changed.close();
 
+  /// The radio's three ways to refuse an alarm or an all-clear. Every other `Error, ...` is about
+  /// another command.
+  static final RegExp _notSent = RegExp(r'^Error, (sent less than a minute ago|not sent|use: sos)');
+
   /// The radio answers with the text it sent, or with why it did not, or that it has no such
   /// command. Anything else is the late answer to another one: it says nothing about this one,
   /// so this one has no answer.
   Future<String> _transmit(String line, String mark) async {
     final answer = await _console(line);
-    if (answer.startsWith('Error') || answer == 'Unknown command') throw LouRefused(line, answer);
+    if (_notSent.hasMatch(answer) || answer == 'Unknown command') throw LouRefused(line, answer);
     final value = consoleValue(answer) ?? '';
     if (!value.startsWith('sent: $mark')) throw LouRefused(line, null);
     return value.substring(6);

@@ -110,6 +110,10 @@ class Alarm {
   final StreamController<void> _givenUp = StreamController<void>.broadcast();
   Stream<void> get givenUp => _givenUp.stream;
 
+  /// The app was ended during the ten minutes and started again after them.
+  bool get overAtStart => _overAtStart;
+  bool _overAtStart = false;
+
   /// The owner wants the place in an alarm, and Android allows it.
   bool get withPlace => _wanted && _allowed;
   bool _wanted = false, _allowed = false;
@@ -183,22 +187,29 @@ class Alarm {
     _keptNote = note;
     final said = {for (final word in (note ?? '').split(' ')) word.split('=').first: word.split('=').last};
     _clearedAt = _time(said['cleared']);
+    // From a clock that was ahead: it would count as just now until the clock is there again.
+    if (_clearedAt?.isAfter(now()) ?? false) _clearedAt = now();
     _gone = said.containsKey('out');
     _out = _gone || said.containsKey('maybe');
     final asked = _askedAt = _time(said['try']);
     if (asked == null) {
       if (_out) _state = _gone ? AlarmState.sent : AlarmState.gaveUp;
-      final lost = _time(said['lost']);
-      if (!_out && lost != null && now().difference(lost).abs() < told) {
-        _askedAt = lost;
-        _state = AlarmState.gaveUp;
-      }
+      var lost = _time(said['lost']);
+      if (lost == null) return;
+      // The phone's clock was ahead then, nobody knows by how much: the day counts from now.
+      if (lost.isAfter(now())) lost = now();
+      if (now().difference(lost) >= told) return;
+      _askedAt = lost;
+      _set(AlarmState.gaveUp);
       return;
     }
     // A phone that corrects its clock can be a little before the asking. Further back, nobody knows
     // how old the alarm is.
     final age = now().difference(asked);
-    if (age < -rest || age >= limit) return _set(AlarmState.gaveUp);
+    if (age < -rest || age >= limit) {
+      _overAtStart = true;
+      return _giveUp();
+    }
     _set(_out ? AlarmState.waitingUnsure : AlarmState.waiting);
     unawaited(_again(++_turn));
   }
@@ -322,6 +333,12 @@ class Alarm {
     }
   }
 
+  void _giveUp() {
+    _askedAt = now(); // a next start says it for a day from here, also when the clock jumped
+    _set(AlarmState.gaveUp);
+    _givenUp.add(null);
+  }
+
   void _notOut(_Went went) {
     final unsure = went == _Went.unsure || _state == AlarmState.waitingUnsure;
     _set(unsure ? AlarmState.waitingUnsure : AlarmState.waiting);
@@ -356,17 +373,31 @@ class Alarm {
 
   /// Tries an alarm that did not go out, until it does or [limit] has passed since it was asked
   /// for. The phone looks for the place all the while.
+  ///
+  /// The time of the asking follows a clock that is set back, not one that is set forwards: that
+  /// looks like a phone that slept, and ends the tries early rather than late.
   Future<void> _again(int turn) {
-    final age = now().difference(_askedAt ?? now());
-    return _within(age.isNegative ? limit : limit - age, (over) async {
+    if (_askedAt!.isAfter(now())) {
+      _askedAt = now(); // set back during the first try
+      _remember();
+    }
+    return _within(limit - now().difference(_askedAt!), (over) async {
+      var seen = now();
       while (true) {
         if (withPlace && _finding == 0 && _young == null) unawaited(_find(rest));
         await Future<void>.delayed(again);
         if (turn != _turn) return;
+        // The clock was set back: so is the time of the asking, or the next start would give the
+        // alarm that much longer.
+        final clock = now(), back = seen.difference(clock);
+        seen = clock;
+        if (back > Duration.zero) {
+          _askedAt = _askedAt!.subtract(back);
+          _remember();
+        }
         if (over()) {
           _endSearch();
-          _set(AlarmState.gaveUp);
-          return _givenUp.add(null);
+          return _giveUp();
         }
         if (!_ready) continue;
         final at = withPlace ? _young : null;

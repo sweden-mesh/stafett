@@ -1,13 +1,5 @@
 lib/src/background/alarm_given_up.dart
 ----
-    if (_lifecycle.inFront) return;
-----
-
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/background/alarm_given_up.dart
-----
 bool _said = true;
 ----
 bool _said = false;

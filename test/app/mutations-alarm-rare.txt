@@ -1,0 +1,146 @@
+lib/src/app/lou_settings.dart
+----
+if (where.isNotEmpty && sent.startsWith('!SOS no GPS'))
+----
+if (false)
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+if (where.isNotEmpty && sent.startsWith('!SOS no GPS'))
+----
+if (sent.startsWith('!SOS no GPS'))
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+_notSent.hasMatch(answer)
+----
+answer.startsWith('Error')
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+|not sent|use: sos)
+----
+|use: sos)
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+|not sent|use: sos)
+----
+|not sent)
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/lou_settings.dart
+----
+(sent less than a minute ago|
+----
+(
+----
+test/app/lou_settings_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+if (lost.isAfter(now())) lost = now();
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+if (now().difference(lost) >= told) return;
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+      _askedAt = lost;
+      _set(AlarmState.gaveUp);
+----
+      _askedAt = lost;
+      _state = AlarmState.gaveUp;
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+          _askedAt = _askedAt!.subtract(back);
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+_askedAt!.subtract(back);
+          _remember();
+----
+_askedAt!.subtract(back);
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+        seen = clock;
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+if (_clearedAt?.isAfter(now()) ?? false) _clearedAt = now();
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+      _askedAt = now(); // set back during the first try
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    _askedAt = now(); // a next start
+----
+          // a next start
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+      _overAtStart = true;
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/background/alarm_given_up.dart
+----
+    if (_alarm.overAtStart) _say();
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/background/alarm_given_up.dart
+----
+if (_alarm.overAtStart) _say();
+----
+if (_alarm.state == AlarmState.gaveUp) _say();
+----
+test/app/alarm_sender_test.dart

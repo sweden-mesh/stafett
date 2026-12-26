@@ -7,7 +7,7 @@ import 'package:stafett/src/background/alarm_given_up.dart';
 import 'package:stafett/src/link/scripted_link.dart';
 import 'package:stafett/src/store/memory_chat_store.dart';
 
-import '../background/support.dart' show FakeLifecycle, FakeNotifier;
+import '../background/support.dart' show FakeNotifier;
 import '../ui/first_run_support.dart' show settle;
 import 'fake_place.dart';
 import 'lou_console.dart';
@@ -610,23 +610,20 @@ void main() {
 
   group('the notification of an alarm that was given up', () {
     late FakeNotifier notifier;
-    late FakeLifecycle phone;
 
     Future<void> watched(WidgetTester tester) async {
       notifier = FakeNotifier();
-      phone = FakeLifecycle();
-      final notice = AlarmGivenUp(alarm, phone, notifier);
+      final notice = AlarmGivenUp(alarm, notifier);
       addTearDown(notice.dispose);
     }
 
     /// Sent with the radio away, and nothing seen of it until the ten minutes are over.
-    Future<LouSettings?> sentAway(WidgetTester tester, {required bool inFront}) async {
+    Future<LouSettings?> sentAway(WidgetTester tester) async {
       await open(tester, on: false);
       await watched(tester);
       final there = radio;
       radio = null;
       await send(tester);
-      if (!inFront) phone.toBack();
       await next(tester, const Duration(minutes: 9));
       expect(notifier.said('alarm given up:'), isEmpty, reason: 'it is still tried');
       notifier.calls.clear();
@@ -635,28 +632,19 @@ void main() {
       return there;
     }
 
-    testWidgets('comes once, with the phone in the pocket', (tester) async {
-      await sentAway(tester, inFront: false);
+    testWidgets('comes once', (tester) async {
+      await sentAway(tester);
       expect(notifier.calls, [
         'alarm given up: Your alarm may not have gone out | '
             'Stafett has stopped trying. Check that the radio is connected, then send it again.',
       ]);
-      phone.toFront();
-      await alarm.read(); // as the page does when it is opened
-      phone.toBack();
+      await alarm.read(); // changes nothing
       await finish(tester);
       expect(notifier.calls, hasLength(1), reason: 'the alarm is still given up, so it stays');
     });
 
-    testWidgets('does not come while the person looks at the app', (tester) async {
-      await sentAway(tester, inFront: true);
-      phone.toBack();
-      await finish(tester);
-      expect(notifier.calls, isEmpty);
-    });
-
     testWidgets('goes when a new alarm is sent', (tester) async {
-      radio = await sentAway(tester, inFront: false);
+      radio = await sentAway(tester);
       await send(tester);
       expect([notifier.alarmGivenUp, notifier.calls.last], [null, 'alarm given up cleared']);
       await finish(tester);
@@ -674,7 +662,6 @@ void main() {
     testWidgets('does not come for one the person stopped, also when the radio never answers', (tester) async {
       await stopped(tester);
       await watched(tester);
-      phone.toBack();
       await finish(tester);
       expect([alarm.state, notifier.said('alarm given up:')], [AlarmState.gaveUp, isEmpty]);
     });
@@ -1437,14 +1424,24 @@ void main() {
       expect(console.lines, isEmpty);
     });
 
-    testWidgets('one found too old at a start is still said at the start after it', (tester) async {
+    testWidgets('one found too old at a start is notified there, and still said at the start after it', (tester) async {
       await open(tester, on: false);
       radio = null;
       await send(tester);
-      await startAgain(tester, after: const Duration(minutes: 30));
+      final notifier = FakeNotifier();
+      Future<void> told(int times) async {
+        final notice = AlarmGivenUp(alarm, notifier);
+        await settle(tester);
+        expect(notifier.said('alarm given up:'), hasLength(times));
+        unawaited(notice.dispose());
+      }
+
+      await startAgain(tester, after: const Duration(days: 2));
       expect(alarm.state, AlarmState.gaveUp);
+      await told(1);
       await startAgain(tester);
       expect(alarm.state, AlarmState.gaveUp);
+      await told(1);
       await finish(tester);
       expect(console.lines, isEmpty);
     });
@@ -1506,12 +1503,17 @@ void main() {
 
     testWidgets('one that never went is not said for ever when the clock was set back', (tester) async {
       await open(tester, on: false);
-      for (final (days, state) in [(300, AlarmState.none), (-300, AlarmState.none), (0, AlarmState.gaveUp)]) {
+      for (final (days, state) in [(-300, AlarmState.none), (0, AlarmState.gaveUp), (300, AlarmState.gaveUp)]) {
         final at = phoneNow(tester).add(Duration(days: days, minutes: 5)).millisecondsSinceEpoch;
         await store.putSetting(Alarm.noteKey, 'lost=$at');
         await startAgain(tester);
         expect(alarm.state, state, reason: '$days days');
       }
+      // The last one, from a clock 300 days ahead, is said for a day like any other.
+      await startAgain(tester, after: const Duration(hours: 23));
+      expect(alarm.state, AlarmState.gaveUp);
+      await startAgain(tester, after: const Duration(hours: 2));
+      expect(alarm.state, AlarmState.none);
       await finish(tester);
       expect(console.lines, isEmpty);
     });
@@ -1527,6 +1529,63 @@ void main() {
       radio = there;
       await next(tester, Alarm.again);
       expect([alarm.state, console.lines], [AlarmState.sent, ['sos']]);
+      await finish(tester);
+    });
+
+    testWidgets('a clock set back while it was tried gives it no more than its ten minutes', (tester) async {
+      await open(tester, on: false);
+      final there = radio;
+      radio = null;
+      await send(tester);
+      for (var i = 0; i < 48; i++) {
+        await next(tester, Alarm.again); // four minutes
+      }
+      shift = const Duration(minutes: -6);
+      await next(tester, Alarm.again);
+      await startAgain(tester, after: const Duration(minutes: 5), radioThere: false);
+      expect(alarm.state, AlarmState.waiting, reason: 'nine minutes');
+      await next(tester, const Duration(minutes: 2));
+      expect(alarm.state, AlarmState.gaveUp);
+      radio = there;
+      await finish(tester);
+      expect(console.lines, isEmpty);
+    });
+
+    testWidgets('nor does one set back during its first try', (tester) async {
+      await open(tester, on: false);
+      console.silent = true;
+      unawaited(alarm.send());
+      await next(tester, Alarm.glance);
+      shift = const Duration(minutes: -6);
+      await noAnswer(tester);
+      expect(alarm.state, AlarmState.waitingUnsure);
+      await startAgain(tester, after: const Duration(minutes: 9), radioThere: false);
+      await next(tester, const Duration(minutes: 2));
+      expect(alarm.state, AlarmState.gaveUp);
+      await finish(tester);
+    });
+
+    testWidgets('one given up because the clock jumped days ahead is said at the next start', (tester) async {
+      await open(tester, on: false);
+      radio = null;
+      await send(tester);
+      shift = const Duration(days: 2);
+      await next(tester, Alarm.again);
+      expect(alarm.state, AlarmState.gaveUp);
+      await startAgain(tester);
+      expect(alarm.state, AlarmState.gaveUp);
+      await finish(tester);
+    });
+
+    testWidgets('an all-clear from a clock that was ahead is not "just now" for ever', (tester) async {
+      await open(tester, on: false);
+      final ahead = phoneNow(tester).add(const Duration(days: 3)).millisecondsSinceEpoch;
+      await store.putSetting(Alarm.noteKey, 'cleared=$ahead');
+      await startAgain(tester);
+      await next(tester, const Duration(minutes: 2));
+      console.instead['sos'] = tooSoon;
+      await send(tester);
+      expect([alarm.state, alarm.out], [AlarmState.tooSoon, true]);
       await finish(tester);
     });
 

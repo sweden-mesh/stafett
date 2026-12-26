@@ -27,7 +27,7 @@ class Background {
       await LinkService.start(app, link, notifier),
       MessageNotices(app, notifier, now: now),
       RadioGone(app, notifier, choices: link.choices, newTimer: newTimer),
-      AlarmGivenUp(app.alarm, app.attention.lifecycle, notifier),
+      AlarmGivenUp(app.alarm, notifier),
       notifier,
     );
   }

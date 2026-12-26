@@ -368,12 +368,30 @@ void main() {
 
   test('the late answer to another command says neither that an alarm went nor that it did not', () async {
     final (console, lou) = await settings();
-    for (final other in ['> queued', 'OK', '> 3300', '> sent: !ALLCLEAR bat78%']) {
+    for (final other in ['> queued', 'OK', '> 3300', '> sent: !ALLCLEAR bat78%', 'Error, use on or off', 'Error, no such entry']) {
       console.instead['sos'] = other;
       await expectLater(lou.sendSos(), throwsA(isA<LouRefused>().having((e) => e.answer, 'answer to $other', isNull)));
     }
     console.instead['sos clear'] = '> sent: !SOS bat78%';
     await expectLater(lou.sendAllClear(), throwsA(isA<LouRefused>().having((e) => e.answer, 'answer', isNull)));
+  });
+
+  test('each of the radio\'s own refusals of an alarm is a no', () async {
+    final (console, lou) = await settings();
+    for (final no in ['Error, sent less than a minute ago, wait 42 s', 'Error, not sent', 'Error, use: sos | sos <lat>,<lon> | sos clear']) {
+      console.instead['sos'] = console.instead['sos clear'] = no;
+      await expectLater(lou.sendSos(), throwsA(isA<LouRefused>().having((e) => e.answer, 'answer', no)));
+      await expectLater(lou.sendAllClear(), throwsA(isA<LouRefused>().having((e) => e.answer, 'answer', no)));
+    }
+  });
+
+  test('an answer without a place says nothing about an alarm that had one', () async {
+    final (console, lou) = await settings();
+    console.instead['sos 57.12346,14.60000'] = '> sent: !SOS no GPS bat78%';
+    await expectLater(
+      lou.sendSos(latitude: 57.123456, longitude: 14.6),
+      throwsA(isA<LouRefused>().having((e) => e.answer, 'answer', isNull)),
+    );
   });
 
   test('a radio that does not answer is a refusal with no answer, not a crash', () async {
