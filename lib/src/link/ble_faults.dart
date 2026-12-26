@@ -10,11 +10,7 @@ class BleFault {
   final FaultDetail? about;
 
   /// Trying again by itself cannot help: the person has to do something first.
-  bool get needsPerson =>
-      fault == LinkFault.pairingRefused ||
-      fault == LinkFault.staleBond ||
-      fault == LinkFault.bluetoothOff ||
-      fault == LinkFault.permissionMissing;
+  bool get needsPerson => fault.needsPerson;
 }
 
 const outOfRangeWords = 'The radio was not found. It may be switched off or too far away.';

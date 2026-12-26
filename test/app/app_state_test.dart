@@ -259,6 +259,36 @@ class GatedStore extends MemoryChatStore {
   }
 }
 
+/// A link whose radio does not answer yet: it stays on its way.
+class _OpeningLink extends ScriptedLink {
+  @override
+  Future<void> open() async => setState(LinkState.connecting);
+}
+
+/// A link that says when it is opened and closed, and can take its time to close.
+class LoggedLink extends ScriptedLink {
+  LoggedLink(this.name, this.log);
+
+  final String name;
+  final List<String> log;
+
+  /// The phone answers a close first when this is done.
+  Completer<void>? closing;
+
+  @override
+  Future<void> open() {
+    log.add('$name opens');
+    return super.open();
+  }
+
+  @override
+  Future<void> close() async {
+    log.add('$name closes');
+    await closing?.future;
+    await super.close();
+  }
+}
+
 /// A store that takes its time to store an incoming message.
 class SlowStore extends MemoryChatStore {
   @override
@@ -1908,8 +1938,8 @@ void main() {
 
   group('a second radio', () {
     /// A second radio on its own link, held by the app of [b]: its own key, contacts and groups.
-    Future<(ScriptedLink, Radio)> second(Bench b, {Map<int, List<int>>? slots, bool open = true, Radio? like}) async {
-      final link = ScriptedLink();
+    Future<(ScriptedLink, Radio)> second(Bench b, {Map<int, List<int>>? slots, bool open = true, Radio? like, ScriptedLink? on}) async {
+      final link = on ?? ScriptedLink();
       final radio = (like ?? Radio())
         ..slots = slots ?? {0: channelFrame(0, 'Public', secret: otherSecret), 1: channelFrame(1, '#prat', secret: secret)};
       final self = selfInfoFrame();
@@ -1933,6 +1963,140 @@ void main() {
       await b.link.open();
       await b.settle();
     }
+
+    group('"Connect" and "Disconnect"', () {
+      Future<(Bench, LoggedLink, LoggedLink, List<String>)> two() async {
+        final log = <String>[];
+        final first = LoggedLink('first', log), other = LoggedLink('second', log);
+        final b = await bench(link: first);
+        await second(b, on: other);
+        log.clear();
+        return (b, first, other, log);
+      }
+
+      test('the first radio is opened first, and both are there again', () async {
+        final (b, _, other, log) = await two();
+        await b.app.disconnect();
+        await b.settle();
+        expect((b.app.status.link, b.app.status.radiosHere), (LinkState.off, 1));
+        log.clear();
+        expect(await b.app.connect(), isTrue);
+        await b.settle();
+        expect(log, ['first opens', 'second opens']);
+        expect((other.state, b.app.status.radiosHere), (LinkState.connected, 2));
+      });
+
+      test('no close waits for another, and no other radio takes over on the way', () async {
+        final (b, first, other, log) = await two();
+        first.closing = Completer<void>();
+        other.closing = Completer<void>();
+        final done = b.app.disconnect();
+        await pumpEventQueue();
+        expect(log, ['first closes', 'second closes']);
+        first.closing!.complete();
+        await pumpEventQueue();
+        expect((first.state, other.state), (LinkState.off, LinkState.connected));
+        expect(b.app.session.selfInfo, isNull, reason: 'the second one, only slow to go, would have one');
+        other.closing!.complete();
+        await done;
+        await b.settle();
+        expect((b.app.status.link, b.app.status.fault), (LinkState.off, null));
+      });
+
+      test('another radio that is not there is tried again after 1, 2, 5, 10, 30 and 30 seconds until it is', () async {
+        final (b, _, other, log) = await two();
+        await b.app.disconnect();
+        other.refuseOpen = LinkFault.outOfRange;
+        expect(await b.app.connect(), isTrue);
+        await b.settle();
+        for (final wait in [1, 2, 5, 10, 30, 30]) {
+          log.clear();
+          await b.pass(Duration(milliseconds: wait * 1000 - 1));
+          expect(log, isEmpty, reason: 'not before $wait s');
+          await b.pass(const Duration(milliseconds: 1));
+          expect(log, ['second opens'], reason: 'after $wait s');
+        }
+        other.refuseOpen = null;
+        await b.pass(const Duration(seconds: 30));
+        expect(b.app.status.radiosHere, 2);
+        log.clear();
+        await b.pass(const Duration(minutes: 5));
+        expect(log, isEmpty);
+      });
+
+      test('a fault only the person can mend ends the tries, and so does "Disconnect"', () async {
+        final (b, _, other, log) = await two();
+        await b.app.disconnect();
+        other.refuseOpen = LinkFault.outOfRange;
+        await b.app.connect();
+        await b.settle();
+        await b.app.disconnect();
+        await b.settle();
+        log.clear();
+        await b.pass(const Duration(minutes: 5));
+        expect(log, isEmpty, reason: 'disconnected');
+        other.refuseOpen = LinkFault.pairingRefused;
+        await b.app.connect();
+        await b.settle();
+        expect(log, ['first opens', 'second opens']);
+        await b.pass(const Duration(minutes: 5));
+        expect(log, hasLength(2));
+      });
+
+      for (final (what, first, other, shown) in [
+        ('the one on its way, not the fault', LinkFault.outOfRange, null, (LinkState.connecting, null)),
+        ('what the person has to do, not a radio out of reach', LinkFault.outOfRange, LinkFault.pairingRefused, (LinkState.off, LinkFault.pairingRefused)),
+        ('the one in use last, of two out of reach', LinkFault.radioGone, LinkFault.outOfRange, (LinkState.off, LinkFault.radioGone)),
+      ]) {
+        test('with none connected the status is that of $what', () async {
+          final b = await bench();
+          final link = _OpeningLink();
+          await second(b, open: false, on: link);
+          if (other == null) {
+            unawaited(link.open());
+          } else {
+            link.drop(other);
+          }
+          await b.settle();
+          expect(b.app.status.link, LinkState.connected, reason: 'the first is still there');
+          b.link.drop(first);
+          await b.settle();
+          expect((b.app.status.link, b.app.status.fault), shown);
+        });
+      }
+    });
+
+    test('an own message the first radio hears from the second does not count as someone near', () async {
+      final b = await bench();
+      final (link, _) = await second(b);
+      b.app.sendChannel(prat, 'ett');
+      await b.settle();
+      b.link.drop();
+      await b.settle();
+      b.app.sendChannel(b.app.channels.slots.firstWhere((s) => s.index == 1), 'två');
+      await b.settle();
+      final name = b.app.session.selfInfo!.name;
+      expect(link.sent.where((f) => f[0] == cmdSendChannel), hasLength(1));
+      final mine = (await b.store.messages(pratId)).last;
+      await back(b);
+      await b.receive(channelMessageFrame(channel: 2, text: '$name: två', time: mine.senderTime, pathLength: 0));
+      expect(await b.texts(pratId), ['ett', 'två']);
+      expect((await b.store.messages(pratId)).first.state, DeliveryState.sent);
+      await b.receive(channelMessageFrame(channel: 2, text: 'Bo: pong', pathLength: 0));
+      expect((await b.store.messages(pratId)).first.state, DeliveryState.heardNearby, reason: 'somebody else does');
+    });
+
+    test('a person only a radio that is away holds is still known by name when the other hands over a message', () async {
+      final store = MemoryChatStore();
+      final first = await bench(store: store);
+      await second(first, like: Radio()..contacts = [contactFrame(seed: 9, name: 'Bo')]);
+      await first.app.dispose();
+      final b = await bench(store: store);
+      await second(b, open: false);
+      await b.receive(directFrame(seed: 9, text: 'hej'));
+      expect(await b.texts(boId), ['hej']);
+      expect((await b.store.conversation(boId))!.title, 'Bo');
+    });
 
     group('and who they know', () {
       List<String> known(Bench b) => [for (final contact in b.app.known) contact.name];

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/app/chat.dart';
 import 'package:stafett/src/app/name_history.dart';
@@ -25,7 +27,26 @@ List<String> namesOf(Bench b, int seed) => [for (final kept in b.app.names.of(ke
 
 List<int> seeds(List<Contact> people) => [for (final person in people) person.publicKey[0]];
 
+/// A store that is slow to keep a name.
+class _SlowNames extends MemoryChatStore {
+  @override
+  Future<bool> keepName(String key, String name, DateTime at) async {
+    await pumpEventQueue(times: 3);
+    return super.keepName(key, name, at);
+  }
+}
+
 void main() {
+  test('two radios\' lists can come at once: the names are followed one list at a time', () async {
+    var time = phoneTime;
+    final store = _SlowNames();
+    final names = await NameHistory.load(store, now: () => time = time.add(const Duration(seconds: 1)));
+    Contact person(String name) => Contact.parse(Uint8List.fromList(contactFrame(seed: 1, name: name)));
+    await names.follow([person('Ada')]);
+    await Future.wait([names.follow([person('Ada Lind')]), names.follow([person('Ada Lind')])]);
+    expect([for (final kept in names.of(key(1))) kept.name], ['Ada', 'Ada Lind']);
+  });
+
   group('a contact\'s names (NEWCOMER-APP-24)', () {
     test('a rename by advert: the chat\'s title follows, both names are kept, and nothing is announced', () async {
       final radio = Radio();

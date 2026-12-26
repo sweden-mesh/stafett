@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 
 import '../../connector/meshcore_protocol.dart';
 import '../background/app_lifecycle.dart';
+import '../link/ble_link.dart' show BleLink;
 import '../link/link.dart';
 import '../link/main_radio.dart';
 import '../radio/channel_list.dart';
@@ -290,7 +291,7 @@ class AppState {
       current: _main.name,
     );
     if (askAgain != null) _chooseAgain = _newTimer(askAgain - now, _choose);
-    if (main == null || main == _main.name || _alarmStays) return false;
+    if (main == null || main == _main.name || _alarmStays || _lettingGo) return false;
     final (region, at) = _main.scope.learnedRegion;
     _main = _radios.firstWhere((radio) => radio.name == main);
     if (region != null && at != null) _main.scope.learnedByAnother(region, at);
@@ -507,11 +508,20 @@ class AppState {
   /// before the radio is back.
   final Map<String, List<ChannelMessage>> _waiting = {};
 
-  /// Of the radio in use. When none is connected: of the one that was in use last, unless that one was
-  /// closed on purpose and another is on its way or out of reach.
+  /// Of the radio in use. When that one is not connected: of one that is, or is on its way, then of one the
+  /// person has to do something about, then of one that is out of reach. The one in use last comes first
+  /// among equals.
   AppStatus get status {
-    bool closed(RadioParts radio) => radio.link.state == LinkState.off && radio.link.fault == null;
-    final radio = closed(_main) ? _radios.firstWhere((radio) => !closed(radio), orElse: () => _main) : _main;
+    int rank(RadioParts radio) => switch ((radio.link.state, radio.link.fault)) {
+      (LinkState.connected, _) => 0,
+      (LinkState.connecting, _) => 1,
+      (_, final fault?) => fault.needsPerson ? 2 : 3,
+      _ => 4,
+    };
+    var radio = _main;
+    for (final other in _radios) {
+      if (rank(other) < rank(radio)) radio = other;
+    }
     return AppStatus(
       link: radio.link.state,
       fault: radio.link.fault,
@@ -564,6 +574,9 @@ class AppState {
 
   /// The radios "Disconnect" let go of.
   final Set<RadioParts> _closed = {};
+
+  /// "Disconnect" is closing the links.
+  bool _lettingGo = false;
 
   /// The person disconnected the radio, and nothing is to connect it again until they do.
   bool get heldByYou => _held;
@@ -760,12 +773,18 @@ class AppState {
     try {
       await store.putSetting(heldKey, 'on');
     } finally {
-      // The one in use last: no other is to take over on the way.
-      for (final radio in [..._radios.where((radio) => !identical(radio, _main)), _main]) {
+      for (final radio in _radios) {
+        _again.remove(radio)?.cancel();
         if (radio.link.state != LinkState.off || radio.link.fault != null) _closed.add(radio);
-        await radio.link.close();
       }
-      _tell();
+      // All at once: the phone can take seconds to end each. No other radio is to take over on the way.
+      _lettingGo = true;
+      try {
+        await Future.wait([for (final radio in _radios) radio.link.close()]);
+      } finally {
+        _lettingGo = false;
+        _tell();
+      }
     }
   }
 
@@ -775,8 +794,8 @@ class AppState {
   /// A connect is asked for by the person ("Connect", the first run) or by the tries that run only
   /// while nothing is held: it ends [heldByYou], also when the phone cannot save that. Then only the
   /// app's next start waits for "Connect" again.
-  /// The other radios "Disconnect" let go of are opened again too. Nobody waits for them, and one that is
-  /// not there says nothing here.
+  /// The other radios "Disconnect" let go of are opened again too, after the first. Nobody waits for them,
+  /// and one that is not there says nothing here and is tried again.
   Future<bool> connect() async {
     if (_held) {
       _held = false;
@@ -787,12 +806,31 @@ class AppState {
       }
       _tell();
     }
+    // Bluetooth links are made one at a time, in the order they are asked for.
+    final first = link.open();
     for (final radio in _closed.where((radio) => !identical(radio, _first))) {
-      unawaited(radio.link.open().catchError((Object _) {}, test: (error) => error is LinkException));
+      _open(radio);
     }
     _closed.clear();
-    await link.open();
+    await first;
     return _startSession(_first);
+  }
+
+  /// The next try for each radio other than the first that could not be opened.
+  final Map<RadioParts, Timer> _again = {};
+
+  /// Opens a radio other than the first, and tries again on the app's one schedule
+  /// ([BleLink.reconnectDelays]) until it is there, as `StartConnect` does for the first. A fault the person
+  /// has to act on, or a link closed on purpose, ends the tries.
+  void _open(RadioParts radio, [int tries = 0]) {
+    _again.remove(radio)?.cancel();
+    radio.link.open().then<void>((_) {}, onError: (Object error, StackTrace trace) {
+      if (error is! LinkException) Error.throwWithStackTrace(error, trace);
+      final fault = radio.link.fault;
+      if (_disposed || _held || radio.link.state != LinkState.off || fault == null || fault.needsPerson) return;
+      const delays = BleLink.reconnectDelays;
+      _again[radio] = _newTimer(delays[tries < delays.length ? tries : delays.length - 1], () => _open(radio, tries + 1));
+    });
   }
 
   /// Sends [text] on a channel and stores it. Gives the outbox's id of the message. Throws
@@ -827,6 +865,9 @@ class AppState {
     _repeaterLeaves?.cancel();
     _batteryCheck?.cancel();
     _chooseAgain?.cancel();
+    for (final timer in _again.values) {
+      timer.cancel();
+    }
     await _ownerScope.dispose();
     for (final kept in [..._votes]) {
       await kept.dispose();
@@ -1034,19 +1075,22 @@ class AppState {
     await radio.lists;
     switch (message) {
       case ChannelMessage():
-        if (message.hops == 0 && key == radio.key) radio.outbox.heardNearby(message.channelIndex);
+        void nearby() {
+          if (message.hops == 0 && key == radio.key) radio.outbox.heardNearby(message.channelIndex);
+        }
         var slot = _slot(radio, message.channelIndex, key);
         if (slot == null && key == radio.key) {
           await _quietly(radio.channels.read);
           slot = _slot(radio, message.channelIndex, key);
         }
         if (slot == null && key != null && !_slotsKnown(radio, key)) {
+          nearby();
           (_waiting[key] ??= []).add(message);
           return;
         }
         await _placeWaiting(radio);
         final way = slot == null ? null : radio.ways.claim(group: true, pathLength: message.pathLength, mark: slot.hash);
-        await _placeInGroup(message, slot, way, key);
+        await _placeInGroup(message, slot, way, key, notOwn: nearby);
       case DirectMessage():
         final way = radio.ways.claim(group: false, pathLength: message.pathLength, mark: message.senderKeyPrefix[0]);
         final unknown = ConversationId.unknownSender(message.senderKeyPrefix);
@@ -1067,13 +1111,17 @@ class AppState {
   bool _slotsKnown(RadioParts radio, String key) =>
       radio.channels.isCurrent && RadioParts.keyText(radio.channels.readFrom) == key;
 
-  Future<void> _placeInGroup(ChannelMessage message, ChannelSlot? slot, HeardWay? way, String? radio) async {
+  /// [notOwn] is called when somebody else wrote [message], as far as can be told: another of the owner's
+  /// radios is always near, and says nothing of who else is.
+  Future<void> _placeInGroup(ChannelMessage message, ChannelSlot? slot, HeardWay? way, String? radio, {void Function()? notOwn}) async {
     if (slot == null) {
+      notOwn?.call();
       _unplaced++;
       return;
     }
     final id = ConversationId.channel(slot);
     if (await _own.isOwn(id, message, by: radio)) return;
+    notOwn?.call();
     // An alarm is never dropped.
     if (slot.name == alarmGroup || !await _isDeleted(id)) await _keep(id, message, slot.name, way, radio);
   }
@@ -1124,11 +1172,12 @@ class AppState {
   }
 
   /// The contact an unknown sender's bytes belong to. The main radio's come first, for its name,
-  /// but one with a name goes before one without.
+  /// but one with a name goes before one without. With several radios also someone only a radio that is
+  /// away holds.
   Contact? _sender(ConversationId unknown) {
     Contact? nameless;
-    for (final radio in _radios) {
-      for (final contact in radio.contacts.contacts) {
+    for (final contacts in [for (final radio in _radios) radio.contacts.contacts, if (_radios.length > 1) known]) {
+      for (final contact in contacts) {
         if (!unknown.isPrefixOf(contact.publicKey)) continue;
         if (contact.name.isNotEmpty) return contact;
         nameless ??= contact;

@@ -34,11 +34,7 @@ class StartConnect {
   bool get trying => _trying;
   bool _trying = false;
 
-  static bool needsPerson(LinkFault fault) =>
-      fault == LinkFault.pairingRefused ||
-      fault == LinkFault.staleBond ||
-      fault == LinkFault.bluetoothOff ||
-      fault == LinkFault.permissionMissing;
+  static bool needsPerson(LinkFault fault) => fault.needsPerson;
 
   /// Whether a link that is [state] with [fault] is opened again from here.
   static bool reopens(LinkState state, LinkFault? fault, {required bool reconnectsItself}) =>

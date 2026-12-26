@@ -83,8 +83,17 @@ class NameHistory {
     return told ? true : null;
   }
 
-  /// Keeps the name of each of [contacts] that its key has not had until now (see the rules).
-  Future<void> follow(Iterable<Contact> contacts) async {
+  Future<void> _turn = Future<void>.value();
+
+  /// Keeps the name of each of [contacts] that its key has not had until now (see the rules). One call at a
+  /// time: with several radios two can come at once.
+  Future<void> follow(Iterable<Contact> contacts) {
+    final done = _turn.then((_) => _follow(contacts));
+    _turn = done.then((_) {}, onError: (Object _) {});
+    return done;
+  }
+
+  Future<void> _follow(Iterable<Contact> contacts) async {
     for (final contact in contacts) {
       final name = contact.name;
       if (name.isEmpty) continue;
