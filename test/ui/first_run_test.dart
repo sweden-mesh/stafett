@@ -531,7 +531,7 @@ void main() {
       final pin = tester.widget<Text>(find.descendant(of: find.byKey(const Key('pin-where')), matching: find.byType(Text)));
       expect(
         pin.textSpan!.toPlainText(),
-        'When the phone asks for a PIN, type the number on the radio\'s screen. If your radio has no screen, type 123456.',
+        'When the phone asks for a PIN, on its screen or among its notifications, type the number on the radio\'s screen. If your radio has no screen, type 123456.',
       );
       final spans = (pin.textSpan! as TextSpan).children!.cast<TextSpan>();
       expect([for (final span in spans) if (span.style?.fontWeight == FontWeight.w700) span.text], ['123456']);
@@ -589,7 +589,7 @@ void main() {
       expect(words(tester, 'fault-happened'), 'The PIN step did not finish');
       expect(
         words(tester, 'fault-todo'),
-        'The PIN may have been wrong, or the phone\'s question was closed or not answered in time. '
+        'The PIN may have been wrong or came too late: the phone\'s question can be waiting in the notifications, so swipe down from the top when you try again. '
         'The PIN is the number on the radio\'s screen, or 123456 if your radio has no screen.',
       );
       expect(find.text('Open Bluetooth settings'), findsNothing);
@@ -731,9 +731,25 @@ void main() {
       await tester.runAsync(() async => rig.timers.elapse(const Duration(seconds: 6)));
       await settle(tester);
       expect(words(tester, 'fault-happened'), 'The radio connected but did not answer');
-      expect(words(tester, 'fault-todo'), 'Switch the radio off and on, then try again.');
+      // Do not disturb puts the phone's PIN question among the notifications without showing it.
+      expect(
+        words(tester, 'fault-todo'),
+        'Swipe down from the top of the phone and answer the Bluetooth notification if one is waiting there. If not, switch the radio off and on, then try again.',
+      );
       expect(rig.link.hasRadio, isFalse);
       expect(await rig.store.loadKeptRadio(), isNull);
+    });
+
+    testWidgets('a radio on the cable that does not answer has no PIN question to look for', (tester) async {
+      final rig = await openRig(tester);
+      rig.usbPorts = [usbPort];
+      rig.radio.rest.silent = true;
+      await startPairing(tester, rig);
+      await press(tester, 'Radio on the USB cable');
+      await tester.runAsync(() async => rig.timers.elapse(const Duration(seconds: 6)));
+      await settle(tester);
+      expect(words(tester, 'fault-happened'), 'The radio connected but did not answer');
+      expect(words(tester, 'fault-todo'), 'Switch the radio off and on, then try again.');
     });
 
     testWidgets('a cable that cannot be opened', (tester) async {
@@ -770,6 +786,15 @@ void main() {
   });
 
   group('the words of the first run', () {
+    test('the PIN line and both faults say that the question can wait in the notifications', () {
+      for (final said in [strings.pinWhere, strings.faultPin, strings.faultSilent]) {
+        expect(said.toLowerCase(), matches('notification'), reason: said);
+      }
+      for (final said in [strings.pinNotification, strings.faultPin, strings.faultSilent]) {
+        expect(said.toLowerCase(), contains('swipe down from the top'), reason: said);
+      }
+    });
+
     test('no sentence has a radio word, a Bluetooth word or a code in it', () {
       final said = [
         strings.welcome, strings.welcomeReady, strings.pairRadio,
@@ -783,7 +808,7 @@ void main() {
         strings.faultAwayTitle, strings.faultAway, strings.faultPinTitle, strings.faultPin,
         strings.faultForgottenTitle, strings.faultBluetoothOffTitle, strings.faultBluetoothOff,
         strings.faultDroppedTitle, strings.faultDropped, strings.faultOtherTitle, strings.faultSilentTitle,
-        strings.faultRestart, strings.faultUsbTitle, strings.faultUsb,
+        strings.faultRestart, strings.faultSilent, strings.faultUsbTitle, strings.faultUsb,
         strings.notificationsTitle, strings.notificationsWhy, strings.notificationsOffTitle, strings.notificationsOff,
         strings.nameTitle, strings.nameWhy, strings.busyConnecting, strings.yourName, strings.skipForNow,
         strings.areaTitle, strings.areaWhy('SE'), strings.areaSafe, strings.areaSwitch('SE'), strings.areaKeep,

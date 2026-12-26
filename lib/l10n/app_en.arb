@@ -687,7 +687,7 @@
   "holdClose": "Switch the radio on and hold it near your phone.",
   "noRadioTitle": "Your radio did not show up",
   "noRadioFound": "Check that it is switched on and near your phone, then search again.",
-  "pinWhereWith": "When the phone asks for a PIN, type the number on the radio's screen. If your radio has no screen, type {pin}.",
+  "pinWhereWith": "When the phone asks for a PIN, on its screen or among its notifications, type the number on the radio's screen. If your radio has no screen, type {pin}.",
   "@pinWhereWith": {
     "placeholders": {
       "pin": {
@@ -732,7 +732,7 @@
   "faultAwayTitle": "The radio did not answer",
   "faultAway": "It may be switched off or too far away. Switch it on, hold it near your phone, and try again.",
   "faultPinTitle": "The PIN step did not finish",
-  "faultPinWith": "The PIN may have been wrong, or the phone's question was closed or not answered in time. The PIN is the number on the radio's screen, or {pin} if your radio has no screen.",
+  "faultPinWith": "The PIN may have been wrong or came too late: the phone's question can be waiting in the notifications, so swipe down from the top when you try again. The PIN is the number on the radio's screen, or {pin} if your radio has no screen.",
   "@faultPinWith": {
     "placeholders": {
       "pin": {
@@ -748,6 +748,7 @@
   "faultDropped": "Hold the radio near your phone and try again.",
   "faultOtherTitle": "The radio could not be connected",
   "faultSilentTitle": "The radio connected but did not answer",
+  "faultSilent": "Swipe down from the top of the phone and answer the Bluetooth notification if one is waiting there. If not, switch the radio off and on, then try again.",
   "faultRestart": "Switch the radio off and on, then try again.",
   "faultUsbTitle": "The radio on the cable did not answer",
   "faultUsb": "Unplug the cable and plug it in again. If the phone asks whether Stafett may use the radio, allow it.",

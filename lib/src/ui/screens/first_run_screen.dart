@@ -284,7 +284,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
     // Not this radio: the one chosen before, if there was one, is the app's radio again.
     await widget.link.choose(before == null ? null : widget.firstRun.radios.linkFor(before));
     if (failed == null) {
-      _fault = _Fault(strings.faultSilentTitle, strings.faultRestart);
+      _fault = _Fault(strings.faultSilentTitle, _targetUsb ? strings.faultRestart : strings.faultSilent);
       _show(_Stage.fault);
     } else if (_targetUsb) {
       _fault = _Fault(strings.faultUsbTitle, strings.faultUsb);
