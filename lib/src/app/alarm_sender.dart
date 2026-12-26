@@ -106,6 +106,10 @@ class Alarm {
   final StreamController<void> _changed = StreamController<void>.broadcast();
   Stream<void> get changed => _changed.stream;
 
+  /// One event each time an alarm was tried for [limit] and given up. None for one the person stopped.
+  final StreamController<void> _givenUp = StreamController<void>.broadcast();
+  Stream<void> get givenUp => _givenUp.stream;
+
   /// The owner wants the place in an alarm, and Android allows it.
   bool get withPlace => _wanted && _allowed;
   bool _wanted = false, _allowed = false;
@@ -361,7 +365,8 @@ class Alarm {
         if (turn != _turn) return;
         if (over()) {
           _endSearch();
-          return _set(AlarmState.gaveUp);
+          _set(AlarmState.gaveUp);
+          return _givenUp.add(null);
         }
         if (!_ready) continue;
         final at = withPlace ? _young : null;
@@ -522,5 +527,6 @@ class Alarm {
     _turn++;
     await place?.stop();
     await _changed.close();
+    await _givenUp.close();
   }
 }

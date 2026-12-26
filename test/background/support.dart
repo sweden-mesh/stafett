@@ -89,6 +89,29 @@ class FakeNotifier implements Notifier {
     radioGone = null;
   }
 
+  /// The notification of the person's own alarm that was given up. Null while there is none.
+  NoticeWords? alarmGivenUp;
+
+  final StreamController<void> _alarmOpened = StreamController<void>.broadcast();
+
+  /// The person taps it.
+  void tapAlarmGivenUp() => _alarmOpened.add(null);
+
+  @override
+  Stream<void> get alarmOpened => _alarmOpened.stream;
+
+  @override
+  Future<void> showAlarmGivenUp(NoticeWords words) async {
+    calls.add('alarm given up: ${words.title} | ${words.text}');
+    alarmGivenUp = words;
+  }
+
+  @override
+  Future<void> clearAlarmGivenUp() async {
+    calls.add('alarm given up cleared');
+    alarmGivenUp = null;
+  }
+
   /// The calls that start with [what].
   List<String> said(String what) => [
     for (final call in calls)

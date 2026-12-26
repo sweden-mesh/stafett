@@ -1026,6 +1026,8 @@
   "alarmWaiting": "The alarm has not gone out. Stafett tries again for 10 minutes. Keep Stafett open and the radio near.",
   "alarmWaitingUnsure": "The radio did not answer, so the alarm may not have gone out. Stafett tries again for 10 minutes. Keep Stafett open and the radio near.",
   "alarmGaveUp": "Stafett has stopped trying, and the alarm may not have gone out. Check that the radio is connected, then hold again.",
+  "alarmGivenUp": "Your alarm may not have gone out",
+  "alarmGivenUpDo": "Stafett has stopped trying. Check that the radio is connected, then send it again.",
   "alarmStopTrying": "Stop trying to send the alarm",
   "alarmAllClearNotSent": "The all-clear did not go out. Check that the radio is connected, then send it again.",
   "alarmAllClearUnsure": "The radio did not answer, so the all-clear may not have gone out. Check that the radio is connected, then send it again.",
@@ -1127,7 +1129,7 @@
   "messagesChannel": "New messages",
   "messagesChannelAbout": "New messages, and one notification when your radio has been out of reach for a while.",
   "alarmsChannel": "Alarms",
-  "alarmsChannelAbout": "An alarm somebody nearby sends for an emergency. Let this one through Do not disturb if you want to be woken by it.",
+  "alarmsChannelAbout": "An alarm somebody nearby sends for an emergency, and your own when it may not have gone out. Let these through Do not disturb if you want to be woken by them.",
   "newAlarms": "{count, plural, one{{count} alarm} other{{count} alarms}}",
   "@newAlarms": {
     "placeholders": {

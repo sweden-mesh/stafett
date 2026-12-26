@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/app/alarm_sender.dart';
 import 'package:stafett/src/app/lou_settings.dart';
+import 'package:stafett/src/background/alarm_given_up.dart';
 import 'package:stafett/src/link/scripted_link.dart';
 import 'package:stafett/src/store/memory_chat_store.dart';
 
+import '../background/support.dart' show FakeLifecycle, FakeNotifier;
 import '../ui/first_run_support.dart' show settle;
 import 'fake_place.dart';
 import 'lou_console.dart';
@@ -605,6 +607,78 @@ void main() {
     alarm.cancel();
     expect(alarm.state, AlarmState.sending, reason: 'the radio has it, so it can still go');
   }
+
+  group('the notification of an alarm that was given up', () {
+    late FakeNotifier notifier;
+    late FakeLifecycle phone;
+
+    Future<void> watched(WidgetTester tester) async {
+      notifier = FakeNotifier();
+      phone = FakeLifecycle();
+      final notice = AlarmGivenUp(alarm, phone, notifier);
+      addTearDown(notice.dispose);
+    }
+
+    /// Sent with the radio away, and nothing seen of it until the ten minutes are over.
+    Future<LouSettings?> sentAway(WidgetTester tester, {required bool inFront}) async {
+      await open(tester, on: false);
+      await watched(tester);
+      final there = radio;
+      radio = null;
+      await send(tester);
+      if (!inFront) phone.toBack();
+      await next(tester, const Duration(minutes: 9));
+      expect(notifier.said('alarm given up:'), isEmpty, reason: 'it is still tried');
+      notifier.calls.clear();
+      await next(tester, const Duration(minutes: 2));
+      expect(alarm.state, AlarmState.gaveUp);
+      return there;
+    }
+
+    testWidgets('comes once, with the phone in the pocket', (tester) async {
+      await sentAway(tester, inFront: false);
+      expect(notifier.calls, [
+        'alarm given up: Your alarm may not have gone out | '
+            'Stafett has stopped trying. Check that the radio is connected, then send it again.',
+      ]);
+      phone.toFront();
+      await alarm.read(); // as the page does when it is opened
+      phone.toBack();
+      await finish(tester);
+      expect(notifier.calls, hasLength(1), reason: 'the alarm is still given up, so it stays');
+    });
+
+    testWidgets('does not come while the person looks at the app', (tester) async {
+      await sentAway(tester, inFront: true);
+      phone.toBack();
+      await finish(tester);
+      expect(notifier.calls, isEmpty);
+    });
+
+    testWidgets('goes when a new alarm is sent', (tester) async {
+      radio = await sentAway(tester, inFront: false);
+      await send(tester);
+      expect([notifier.alarmGivenUp, notifier.calls.last], [null, 'alarm given up cleared']);
+      await finish(tester);
+      expect(notifier.said('alarm given up cleared'), hasLength(1));
+    });
+
+    testWidgets('left from before Android ended the app goes too, once, when a new alarm is sent', (tester) async {
+      await open(tester, on: false);
+      await watched(tester);
+      await send(tester);
+      await finish(tester);
+      expect(notifier.calls, ['alarm given up cleared']);
+    });
+
+    testWidgets('does not come for one the person stopped, also when the radio never answers', (tester) async {
+      await stopped(tester);
+      await watched(tester);
+      phone.toBack();
+      await finish(tester);
+      expect([alarm.state, notifier.said('alarm given up:')], [AlarmState.gaveUp, isEmpty]);
+    });
+  });
 
   group('the ten minutes', () {
     testWidgets('are not stretched by a clock that is set back', (tester) async {

@@ -257,6 +257,23 @@ void main() {
     });
   });
 
+  testWidgets('a tap on the notification of an alarm that was given up opens "Radio", also over a chat', (tester) async {
+    final phone = await openPhone(tester);
+    await phone.receive(tester, seed: 40, text: 'Back at the cabin now');
+    phone.notifier.tap(phone.lakeId);
+    await changed(tester);
+    phone.notifier.tapAlarmGivenUp();
+    await changed(tester);
+    expect(find.byKey(const Key('page-radio')), findsOneWidget);
+    // Back to Settings, and from there to the list: the chat is not under it.
+    await tester.pageBack();
+    await changed(tester);
+    await tester.pageBack();
+    await changed(tester);
+    expect(find.byType(ConversationsScreen), findsOneWidget);
+    expect(find.byType(ChatScreen), findsNothing);
+  });
+
   group('back from a chat opened by a notification or a link', () {
     // The list, and nothing over it.
     void onTheList() {

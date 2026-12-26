@@ -80,6 +80,14 @@ abstract interface class Notifier {
 
   Future<void> clearRadioGone();
 
+  /// Shows the one notification that the person's own alarm was given up.
+  Future<void> showAlarmGivenUp(NoticeWords words);
+
+  Future<void> clearAlarmGivenUp();
+
+  /// One event each time the person taps that one.
+  Stream<void> get alarmOpened;
+
   /// The conversation of each message notification the person tapped.
   Stream<ConversationId> get opened;
 

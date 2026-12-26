@@ -83,6 +83,7 @@ class _StafettShellState extends State<StafettShell> {
   /// A transmission, like the setup advert, and behind the same switch.
   late final NearbyHello _hello = NearbyHello(enabled: widget.firstRun.advert.enabled);
   StreamSubscription<ConversationId>? _taps;
+  StreamSubscription<void>? _alarmTaps;
   StreamSubscription<AppStatus>? _names;
   StreamSubscription<GroupLink>? _offers;
   StreamSubscription<bool>? _inFront;
@@ -95,6 +96,7 @@ class _StafettShellState extends State<StafettShell> {
     // A radio the person disconnected stays so, across a restart, until they tap "Connect".
     if (widget.link.hasRadio && !widget.app.heldByYou) _starter.start();
     _taps = widget.background?.opened.listen(_openChat);
+    _alarmTaps = widget.background?.alarmOpened.listen((_) => _openRadio(toAlarm: true));
     _names = widget.app.statuses.listen(_keepName);
     _keepName(widget.app.status);
     _lookForUpdates();
@@ -128,6 +130,7 @@ class _StafettShellState extends State<StafettShell> {
   void dispose() {
     _starter.stop();
     _taps?.cancel();
+    _alarmTaps?.cancel();
     _names?.cancel();
     _offers?.cancel();
     _inFront?.cancel();
@@ -192,9 +195,10 @@ class _StafettShellState extends State<StafettShell> {
     if (widget.link.hasRadio && !widget.app.heldByYou) _starter.start();
   }
 
-  /// Settings; [toUpdate] scrolled down to the newer beta, from the toast.
-  void _openRadio({bool toUpdate = false}) {
-    _navigator.currentState?.push(
+  /// Settings, over the list: from the list itself, or in place of what was over it, from a
+  /// notification. [toUpdate] scrolled down to the newer beta, [toAlarm] with its page "Radio" open.
+  void _openRadio({bool toUpdate = false, bool toAlarm = false}) {
+    _navigator.currentState?.pushAndRemoveUntil(
       MaterialPageRoute<void>(
         builder: (_) => MyRadioScreen(
           app: widget.app,
@@ -210,8 +214,10 @@ class _StafettShellState extends State<StafettShell> {
           updates: widget.updates,
           hello: _hello,
           toUpdate: toUpdate,
+          toAlarm: toAlarm,
         ),
       ),
+      (route) => route.isFirst,
     );
   }
 

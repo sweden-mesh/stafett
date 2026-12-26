@@ -104,6 +104,7 @@ class MyRadioScreen extends StatefulWidget {
     this.updates,
     this.hello,
     this.toUpdate = false,
+    this.toAlarm = false,
   });
 
   final AppState app;
@@ -143,6 +144,10 @@ class MyRadioScreen extends StatefulWidget {
 
   /// Opened from the toast of a newer beta: the list goes down to the update, the last part.
   final bool toUpdate;
+
+  /// Opened from the notification of an alarm that was given up: "Radio" opens at once, which says
+  /// what became of it and has the control to send it again.
+  final bool toAlarm;
 
   @override
   State<MyRadioScreen> createState() => _MyRadioScreenState();
@@ -228,6 +233,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     _followBattery();
     _followRadio();
     if (widget.toUpdate) WidgetsBinding.instance.addPostFrameCallback((_) => _toUpdate(8));
+    if (widget.toAlarm) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _openRadioPage() : null);
   }
 
   /// To the end of the list, where the update is: again over a few frames, while the parts built on
@@ -449,6 +455,8 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     );
   }
 
+  void _openRadioPage() => _open(strings.settingsRadio, 'radio', _radioParts);
+
   /// Opens one of the pages under the top page: [parts] built from this state, again at each of
   /// its changes and at each of the radio's.
   void _open(String title, String name, List<Widget> Function(BuildContext context) parts) {
@@ -517,7 +525,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
           whatKey: const Key('settings-radio-what'),
           title: strings.settingsRadio,
           what: strings.settingsRadioWhat,
-          onTap: () => _open(strings.settingsRadio, 'radio', _radioParts),
+          onTap: _openRadioPage,
         ),
         SettingsRow(
           key: const Key('settings-app'),

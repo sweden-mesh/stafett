@@ -24,6 +24,9 @@ class PhoneNotifier implements Notifier {
   /// The tag of the one "radio disconnected" notification; a conversation's is its id.
   static const String radioTag = 'radio';
 
+  /// The tag of the notification of the person's own alarm that was given up, and what its tap carries.
+  static const String givenUpTag = 'alarm-given-up';
+
   static Map<String, Object?> get _serviceChannel => {
     'channelName': strings.serviceChannel,
     'channelAbout': strings.serviceChannelAbout,
@@ -50,6 +53,12 @@ class PhoneNotifier implements Notifier {
   @override
   Stream<ConversationId> get opened => _opened.stream;
 
+  /// As [_opened]: a tap can have started the app.
+  final StreamController<void> _alarmOpened = StreamController<void>();
+
+  @override
+  Stream<void> get alarmOpened => _alarmOpened.stream;
+
   final StreamController<void> _disconnects = StreamController<void>.broadcast();
 
   @override
@@ -57,6 +66,7 @@ class PhoneNotifier implements Notifier {
 
   void _open(Object? conversation) {
     if (conversation is! String) return;
+    if (conversation == givenUpTag) return _alarmOpened.add(null);
     try {
       _opened.add(ConversationId.parse(conversation));
     } on ArgumentError {
@@ -112,4 +122,18 @@ class PhoneNotifier implements Notifier {
 
   @override
   Future<void> clearRadioGone() => _ask<void>('cancel', {'tag': radioTag});
+
+  @override
+  Future<void> showAlarmGivenUp(NoticeWords words) => _ask<void>('show', {
+    ..._alarmsChannel,
+    'tag': givenUpTag,
+    'open': givenUpTag,
+    'title': words.title,
+    'text': words.text,
+    'count': 1,
+    'quiet': false,
+  });
+
+  @override
+  Future<void> clearAlarmGivenUp() => _ask<void>('cancel', {'tag': givenUpTag});
 }

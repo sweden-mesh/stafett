@@ -1,0 +1,89 @@
+lib/src/background/alarm_given_up.dart
+----
+    if (_lifecycle.inFront) return;
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/background/alarm_given_up.dart
+----
+bool _said = true;
+----
+bool _said = false;
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/background/alarm_given_up.dart
+----
+    _said = false;
+    _notifier.clear
+----
+    _notifier.clear
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/background/alarm_given_up.dart
+----
+    _said = true;
+    _notifier.show
+----
+    _notifier.show
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/background/alarm_given_up.dart
+----
+ || _alarm.state == AlarmState.gaveUp
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/background/alarm_given_up.dart
+----
+_alarm.givenUp.listen((_) => _say())
+----
+_alarm.changed.listen((_) => _alarm.state == AlarmState.gaveUp ? _say() : null)
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/background/phone/phone_notifier.dart
+----
+    if (conversation == givenUpTag) return _alarmOpened.add(null);
+----
+
+----
+test/background/phone_notifier_test.dart
+====
+lib/src/background/phone/phone_notifier.dart
+----
+    ..._alarmsChannel,
+    'tag': givenUpTag
+----
+    ..._messagesChannel,
+    'tag': givenUpTag
+----
+test/background/phone_notifier_test.dart
+====
+lib/src/ui/stafett_shell.dart
+----
+          toAlarm: toAlarm,
+        ),
+      ),
+      (route) => route.isFirst
+----
+          toAlarm: toAlarm,
+        ),
+      ),
+      (route) => true
+----
+test/ui/my_radio_service_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+if (widget.toAlarm) Widgets
+----
+if (false) Widgets
+----
+test/ui/my_radio_service_test.dart
