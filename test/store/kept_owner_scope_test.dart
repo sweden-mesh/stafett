@@ -100,6 +100,38 @@ void main() {
     expect(await store.loadOwnerScope(), OwnerScope.named('c'));
   });
 
+  test('with two radios each choice is on both, and none comes back from the other', () async {
+    final store = CountingStore();
+    final one = bench(), two = bench();
+    final kept = await KeptOwnerScope.attach(store, one.controller);
+    kept.follow(two.controller);
+    one.controller.chooseScope('a');
+    one.controller.chooseScope('b');
+    await pumpEventQueue();
+    expect((one.controller.choice.scope, two.controller.choice.scope), ('b', 'b'));
+    two.controller.chooseScope('c');
+    two.controller.letRadioDecide();
+    await pumpEventQueue();
+    expect((one.controller.radioDecides, two.controller.radioDecides), (true, true));
+    await kept.saved;
+    expect(store.puts, ['scope:b', 'radio'], reason: 'one already changed again is not worth a save');
+  });
+
+  test('a choice on one radio, and at once another on the other: the last one is what both have', () async {
+    final store = CountingStore();
+    final one = bench(), two = bench();
+    final kept = await KeptOwnerScope.attach(store, one.controller);
+    kept.follow(two.controller);
+    one.controller.chooseScope('a');
+    await Future<void>.value();
+    one.controller.chooseScope('b');
+    await pumpEventQueue();
+    await kept.saved;
+    expect((one.controller.choice.scope, two.controller.choice.scope), ('b', 'b'));
+    expect(store.puts.last, 'scope:b');
+    expect(store.puts.toSet(), hasLength(store.puts.length), reason: 'nothing goes back and forth');
+  });
+
   test('a change the app makes by itself saves nothing, and choosing the same again saves nothing', () async {
     final store = CountingStore();
     final b = bench(country: 'SE');

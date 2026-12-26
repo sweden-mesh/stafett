@@ -42,13 +42,15 @@ class SetupAdvert {
 
   Future<AdvertOutcome> send(AppState app, {required String? countryCode}) async {
     if (!enabled) return AdvertOutcome.switchedOff;
-    final key = app.session.selfInfo?.publicKey;
+    // The radio of now, also when another takes over meanwhile.
+    final scope = app.scope, session = scope.session;
+    final key = session.selfInfo?.publicKey;
     if (key == null) return AdvertOutcome.failed;
     if (await app.store.advertSent(key)) return AdvertOutcome.sentBefore;
     try {
-      await app.scope.during(
+      await scope.during(
         scopeFor(countryCode),
-        () => app.session.request(buildSendSelfAdvertFrame(flood: true), expect: const {respCodeOk}),
+        () => session.request(buildSendSelfAdvertFrame(flood: true), expect: const {respCodeOk}),
       );
     } on RadioException {
       return AdvertOutcome.failed;

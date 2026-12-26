@@ -19,21 +19,28 @@ import 'chat_store.dart';
 ///   the scope is chosen automatically meanwhile: it stays saved;
 /// - saves go to the store one at a time, in the order the owner chose.
 class KeptOwnerScope {
-  KeptOwnerScope._(this._store, this._controller, this._saved);
+  KeptOwnerScope._(this._store, this._saved);
 
   static Future<KeptOwnerScope> attach(ChatStore store, ScopeController controller) async {
     final saved = await store.loadOwnerScope();
-    final kept = KeptOwnerScope._(store, controller, saved);
-    saved.applyTo(controller);
-    kept._choices = controller.choices.listen(kept._onChoice);
+    final kept = KeptOwnerScope._(store, saved);
+    kept.follow(controller);
     return kept;
   }
 
   final ChatStore _store;
-  final ScopeController _controller;
-  late final StreamSubscription<ScopeChoice> _choices;
+  final List<ScopeController> _controllers = [];
+  final List<StreamSubscription<ScopeChoice>> _choices = [];
   OwnerScope _saved;
   Future<void> _saving = Future<void>.value();
+
+  /// Gives [controller] the owner's choice, now and whenever it is made on another of the owner's radios,
+  /// and takes what is chosen on it as the owner's for all. Before its session's start.
+  void follow(ScopeController controller) {
+    _saved.applyTo(controller);
+    _controllers.add(controller);
+    _choices.add(controller.choices.listen((choice) => _onChoice(controller, choice)));
+  }
 
   /// What the owner chose last, as it is, or is about to be, in the store.
   OwnerScope get ownerScope => _saved;
@@ -43,14 +50,25 @@ class KeptOwnerScope {
 
   /// Stops following the controller. What was saved stays.
   Future<void> dispose() async {
-    await _choices.cancel();
+    for (final choices in _choices) {
+      await choices.cancel();
+    }
     await _saving;
   }
 
-  void _onChoice(ScopeChoice choice) {
-    final owner = _controller.radioDecides ? const OwnerScope.radioDecides() : OwnerScope.of(choice);
+  static OwnerScope _ownerOf(ScopeController controller, ScopeChoice choice) =>
+      controller.radioDecides ? const OwnerScope.radioDecides() : OwnerScope.of(choice);
+
+  void _onChoice(ScopeController controller, ScopeChoice choice) {
+    final owner = _ownerOf(controller, choice);
+    // With several radios, news that is no longer true is left alone: that of a choice given to one radio
+    // can come after the owner has made the next on another, and would take that back.
+    if (_controllers.length > 1 && owner != _ownerOf(controller, controller.choice)) return;
     if (owner == _saved) return;
     _saved = owner;
     _saving = _saving.then((_) => _store.saveOwnerScope(owner));
+    for (final other in _controllers) {
+      if (!identical(other, controller)) owner.applyTo(other);
+    }
   }
 }

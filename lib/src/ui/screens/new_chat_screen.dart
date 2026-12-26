@@ -239,7 +239,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(widget.groups == true ? strings.newGroupChat : strings.newChat)),
       body: RebuildOn(
-        streams: [_app.contacts.changed, _app.channels.changed, _app.statuses],
+        streams: [_app.contactsChanged, _app.channelsChanged, _app.statuses],
         builder: _lists,
       ),
     );

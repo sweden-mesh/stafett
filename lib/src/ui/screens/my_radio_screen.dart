@@ -272,17 +272,20 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
       _told = _toldAll = null;
       _askNote = _settingsProblem = null;
       _copied = _naming = false;
+      _battery = null;
     });
+    if (_batteryAgain != null) _askBattery();
   }
 
   Future<void> _askBattery() async {
+    final session = _app.session;
     int? now;
     try {
-      now = await readBattery(_app.session);
+      now = await readBattery(session);
     } on RadioException {
       return; // The last answer stands until the radio is away.
     }
-    if (mounted && now != _battery) setState(() => _battery = now);
+    if (mounted && identical(session, _app.session) && now != _battery) setState(() => _battery = now);
   }
 
   Future<void> _readMapTiles() async {
@@ -343,6 +346,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
   }
 
   Future<void> _saveName() async {
+    final session = _app.session;
     setState(() => _busy = true);
     String? problem;
     try {
@@ -353,23 +357,26 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     if (!mounted) return;
     setState(() {
       _busy = false;
+      // Another radio is in use by now: what became of this one's name is not about it.
+      if (!identical(session, _app.session)) return;
       _nameProblem = problem;
       _naming = problem != null;
     });
   }
 
   Future<void> _switchSettings(RadioParameters usual) async {
+    final session = _app.session;
     setState(() => _busy = true);
     String? problem;
     try {
-      await _app.session.setRadioParameters(usual);
+      await session.setRadioParameters(usual);
     } on RadioException {
       problem = strings.radioNoAnswer;
     }
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _settingsProblem = problem;
+      if (identical(session, _app.session)) _settingsProblem = problem;
     });
   }
 
@@ -416,6 +423,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
   /// Has the radio ask the radios nearby for their region. The button rests for 60 seconds after a
   /// tap, as the radio asks at most once a minute.
   Future<void> _askRadios() async {
+    final scope = _app.scope;
     setState(() {
       _askResting = true;
       _askNote = null;
@@ -426,7 +434,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     });
     String? note;
     try {
-      await _app.scope.askRadios();
+      await scope.askRadios();
       note = strings.askedRadios;
     } on RadioRefused {
       note = strings.askRefused;
@@ -435,7 +443,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     } on StateError {
       note = null; // The radio turned out not to learn, and the button goes with that.
     }
-    if (mounted) setState(() => _askNote = note);
+    if (mounted && identical(scope, _app.scope)) setState(() => _askNote = note);
   }
 
   Future<void> _copyKey(List<int> key) async {
@@ -443,7 +451,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     if (mounted) setState(() => _copied = true);
   }
 
-  List<Stream<Object?>> get _streams => [_app.statuses, widget.link.states, _app.contacts.changed, _app.louChanged];
+  List<Stream<Object?>> get _streams => [_app.statuses, widget.link.states, _app.contactsChanged, _app.louChanged];
 
   @override
   Widget build(BuildContext context) {
@@ -598,6 +606,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
   bool _telling = false;
 
   Future<void> _tell() async {
+    final session = _app.session;
     setState(() => _telling = true);
     HelloOutcome told = HelloOutcome.failed;
     try {
@@ -606,7 +615,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
       if (mounted) {
         setState(() {
           _telling = false;
-          _told = told;
+          if (identical(session, _app.session)) _told = told;
         });
       }
     }
@@ -616,6 +625,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
   bool _tellingAll = false;
 
   Future<void> _tellAll() async {
+    final session = _app.session;
     setState(() => _tellingAll = true);
     HelloOutcome told = HelloOutcome.failed;
     try {
@@ -624,7 +634,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
       if (mounted) {
         setState(() {
           _tellingAll = false;
-          _toldAll = told;
+          if (identical(session, _app.session)) _toldAll = told;
         });
       }
     }

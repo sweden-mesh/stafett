@@ -1,6 +1,7 @@
 import '../../connector/meshcore_protocol.dart';
 import '../app/app_state.dart';
 import '../radio/radio_exception.dart';
+import '../radio/radio_session.dart';
 import 'setup_advert.dart';
 
 /// What became of a tap on "Tell people nearby I am here".
@@ -42,7 +43,7 @@ class NearbyHello {
   /// (MyMesh.cpp, CMD_SEND_SELF_ADVERT: 0 is sent with no hop, 1 is a flood). No other radio passes
   /// it on, and it carries no scope.
   Future<HelloOutcome> send(AppState app) =>
-      _nearby ??= _advert(app, flood: false).whenComplete(() => _nearby = null);
+      _nearby ??= _advert(app.session, flood: false).whenComplete(() => _nearby = null);
 
   /// "Tell people far away I am here": the same, as a flood, so repeaters pass it on.
   ///
@@ -55,11 +56,13 @@ class NearbyHello {
 
   Future<HelloOutcome> _flood(AppState app) async {
     if (!enabled) return HelloOutcome.switchedOff;
+    // The radio of now, also when another takes over meanwhile: only this one is lent the scope.
+    final scope = app.scope;
     HelloOutcome? told;
     try {
-      await app.scope.during(
-        SetupAdvert.scopeFor(app.scope.engine.countryCode),
-        () async => told = await _advert(app, flood: true),
+      await scope.during(
+        SetupAdvert.scopeFor(scope.engine.countryCode),
+        () async => told = await _advert(scope.session, flood: true),
       );
     } on RadioRefused {
       // The radio did not take the scope: the advert was never asked for.
@@ -71,11 +74,11 @@ class NearbyHello {
   }
 
   /// Asks the radio for one advert.
-  Future<HelloOutcome> _advert(AppState app, {required bool flood}) async {
+  Future<HelloOutcome> _advert(RadioSession session, {required bool flood}) async {
     if (!enabled) return HelloOutcome.switchedOff;
-    if (!app.session.isStarted) return HelloOutcome.failed;
+    if (!session.isStarted) return HelloOutcome.failed;
     try {
-      await app.session.request(buildSendSelfAdvertFrame(flood: flood), expect: const {respCodeOk});
+      await session.request(buildSendSelfAdvertFrame(flood: flood), expect: const {respCodeOk});
       return HelloOutcome.sent;
     } on RadioTimeout {
       return HelloOutcome.unsure;

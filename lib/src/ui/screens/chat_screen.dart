@@ -114,11 +114,11 @@ class _ChatScreenState extends State<ChatScreen> {
         if (_refusal == SendRefusal.noRadio && widget.app.session.isStarted) _refusal = null;
       });
     });
-    _groups = widget.app.channels.changed.listen((_) {
+    _groups = widget.app.channelsChanged.listen((_) {
       // The groups are read: what was said about waiting for them is no longer true.
       if (mounted && _refusal == SendRefusal.channelsUnread) setState(() => _refusal = null);
     });
-    _contacts = widget.app.contacts.changed.listen((_) {
+    _contacts = widget.app.contactsChanged.listen((_) {
       if (mounted) setState(() {});
     });
     if (!widget.id.isChannel) {

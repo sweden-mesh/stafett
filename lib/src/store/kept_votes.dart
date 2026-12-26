@@ -15,12 +15,12 @@ import 'chat_store.dart';
 /// - every announcement taken in saves the votes that still count, one save at a time. A few hundred
 ///   bytes in the settings; nothing is sent to the radio or the air.
 class KeptVotes {
-  KeptVotes._(this._store, this._controller);
+  KeptVotes._(this._store, this._controller, this._saves);
 
   static const String settingKey = 'heard_votes';
 
-  static Future<KeptVotes> attach(ChatStore store, ScopeController controller) async {
-    final kept = KeptVotes._(store, controller);
+  static Future<KeptVotes> attach(ChatStore store, ScopeController controller, {bool Function() saves = _always}) async {
+    final kept = KeptVotes._(store, controller, saves);
     controller.restoreVotes(read(await store.setting(settingKey)));
     kept._subscription = controller.heard.listen((_) => kept._save());
     return kept;
@@ -42,6 +42,10 @@ class KeptVotes {
 
   final ChatStore _store;
   final ScopeController _controller;
+
+  /// Whether this radio's is the one to keep now: with several radios only the one in use saves.
+  final bool Function() _saves;
+  static bool _always() => true;
   late final StreamSubscription<void> _subscription;
   Future<void> _saving = Future<void>.value();
 
@@ -54,6 +58,7 @@ class KeptVotes {
   }
 
   void _save() {
+    if (!_saves()) return;
     final written = write(_controller.heardVotes());
     _saving = _saving.then((_) => _store.putSetting(settingKey, written));
   }

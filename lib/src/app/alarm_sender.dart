@@ -148,6 +148,11 @@ class Alarm {
   /// An alarm did not go out and is tried again.
   bool get waiting => _state == AlarmState.waiting || _state == AlarmState.waitingUnsure;
 
+  /// An alarm is being sent, tried or cleared, its place is looked for, or no all-clear has followed it:
+  /// the radio that has it is not to be changed for another.
+  bool get unfinished =>
+      _out || waiting || _state == AlarmState.sending || _state == AlarmState.clearing || _follow == AlarmFollow.looking;
+
   Future<(double, double)?>? _search;
 
   /// Searches under way.

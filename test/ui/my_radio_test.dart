@@ -11,6 +11,7 @@ import 'package:stafett/src/firstrun/kept_radio.dart';
 import 'package:stafett/src/firstrun/nearby_hello.dart';
 import 'package:stafett/src/link/ble_radio.dart';
 import 'package:stafett/src/link/link.dart';
+import 'package:stafett/src/link/scripted_link.dart';
 import 'package:stafett/src/radio/battery.dart';
 import 'package:stafett/src/scope/scope_engine.dart';
 import 'package:stafett/src/store/chat_store.dart';
@@ -22,6 +23,7 @@ import 'package:stafett/src/ui/strings.dart';
 import 'package:stafett/src/ui/theme/stafett_theme.dart';
 import 'package:stafett/src/ui/widgets/sender_picture.dart';
 
+import '../app/app_state_test.dart' as app_state;
 import '../radio/support.dart';
 import '../scope/scope_controller_test.dart' show announcement, setScope;
 import 'first_run_support.dart';
@@ -1547,6 +1549,31 @@ void main() {
       expect(words(tester, 'radio-battery'), 'Battery: good');
       await openRadio(tester);
       expect(words(tester, 'about-battery'), '3.92 V');
+    });
+
+    testWidgets('of the one that takes over is asked for at once, and the first one\'s is not shown meanwhile', (tester) async {
+      final rig = await openRig(tester, kept: kept);
+      final link = ScriptedLink(), other = app_state.Radio();
+      final self = selfInfoFrame();
+      self[4] = 0xB0;
+      link.onSend = (f) => switch (f[0]) {
+        cmdAppStart => [self],
+        cmdGetBattery => const [],
+        _ => other.answer(f),
+      };
+      await openMyRadio(tester, rig);
+      expect(words(tester, 'radio-battery'), 'Battery: good');
+      await rig.app.addRadio(link);
+      await link.open();
+      await settle(tester);
+      rig.box.connectError = const BleFailure(BleFailureKind.timeout);
+      rig.box.drop(19);
+      await settle(tester);
+      expect(find.byKey(const Key('radio-battery')), findsNothing, reason: 'the first radio\'s is not this one\'s');
+      expect(link.sent.where((f) => f[0] == cmdGetBattery), hasLength(1));
+      link.fromRadio([respBattery, 3420 & 0xff, 3420 >> 8, ...u32(120), ...u32(1400)]);
+      await settle(tester);
+      expect(words(tester, 'radio-battery'), 'Battery: nearly empty. Charge it soon.');
     });
 
     testWidgets('is asked for once a minute while the screen is open, and no more after it is closed', (tester) async {

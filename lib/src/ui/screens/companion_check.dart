@@ -7,6 +7,7 @@ import '../../app/national_guidelines.dart';
 import '../../firstrun/country_map.dart';
 import '../../radio/preset.dart';
 import '../../radio/radio_exception.dart';
+import '../../scope/scope_controller.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
 import '../widgets/label_row.dart';
@@ -42,13 +43,18 @@ class _CompanionCheckState extends State<CompanionCheck> {
 
   AppState get _app => widget.app;
 
+  /// The radio that was checked. What was found is about this one, and is mended on it alone, also when
+  /// another of the owner's radios is the one in use by then.
+  late ScopeController _checked;
+
   Future<void> _check() async {
     setState(() => _busy = true);
     final rules = await _app.guidelines.get();
+    final checked = _app.scope;
     CompanionReadings? readings;
     if (rules != null) {
       try {
-        readings = await readCompanion(_app.session);
+        readings = await readCompanion(checked.session);
       } on RadioException {
         readings = null;
       }
@@ -59,6 +65,7 @@ class _CompanionCheckState extends State<CompanionCheck> {
     setState(() {
       _busy = false;
       _asked = true;
+      _checked = checked;
       _rules = rules;
       _readings = readings;
       _fixed.clear();
@@ -72,7 +79,7 @@ class _CompanionCheckState extends State<CompanionCheck> {
 
   void _pick(Guidelines rules, CompanionReadings readings, CountryMap? map) {
     _map = map ?? _map;
-    final self = _app.session.selfInfo;
+    final self = _checked.session.selfInfo;
     final county = pickCounty(
       rules,
       region: readings.scope == ScopeReading.ok ? readings.region : null,
@@ -105,16 +112,16 @@ class _CompanionCheckState extends State<CompanionCheck> {
         case CompanionRow.radio:
           // The client-repeat byte is written back as the radio has it now (the website's Mend does
           // the same): left out, the firmware would turn it off.
-          await _app.session.setRadioParameters(value as RadioParameters, clientRepeat: await _app.session.readClientRepeat());
+          await _checked.session.setRadioParameters(value as RadioParameters, clientRepeat: await _checked.session.readClientRepeat());
         case CompanionRow.tx:
-          await _app.session.setTxPower(value as int);
+          await _checked.session.setTxPower(value as int);
         case CompanionRow.name:
           break; // The name is never judged, so it has no Fix ([allowed] refuses it).
         case CompanionRow.scope:
-          _app.scope.chooseScope(value as String);
-          await _app.scope.settled;
+          _checked.chooseScope(value as String);
+          await _checked.settled;
       }
-      back = await readCompanion(_app.session);
+      back = await readCompanion(_checked.session);
     } on RadioException {
       back = null;
     }

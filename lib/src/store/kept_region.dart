@@ -15,12 +15,12 @@ import 'chat_store.dart';
 ///   confirmed, is not what was saved last. A region dropped (two sends no repeater passed on) is
 ///   saved as none. A few bytes in the settings; nothing is sent to the radio or the air.
 class KeptRegion {
-  KeptRegion._(this._store, this._controller);
+  KeptRegion._(this._store, this._controller, this._saves);
 
   static const String settingKey = 'learned_region';
 
-  static Future<KeptRegion> attach(ChatStore store, ScopeController controller) async {
-    final kept = KeptRegion._(store, controller);
+  static Future<KeptRegion> attach(ChatStore store, ScopeController controller, {bool Function() saves = _always}) async {
+    final kept = KeptRegion._(store, controller, saves);
     final written = await store.setting(settingKey);
     final region = read(written);
     if (region != null) controller.restoreLearned(region.$1, region.$2);
@@ -49,6 +49,10 @@ class KeptRegion {
 
   final ChatStore _store;
   final ScopeController _controller;
+
+  /// Whether this radio's is the one to keep now: with several radios only the one in use saves.
+  final bool Function() _saves;
+  static bool _always() => true;
   late final List<StreamSubscription<void>> _subscriptions;
   String? _last;
   Future<void> _saving = Future<void>.value();
@@ -63,10 +67,14 @@ class KeptRegion {
     await _saving;
   }
 
-  void _save() {
+  /// This radio became the one in use: its region is the one to keep, whatever another wrote meanwhile.
+  void takeOver() => _save(always: true);
+
+  void _save({bool always = false}) {
+    if (!_saves()) return;
     final (region, at) = _controller.learnedRegion;
     final written = write(region, at);
-    if (written == _last) return;
+    if (written == _last && !always) return;
     _last = written;
     _saving = _saving.then((_) => _store.putSetting(settingKey, written));
   }

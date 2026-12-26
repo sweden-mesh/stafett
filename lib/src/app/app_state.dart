@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import '../../connector/meshcore_protocol.dart';
 import '../background/app_lifecycle.dart';
 import '../link/link.dart';
+import '../link/main_radio.dart';
 import '../radio/channel_list.dart';
 import '../radio/contact.dart';
 import '../radio/contact_book.dart';
@@ -172,14 +173,15 @@ class Arrival {
 ///   else goes wrong while storing goes to [errors], and the next message is still handled.
 class AppState {
   AppState._(
-    this._main,
+    this._first,
     this._build,
     this.store,
     DateTime Function() now,
     this._newTimer,
     AppLifecycle lifecycle,
     this.secrets,
-  ) : tidier = ContactTidier(_main.contacts, store),
+    this._elapsed,
+  ) : _main = _first,
       attention = Attention(lifecycle),
       _repeaters = RepeatersHeard(now: now);
 
@@ -190,6 +192,7 @@ class AppState {
     Link link,
     ChatStore store, {
     DateTime Function() now = DateTime.now,
+    Duration Function()? elapsed,
     Timer Function(Duration, void Function()) newTimer = Timer.new,
     Duration timeout = RadioSession.defaultTimeout,
     String? countryCode,
@@ -200,7 +203,6 @@ class AppState {
         RadioParts(link, name: name, now: now, newTimer: newTimer, timeout: timeout, countryCode: countryCode)
           ..scope.inFront = lifecycle.inFront;
     final main = build(link, '');
-    final RadioParts(:session, :contacts, :channels, :scope) = main;
     final app = AppState._(
       main,
       build,
@@ -209,6 +211,7 @@ class AppState {
       newTimer,
       lifecycle,
       secrets ?? MemorySecrets(),
+      elapsed ?? _stopwatch(),
     );
     app.names = await NameHistory.load(store, now: now);
     app._own = await OwnMessages.load(store);
@@ -224,33 +227,19 @@ class AppState {
     app._deletedGroups = {for (final id in (deleted ?? '').split(' ')) if (id.isNotEmpty) ConversationId.parse(id)};
     app._last = app.status;
     app._subscriptions = [
-      session.starts.listen((_) => app._onStart()),
-      ...app._storeFrom(main),
-      contacts.changed.listen((_) => app._inTurn(app._retitle)),
-      contacts.changed.listen((_) => app._inTurn(() => app.names.follow(app.contacts.contacts))),
-      contacts.changed.listen((_) => app._inTurn(app._firstRepeatersTab)),
-      channels.changed.listen((_) => app._inTurn(app._retitle)),
-      channels.changed.listen((_) => app._inTurn(app._keepChannels)),
-      channels.changed.listen((_) => app._inTurn(app._followGroups)),
-      scope.choices.listen((_) => app._tell()),
+      ...app._follows(main),
       lifecycle.changes.listen((inFront) {
         for (final radio in app._radios) {
           radio.scope.inFront = inFront;
         }
       }),
-      session.pushes.listen((frame) {
-        if (frame[0] == pushCodeContactsFull) app._tidy();
-        if (app._repeaters.take(frame)) app._heardRepeater();
-      }),
     ];
     await store.settleOutgoing();
-    app._ownerScope = await KeptOwnerScope.attach(store, scope);
-    app._region = await KeptRegion.attach(store, scope);
-    app._votes = await KeptVotes.attach(store, scope);
-    await KeptScopeDebts.attach(store, scope);
+    app._ownerScope = await KeptOwnerScope.attach(store, main.scope);
+    await KeptScopeDebts.attach(store, main.scope);
     app.groupRegions = await KeptGroupRegions.load(store);
-    scope.regionsOfGroups((channel) => app.groupRegions.of(ConversationId.channel(channel)).inUse(channel.name));
-    app._subscriptions.add(link.states.listen(app._onLink));
+    await app._keepScope(main);
+    app._subscriptions.add(link.states.listen((state) => app._onLink(main, state)));
     app._tell();
     if (link.state == LinkState.connected) await app._startSession(main);
     return app;
@@ -258,32 +247,142 @@ class AppState {
 
   final ChatStore store;
 
-  /// The radio that sends, and the one the screens speak of.
-  final RadioParts _main;
+  /// The first radio in the owner's order. "Connect" and "Disconnect" are about this one.
+  final RadioParts _first;
 
-  /// Every radio the app holds, [_main] too.
-  late final List<RadioParts> _radios = [_main];
+  /// The radio that sends, and the one the screens speak of ([mainRadio]). While none is connected it is
+  /// the one that was it last.
+  RadioParts _main;
+
+  /// Every radio the app holds, in the owner's order.
+  late final List<RadioParts> _radios = [_first];
+
+  /// When each started radio did, by [_elapsed]: a clock nobody can set.
+  final Map<String, Duration> _since = {};
+  final Duration Function() _elapsed;
+  Timer? _chooseAgain;
+
+  static Duration Function() _stopwatch() {
+    final watch = Stopwatch()..start();
+    return () => watch.elapsed;
+  }
+
+  /// Looks at which radio is to send, and again when one that came back has been there long enough. True
+  /// when it became another one. What was given to a radio stays with it: only what is asked for from now on
+  /// goes through the new one.
+  bool _choose() {
+    _chooseAgain?.cancel();
+    _chooseAgain = null;
+    final now = _elapsed();
+    final (:main, :askAgain) = mainRadio(
+      order: [for (final radio in _radios) radio.name],
+      connectedSince: _since,
+      now: now,
+      current: _main.name,
+    );
+    if (askAgain != null) _chooseAgain = _newTimer(askAgain - now, _choose);
+    if (main == null || main == _main.name || _alarmStays) return false;
+    final (region, at) = _main.scope.learnedRegion;
+    _main = _radios.firstWhere((radio) => radio.name == main);
+    if (region != null && at != null) _main.scope.learnedByAnother(region, at);
+    // The new one's names, groups and region are the ones to go by.
+    for (final work in [_retitle, _followNames, _firstRepeatersTab]) {
+      _inTurn(work);
+    }
+    _regions[_main]?.takeOver();
+    _contactsChanged.add(null);
+    _channelsChanged.add(null);
+    // Said also when the two radios have the same name and state.
+    _last = null;
+    _takeOver();
+    return true;
+  }
+
+  /// An alarm that is not over stays with the radio that has it as long as that one is there: the one that
+  /// comes back may not be able to send alarms, and could then not send the all-clear either. When the radio
+  /// goes, the alarm is tried through the next one like everything else.
+  bool get _alarmStays => _since.containsKey(_main.name) && (_louSettings?.has('sos') ?? false) && alarm.unfinished;
+
+  final StreamController<void> _contactsChanged = StreamController<void>.broadcast();
+  final StreamController<void> _channelsChanged = StreamController<void>.broadcast();
+
+  /// [contacts] changed, or became another radio's. For whoever listens for longer than a moment: the
+  /// book's own [ContactBook.changed] is one radio's.
+  Stream<void> get contactsChanged => _contactsChanged.stream;
+
+  /// The same for [channels].
+  Stream<void> get channelsChanged => _channelsChanged.stream;
   final RadioParts Function(Link link, String name) _build;
 
   /// Holds one more radio, on [link]: what it hands over comes into the same store, each message once,
-  /// whether the main radio is there or not. No message goes out through it and its groups are only read.
-  /// A person it hears and did not keep is given to it, as to any radio; its region is set by itself,
-  /// not yet by the owner's choice. The link is opened and closed by whoever gave it, before [dispose].
-  RadioParts addRadio(Link link) {
+  /// whether the main radio is there or not. It comes last in the order: it sends while none before it
+  /// is there ([mainRadio]), and is then given the groups the phone copies. It has the owner's region from
+  /// the start. The link is opened and closed by whoever gave it, before [dispose].
+  Future<RadioParts> addRadio(Link link) async {
     final radio = _build(link, 'radio-${_radios.length + 1}');
     _radios.add(radio);
-    _subscriptions.addAll([
-      radio.session.starts.listen((_) => radio.lists = _readLists(radio)),
-      ..._storeFrom(radio),
-      link.states.listen((state) {
-        if (state == LinkState.connected) _startSession(radio);
-      }),
-    ]);
+    _subscriptions.addAll(_follows(radio));
+    // Before the start, so that the first region it is given is the owner's.
+    if (_radios.length == 2) _subscriptions.add(alarm.changed.listen((_) => _choose()));
+    _ownerScope.follow(radio.scope);
+    radio.scope.sharesDebtsWith(_first.scope);
+    await _keepScope(radio);
+    if (_disposed) return radio;
+    _subscriptions.add(link.states.listen((state) => _onLink(radio, state)));
     if (link.state == LinkState.connected) _startSession(radio);
     return radio;
   }
 
   late final OwnMessages _own;
+
+  /// Everything the app does when [radio] says something. What is about the one radio the screens speak
+  /// of is done for [_main] alone.
+  List<StreamSubscription<Object?>> _follows(RadioParts radio) {
+    void Function(Object?) ifMain(void Function() then) => (_) {
+      if (identical(radio, _main)) then();
+    };
+    return [
+      radio.session.starts.listen((_) => _onStart(radio)),
+      ..._storeFrom(radio),
+      radio.contacts.changed.listen(ifMain(() {
+        for (final work in [_retitle, _followNames, _firstRepeatersTab]) {
+          _inTurn(work);
+        }
+        _contactsChanged.add(null);
+      })),
+      radio.channels.changed.listen((_) {
+        if (identical(radio, _main)) _inTurn(_retitle);
+        _inTurn(() => _keepChannels(radio), radio);
+        _inTurn(_followGroups, radio);
+        if (identical(radio, _main)) _channelsChanged.add(null);
+      }),
+      radio.scope.choices.listen(ifMain(_tell)),
+      radio.scope.announcements.listen((announcement) {
+        for (final other in _radios) {
+          if (!identical(other, radio)) other.scope.heardByAnother(announcement);
+        }
+      }),
+      radio.session.pushes.listen((frame) {
+        if (frame[0] == pushCodeContactsFull && identical(radio, _main)) _tidy(radio);
+        if (_repeaters.take(frame)) _heardRepeater();
+      }),
+    ];
+  }
+
+  Future<void> _followNames() => names.follow(contacts.contacts);
+
+  /// Gives [radio] the region the app learned and the votes it heard, and each group's own. Only the
+  /// radio in use saves its own from then on.
+  Future<void> _keepScope(RadioParts radio) async {
+    bool saves() => identical(radio, _main);
+    final region = await KeptRegion.attach(store, radio.scope, saves: saves);
+    if (_disposed) return region.dispose();
+    _regions[radio] = region;
+    final votes = await KeptVotes.attach(store, radio.scope, saves: saves);
+    if (_disposed) return votes.dispose();
+    _votes.add(votes);
+    radio.scope.regionsOfGroups((channel) => groupRegions.of(ConversationId.channel(channel)).inUse(channel.name));
+  }
 
   /// Everything that brings what [radio] hears and sends into the store.
   List<StreamSubscription<Object?>> _storeFrom(RadioParts radio) => [
@@ -300,14 +399,16 @@ class AppState {
     radio.channels.changed.listen((_) => _inTurn(() => _placeWaiting(radio), radio)),
     radio.session.pushes.listen(radio.ways.take),
   ];
-  Link get link => _main.link;
+  /// The first radio's link, whichever radio is in use: what "Connect" and "Disconnect" are about.
+  Link get link => _first.link;
   RadioSession get session => _main.session;
   ContactBook get contacts => _main.contacts;
   ChannelList get channels => _main.channels;
   Inbox get inbox => _main.inbox;
   Outbox get outbox => _main.outbox;
   ScopeController get scope => _main.scope;
-  final ContactTidier tidier;
+  /// One for each radio, by its contact list.
+  late final Map<RadioParts, ContactTidier> _tidiers = {};
   final Attention attention;
 
   /// Where a repeater's admin password is kept when its owner asks: the phone's keystore, never the
@@ -330,8 +431,10 @@ class AppState {
   /// them: main does, a test gives a fake web. Without them the position is the two numbers only.
   MapTiles? mapTiles;
 
-  /// Login, status and commands to a repeater over the mesh (NEWCOMER-APP-27).
-  late final RepeaterControl remote = RepeaterControl(session, inbox, newTimer: _newTimer);
+  /// Login, status and commands to a repeater over the mesh (NEWCOMER-APP-27),
+  /// through the radio in use: a repeater logged in to through another one has to be logged in to again.
+  RepeaterControl get remote => _remotes[_main] ??= RepeaterControl(session, inbox, newTimer: _newTimer);
+  final Map<RadioParts, RepeaterControl> _remotes = {};
   final RepeatersHeard _repeaters;
   final Timer Function(Duration, void Function()) _newTimer;
   Timer? _repeaterLeaves;
@@ -345,15 +448,16 @@ class AppState {
   final StreamController<Arrival> _arrivals = StreamController<Arrival>.broadcast();
   late final List<StreamSubscription<Object?>> _subscriptions;
   late final KeptOwnerScope _ownerScope;
-  late final KeptVotes _votes;
-  late final KeptRegion _region;
+  final List<KeptVotes> _votes = [];
+  final Map<RadioParts, KeptRegion> _regions = {};
+  bool _disposed = false;
 
   /// What the person chose for each group's region, in its menu.
   late final KeptGroupRegions groupRegions;
 
   /// The names each contact's key has had.
   late final NameHistory names;
-  late AppStatus _last;
+  AppStatus? _last;
 
   int _unplaced = 0;
 
@@ -364,8 +468,8 @@ class AppState {
 
   AppStatus get status =>
       AppStatus(
-        link: link.state,
-        fault: link.fault,
+        link: _main.link.state,
+        fault: _main.link.fault,
         radioName: session.selfInfo?.name,
         scope: scope.choice,
         repeatersHeard: _repeaters.count,
@@ -398,8 +502,12 @@ class AppState {
       await Future.wait(now);
     } while (!listEquals(now, work()));
     await _ownerScope.saved;
-    await _votes.saved;
-    await _region.saved;
+    for (final kept in [..._votes]) {
+      await kept.saved;
+    }
+    for (final kept in [..._regions.values]) {
+      await kept.saved;
+    }
     await groupRegions.saved;
   }
 
@@ -422,15 +530,19 @@ class AppState {
   Future<void> setAutoAddChannels(bool on) async {
     _autoChannels = on;
     await store.putSetting(autoChannelsKey, on ? 'on' : 'off');
-    if (on) _inTurn(_keepChannels);
+    if (!on) return;
+    for (final radio in _radios) {
+      _inTurn(() => _keepChannels(radio), radio);
+    }
   }
 
   /// The setting that keeps [radioGroups] across a restart: their ids, a space between two.
   static const String radioGroupsKey = 'chats.radio-groups';
   Set<ConversationId>? _radioGroups;
 
-  /// The groups of the radio whose channels were read last: the connected radio's once they are
-  /// read, and while no radio is connected the last one's. Null until a radio's channels were read.
+  /// The groups of the radios whose channels were read last: the connected radio's once they are
+  /// read, and while no radio is connected the last one's. With several radios, those of all of them, and
+  /// the ones kept from before while one of them is still unread. Null until a radio's channels were read.
   Set<ConversationId>? get radioGroups => _radioGroups;
 
   /// Whether the lists show [id]: a group only when it is one of [radioGroups], or before any radio's
@@ -476,11 +588,12 @@ class AppState {
   Future<void> _inCopy(Future<void> Function() first) {
     final copy = _copying.then((_) async {
       await first();
-      if (!session.isStarted) return;
+      final radio = _main;
+      if (!radio.session.isStarted) return;
       await _quietly(() async {
-        await inbox.drain();
-        await _placed();
-        await _copyGroups();
+        await radio.inbox.drain();
+        await _placed(radio);
+        await _copyGroups(radio.channels);
       });
     });
     _copying = copy.catchError((Object error) {
@@ -496,7 +609,7 @@ class AppState {
 
   /// Takes the groups deleted in Stafett off the radio, then puts every group the phone copies and
   /// the radio lacks in a free slot, and says which had none.
-  Future<void> _copyGroups() async {
+  Future<void> _copyGroups(ChannelList channels) async {
     // The owner can delete a group, or add one again, while the radio answers: each is asked anew.
     for (final slot in channels.inUse) {
       if (await _isDeleted(ConversationId.channel(slot))) await channels.leave(slot);
@@ -619,7 +732,7 @@ class AppState {
       _tell();
     }
     await link.open();
-    return _startSession(_main);
+    return _startSession(_first);
   }
 
   /// Sends [text] on a channel and stores it. Gives the outbox's id of the message. Throws
@@ -647,14 +760,20 @@ class AppState {
 
   /// Stops everything and closes the store. The link stays as it is.
   Future<void> dispose() async {
-    for (final subscription in _subscriptions) {
+    _disposed = true;
+    for (final subscription in [..._subscriptions]) {
       await subscription.cancel();
     }
     _repeaterLeaves?.cancel();
     _batteryCheck?.cancel();
+    _chooseAgain?.cancel();
     await _ownerScope.dispose();
-    await _votes.dispose();
-    await _region.dispose();
+    for (final kept in [..._votes]) {
+      await kept.dispose();
+    }
+    for (final kept in [..._regions.values]) {
+      await kept.dispose();
+    }
     await groupRegions.dispose();
     for (final radio in _radios) {
       await radio.dispose();
@@ -664,6 +783,8 @@ class AppState {
     await _louSettings?.dispose();
     await _louChanged.close();
     await _statuses.close();
+    await _contactsChanged.close();
+    await _channelsChanged.close();
     await _errors.close();
     await _arrivals.close();
     await store.close();
@@ -687,16 +808,29 @@ class AppState {
     });
   }
 
-  void _onLink(LinkState state) {
+  void _onLink(RadioParts radio, LinkState state) {
+    if (state != LinkState.connected) {
+      _since.remove(radio.name);
+      _choose();
+    }
     _tell();
-    if (state == LinkState.connected) _startSession(_main);
+    if (state == LinkState.connected) _startSession(radio);
   }
 
   /// One start at a time: who asks while one runs gets that one's end.
   Future<bool> _startSession(RadioParts radio) =>
       radio.starting ??= _quietly(radio.session.start).whenComplete(() => radio.starting = null);
 
-  void _onStart() {
+  void _onStart(RadioParts radio) {
+    _since.putIfAbsent(radio.name, _elapsed);
+    radio.outbox.radioResends = false;
+    radio.lists = _readLists(radio);
+    if (!_choose() && identical(radio, _main)) _takeOver();
+  }
+
+  /// The radio in use started, or became the one in use: what it adds to a stock radio is asked for, and
+  /// it is given the groups the phone copies.
+  void _takeOver() {
     final had = _louSettings != null;
     _batteryCheck?.cancel();
     _batteryCheck = null;
@@ -704,9 +838,8 @@ class AppState {
     _louSettings?.dispose();
     _louSettings = null;
     if (had && !_louChanged.isClosed) _louChanged.add(null);
-    outbox.radioResends = false;
     _tell();
-    unawaited(_afterLists(_main.lists = _readLists(_main)));
+    unawaited(_afterLists(_main));
   }
 
   static Future<bool> _readLists(RadioParts radio) async {
@@ -715,12 +848,18 @@ class AppState {
     return read;
   }
 
-  Future<void> _afterLists(Future<bool> lists) async {
-    final read = await lists;
-    await _quietly(_askLou);
+  Future<void> _afterLists(RadioParts radio) async {
+    final asked = _louAsked = Object();
+    final read = await radio.lists;
+    if (!identical(asked, _louAsked)) return;
+    await _quietly(() => _askLou(radio, asked));
     await copyGroups();
-    if (read) _tidy();
+    if (read) _tidy(radio);
   }
+
+  /// The last asking of a radio for what it adds. An answer to an earlier one is another start's, or
+  /// another radio's, and is dropped.
+  Object? _louAsked;
 
   /// What the connected radio says of itself as a lou companion, null for a stock radio and
   /// before it was asked.
@@ -742,11 +881,12 @@ class AppState {
   /// Asks a radio whose version says lou what it has. One that tries direct messages again by
   /// itself is told to, and the outbox stops its own retry: two layers that both try again would
   /// multiply the transmissions. A stock radio is asked nothing.
-  Future<void> _askLou() async {
+  Future<void> _askLou(RadioParts radio, Object asked) async {
+    final RadioParts(:session, :outbox, :channels) = radio;
     final version = session.deviceInfo?.version ?? '';
     if (!isLouVersion(version)) return;
     final status = LouStatus.tryParse(await runConsole(session, 'lou'));
-    if (status == null) return;
+    if (status == null || !identical(asked, _louAsked)) return;
     _lou = status;
     if (status.has.contains('resend')) {
       final set = consoleValue(await runConsole(session, 'set resend $radioResendCount'));
@@ -768,6 +908,7 @@ class AppState {
     } on LouRefused {
       // The hours stay as the radio has them.
     }
+    if (!identical(asked, _louAsked)) return settings.dispose();
     _louSettings = settings;
     if (!_louChanged.isClosed) _louChanged.add(null);
     _tell();
@@ -790,15 +931,15 @@ class AppState {
   }
 
   /// One pass of the tidier, once the waiting messages are in the store.
-  Future<void> _tidy() async {
-    if (!await _quietly(inbox.drain)) return;
-    _inTurn(tidier.pass);
+  Future<void> _tidy(RadioParts radio) async {
+    if (!await _quietly(radio.inbox.drain)) return;
+    _inTurn((_tidiers[radio] ??= ContactTidier(radio.contacts, store)).pass, radio);
   }
 
   /// Ends when everything asked of [_inTurn] until now is done.
-  Future<void> _placed() {
+  Future<void> _placed(RadioParts radio) {
     final done = Completer<void>();
-    _inTurn(() async => done.complete());
+    _inTurn(() async => done.complete(), radio);
     return done.future;
   }
 
@@ -945,19 +1086,23 @@ class AppState {
 
   /// Keeps a conversation for each channel in use that has none, while [autoAddChannels] is on. A
   /// group deleted in Stafett is not one of them: the radio is still to lose it.
-  Future<void> _keepChannels() async {
+  Future<void> _keepChannels(RadioParts radio) async {
     if (!_autoChannels) return;
     final kept = {for (final conversation in await store.conversations()) conversation.id};
-    for (final slot in channels.inUse) {
+    for (final slot in radio.channels.inUse) {
       final id = ConversationId.channel(slot);
       if (!kept.contains(id) && !_deletedGroups.contains(id)) await store.keepConversation(id, title: slot.name);
     }
   }
 
-  /// Makes the radio's channels in use [radioGroups], and keeps them when they changed.
+  /// Makes the radios' channels in use [radioGroups], and keeps them when they changed.
   Future<void> _followGroups() async {
-    final now = {for (final slot in channels.inUse) ConversationId.channel(slot)};
     final had = _radioGroups;
+    final now = {
+      for (final radio in _radios)
+        for (final slot in radio.channels.inUse) ConversationId.channel(slot),
+      if (_radios.any((radio) => radio.channels.readFrom == null)) ...?had,
+    };
     if (had != null && had.length == now.length && had.containsAll(now)) return;
     _radioGroups = now;
     await store.putSetting(radioGroupsKey, [for (final id in now) id.value].join(' '));

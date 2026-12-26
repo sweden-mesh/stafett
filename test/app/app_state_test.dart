@@ -14,8 +14,12 @@ import 'package:stafett/src/radio/contact.dart';
 import 'package:stafett/src/radio/incoming_message.dart';
 import 'package:stafett/src/radio/outbox.dart';
 import 'package:stafett/src/radio/radio_session.dart';
+import 'package:stafett/src/scope/group_region.dart';
 import 'package:stafett/src/scope/scope_engine.dart';
 import 'package:stafett/src/store/chat_store.dart';
+import 'package:stafett/src/store/kept_region.dart';
+import 'package:stafett/src/store/kept_scope_debts.dart';
+import 'package:stafett/src/store/kept_votes.dart';
 import 'package:stafett/src/store/memory_chat_store.dart';
 
 import '../background/support.dart' show FakeLifecycle;
@@ -195,6 +199,7 @@ Future<Bench> bench({
     link,
     store,
     now: () => phoneTime.add(timers.time),
+    elapsed: () => timers.time,
     newTimer: timers.call,
     countryCode: country,
     secrets: secrets,
@@ -1902,14 +1907,14 @@ void main() {
 
   group('a second radio', () {
     /// A second radio on its own link, held by the app of [b]: its own key, contacts and groups.
-    Future<(ScriptedLink, Radio)> second(Bench b, {Map<int, List<int>>? slots, bool open = true}) async {
+    Future<(ScriptedLink, Radio)> second(Bench b, {Map<int, List<int>>? slots, bool open = true, Radio? like}) async {
       final link = ScriptedLink();
-      final radio = Radio()
+      final radio = (like ?? Radio())
         ..slots = slots ?? {0: channelFrame(0, 'Public', secret: otherSecret), 1: channelFrame(1, '#prat', secret: secret)};
       final self = selfInfoFrame();
       self[4] = 0xB0;
       link.onSend = (f) => f[0] == cmdAppStart ? [self] : radio.answer(f);
-      b.app.addRadio(link);
+      await b.app.addRadio(link);
       if (open) {
         await link.open();
         await b.settle();
@@ -1922,6 +1927,483 @@ void main() {
       link.fromRadio([0x83]);
       await b.settle();
     }
+
+    Future<void> back(Bench b) async {
+      await b.link.open();
+      await b.settle();
+    }
+
+    group('the one that sends', () {
+      ChannelSlot prat(Bench b) => b.app.channels.slots.firstWhere((s) => s.name == '#prat');
+      int sent(ScriptedLink link, [int command = cmdSendChannel]) => link.sent.where((f) => f[0] == command).length;
+
+      test('is the first while it is there, the second at once when it goes', () async {
+        final b = await bench();
+        final (link, _) = await second(b);
+        b.app.sendChannel(prat(b), 'ett');
+        await b.settle();
+        expect((sent(b.link), sent(link)), (1, 0));
+        b.link.drop();
+        await b.settle();
+        expect(b.app.status.isStarted, isTrue);
+        expect(b.app.session.selfInfo!.publicKey[0], 0xB0);
+        b.app.sendChannel(prat(b), 'två');
+        await b.settle();
+        expect((sent(b.link), sent(link)), (1, 1));
+        final [one, two] = await b.store.messages(pratId);
+        expect([one.text, two.text], ['ett', 'två']);
+        expect(two.radio, isNot(one.radio));
+      });
+
+      test('is the first again when it has been back for 10 seconds, not before', () async {
+        final b = await bench();
+        await second(b);
+        final first = b.app.session;
+        b.link.drop();
+        await b.settle();
+        await back(b);
+        expect(first.isStarted, isTrue);
+        await b.pass(const Duration(milliseconds: 9999));
+        expect(b.app.session, isNot(first));
+        await b.pass(const Duration(milliseconds: 1));
+        expect(b.app.session, first);
+      });
+
+      test('stays the second while the first comes and goes, and one wait at a time is running', () async {
+        final b = await bench();
+        await second(b);
+        final first = b.app.session;
+        final timers = <int>{};
+        for (var i = 0; i < 4; i++) {
+          b.link.drop();
+          await b.settle();
+          await back(b);
+          await b.pass(const Duration(seconds: 6));
+          expect(b.app.session, isNot(first), reason: 'round $i');
+          timers.add(b.timers.pending);
+        }
+        expect(timers, hasLength(1), reason: 'no round leaves a timer behind');
+        await b.pass(const Duration(seconds: 4));
+        expect(b.app.session, first);
+      });
+
+      test('is the first at once when the second goes during those 10 seconds', () async {
+        final b = await bench();
+        final (link, _) = await second(b);
+        final first = b.app.session;
+        b.link.drop();
+        await b.settle();
+        await back(b);
+        link.drop();
+        await b.settle();
+        expect(b.app.session, first);
+      });
+
+      test('is not one whose link is up and that has not answered', () async {
+        final b = await bench();
+        final (link, radio) = await second(b, open: false);
+        link.onSend = (_) => const [];
+        await link.open();
+        await b.settle();
+        final first = b.app.session;
+        b.link.drop();
+        await b.settle();
+        expect(b.app.session, first);
+        expect(b.app.status.isStarted, isFalse);
+        expect(radio.waiting, isEmpty);
+      });
+
+      test('a message under way stays with its own radio, and its news comes while another sends', () async {
+        final b = await bench();
+        final (link, _) = await second(b);
+        b.link.drop();
+        await b.settle();
+        b.app.sendDirect(b.app.contacts.contacts.first, 'hej');
+        await b.settle();
+        await back(b);
+        await b.pass(const Duration(seconds: 10));
+        expect(b.app.session.selfInfo!.publicKey[0], isNot(0xB0));
+        link.fromRadio(confirmedFrame(7));
+        await b.settle();
+        expect((sent(b.link, cmdSendDirect), sent(link, cmdSendDirect)), (0, 1));
+        expect((await b.store.messages(adaId)).single.state, DeliveryState.delivered);
+      });
+
+      test('who listens is told of the change, also when the radios have the same name', () async {
+        final b = await bench();
+        await second(b);
+        var contacts = 0, channels = 0;
+        b.app.contactsChanged.listen((_) => contacts++);
+        b.app.channelsChanged.listen((_) => channels++);
+        b.statuses.clear();
+        b.link.drop();
+        await b.settle();
+        expect(contacts, greaterThan(0));
+        expect(channels, greaterThan(0));
+        expect(b.statuses, isNotEmpty);
+        expect(b.statuses.last.isStarted, isTrue);
+      });
+
+      test('the groups of both are listed, whichever sends', () async {
+        final b = await bench();
+        await second(b, slots: {0: channelFrame(0, 'Bara här', secret: List.filled(16, 0x77))});
+        final both = b.app.radioGroups!;
+        expect(both, contains(pratId));
+        expect(both.length, b.app.channels.inUse.length + 1);
+        b.link.drop();
+        await b.settle();
+        expect(b.app.radioGroups, containsAll(both));
+      });
+
+      test('the alarm and its all-clear go through it, and a radio that is not it is asked for nothing', () async {
+        const lou = 'lou=1 chip=nrf52 has=sos power=off held=- region=off lowbatt=0';
+        final b = await bench(radio: Radio(version: 'v1.19.0-lou-22')..console = {'lou': lou});
+        final (_, radio) = await second(b, like: Radio(version: 'v1.19.0-lou-22')..console = {'lou': lou});
+        expect(radio.consoleLines, isEmpty);
+        final before = b.app.louSettings;
+        b.link.drop();
+        await b.settle();
+        expect(radio.consoleLines, contains('lou'));
+        expect(b.app.louSettings, isNotNull);
+        expect(b.app.louSettings, isNot(before));
+        final asked = b.radio.consoleLines.length;
+        radio.console['sos clear'] = '> sent: !ALLCLEAR bat41%';
+        await b.app.louSettings!.sendAllClear();
+        expect(radio.consoleLines.last, 'sos clear');
+        expect(b.radio.consoleLines, hasLength(asked));
+      });
+
+      group('and an alarm', () {
+        const sos = 'lou=1 chip=nrf52 has=sos power=off held=- region=off lowbatt=0';
+
+        /// The second sends and can send alarms; the first is a stock radio.
+        Future<(Bench, ScriptedLink, Radio)> onSecond() async {
+          final b = await bench();
+          final (link, radio) = await second(b, like: Radio(version: 'v1.19.0-lou-22')..console = {'lou': sos});
+          b.link.drop();
+          await b.settle();
+          return (b, link, radio);
+        }
+
+        Future<void> firstBack(Bench b) async {
+          await back(b);
+          await b.pass(const Duration(seconds: 11));
+        }
+
+        bool onFirst(Bench b) => b.app.session.selfInfo!.publicKey[0] != 0xB0;
+
+        test('that is out stays with its radio until the all-clear, then the first takes over', () async {
+          final (b, _, radio) = await onSecond();
+          radio.console.addAll({'sos': '> sent: !SOS no GPS bat41%', 'sos clear': '> sent: !ALLCLEAR bat41%'});
+          await b.app.alarm.send();
+          expect(b.app.alarm.out, isTrue);
+          await firstBack(b);
+          expect(onFirst(b), isFalse);
+          await b.app.alarm.allClear();
+          await b.settle();
+          expect(b.app.alarm.unfinished, isFalse);
+          expect(onFirst(b), isTrue);
+        });
+
+        test('goes on through the next radio when its own is gone', () async {
+          final (b, link, radio) = await onSecond();
+          radio.console['sos'] = '> sent: !SOS no GPS bat41%';
+          await b.app.alarm.send();
+          await firstBack(b);
+          link.drop();
+          await b.settle();
+          expect(onFirst(b), isTrue);
+        });
+
+        test('there is none of keeps nothing back', () async {
+          final (b, _, _) = await onSecond();
+          await firstBack(b);
+          expect(onFirst(b), isTrue);
+        });
+      });
+
+      group('and what a radio says of itself', () {
+        const lou = 'lou=1 chip=nrf52 has=resend,sos power=off held=- region=off lowbatt=0';
+
+        /// The second sends, and the first came back just now: 10 seconds until it takes over. The
+        /// second answers nothing of [silent] until the test does.
+        Future<(Bench, ScriptedLink, Radio)> leaving(bool Function(Uint8List) silent) async {
+          final b = await bench();
+          final (link, radio) = await second(b, like: Radio(version: 'v1.19.0-lou-22')..console = {'lou': lou, 'set resend 2': '> 2'});
+          radio.before = (f) => silent(f) ? const [] : null;
+          b.link.drop();
+          await pumpEventQueue();
+          await b.link.open();
+          await pumpEventQueue();
+          return (b, link, radio);
+        }
+
+        Future<void> after(Bench b, int seconds) async {
+          b.timers.elapse(Duration(seconds: seconds));
+          await pumpEventQueue();
+        }
+
+        void firstIsAlone(Bench b) {
+          expect(b.app.session.selfInfo!.publicKey[0], isNot(0xB0));
+          expect(b.app.lou, isNull);
+          expect(b.app.louSettings, isNull);
+        }
+
+        test('is not taken for the first\'s when its settings come after the change', () async {
+          final (b, link, _) = await leaving((f) => f[0] == 66);
+          await after(b, 4);
+          link.fromRadio([29, ...utf8.encode(lou)]);
+          await pumpEventQueue();
+          await after(b, 4);
+          link.fromRadio([29, ...utf8.encode('> 2')]);
+          await pumpEventQueue();
+          await after(b, 2);
+          link.fromRadio([29, ...utf8.encode('OK')]);
+          await b.settle();
+          firstIsAlone(b);
+        });
+
+        test('is not taken for the first\'s when its first line does', () async {
+          final (b, link, radio) = await leaving((_) => false);
+          b.link.drop();
+          await b.settle();
+          // Asked anew at its own start, 8 seconds into the wait of the first.
+          await b.link.open();
+          await b.settle();
+          await after(b, 8);
+          radio.before = (f) => f[0] == 66 ? const [] : null;
+          unawaited(b.app.session.start());
+          await pumpEventQueue();
+          expect(utf8.decode(link.sent.last.sublist(1)), 'lou');
+          await after(b, 2);
+          link.fromRadio([29, ...utf8.encode(lou)]);
+          await b.settle();
+          firstIsAlone(b);
+        });
+
+        test('is not asked for when its lists are read after the change', () async {
+          final (b, link, radio) = await leaving((_) => false);
+          await b.settle();
+          await after(b, 8);
+          radio
+            ..consoleLines.clear()
+            ..before = (f) => f[0] == cmdGetContacts ? const [] : null;
+          unawaited(b.app.session.start());
+          await pumpEventQueue();
+          await after(b, 2);
+          radio.before = null;
+          contactList(radio.contacts).forEach(link.fromRadio);
+          await b.settle();
+          firstIsAlone(b);
+          expect(radio.consoleLines, isEmpty);
+        });
+
+        test('stands while another radio starts, and is asked for once at a change', () async {
+          final b = await bench(radio: Radio(version: 'v1.19.0-lou-22')..console = {'lou': lou, 'set resend 2': '> 2'});
+          final settings = b.app.louSettings;
+          expect(settings, isNotNull);
+          final (link, radio) = await second(b, open: false, like: Radio(version: 'v1.19.0-lou-22')..console = {'lou': lou});
+          await link.open();
+          await b.settle();
+          expect(b.app.louSettings, same(settings));
+          link.drop();
+          b.link.drop();
+          await b.settle();
+          await link.open();
+          await b.settle();
+          expect(radio.consoleLines.where((line) => line == 'lou'), hasLength(2), reason: 'one round: at first, and with the settings');
+        });
+      });
+
+      test('a repeater is asked through it', () async {
+        final b = await bench();
+        final (link, _) = await second(b);
+        final first = b.app.remote;
+        b.link.drop();
+        await b.settle();
+        unawaited(b.app.remote.login(ada, 'hemligt'));
+        await pumpEventQueue();
+        expect((sent(b.link, 26), sent(link, 26)), (0, 1));
+        expect(b.app.remote, isNot(first));
+        expect(b.app.remote, same(b.app.remote), reason: 'it keeps the clock it was told');
+      });
+
+      test('gets the groups the phone copies, and only it is written to', () async {
+        final b = await bench();
+        await b.store.keepConversation(ConversationId.parse('c:${ChannelList.hashtagId('#sol')}'), title: '#sol');
+        final (link, radio) = await second(b);
+        expect(sent(link, cmdSetChannel), 0, reason: 'not while the first sends');
+        final before = sent(b.link, cmdSetChannel);
+        b.link.drop();
+        await b.settle();
+        expect([for (final s in radio.slots.values) String.fromCharCodes(s)].where((s) => s.contains('#sol')), hasLength(1));
+        expect(sent(b.link, cmdSetChannel), before);
+      });
+
+      test('groups kept from before stay listed while a radio has not been read', () async {
+        final store = MemoryChatStore();
+        await store.putSetting(AppState.radioGroupsKey, 'c:1111111111111111');
+        final b = await bench(connect: false, store: store);
+        final (link, _) = await second(b, open: false);
+        await b.app.connect();
+        await b.settle();
+        final old = ConversationId.parse('c:1111111111111111');
+        expect(b.app.radioGroups, containsAll([old, pratId]));
+        await link.open();
+        await b.settle();
+        expect(b.app.radioGroups, isNot(contains(old)), reason: 'none of the two has it');
+        expect(b.app.radioGroups, contains(pratId));
+      });
+
+      test('a list that is full on another radio takes nobody from this one', () async {
+        final first = Radio(room: 10);
+        final b = await bench(radio: first);
+        final (link, _) = await second(b);
+        for (var i = 0; i < 9; i++) {
+          first.contacts.add(contactFrame(seed: 9 + i * 8, name: 'Ny $i', lastModified: 1700000200 + i));
+          b.link.fromRadio([0x80, ...key(9 + i * 8)]);
+        }
+        await b.settle();
+        expect(b.app.contacts.contacts, hasLength(10));
+        link.fromRadio([0x90]);
+        await b.settle();
+        expect(first.removed, isEmpty);
+      });
+    });
+
+    group('the region', () {
+      /// The names of the regions a radio was given as its default, in order.
+      List<String> given(ScriptedLink link) => [
+        for (final f in link.sent)
+          if (f[0] == cmdSetScope && f.length > 1) utf8.decode([for (final c in f.skip(1).take(31)) if (c != 0) c], allowMalformed: true),
+      ];
+
+      test('the owner chose is what the second is given first', () async {
+        final b = await bench(country: 'SE');
+        b.app.scope.chooseScope('vgr');
+        await b.settle();
+        final (link, _) = await second(b);
+        expect(given(link).toSet(), {'vgr'});
+      });
+
+      test('chosen while one is in use is given to the other, both ways, and kept', () async {
+        final b = await bench(country: 'SE');
+        final (link, _) = await second(b);
+        b.app.scope.chooseScope('vgr');
+        await b.settle();
+        expect((given(b.link).last, given(link).last), ('vgr', 'vgr'));
+        b.link.drop();
+        await b.settle();
+        await b.link.open();
+        await b.settle();
+        b.app.scope.chooseScope('ost');
+        await b.settle();
+        expect((given(b.link).last, given(link).last), ('ost', 'ost'));
+        expect(b.app.ownerScope, OwnerScope.named('ost'));
+        expect((await b.store.loadOwnerScope()).name, 'ost');
+      });
+
+      test("a group's own goes with its messages through the second too", () async {
+        final b = await bench(country: 'SE');
+        b.app.groupRegions.set(pratId, GroupRegion.named('vgr'));
+        final (link, _) = await second(b);
+        b.link.drop();
+        await b.settle();
+        expect(given(link), isNot(contains('vgr')));
+        b.app.sendChannel(b.app.channels.slots.firstWhere((s) => s.name == '#prat'), 'hej');
+        await b.settle();
+        expect(link.sent.any((f) => f[0] == 54), isTrue, reason: 'lent for the one message');
+      });
+
+      test('two choices in a row end as the last on both', () async {
+        final b = await bench(country: 'SE');
+        final (link, _) = await second(b);
+        b.app.scope
+          ..chooseScope('vgr')
+          ..chooseScope('ost');
+        await b.settle();
+        expect((given(b.link).last, given(link).last), ('ost', 'ost'));
+        expect((await b.store.loadOwnerScope()).name, 'ost');
+      });
+
+      test('both owe in one list: neither overwrites the other\'s', () async {
+        final b = await bench();
+        final parts = await b.app.addRadio(ScriptedLink());
+        b.app.scope.restoreDebts({'a': (scope: 'x', command: Uint8List.fromList([1]), lent: 'se', learns: false)});
+        parts.scope.restoreDebts({'b': (scope: 'y', command: Uint8List.fromList([2]), lent: 'se', learns: false)});
+        await parts.scope.keepDebts!();
+        expect(KeptScopeDebts.read(await b.store.setting(KeptScopeDebts.settingKey)).keys, ['a', 'b']);
+      });
+
+      Future<(String?, Set<String>)> kept(Bench b) async => (
+        KeptRegion.read(await b.store.setting(KeptRegion.settingKey))?.$1,
+        {for (final v in KeptVotes.read(await b.store.setting(KeptVotes.settingKey))) v.region},
+      );
+
+      test('the app learned is given to the second, and what either hears counts for both and is kept', () async {
+        final b = await bench(country: 'SE');
+        await b.hear(announcement('jkp'));
+        final link = ScriptedLink(), radio = Radio();
+        link.onSend = radio.answer;
+        final parts = await b.app.addRadio(link);
+        expect(parts.scope.choice.scope, 'jkp', reason: 'before it is started');
+        await link.open();
+        await b.settle();
+        for (final repeater in [2, 3]) {
+          link.fromRadio(announcement('ost', repeater: repeater));
+          await b.settle();
+        }
+        expect((b.app.scope.choice.scope, parts.scope.choice.scope), ('ost', 'ost'));
+        final (region, votes) = await kept(b);
+        expect(region, 'ost');
+        expect(votes, {'jkp', 'ost'});
+        for (final repeater in [4, 5, 6, 7]) {
+          await b.hear(announcement('vgr', repeater: repeater));
+        }
+        expect(parts.scope.choice.scope, 'vgr');
+        b.link.drop();
+        await b.settle();
+        expect(b.app.scope, parts.scope);
+        expect((await kept(b)).$1, 'vgr');
+        expect((await kept(b)).$2, {'jkp', 'ost', 'vgr'});
+      });
+
+      test('one radio learned by itself goes with the change, unless the next one knows a newer', () async {
+        final b = await bench(country: 'SE');
+        final (link, _) = await second(b);
+        // As a radio's own learning is taken in: nobody announced it.
+        final first = b.app.scope;
+        first.engine.adopt('jkp', b.app.session.now().millisecondsSinceEpoch);
+        b.link.drop();
+        await b.settle();
+        expect(b.app.scope, isNot(first));
+        expect(b.app.scope.choice.scope, 'jkp');
+        expect(given(link).last, 'jkp');
+        expect((await kept(b)).$1, 'jkp');
+        b.timers.elapse(const Duration(minutes: 1));
+        b.app.scope.engine.adopt('vgr', b.app.session.now().millisecondsSinceEpoch);
+        await back(b);
+        await b.pass(const Duration(seconds: 10));
+        expect(b.app.scope, first);
+        expect(first.choice.scope, 'vgr');
+        first.learnedByAnother('ost', 5);
+        expect(first.choice.scope, 'vgr', reason: 'an older one');
+      });
+
+      test('of the radio in use is the one kept, also when it was learned before the other wrote its own', () async {
+        final b = await bench(country: 'SE');
+        await b.hear(announcement('jkp'));
+        await second(b);
+        b.link.drop();
+        await b.settle();
+        // As when the second's own two misses drop the region: the first still holds it.
+        await b.store.putSetting(KeptRegion.settingKey, null);
+        await b.link.open();
+        await b.settle();
+        await b.pass(const Duration(seconds: 10));
+        expect((await kept(b)).$1, 'jkp');
+      });
+    });
 
     test('a message both radios hear is kept once, in the same group, though it has another slot in each', () async {
       final b = await bench();
@@ -1955,7 +2437,7 @@ void main() {
       await hand(b, link, radio, directFrame(seed: 1, text: 'bara till dig', time: 3));
       expect(await b.texts(pratId), ['två']);
       expect(await b.texts(adaId), ['bara till dig']);
-      expect(b.app.session.isStarted, isFalse);
+      expect(b.app.link.state, LinkState.off);
     });
 
     test('a first radio that never answers holds up nothing that comes through the second', () async {
@@ -2077,12 +2559,24 @@ void main() {
       expect(b.count(cmdSendChannel), 1);
     });
 
+    test('added while the app closes, it is not started', () async {
+      final b = await bench();
+      final link = ScriptedLink();
+      link.onSend = Radio().answer;
+      await link.open();
+      final adding = b.app.addRadio(link);
+      await b.app.dispose();
+      await adding;
+      await pumpEventQueue();
+      expect(link.sent, isEmpty);
+    });
+
     test('added when its link is up already, it is started at once', () async {
       final b = await bench();
       final link = ScriptedLink(), radio = Radio();
       link.onSend = radio.answer;
       await link.open();
-      final parts = b.app.addRadio(link);
+      final parts = await b.app.addRadio(link);
       await b.settle();
       expect(parts.session.isStarted, isTrue);
       expect(parts.channels.isCurrent, isTrue);
@@ -2093,7 +2587,7 @@ void main() {
       final link = ScriptedLink(), radio = Radio();
       link.onSend = radio.answer;
       await link.open();
-      final parts = b.app.addRadio(link);
+      final parts = await b.app.addRadio(link);
       await b.settle();
       final prat = b.app.channels.slots.firstWhere((s) => s.index == 2);
       final first = b.app.sendChannel(prat, 'från ett');
@@ -2107,7 +2601,7 @@ void main() {
     test('it too knows whether the app is in front', () async {
       final front = FakeLifecycle()..toBack();
       final app = await AppState.open(ScriptedLink(), MemoryChatStore(), lifecycle: front);
-      final parts = app.addRadio(ScriptedLink());
+      final parts = await app.addRadio(ScriptedLink());
       expect(parts.scope.inFront, isFalse);
       front.toFront();
       await pumpEventQueue();

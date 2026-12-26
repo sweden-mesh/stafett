@@ -380,7 +380,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       // A radio and no group chat: the radio's own first group to write in when it has one.
       // Nothing is joined for the person.
       return RebuildOn(
-        streams: [widget.app.channels.changed],
+        streams: [widget.app.channelsChanged],
         builder: (context) {
           final inUse = widget.app.channels.inUse;
           final first = inUse.isEmpty ? null : inUse.first;
@@ -446,7 +446,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   /// The People tab (NEWCOMER-APP-49): the switch between the favourites and everyone at the top,
   /// and under it the people of the one in view, as the search narrows them.
   Widget _people(List<ConversationRow> all) => RebuildOn(
-    streams: [widget.app.contacts.changed, widget.app.statuses],
+    streams: [widget.app.contactsChanged, widget.app.statuses],
     builder: (context) {
       final everyone = _everyone(all);
       // Why nobody is here yet, where a newcomer looks for their friend, and the tap that makes the
@@ -531,7 +531,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
   /// The Repeaters tab, which follows the radio's contacts rather than the chats.
   Widget _repeaters() => RebuildOn(
-    streams: [widget.app.contacts.changed],
+    streams: [widget.app.contactsChanged],
     builder: (context) => RepeatersList(
       contacts: widget.app.contacts.contacts,
       typed: _searching ? _search.text : '',

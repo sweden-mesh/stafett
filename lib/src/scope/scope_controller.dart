@@ -171,7 +171,7 @@ class ScopeController {
   /// `<auto>` keeps what the radio holds. Kept for each radio by its public key: one that lost its
   /// link before it got its scope back gets it when it returns, and no other radio does. Not if it
   /// then learns, or holds anything but the scope it was lent: it never took that, or was set since.
-  final Map<String, ScopeDebt> _debts = {};
+  Map<String, ScopeDebt> _debts = {};
 
   /// Keeps [debts] across a restart, called whenever they change. [during] waits for it before the radio is
   /// lent a scope, so the app can be ended at any moment after that.
@@ -182,6 +182,13 @@ class ScopeController {
 
   /// Takes back what was owed before a restart.
   void restoreDebts(Map<String, ScopeDebt> kept) => _debts.addAll(kept);
+
+  /// Keeps one list of debts with [first], and saves it as [first] does: two lists would overwrite each
+  /// other where they are kept. Before this one's session starts.
+  void sharesDebtsWith(ScopeController first) {
+    _debts = first._debts;
+    keepDebts = first.keepDebts;
+  }
 
   void _settle(String radio) {
     if (_debts.remove(radio) != null) unawaited(_keepDebts());
@@ -266,6 +273,19 @@ class ScopeController {
   /// Each region announcement taken into the engine's votes.
   Stream<void> get heard => _heard.stream;
 
+  final StreamController<RegionAnnouncement> _announcements = StreamController<RegionAnnouncement>.broadcast();
+
+  /// Each region announcement this radio itself heard.
+  Stream<RegionAnnouncement> get announcements => _announcements.stream;
+
+  /// Takes in what another of the owner's radios heard: they are carried together, and the one that is to
+  /// send next must know the region as well as the one that sent until now.
+  void heardByAnother(RegionAnnouncement announcement) {
+    engine.heardAnnouncement(announcement, _now());
+    if (!_heard.isClosed) _heard.add(null);
+    _evaluate();
+  }
+
   /// The votes that still count, to keep across a restart.
   List<HeardVote> heardVotes() => engine.heardVotes(_now());
 
@@ -277,6 +297,14 @@ class ScopeController {
 
   /// The region learned and when it was last confirmed, to keep across a restart: null for none.
   (String?, int?) get learnedRegion => (engine.learned, engine.learnedAt);
+
+  /// Takes over the region the radio in use until now had, confirmed at [at], unless this one's own is as
+  /// new: a radio can learn one by itself, with no announcement the other could hear.
+  void learnedByAnother(String region, int at) {
+    if (at <= (engine.learnedAt ?? -1) || engine.isBlocked(region, _now())) return;
+    engine.adopt(region, at);
+    _evaluate();
+  }
 
   /// Takes back the region learned before a restart ([ScopeEngine.restoreLearned]).
   void restoreLearned(String region, int at) {
@@ -395,6 +423,7 @@ class ScopeController {
 
   /// Stops listening. The radio keeps the scope it has.
   Future<void> dispose() async {
+    await _announcements.close();
     _ticking?.cancel();
     _ticking = null;
     for (final timer in _askedTimers) {
@@ -433,9 +462,8 @@ class ScopeController {
   void _onPush(Uint8List frame) {
     final announcement = RegionAnnouncement.fromPushFrame(frame);
     if (announcement == null) return;
-    engine.heardAnnouncement(announcement, _now());
-    if (!_heard.isClosed) _heard.add(null);
-    _evaluate();
+    heardByAnother(announcement);
+    if (!_announcements.isClosed) _announcements.add(announcement);
     _reread();
   }
 
