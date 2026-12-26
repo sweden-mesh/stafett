@@ -47,5 +47,15 @@ void main() {
       expect(links.takeWaiting(), isNull);
       expect(await phone.didPushRouteInformation(RouteInformation(uri: Uri.parse('/settings'))), isFalse, reason: 'not ours');
     });
+
+    test('the address of a tapped notification is no page for the navigator either, and no group', () async {
+      final links = GroupLinks();
+      final phone = PhoneLinks(links);
+      for (final tap in ['stafett-open:alarm-given-up', 'stafett-open:message?chat=1']) {
+        expect(await phone.didPushRouteInformation(RouteInformation(uri: Uri.parse(tap))), isTrue, reason: tap);
+      }
+      expect(links.takeWaiting(), isNull);
+      expect(await phone.didPushRouteInformation(RouteInformation(uri: Uri.parse('stafett-other:x'))), isFalse);
+    });
   });
 }
