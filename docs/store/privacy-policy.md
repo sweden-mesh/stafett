@@ -37,7 +37,7 @@ radio as part of how MeshCore works.
   up in a map built into the app and then forgotten: never stored, never sent.
 - Location (exact), only if you switch on "Send where I am" beside the alarm: an alarm you send then says where your
   phone is, to everyone nearby who has the emergency group. It is read only while you send an alarm or one is out, for at most ten minutes, and Stafett does not store it. The
-  screen stays on while the phone looks. A permission you give for the alarm is used for nothing else.
+  screen stays on meanwhile. A permission you give for the alarm is used for nothing else.
 - Location, on Android 11 and older: Android also requires it for a Bluetooth search.
 - Notifications: to show new messages, and while the app keeps the connection to your radio open.
 

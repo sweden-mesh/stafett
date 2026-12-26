@@ -472,15 +472,15 @@ void main() {
   });
 
   group('an alarm that did not go out', () {
-    testWidgets('because one just went says so, stops the search, and nothing follows', (tester) async {
+    testWidgets('because one just went, that this app knows nothing of, says so; the place follows that one', (tester) async {
       await open(tester);
       console.instead['sos'] = tooSoon;
       alarm.prepare();
       expect(await outcome(tester, alarm.send), AlarmState.tooSoon);
-      expect([alarm.follow, place.searching, alarm.out], [AlarmFollow.none, false, false]);
+      expect([alarm.follow, alarm.out], [AlarmFollow.looking, true], reason: 'one is out, and can be cleared');
       place.here = here;
       await finish(tester);
-      expect(console.lines, ['sos']);
+      expect(console.lines, ['sos', line]);
     });
 
     testWidgets('goes as soon as the radio is back, with the place found meanwhile', (tester) async {
@@ -659,6 +659,97 @@ void main() {
       expect([alarm.state, alarm.out], [AlarmState.waiting, false]);
       alarm.cancel();
       await finish(tester);
+    });
+  });
+
+  group('the place of an alarm that is out', () {
+    testWidgets('is still looked for after a short touch of the control', (tester) async {
+      await open(tester);
+      await send(tester);
+      await next(tester, const Duration(seconds: 10));
+      alarm.prepare();
+      await next(tester, const Duration(seconds: 1));
+      alarm.letGo();
+      expect(place.searching, isTrue);
+      place.arrive(here);
+      place.here = null;
+      await next(tester, const Duration(seconds: 50));
+      await next(tester, Alarm.fresh);
+      expect(console.lines, ['sos', line], reason: 'the place that came after the touch is used');
+      await finish(tester);
+    });
+
+    testWidgets('is not put off by holds the radio refuses', (tester) async {
+      await open(tester);
+      await send(tester);
+      console.instead['sos'] = tooSoon;
+      place.here = null;
+      await next(tester, const Duration(seconds: 30));
+      await outcome(tester, alarm.send);
+      await next(tester, const Duration(seconds: 25));
+      await outcome(tester, alarm.send);
+      place.arrive(here);
+      await next(tester, const Duration(seconds: 6));
+      expect(console.lines, ['sos', 'sos', 'sos', line], reason: 'one minute after the alarm that went');
+      await finish(tester);
+    });
+
+    testWidgets('follows also when the answer was lost and a new hold is too soon', (tester) async {
+      await open(tester);
+      console.silent = true;
+      unawaited(alarm.send());
+      await next(tester, Alarm.glance);
+      await next(tester, const Duration(seconds: 1)); // the radio's time to answer
+      expect(alarm.state, AlarmState.waitingUnsure);
+      console.silent = false;
+      console.instead['sos'] = tooSoon;
+      unawaited(alarm.send());
+      await tester.pump(Alarm.glance);
+      await next(tester, const Duration(seconds: 3));
+      expect([alarm.state, alarm.follow], [AlarmState.tooSoon, AlarmFollow.looking]);
+      place.here = here;
+      await finish(tester);
+      expect(console.lines, ['sos', 'sos', line]);
+    });
+
+    testWidgets('whose answer was lost with the radio is asked for again soon after, not sent twice', (tester) async {
+      await open(tester);
+      await send(tester);
+      place.here = here;
+      console.silent = true;
+      await next(tester, Alarm.rest);
+      expect(console.lines, ['sos', line]);
+      final gone = radio;
+      radio = null;
+      await tester.pump(const Duration(seconds: 11));
+      await settle(tester);
+      for (var i = 0; i < 4; i++) {
+        await next(tester, Alarm.again);
+      }
+      console.silent = false;
+      console.instead[line] = tooSoon;
+      radio = gone;
+      await next(tester, Alarm.again);
+      await next(tester, Alarm.again);
+      expect([console.lines.length, alarm.follow], [3, AlarmFollow.sent]);
+      await finish(tester);
+      expect(console.lines, ['sos', line, line]);
+    });
+
+    testWidgets('that went while an all-clear waited does not go once more when the all-clear is refused', (tester) async {
+      await open(tester);
+      await send(tester);
+      place.here = here;
+      console.silent = true;
+      await next(tester, Alarm.rest);
+      unawaited(alarm.allClear());
+      console.silent = false;
+      console.instead['sos clear'] = 'Error, not sent';
+      (radio!.session.link as ScriptedLink).fromRadio([29, ...'> sent: !SOS bat78%'.codeUnits]);
+      await settle(tester);
+      expect([alarm.state, alarm.follow, alarm.out], [AlarmState.notCleared, AlarmFollow.none, true]);
+      await finish(tester);
+      expect(console.lines, ['sos', line, 'sos clear']);
     });
   });
 

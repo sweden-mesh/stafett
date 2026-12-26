@@ -649,7 +649,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
       _Heading(strings.settingsConnection),
       _LinkLine(state: _linkState(status), todo: linkTodo(status)),
       // An alarm does not go with the radio: what becomes of it is said here until it is back.
-      if (info == null || _app.louSettings == null) AlarmStatus(alarm: _app.alarm),
+      if (info == null || !(_app.louSettings?.has('sos') ?? false)) AlarmStatus(alarm: _app.alarm),
       ..._connectParts(status),
       // Beside "Use another radio": both let go of the radio, and this one keeps it remembered.
       if (status.link != LinkState.off && widget.onDisconnect != null && !_forgetting) ...[

@@ -1753,6 +1753,28 @@ void main() {
     }
   });
 
+  testWidgets('an alarm that is tried is shown also when the radio that came back sends no alarms', (tester) async {
+    final rig = await openRig(
+      tester,
+      kept: kept,
+      setUp: (radio) => radio.rest
+        ..version = 'v1.19.0-lou-22'
+        ..console = {'lou': 'lou=1 chip=nrf52 has=power power=off held=- region=learning lowbatt=0', 'power': 'profile=off idle=0 rx=off'},
+    );
+    await openMyRadio(tester, rig);
+    for (var i = 0; i < 5 && rig.app.louSettings == null; i++) {
+      await settle(tester);
+    }
+    expect(rig.app.louSettings, isNotNull);
+    await openRadio(tester);
+    unawaited(rig.app.alarm.send());
+    await settle(tester);
+    expect(words(tester, 'alarm-said'), contains('Stafett tries again'));
+    await tapKey(tester, 'alarm-stop');
+    expect(find.byKey(const Key('alarm-said')), findsNothing);
+    await tester.pump(const Duration(seconds: 10));
+  });
+
   testWidgets('an alarm the radio did not take is still shown, and can be stopped, when the radio is away', (tester) async {
     final rig = await openRig(tester, kept: kept);
     await openMyRadio(tester, rig);

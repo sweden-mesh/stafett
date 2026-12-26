@@ -307,12 +307,12 @@ void main() {
       expect(console.lines, ['sos']);
     });
 
-    testWidgets('the radio\'s one alarm a minute is said plainly, and the all-clear is not offered for an alarm that did not go', (tester) async {
+    testWidgets('the radio\'s one alarm a minute is said plainly, and the one that is out can be cleared', (tester) async {
       final (console, _) = await show(tester, LouPart.plain);
       console.instead['sos'] = 'Error, sent less than a minute ago, wait 42 s';
       await hold(tester, heldLongEnough);
       expect(find.text('An alarm went out less than a minute ago. Wait a little, then hold again.'), findsOneWidget);
-      expect(find.byKey(const Key('alarm-all-clear')), findsNothing);
+      expect(find.byKey(const Key('alarm-all-clear')), findsOneWidget);
     });
 
     testWidgets('an alarm that did not go out is tried again, says so, and can be stopped', (tester) async {
