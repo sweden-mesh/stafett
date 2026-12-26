@@ -504,14 +504,6 @@ test/app/alarm_sender_test.dart
 ====
 lib/src/app/alarm_sender.dart
 ----
-if (_turn == 0) _takeUp(trying, out);
-----
-_takeUp(trying, out);
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
 _sure = out != null && !out.endsWith('?');
 ----
 _sure = out != null;
@@ -601,49 +593,6 @@ test/app/alarm_sender_test.dart
 ====
 lib/src/app/alarm_sender.dart
 ----
-_sure = went != _Went.unsure || (_out && _sure);
-----
-_sure = went != _Went.unsure;
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
-_sure = went != _Went.unsure || (_out && _sure);
-----
-_sure = true;
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
-    if (said != AlarmState.notCleared) _clearedAt = now();
-    _remember();
-
-----
-    if (said != AlarmState.notCleared) _clearedAt = now();
-
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/radio/radio_session.dart
-----
-return await Future.any([sent, answer.then((_) => sent)]);
-----
-return await sent;
-----
-test/radio/radio_session_test.dart
-====
-lib/src/radio/radio_session.dart
-----
-return await Future.any([sent, answer.then((_) => sent)]);
-----
-return await Future.any([sent, answer]);
-----
-test/radio/radio_session_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
     if (went != _Went.no) {
 
 ----
@@ -651,3 +600,92 @@ lib/src/app/alarm_sender.dart
 
 ----
 test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+_sure = went != _Went.unsure;
+----
+_sure = true;
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+if (_turn == 0) _takeUp(trying, out, cleared);
+----
+_takeUp(trying, out, cleared);
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    _clearedAt = _time(_keptCleared = cleared);
+
+----
+    _keptCleared = cleared;
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    if (_sure && !_outAt!.isBefore(asked)) return _set(AlarmState.sent);
+
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+_sure && !_outAt!.isBefore(asked)
+----
+_sure
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+if (!_out || went != _Went.unsure) _outAt = now();
+----
+if (!_out) _outAt = now();
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    if (state == AlarmState.gaveUp) _sure = false;
+
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+      final frames = await Future.any([written.then((_) => answer), answer]);
+
+----
+      final frames = await written.then((_) => answer);
+
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+      await _ended(written);
+
+----
+
+----
+test/radio/radio_session_test.dart
+====
+lib/src/radio/radio_session.dart
+----
+      await _ended(written);
+
+----
+      await written;
+
+----
+test/radio/radio_session_test.dart

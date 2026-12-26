@@ -78,9 +78,9 @@ class Alarm {
   static const String onlyAlarmKey = 'alarm.place.only';
 
   /// When the alarm that is being tried was asked for, and since when one is out that no all-clear
-  /// has followed, with a `?` after it while nobody knows whether it went. Android can end the app
-  /// at any time: the next start takes them up again.
-  static const String tryingKey = 'alarm.trying', outKey = 'alarm.out';
+  /// has followed, with a `?` after it while nobody knows whether it went; and when an all-clear
+  /// last went. Android can end the app at any time: the next start takes them up again.
+  static const String tryingKey = 'alarm.trying', outKey = 'alarm.out', clearedKey = 'alarm.cleared';
 
   /// How long an alarm is tried and its place looked for, and the radio's own rest between two alarms.
   static const Duration limit = Duration(minutes: 10);
@@ -120,12 +120,13 @@ class Alarm {
   bool get out => _out;
   bool _out = false;
 
-  /// Since when, and whether the radio said so. When the alarm that is being tried was asked for.
+  /// When it went, and whether the radio said so of the newest one. When the alarm that is being
+  /// tried was asked for.
   DateTime? _outAt, _askedAt;
   bool _sure = false;
 
   /// What the store holds, and the writes to it, one at a time.
-  String? _keptTrying, _keptOut;
+  String? _keptTrying, _keptOut, _keptCleared;
   Future<void> _saving = Future<void>.value();
 
   /// An alarm did not go out and is tried again.
@@ -160,11 +161,13 @@ class Alarm {
     _wanted = await _store.setting(placeKey) == 'on';
     _allowed = _wanted && (await place?.allowed() ?? false);
     final trying = await _store.setting(tryingKey), out = await _store.setting(outKey);
-    if (_turn == 0) _takeUp(trying, out);
+    final cleared = await _store.setting(clearedKey);
+    if (_turn == 0) _takeUp(trying, out, cleared);
     _tell();
   }
 
-  void _takeUp(String? trying, String? out) {
+  void _takeUp(String? trying, String? out, String? cleared) {
+    _clearedAt = _time(_keptCleared = cleared);
     _keptTrying = trying;
     _keptOut = out;
     _sure = out != null && !out.endsWith('?');
@@ -176,6 +179,8 @@ class Alarm {
       if (_out) _state = _sure ? AlarmState.sent : AlarmState.gaveUp;
       return;
     }
+    // The app was ended just after this one went.
+    if (_sure && !_outAt!.isBefore(asked)) return _set(AlarmState.sent);
     final age = now().difference(asked);
     if (age.isNegative || age >= limit) return _set(AlarmState.gaveUp);
     _set(_out ? AlarmState.waitingUnsure : AlarmState.waiting);
@@ -192,8 +197,10 @@ class Alarm {
   void _remember() {
     final trying = waiting || (_state == AlarmState.sending && _stopped == null) ? '${_askedAt?.millisecondsSinceEpoch}' : null;
     final out = _out || _asked > 0 ? '${(_out ? _outAt : _askedAt)?.millisecondsSinceEpoch}${_out && _sure ? '' : '?'}' : null;
-    if (trying != _keptTrying) _save(tryingKey, _keptTrying = trying);
+    final cleared = _clearedAt == null ? null : '${_clearedAt!.millisecondsSinceEpoch}';
+    if (cleared != _keptCleared) _save(clearedKey, _keptCleared = cleared);
     if (out != _keptOut) _save(outKey, _keptOut = out);
+    if (trying != _keptTrying) _save(tryingKey, _keptTrying = trying);
   }
 
   void _save(String key, String? value) {
@@ -358,8 +365,8 @@ class Alarm {
     if (went == _Went.out) _placeAt = at == null ? null : now();
     if (went != _Went.no) {
       // Too soon: one is out, though perhaps not from this phone.
-      if (!_out) _outAt = now();
-      _sure = went != _Went.unsure || (_out && _sure);
+      if (!_out || went != _Went.unsure) _outAt = now();
+      _sure = went != _Went.unsure;
       _out = true;
     }
     _remember();
@@ -448,7 +455,6 @@ class Alarm {
     }
     if (said == AlarmState.cleared) _out = false;
     if (said != AlarmState.notCleared) _clearedAt = now();
-    _remember();
     if (turn != _turn) return;
     if (said == AlarmState.notCleared && looked) _followUp(turn);
     _set(said);
@@ -456,6 +462,8 @@ class Alarm {
 
   void _set(AlarmState state) {
     _state = state;
+    // One before it may be out, but the newest one is not known to be.
+    if (state == AlarmState.gaveUp) _sure = false;
     _remember();
     _tell();
   }

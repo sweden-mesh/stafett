@@ -210,6 +210,22 @@ void main() {
     expect(await session.request(Uint8List.fromList([20]), expect: {12}), [12]);
   });
 
+  test('a write that never ends though the answer came is not waited for either', () async {
+    final link = StuckLink()..onSend = radio();
+    await link.open();
+    final session = sessionOn(link);
+    await session.start();
+    link.stuck = true;
+    final asked = session.request(Uint8List.fromList([20]), expect: {12});
+    await pumpEventQueue();
+    link.fromRadio([12]);
+    expect(await asked, [12]);
+    link
+      ..stuck = false
+      ..onSend = (_) => [[13]];
+    expect(await session.request(Uint8List.fromList([21]), expect: {13}), [13]);
+  });
+
   test('a link that goes during a write that never ends ends the request at once', () async {
     final link = StuckLink()..onSend = radio();
     await link.open();

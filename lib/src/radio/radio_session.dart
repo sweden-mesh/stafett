@@ -256,13 +256,26 @@ class RadioSession {
     try {
       // The write is waited for too, so that the next command never goes in the middle of it. One
       // that never ends is given up when the answer is: at its time limit, or when the link goes.
-      final sent = link.send(command).then((_) => answer);
-      return await Future.any([sent, answer.then((_) => sent)]);
+      final written = link.send(command);
+      final frames = await Future.any([written.then((_) => answer), answer]);
+      await _ended(written);
+      return frames;
     } on LinkException {
       throw const RadioLinkLost();
     } finally {
       waiting.timer?.cancel();
       if (identical(_waiting, waiting)) _waiting = null;
+    }
+  }
+
+  /// Ends with [write], or at the time limit when it hangs.
+  Future<void> _ended(Future<void> write) async {
+    final late = Completer<void>();
+    final timer = newTimer(timeout, late.complete);
+    try {
+      await Future.any([write, late.future]);
+    } finally {
+      timer.cancel();
     }
   }
 
