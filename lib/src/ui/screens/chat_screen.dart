@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../app/alarm.dart';
 import '../../app/android_version.dart';
 import '../../app/lou_settings.dart';
 import '../../app/message_hops.dart';
@@ -609,10 +610,24 @@ class _ChatScreenState extends State<ChatScreen> {
                   null => null,
                 },
                 onHold: () => _hold(message),
+                onAlarmMap: _alarmMap(message),
               ),
       );
     }
     return rows.reversed.toList();
+  }
+
+  /// Where an alarm says its sender is, on a map. Null for any other message, for an alarm that
+  /// says no place, and where the app has no map.
+  VoidCallback? _alarmMap(StoredMessage message) {
+    final tiles = widget.app.mapTiles;
+    if (tiles == null || !widget.id.isChannel || !isAlarm(group: _title ?? widget.title, text: message.text)) return null;
+    final place = alarmFacts(message.text).place;
+    if (place == null) return null;
+    final name = message.senderName;
+    return () => Navigator.of(context).push(
+      MapScreen.route(tiles, name == null ? strings.alarmTitle : strings.alarmFrom(name), [LatLng(place.$1, place.$2)]),
+    );
   }
 
   @override
@@ -928,7 +943,11 @@ class _Theirs extends StatelessWidget {
     required this.onPerson,
     this.onPage,
     required this.onHold,
+    this.onAlarmMap,
   });
+
+  /// Opens the place an alarm says on a map. Null for every other message.
+  final VoidCallback? onAlarmMap;
 
   /// The room at the left of a channel's bubbles: the picture and the space on both sides of it.
   static const double pictureRoom = Space.s + Shape.picture + Space.s;
@@ -978,6 +997,11 @@ class _Theirs extends StatelessWidget {
           tail: last,
           meta: Text(time, style: StafettType.small.copyWith(color: colors.inkMuted)),
         ),
+        if (onAlarmMap != null)
+          Padding(
+            padding: const EdgeInsets.only(top: Space.xs),
+            child: OutlinedButton(key: Key('alarm-map-${message.id}'), onPressed: onAlarmMap, child: Text(strings.alarmOnMap)),
+          ),
       ],
     );
     // A tap on the message does nothing, as in chat apps; a long press offers its text, how it

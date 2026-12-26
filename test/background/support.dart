@@ -24,6 +24,9 @@ class FakeNotifier implements Notifier {
   /// The message notifications showing, by conversation.
   final Map<ConversationId, MessageNotice> messages = {};
 
+  /// The alarms showing, each beside its conversation's own notification.
+  final Map<ConversationId, MessageNotice> alarms = {};
+
   /// The "radio disconnected" notification. Null while there is none.
   NoticeWords? radioGone;
 
@@ -64,13 +67,14 @@ class FakeNotifier implements Notifier {
   @override
   Future<void> showMessage(MessageNotice notice) async {
     calls.add('message: ${notice.title} | ${notice.text}');
-    messages[notice.conversation] = notice;
+    (notice.alarm ? alarms : messages)[notice.conversation] = notice;
   }
 
   @override
   Future<void> clearMessage(ConversationId conversation) async {
     calls.add('message cleared: $conversation');
     messages.remove(conversation);
+    alarms.remove(conversation);
   }
 
   @override

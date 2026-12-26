@@ -33,6 +33,17 @@ class PhoneNotifier implements Notifier {
     'channelAbout': strings.messagesChannelAbout,
   };
 
+  /// Alarms have a channel of their own: it pops up from the start, and the owner can let it, and
+  /// only it, through the phone's do-not-disturb.
+  static Map<String, Object?> get _alarmsChannel => {
+    'channelName': strings.alarmsChannel,
+    'channelAbout': strings.alarmsChannelAbout,
+    'alarm': true,
+  };
+
+  /// The tag of a conversation's alarm, which is beside the conversation's own notification.
+  static String alarmTag(ConversationId conversation) => 'alarm:${conversation.value}';
+
   /// One listener, the app's shell: a tap that started the app waits here until it listens.
   final StreamController<ConversationId> _opened = StreamController<ConversationId>();
 
@@ -73,8 +84,8 @@ class PhoneNotifier implements Notifier {
 
   @override
   Future<void> showMessage(MessageNotice notice) => _ask<void>('show', {
-    ..._messagesChannel,
-    'tag': notice.conversation.value,
+    ...(notice.alarm ? _alarmsChannel : _messagesChannel),
+    'tag': notice.alarm ? alarmTag(notice.conversation) : notice.conversation.value,
     'open': notice.conversation.value,
     'title': notice.title,
     'text': notice.text,
@@ -84,7 +95,10 @@ class PhoneNotifier implements Notifier {
   });
 
   @override
-  Future<void> clearMessage(ConversationId conversation) => _ask<void>('cancel', {'tag': conversation.value});
+  Future<void> clearMessage(ConversationId conversation) async {
+    await _ask<void>('cancel', {'tag': conversation.value});
+    await _ask<void>('cancel', {'tag': alarmTag(conversation)});
+  }
 
   @override
   Future<void> showRadioGone(NoticeWords words) => _ask<void>('show', {

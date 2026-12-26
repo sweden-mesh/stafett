@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:stafett/src/app/map_tiles.dart';
 import 'package:stafett/src/app/message_hops.dart';
 import 'package:stafett/src/firstrun/phone_country.dart';
+import 'package:stafett/src/radio/channel_list.dart';
 import 'package:stafett/src/radio/incoming_message.dart';
 import 'package:stafett/src/store/chat_store.dart' show ConversationId;
 import 'package:stafett/src/ui/screens/map_screen.dart';
@@ -132,6 +133,58 @@ void main() {
       testWidgets('how the page with its map looks, ${mode.name}', (tester) async {
         await withPlace(tester, mode: mode);
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/person_map_${mode.name}.png'));
+      });
+    }
+  });
+
+  group('an alarm', () {
+    final slot = ChannelSlot.parse(Uint8List.fromList(channelFrame(1, '#sos', secret: List.filled(16, 7))));
+
+    Future<Scene> heard(WidgetTester tester, List<String> texts, {bool tiles = true, ThemeMode mode = ThemeMode.light, ChannelSlot? on}) async {
+      final radio = meshRadio()..slots[1] = channelFrame(1, '#sos', secret: List.filled(16, 7));
+      final scene = await really(tester, () => Scene.open(radio: radio));
+      for (final (i, text) in texts.indexed) {
+        await really(tester, () => scene.heardOnChannel(on ?? slot, text, time: 1700000300 + i));
+      }
+      if (tiles) giveTiles(scene);
+      await openChat(tester, scene, (on ?? slot).name, mode: mode);
+      return scene;
+    }
+
+    final button = find.text('Show on a map');
+
+    testWidgets('that says where its sender is opens that place on a map, with their name', (tester) async {
+      await heard(tester, ['$hill: !SOS 57.7826,14.1619 bat41%']);
+      expect(find.text('!SOS 57.7826,14.1619 bat41%'), findsOneWidget, reason: 'the message stays as it was sent');
+      await tester.tap(button);
+      await changed(tester);
+      expect(pins(tester, full), [const LatLng(57.7826, 14.1619)]);
+      expect(find.text('Alarm from $hill'), findsOneWidget);
+      await tester.pageBack();
+      await changed(tester);
+      expect(button, findsOneWidget);
+    });
+
+    testWidgets('with no place, an all-clear, and a place in other words have no such button', (tester) async {
+      await heard(tester, ['$hill: !SOS no GPS bat41%', '$hill: !ALLCLEAR bat41%', '$hill: we are at 57.7826,14.1619']);
+      expect(button, findsNothing);
+    });
+
+    testWidgets('in another group is an ordinary message', (tester) async {
+      await heard(tester, ['$hill: !SOS 57.7826,14.1619 bat41%'], on: trailSlot);
+      expect(find.text('!SOS 57.7826,14.1619 bat41%'), findsOneWidget);
+      expect(button, findsNothing);
+    });
+
+    testWidgets('has no button where the app has no map', (tester) async {
+      await heard(tester, ['$hill: !SOS 57.7826,14.1619 bat41%'], tiles: false);
+      expect(button, findsNothing);
+    });
+
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      testWidgets('how it looks in the chat, ${mode.name}', (tester) async {
+        await heard(tester, ['$hill: !SOS no GPS bat41%', '$hill: !SOS 57.7826,14.1619 bat41%', '$lake: We are on our way'], mode: mode);
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/alarm_chat_${mode.name}.png'));
       });
     }
   });

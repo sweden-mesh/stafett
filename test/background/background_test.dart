@@ -262,44 +262,88 @@ void main() {
         expect(isAlarm(group: '#sos-test', text: '!SOS no GPS bat78%'), isFalse);
       });
 
-      test('in #sos notifies as "Alarm from Name", though nobody ever opened that group', () async {
+      test('in #sos notifies as "Alarm from Name" in plain words, though nobody ever opened that group', () async {
         final back = await withSos();
         await back.receive(onSos('Bo: !SOS 57.1235,14.6543 bat41%'));
-        final notice = back.notifier.messages[sosId(back)]!;
+        final notice = back.notifier.alarms[sosId(back)]!;
         expect(notice.title, 'Alarm from Bo');
-        expect(notice.text, '!SOS 57.1235,14.6543 bat41%');
+        expect(notice.text, 'It says where they are. Tap to see it on a map. Their radio has 41 % battery left.');
         expect(notice.quiet, isFalse);
+        expect(notice.countWords, isNull);
+        expect(back.notifier.messages, isEmpty, reason: 'it is an alarm\'s notification, not a message\'s');
       });
 
-      test('notifies in a muted #sos too, and sounds each time', () async {
+      test('says when it has no place, and keeps every word its writer added', () async {
+        final back = await withSos();
+        await back.receive(onSos('Bo: !SOS no GPS bat5%'));
+        expect(back.notifier.alarms[sosId(back)]!.text, 'It does not say where they are, so ask them. Their radio has 5 % battery left.');
+        await back.receive(onSos('Bo: !SOS no GPS at the old mill', time: 1700000401));
+        expect(back.notifier.alarms[sosId(back)]!.text, '!SOS no GPS at the old mill\nIt does not say where they are, so ask them.');
+      });
+
+      test('notifies in a muted #sos too, sounds each time, and is counted', () async {
         final back = await withSos();
         await back.receive(onSos('Bo: hello'));
         await back.app.store.setMuted(sosId(back), muted: true);
         await back.receive(onSos('Bo: !SOS no GPS bat41%', time: 1700000401));
-        expect(back.notifier.messages[sosId(back)]!.title, 'Alarm from Bo');
+        expect(back.notifier.alarms[sosId(back)]!.title, 'Alarm from Bo');
         await back.receive(onSos('Ada: !SOS no GPS bat80%', time: 1700000402));
-        expect(back.notifier.messages[sosId(back)]!.title, 'Alarm from Ada');
-        expect(back.notifier.messages[sosId(back)]!.quiet, isFalse, reason: 'two alarms within ten seconds are two alarms');
+        final second = back.notifier.alarms[sosId(back)]!;
+        expect(second.title, 'Alarm from Ada');
+        expect(second.countWords, '2 alarms');
+        expect(second.quiet, isFalse, reason: 'two alarms within ten seconds are two alarms');
       });
 
       test('with no name in front is an "Alarm"', () async {
         final back = await withSos();
         await back.receive(onSos('!SOS no GPS bat41%'));
-        expect(back.notifier.messages[sosId(back)]!.title, 'Alarm');
+        expect(back.notifier.alarms[sosId(back)]!.title, 'Alarm');
+      });
+
+      test('keeps its notification when other messages come, until the chat is opened', () async {
+        final back = await withSos();
+        final chat = Chat(back.app, sosId(back));
+        await chat.open();
+        await chat.close();
+        await back.receive(onSos('Bo: !SOS no GPS bat41%'));
+        await back.receive(onSos('Ada: what was that', time: 1700000401));
+        expect(back.notifier.messages[sosId(back)]!.countWords, isNull, reason: 'an alarm is not counted among the messages');
+        await back.receive(onSos('Ada: !ALLCLEAR bat80%', time: 1700000402));
+        expect(back.notifier.alarms[sosId(back)]!.title, 'Alarm from Bo', reason: 'Ada\'s all-clear is not Bo\'s');
+        expect(back.notifier.messages[sosId(back)]!.title, 'Ada: all is well again');
+        expect(back.notifier.messages[sosId(back)]!.quiet, isTrue, reason: 'the ordinary rule for sounds');
+        await chat.open();
+        await back.settle();
+        expect(back.notifier.alarms, isEmpty);
+        expect(back.notifier.messages, isEmpty);
+        await chat.close();
+        await back.receive(onSos('Bo: !SOS no GPS bat40%', time: 1700000403));
+        expect(back.notifier.alarms[sosId(back)]!.countWords, isNull, reason: 'the count began again');
+      });
+
+      test('that is over is told in plain words, also where nobody opened the group', () async {
+        final back = await withSos();
+        await back.receive(onSos('Bo: !ALLCLEAR bat41%'));
+        final notice = back.notifier.messages[sosId(back)]!;
+        expect([notice.title, notice.text, notice.alarm], ['Bo: all is well again', 'The alarm is over.', false]);
+        await back.receive(onSos('!ALLCLEAR found the dog', time: 1700000401));
+        expect(back.notifier.messages[sosId(back)]!.title, 'All is well again');
+        expect(back.notifier.messages[sosId(back)]!.text, '!ALLCLEAR found the dog');
+        await back.receive(onPrat('Bo: !ALLCLEAR bat41%'));
+        expect(back.notifier.messages, hasLength(1), reason: 'in another group it is an ordinary message');
       });
 
       test('the same words in another group are an ordinary message: silent until that group was opened', () async {
         final back = await withSos();
         await back.receive(onPrat('Bo: !SOS no GPS bat41%'));
         expect(back.notifier.messages, isEmpty);
+        expect(back.notifier.alarms, isEmpty);
       });
 
       test('other words in #sos follow the ordinary rule', () async {
         final back = await withSos();
         await back.receive(onSos('Bo: is this thing on'));
         expect(back.notifier.messages, isEmpty, reason: 'nobody opened the group');
-        await back.receive(onSos('Bo: !ALLCLEAR bat41%', time: 1700000401));
-        expect(back.notifier.messages, isEmpty, reason: 'the all-clear is no alarm');
       });
     });
 

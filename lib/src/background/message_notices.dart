@@ -16,6 +16,7 @@ import 'notifier.dart';
 ///   radio came with and nobody looked at stays silent: its messages wait in the list.
 /// - An alarm ([isAlarm]) always, also in a group that is muted or was never opened: it is the
 ///   one message that must not wait in a list. Only the chat on the screen shows it without one.
+///   The all-clear ([isAllClear]) too: whoever got the alarm must hear that it is over.
 bool notifiesFor({required bool channel, required bool opened, required bool onScreen, required bool muted, bool alarm = false}) =>
     !onScreen && (alarm || (!muted && (!channel || opened)));
 
@@ -50,6 +51,8 @@ extension OpenedChats on ChatStore {
 ///   ("Name in Group"). Its text is the newest message; from the second on it says how many came;
 /// - a conversation that comes on the screen loses its notification and its count, also one left
 ///   in the phone's list by an earlier run of the app;
+/// - an alarm has a notification and a count of its own in its conversation, in plain words: the
+///   "hello" that comes after it, or another person's all-clear, never takes its place;
 /// - a message the store dropped as a duplicate never gets here: [AppState.arrivals] has none;
 /// - a message whose conversation is muted, or is no longer kept, is not notified.
 class MessageNotices {
@@ -67,6 +70,7 @@ class MessageNotices {
   final DateTime Function() _now;
   late final List<StreamSubscription<Object?>> _subscriptions;
   final Map<ConversationId, int> _counts = {};
+  final Map<ConversationId, int> _alarms = {};
   final Map<ConversationId, DateTime> _sounded = {};
   Future<void> _work = Future<void>.value();
 
@@ -79,31 +83,50 @@ class MessageNotices {
     // A chat that was deleted in the instant after its message came has nothing to open: silent.
     final muted = (await app.store.conversation(id))?.muted ?? true;
     final alarm = id.isChannel && isAlarm(group: arrival.title, text: arrival.text);
-    if (!notifiesFor(channel: id.isChannel, opened: opened, onScreen: app.attention.onScreen == id, muted: muted, alarm: alarm)) return;
-    final count = (_counts[id] ?? 0) + 1;
-    _counts[id] = count;
+    final clear = !alarm && id.isChannel && isAllClear(group: arrival.title, text: arrival.text);
+    if (!notifiesFor(channel: id.isChannel, opened: opened, onScreen: app.attention.onScreen == id, muted: muted, alarm: alarm || clear)) return;
+    final counts = alarm ? _alarms : _counts;
+    final count = (counts[id] ?? 0) + 1;
+    counts[id] = count;
     final now = _now();
     // An alarm sounds every time: two people in trouble within ten seconds are two alarms.
     final quiet = !alarm && staysQuiet(lastSound: _sounded[id], now: now);
-    if (!quiet) _sounded[id] = now;
+    if (!quiet && !alarm) _sounded[id] = now;
     final sender = arrival.senderName;
     await notifier.showMessage(
       MessageNotice(
         conversation: id,
         title: alarm
             ? (sender == null ? strings.alarmTitle : strings.alarmFrom(sender))
+            : clear
+            ? (sender == null ? strings.allClearTitle : strings.allClearFrom(sender))
             : (sender == null ? arrival.title : strings.senderInGroup(sender, arrival.title)),
-        text: arrival.text,
+        text: alarm ? _alarmWords(arrival.text) : clear ? _allClearWords(arrival.text) : arrival.text,
         count: count,
-        countWords: count > 1 ? strings.newMessages(count) : null,
+        countWords: count < 2 ? null : alarm ? strings.newAlarms(count) : strings.newMessages(count),
         quiet: quiet,
+        alarm: alarm,
       ),
     );
   }
 
+  /// An alarm in plain words. Whatever more its writer put in it comes first, as it was written.
+  static String _alarmWords(String text) {
+    final facts = alarmFacts(text);
+    final place = facts.place, battery = facts.battery;
+    final plain = [
+      place == null ? strings.alarmNoPlace : strings.alarmHasPlace,
+      if (battery != null) strings.alarmBattery(battery),
+    ].join(' ');
+    return facts.whole ? plain : '$text\n$plain';
+  }
+
+  static String _allClearWords(String text) => alarmFacts(text).whole ? strings.allClearWhat : text;
+
   void _seen(ConversationId? id) {
     if (id == null) return;
     _counts.remove(id);
+    _alarms.remove(id);
     _sounded.remove(id);
     _work = _work.then((_) => notifier.clearMessage(id));
   }

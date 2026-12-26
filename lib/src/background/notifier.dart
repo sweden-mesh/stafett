@@ -29,6 +29,7 @@ class MessageNotice {
     required this.count,
     required this.countWords,
     required this.quiet,
+    this.alarm = false,
   });
 
   final ConversationId conversation;
@@ -48,8 +49,12 @@ class MessageNotice {
   /// The phone made its sound for this conversation a moment ago: this one changes the words only.
   final bool quiet;
 
+  /// An alarm: it pops up, and it has a notification of its own beside the conversation's, so that
+  /// no later message takes its place.
+  final bool alarm;
+
   @override
-  String toString() => 'MessageNotice($conversation, $title | $text, $count${quiet ? ', quiet' : ''})';
+  String toString() => 'MessageNotice($conversation, $title | $text, $count${quiet ? ', quiet' : ''}${alarm ? ', alarm' : ''})';
 }
 
 /// What the app asks of the phone's notifications, and nothing more. The phone's own is
@@ -63,10 +68,11 @@ abstract interface class Notifier {
   /// Stops the service and takes its notification away.
   Future<void> letGo();
 
-  /// Shows the notification of [notice]'s conversation, in place of the one it had.
+  /// Shows the notification of [notice]'s conversation, in place of the one it had. An alarm takes
+  /// the place of the conversation's last alarm only.
   Future<void> showMessage(MessageNotice notice);
 
-  /// Takes the notification of that conversation away.
+  /// Takes the notification of that conversation away, and its alarm's.
   Future<void> clearMessage(ConversationId conversation);
 
   /// Shows the one "radio disconnected" notification.

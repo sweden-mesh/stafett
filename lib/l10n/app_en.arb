@@ -1114,6 +1114,37 @@
   "@@x-part-message-notices": "The notifications for messages.",
   "messagesChannel": "New messages",
   "messagesChannelAbout": "New messages, and one notification when your radio has been out of reach for a while.",
+  "alarmsChannel": "Alarms",
+  "alarmsChannelAbout": "An alarm somebody nearby sends for an emergency. Let this one through Do not disturb if you want to be woken by it.",
+  "newAlarms": "{count, plural, one{{count} alarm} other{{count} alarms}}",
+  "@newAlarms": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "alarmHasPlace": "It says where they are. Tap to see it on a map.",
+  "alarmNoPlace": "It does not say where they are, so ask them.",
+  "alarmBattery": "Their radio has {percent} % battery left.",
+  "@alarmBattery": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "alarmOnMap": "Show on a map",
+  "allClearTitle": "All is well again",
+  "allClearFrom": "{name}: all is well again",
+  "@allClearFrom": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "allClearWhat": "The alarm is over.",
   "newMessages": "{count, plural, one{{count} new message} other{{count} new messages}}",
   "@newMessages": {
     "placeholders": {

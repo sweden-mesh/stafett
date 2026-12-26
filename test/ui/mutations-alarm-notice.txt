@@ -1,0 +1,139 @@
+lib/src/app/alarm.dart
+----
+ && (latitude != 0 || longitude != 0)
+----
+
+----
+test/app/alarm_facts_test.dart
+====
+lib/src/app/alarm.dart
+----
+latitude.abs() <= 90 && 
+----
+
+----
+test/app/alarm_facts_test.dart
+====
+lib/src/app/alarm.dart
+----
+longitude.abs() <= 180 && 
+----
+
+----
+test/app/alarm_facts_test.dart
+====
+lib/src/app/alarm.dart
+----
+battery != null && battery <= 100 ? battery : null
+----
+battery
+----
+test/app/alarm_facts_test.dart
+====
+lib/src/app/alarm.dart
+----
+found.group(0) == text.trim() && (known || latitude == null)
+----
+found.group(0) == text.trim()
+----
+test/app/alarm_facts_test.dart
+====
+lib/src/app/alarm.dart
+----
+bool isAllClear({required String group, required String text}) => group == alarmGroup && 
+----
+bool isAllClear({required String group, required String text}) => 
+----
+test/app/alarm_facts_test.dart
+====
+lib/src/background/message_notices.dart
+----
+alarm: alarm || clear)
+----
+alarm: alarm)
+----
+test/background/background_test.dart
+====
+lib/src/background/message_notices.dart
+----
+final counts = alarm ? _alarms : _counts;
+----
+final counts = _counts;
+----
+test/background/background_test.dart
+====
+lib/src/background/message_notices.dart
+----
+    _alarms.remove(id);
+
+----
+
+----
+test/background/background_test.dart
+====
+lib/src/background/message_notices.dart
+----
+        alarm: alarm,
+
+----
+
+----
+test/background/background_test.dart
+====
+lib/src/background/message_notices.dart
+----
+    return facts.whole ? plain :
+----
+    return true ? plain :
+----
+test/background/background_test.dart
+====
+lib/src/background/message_notices.dart
+----
+alarmFacts(text).whole ? strings.allClearWhat : text
+----
+strings.allClearWhat
+----
+test/background/background_test.dart
+====
+lib/src/background/phone/phone_notifier.dart
+----
+notice.alarm ? alarmTag(notice.conversation) : notice
+----
+notice
+----
+test/background/phone_notifier_test.dart
+====
+lib/src/background/phone/phone_notifier.dart
+----
+    await _ask<void>('cancel', {'tag': alarmTag(conversation)});
+
+----
+
+----
+test/background/phone_notifier_test.dart
+====
+lib/src/background/phone/phone_notifier.dart
+----
+    'alarm': true,
+
+----
+
+----
+test/background/phone_notifier_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+!isAlarm(group: _title ?? widget.title, text: message.text)
+----
+false
+----
+test/ui/places_map_test.dart
+====
+lib/src/ui/screens/chat_screen.dart
+----
+name == null ? strings.alarmTitle : strings.alarmFrom(name)
+----
+strings.alarmTitle
+----
+test/ui/places_map_test.dart

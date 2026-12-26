@@ -16,13 +16,14 @@ import io.flutter.plugin.common.MethodChannel
 /**
  * Android's side of the notifications and of the foreground service. It decides nothing: which
  * notification, when, and every word of it come from the Dart side (PhoneNotifier), down to the
- * names of the two channels. A tap on a message's notification is handed back as the text the
+ * names of the three channels. A tap on a message's notification is handed back as the text the
  * Dart side gave it.
  */
 class Notices(private val activity: Activity, messenger: BinaryMessenger) : MethodChannel.MethodCallHandler {
     private companion object {
         const val SERVICE_CHANNEL = "link"
         const val MESSAGES_CHANNEL = "messages"
+        const val ALARMS_CHANNEL = "alarms"
         const val MESSAGE_ID = 2
         const val OPEN_SCHEME = "stafett-open"
 
@@ -109,7 +110,10 @@ class Notices(private val activity: Activity, messenger: BinaryMessenger) : Meth
             }
             "show" -> {
                 val words = call.argument<String>("text")
-                val notice = builder(call, MESSAGES_CHANNEL, NotificationManager.IMPORTANCE_DEFAULT)
+                // High importance is what lets a notification pop up over what is on the screen.
+                val alarm = call.argument<Boolean>("alarm") ?: false
+                val notice = (if (alarm) builder(call, ALARMS_CHANNEL, NotificationManager.IMPORTANCE_HIGH)
+                    else builder(call, MESSAGES_CHANNEL, NotificationManager.IMPORTANCE_DEFAULT))
                     .setStyle(Notification.BigTextStyle().bigText(words))
                     .setSubText(call.argument<String>("countWords"))
                     .setNumber(call.argument<Int>("count") ?: 1)
@@ -140,12 +144,17 @@ class Notices(private val activity: Activity, messenger: BinaryMessenger) : Meth
                 made.setShowBadge(false)
                 made.lockscreenVisibility = Notification.VISIBILITY_SECRET
             }
+            if (importance == NotificationManager.IMPORTANCE_HIGH) made.enableVibration(true)
             manager.createNotificationChannel(made)
             Notification.Builder(activity, channelId)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(activity).setPriority(
-                if (importance == NotificationManager.IMPORTANCE_LOW) Notification.PRIORITY_LOW else Notification.PRIORITY_DEFAULT
+                when (importance) {
+                    NotificationManager.IMPORTANCE_LOW -> Notification.PRIORITY_LOW
+                    NotificationManager.IMPORTANCE_HIGH -> Notification.PRIORITY_HIGH
+                    else -> Notification.PRIORITY_DEFAULT
+                }
             ).setDefaults(if (importance == NotificationManager.IMPORTANCE_LOW) 0 else Notification.DEFAULT_ALL)
         }
         return made
