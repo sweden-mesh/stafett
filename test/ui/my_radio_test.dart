@@ -1778,7 +1778,7 @@ void main() {
   });
 
   for (final toAlarm in [true, false]) {
-    testWidgets('opened by the alarm\'s notification ($toAlarm), "Radio" says first that it was given up', (tester) async {
+    testWidgets('opened by the alarm\'s notification ($toAlarm), "Radio" says that it was given up, first and at the control', (tester) async {
       final rig = await openRig(
         tester,
         kept: kept,
@@ -1797,17 +1797,19 @@ void main() {
       if (!toAlarm) await openRadio(tester);
       expect(find.byKey(const Key('page-radio')), findsOneWidget);
       final said = find.byKey(const Key('alarm-said')), name = find.text(strings.yourName);
-      Future<bool> above(AlarmState state) async {
+      /// How many times the state is said over the name, and under it, where the control is.
+      Future<(int, int)> places(AlarmState state) async {
         await settle(tester);
         expect(rig.app.alarm.state, state);
-        expect(said, findsOneWidget);
-        return tester.getTopLeft(said).dy < tester.getTopLeft(name).dy;
+        final line = tester.getTopLeft(name).dy;
+        final at = [for (final element in said.evaluate()) tester.getTopLeft(find.byElementPredicate((e) => e == element)).dy];
+        return (at.where((y) => y < line).length, at.where((y) => y > line).length);
       }
 
       unawaited(rig.app.alarm.send());
-      expect(await above(AlarmState.waiting), isFalse, reason: 'one that is tried is said where it is held');
+      expect(await places(AlarmState.waiting), (0, 1), reason: 'one that is tried is said where it is held');
       await tester.pump(const Duration(minutes: 11));
-      expect(await above(AlarmState.gaveUp), toAlarm);
+      expect(await places(AlarmState.gaveUp), (toAlarm ? 1 : 0, 1));
       rig.app.alarm.cancel();
       await tester.pump(const Duration(seconds: 10));
     });

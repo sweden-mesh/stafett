@@ -36,8 +36,9 @@
         android:allowBackup="false"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
-        <!-- Not stopWithTask: it would end the service for every copy of the app when one is swiped
-             away. The screen that closes ends it when it was the last one (Notices.close). -->
+        <!-- Not stopWithTask: an old screen and a new one can overlap for a moment, and the old one's end
+             would end the service for both. The screen that closes ends it when it was the last one
+             (Notices.close). -->
         <service
             android:name=".LinkService"
             android:exported="false"

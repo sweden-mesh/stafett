@@ -168,7 +168,7 @@ class Notices(private val activity: Activity, messenger: BinaryMessenger) : Meth
         val intent = Intent(activity, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         if (open == null) {
-            // As the launcher does it: the app comes to the front as it is.
+            // As the launcher does it: the app comes to the front. What Android had over it, a question, is closed.
             intent.setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         } else {
             intent.setData(Uri.fromParts(OPEN_SCHEME, open, null))

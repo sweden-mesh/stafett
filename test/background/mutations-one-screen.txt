@@ -16,14 +16,6 @@ test/ui/my_radio_test.dart
 ====
 lib/src/ui/screens/my_radio_screen.dart
 ----
-, alarmSaidAbove: widget.toAlarm
-----
-
-----
-test/ui/my_radio_test.dart
-====
-lib/src/ui/screens/my_radio_screen.dart
-----
 AlarmStatus(alarm: _app.alarm, rest: false)
 ----
 AlarmStatus(alarm: _app.alarm)
@@ -32,9 +24,9 @@ test/ui/my_radio_test.dart
 ====
 lib/src/ui/screens/my_radio_lou.dart
 ----
-gaveUp ? givenUp : rest
+!rest && alarm.state != AlarmState.gaveUp
 ----
-gaveUp ? true : rest
+!rest || alarm.state == AlarmState.gaveUp
 ----
 test/ui/my_radio_test.dart
 ====

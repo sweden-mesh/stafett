@@ -157,7 +157,7 @@ extension Said on AppLocalizations {
     return _written(at.year == now.year ? listDayPattern : listDayPatternYear).format(at);
   }
 
-  /// The day a person's name changed, as the list of chats writes a date: the day and the month,
+  /// A day as the list of chats writes a date, for a changed name or an alarm: the day and the month,
   /// with the year when it is not this one.
   String nameDay(DateTime at, DateTime now) => _written(at.year == now.year ? listDayPattern : listDayPatternYear).format(at);
 

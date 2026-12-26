@@ -657,8 +657,8 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
       _Heading(strings.settingsConnection),
       _LinkLine(state: _linkState(status), todo: linkTodo(status)),
       // An alarm does not go with the radio: what becomes of it is said here until it is back. That
-      // it was given up is said here too after a tap on its notification: its own part may be further
-      // down than the screen.
+      // it was given up is said here as well after a tap on its notification: its own part, which says
+      // it too, may be further down than the screen.
       if (info == null || !(_app.louSettings?.has('sos') ?? false))
         AlarmStatus(alarm: _app.alarm)
       else if (widget.toAlarm)
@@ -683,7 +683,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
       if (info != null) ...[
         _Heading(strings.region),
         _Words('${strings.regionInUse(status.scope)} ${strings.regionChangeIt}', key: const Key('radio-region'), style: body),
-        if (_app.louSettings != null) LouSection(settings: _app.louSettings!, part: LouPart.plain, alarm: _app.alarm, alarmSaidAbove: widget.toAlarm),
+        if (_app.louSettings != null) LouSection(settings: _app.louSettings!, part: LouPart.plain, alarm: _app.alarm),
         CompanionCheck(app: _app, countryCode: widget.countryCode),
         ..._aboutParts(RadioParameters.of(info), device?.model, device?.version, _kept),
       ],
