@@ -65,6 +65,12 @@ void main() {
 Future<void> _start() async {
   WidgetsFlutterBinding.ensureInitialized();
   catchErrors(_keep);
+  // A private group's link, from a QR code read by the phone's camera or tapped in another app:
+  // heard before the app's own widgets, and from the first moment, since Android can hand one over
+  // while the app still starts. The one the app was started with is taken here.
+  final links = GroupLinks();
+  WidgetsBinding.instance.addObserver(PhoneLinks(links));
+  links.offer(PlatformDispatcher.instance.defaultRouteName);
   // The notifications are written before any screen is: their words need the language now.
   useStrings(stringsFor(PlatformDispatcher.instance.locales));
   final store = await SqfliteChatStore.open(databaseFactory, '${await getDatabasesPath()}/stafett.db');
@@ -91,11 +97,6 @@ Future<void> _start() async {
   await opened.alarm.read();
   opened.mapTiles = MapTiles(HttpTileWeb(), store, '${(await getApplicationSupportDirectory()).path}/map-tiles');
   final background = await Background.start(opened, link, PhoneNotifier());
-  // A private group's link, from a QR code read by the phone's camera or tapped in another app:
-  // heard before the app's own widgets, and the one the app was started with is taken here.
-  final links = GroupLinks();
-  WidgetsBinding.instance.addObserver(PhoneLinks(links));
-  links.offer(PlatformDispatcher.instance.defaultRouteName);
   // The Play build may not install packages: Google Play updates it, and GitHub is never asked.
   final installer = PhoneInstaller();
   final play = PlayUpdate(PhonePlay(), store);

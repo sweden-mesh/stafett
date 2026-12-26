@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/app/alarm_sender.dart';
 import 'package:stafett/src/app/app_state.dart';
 import 'package:stafett/src/app/version.dart';
 import 'package:stafett/src/firstrun/kept_radio.dart';
@@ -51,7 +52,7 @@ class BrokenHello extends NearbyHello {
 }
 
 /// "Settings" alone on the screen, with calls of the test's own.
-Future<void> showSettings(WidgetTester tester, Rig rig, {Future<void> Function()? onDisconnect, NearbyHello? hello}) async {
+Future<void> showSettings(WidgetTester tester, Rig rig, {Future<void> Function()? onDisconnect, NearbyHello? hello, bool toAlarm = false}) async {
   await showShell(tester, rig);
   await tester.pumpWidget(
     MaterialApp(
@@ -65,6 +66,7 @@ Future<void> showSettings(WidgetTester tester, Rig rig, {Future<void> Function()
         onDisconnect: onDisconnect,
         onConnect: () async {},
         hello: hello,
+        toAlarm: toAlarm,
       ),
     ),
   );
@@ -1774,6 +1776,42 @@ void main() {
     expect(find.byKey(const Key('alarm-said')), findsNothing);
     await tester.pump(const Duration(seconds: 10));
   });
+
+  for (final toAlarm in [true, false]) {
+    testWidgets('opened by the alarm\'s notification ($toAlarm), "Radio" says first that it was given up', (tester) async {
+      final rig = await openRig(
+        tester,
+        kept: kept,
+        setUp: (radio) => radio.rest
+          ..version = 'v1.19.0-lou-25'
+          ..console = {
+            'lou': 'lou=1 chip=nrf52 has=power,sos power=off held=- region=learning lowbatt=0',
+            'power': 'profile=off idle=0 rx=off',
+            'sos': 'Error, not sent',
+          },
+      );
+      await showSettings(tester, rig, toAlarm: toAlarm);
+      for (var i = 0; i < 5 && rig.app.louSettings == null; i++) {
+        await settle(tester);
+      }
+      if (!toAlarm) await openRadio(tester);
+      expect(find.byKey(const Key('page-radio')), findsOneWidget);
+      final said = find.byKey(const Key('alarm-said')), name = find.text(strings.yourName);
+      Future<bool> above(AlarmState state) async {
+        await settle(tester);
+        expect(rig.app.alarm.state, state);
+        expect(said, findsOneWidget);
+        return tester.getTopLeft(said).dy < tester.getTopLeft(name).dy;
+      }
+
+      unawaited(rig.app.alarm.send());
+      expect(await above(AlarmState.waiting), isFalse, reason: 'one that is tried is said where it is held');
+      await tester.pump(const Duration(minutes: 11));
+      expect(await above(AlarmState.gaveUp), toAlarm);
+      rig.app.alarm.cancel();
+      await tester.pump(const Duration(seconds: 10));
+    });
+  }
 
   testWidgets('an alarm the radio did not take is still shown, and can be stopped, when the radio is away', (tester) async {
     final rig = await openRig(tester, kept: kept);

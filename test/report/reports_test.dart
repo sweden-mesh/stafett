@@ -186,6 +186,24 @@ void main() {
     }
   });
 
+  test('the app has one screen: a link or a notice comes to the one that is open, so no alarm is tried from two', () {
+    final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+    expect('<activity'.allMatches(manifest), hasLength(1));
+    expect(manifest, contains('android:launchMode="singleTask"'));
+  });
+
+  test('a tap or a link that Android hands over a second time opens nothing', () {
+    final activity = File('android/app/src/main/kotlin/se/telamon/stafett/MainActivity.kt').readAsStringSync();
+    final again = activity.indexOf('if (savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0)');
+    expect(again, isPositive);
+    expect(activity.indexOf('super.onCreate(savedInstanceState)'), greaterThan(again));
+  });
+
+  test('links are heard before the app waits for anything as it starts', () {
+    final start = File('lib/main.dart').readAsStringSync().split('Future<void> _start() async {').last;
+    expect(start.indexOf('addObserver(PhoneLinks(links))'), inInclusiveRange(1, start.indexOf('await ')));
+  });
+
   test('reports cannot be sent by the app: only the update check and the map tiles use the network', () {
     // The sideload build asks for INTERNET for the anonymous update check (operator 2026-12-20:
     // "no personal data, anonymous update check is fine"). The Play build keeps it for the map

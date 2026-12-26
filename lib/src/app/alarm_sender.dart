@@ -110,6 +110,10 @@ class Alarm {
   final StreamController<void> _givenUp = StreamController<void>.broadcast();
   Stream<void> get givenUp => _givenUp.stream;
 
+  /// When the alarm that was given up was asked for. Null when the clock says that it is yet to come.
+  DateTime? get givenUpFrom => _givenUpFrom;
+  DateTime? _givenUpFrom;
+
   /// The app was ended during the ten minutes and started again after them.
   bool get overAtStart => _overAtStart;
   bool _overAtStart = false;
@@ -334,6 +338,7 @@ class Alarm {
   }
 
   void _giveUp() {
+    _givenUpFrom = _askedAt!.isAfter(now()) ? null : _askedAt;
     _askedAt = now(); // a next start says it for a day from here, also when the clock jumped
     _set(AlarmState.gaveUp);
     _givenUp.add(null);

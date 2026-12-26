@@ -40,7 +40,7 @@ void main() {
     notifier.alarmOpened.listen((_) => opened.add('alarm'));
     await notifier.showAlarmGivenUp(const NoticeWords('T', 'x'));
     final shown = calls.last.arguments as Map;
-    expect([shown['alarm'], shown['title'], shown['text'], shown['quiet']], [true, 'T', 'x', false]);
+    expect([shown['alarm'], shown['title'], shown['text'], shown['quiet'], shown.containsKey('when')], [true, 'T', 'x', false, false]);
     await messenger.handlePlatformMessage(
       channel.name,
       channel.codec.encodeMethodCall(MethodCall('opened', shown['open'])),

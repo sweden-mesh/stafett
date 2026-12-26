@@ -1027,6 +1027,17 @@
   "alarmWaitingUnsure": "The radio did not answer, so the alarm may not have gone out. Stafett tries again for 10 minutes. Keep Stafett open and the radio near.",
   "alarmGaveUp": "Stafett has stopped trying, and the alarm may not have gone out. Check that the radio is connected, then hold again.",
   "alarmGivenUp": "Your alarm may not have gone out",
+  "alarmGivenUpFrom": "The alarm is from {day}, {time}.",
+  "@alarmGivenUpFrom": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "alarmGivenUpDo": "Stafett has stopped trying. Check that the radio is connected, then send it again.",
   "alarmStopTrying": "Stop trying to send the alarm",
   "alarmAllClearNotSent": "The all-clear did not go out. Check that the radio is connected, then send it again.",

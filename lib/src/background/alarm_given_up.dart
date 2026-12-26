@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show PlatformDispatcher;
 
 import '../app/alarm_sender.dart';
 import '../ui/strings.dart';
@@ -26,7 +27,12 @@ class AlarmGivenUp {
 
   void _say() {
     _said = true;
-    _notifier.showAlarmGivenUp(NoticeWords(strings.alarmGivenUp, strings.alarmGivenUpDo));
+    // The time stands in the words: Android does not let a notification dated a day back pop up.
+    final from = _alarm.givenUpFrom;
+    final when = from == null
+        ? ''
+        : '${strings.alarmGivenUpFrom(strings.nameDay(from, _alarm.now()), strings.clock(from, use24Hour: PlatformDispatcher.instance.alwaysUse24HourFormat))} ';
+    _notifier.showAlarmGivenUp(NoticeWords(strings.alarmGivenUp, '$when${strings.alarmGivenUpDo}'));
   }
 
   void _follow() {

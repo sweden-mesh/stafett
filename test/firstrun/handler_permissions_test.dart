@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:permission_handler/permission_handler.dart' as handler;
@@ -78,6 +80,60 @@ void main() {
     expect(await permissions.scanNeedsLocation(), isFalse);
     await permissions.askBluetooth();
     expect(asked, ['request [$scan, $connect]']);
+  });
+
+  test('a question that goes away without an answer is a no that can be asked again, or what the phone has given', () async {
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const questions = MethodChannel('stafett/permissions');
+    Future<void> interrupt() => messenger.handlePlatformMessage(
+      questions.name,
+      questions.codec.encodeMethodCall(const MethodCall('interrupted')),
+      (_) {},
+    );
+    for (final (status, answer) in [
+      (handler.PermissionStatus.denied, Permit.refused),
+      (handler.PermissionStatus.granted, Permit.granted),
+    ]) {
+      phone(36, status: status);
+      final permissions = HandlerPermissions();
+      for (final ask in [permissions.askBluetooth, permissions.askNotifications]) {
+        messenger.setMockMethodCallHandler(packageChannel, (call) {
+          // As the package does then: it never answers the request.
+          return call.method == 'requestPermissions' ? Completer<Object?>().future : Future.value(status.index);
+        });
+        final asked = ask();
+        await pumpEventQueue();
+        await interrupt();
+        expect(await asked.timeout(const Duration(seconds: 5)), answer);
+        await interrupt(); // nor does it when nothing is asked: the next question waits for its own answer
+        var answered = false;
+        final next = ask()..then((_) => answered = true);
+        await pumpEventQueue();
+        expect(answered, isFalse);
+        await interrupt();
+        expect(await next, answer);
+      }
+    }
+  });
+
+  test('a question that went away before the app was ready to hear it does not end the next one', () async {
+    // The real way in, with Flutter's own store of messages that nobody hears, unlike the tests' messenger.
+    final store = ServicesBinding.instance.channelBuffers;
+    const name = 'stafett/permissions';
+    phone(36);
+    store.clearListener(name); // of the tests before
+    store.push(name, const StandardMethodCodec().encodeMethodCall(const MethodCall('interrupted')), (_) {});
+    final permissions = HandlerPermissions();
+    await pumpEventQueue();
+    final package = Completer<Object?>();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      packageChannel,
+      (call) => call.method == 'requestPermissions' ? package.future : Future.value(handler.PermissionStatus.denied.index),
+    );
+    final asked = permissions.askNotifications();
+    await pumpEventQueue();
+    package.complete({handler.Permission.notification.value: handler.PermissionStatus.granted.index});
+    expect(await asked, Permit.granted);
   });
 
   test('location refused on Android 11: refused, and refused for good', () async {

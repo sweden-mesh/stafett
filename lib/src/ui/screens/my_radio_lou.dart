@@ -23,7 +23,11 @@ class LouSection extends StatefulWidget {
     this.zone = _phoneZone,
     this.alarmArmed = !kDebugMode,
     this.alarm,
+    this.alarmSaidAbove = false,
   });
+
+  /// That the alarm was given up is said higher up on the page already.
+  final bool alarmSaidAbove;
 
   /// Whether the alarm control sends. A build for testing never does: an alarm reaches real
   /// people. A test arms it, against a radio that is none.
@@ -182,7 +186,7 @@ class _LouSectionState extends State<LouSection> {
       const SizedBox(height: Space.s),
       _Words(strings.alarmTestBuild, key: const Key('alarm-said'), style: body),
     ],
-    AlarmStatus(alarm: alarm),
+    AlarmStatus(alarm: alarm, givenUp: !widget.alarmSaidAbove),
     if (alarm.out) _Button(strings.alarmAllClear, key: const Key('alarm-all-clear'), onTap: () => unawaited(alarm.allClear())),
     const SizedBox(height: Space.s),
     _Switch(
@@ -345,9 +349,13 @@ class _LouSectionState extends State<LouSection> {
 /// What the alarm last did, in words, and the way to stop one that is tried again. Shown also while
 /// the radio is away, when the rest of its page is gone.
 class AlarmStatus extends StatelessWidget {
-  const AlarmStatus({super.key, required this.alarm});
+  const AlarmStatus({super.key, required this.alarm, this.givenUp = true, this.rest = true});
 
   final Alarm alarm;
+
+  /// Whether this one says that the alarm was given up, and whether it says all the rest: where a
+  /// page has two, each state is said by one of them.
+  final bool givenUp, rest;
 
   static String? _words(AlarmState state) => switch (state) {
     AlarmState.none => null,
@@ -375,6 +383,7 @@ class AlarmStatus extends StatelessWidget {
   Widget build(BuildContext context) => RebuildOn(
     streams: [alarm.changed],
     builder: (context) {
+      if (!(alarm.state == AlarmState.gaveUp ? givenUp : rest)) return const SizedBox.shrink();
       final body = StafettType.body.copyWith(color: StafettColors.of(context).ink);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

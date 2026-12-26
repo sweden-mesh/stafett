@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import android.telephony.TelephonyManager
 import com.meshcore.meshcore_open.MeshcoreUsbFunctions
@@ -45,9 +46,23 @@ class MainActivity : FlutterActivity() {
     private var store: StoreUpdate? = null
     private val place by lazy { PhonePlace(this) }
 
+    private var permissions: MethodChannel? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // Android builds an ended screen again, and opens an ended app from the recent apps, with the
+        // tap or the link that opened it last time. That one was taken then.
+        if (savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) {
+            intent = Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN)
+        }
+        super.onCreate(savedInstanceState)
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == PhonePlace.REQUEST) place.answered()
+        // The question went away without an answer, as when a notice was tapped over it. The permission
+        // package says nothing then, and the app would wait for ever.
+        else if (grantResults.isEmpty()) this.permissions?.invokeMethod("interrupted", null)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -55,6 +70,7 @@ class MainActivity : FlutterActivity() {
         usbFunctions.configureFlutterEngine(flutterEngine)
         notices = Notices(this, flutterEngine.dartExecutor.binaryMessenger)
         store = StoreUpdate(this, flutterEngine.dartExecutor.binaryMessenger)
+        permissions = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "stafett/permissions")
         // A repeater's admin password, when its owner asks Stafett to remember it: keystore-sealed.
         Secrets(this, flutterEngine.dartExecutor.binaryMessenger)
         // The phone's Bluetooth settings, where an old pairing is removed, and the Android version,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart' as handler;
 
@@ -6,6 +8,13 @@ import 'phone_permissions.dart';
 /// The phone's permissions through permission_handler. Thin on purpose: every decision is in the
 /// first run, which is tested with a fake; this file only translates.
 class HandlerPermissions implements PhonePermissions {
+  HandlerPermissions() {
+    // Heard all the time: Flutter keeps a message nobody hears, and it would end the next question.
+    _questions.setMethodCallHandler((call) async {
+      if (call.method == 'interrupted') _open?.complete();
+    });
+  }
+
   static const MethodChannel _phone = MethodChannel('stafett/phone');
 
   /// The last Android version whose Bluetooth scan gives no result without the location permission
@@ -57,14 +66,37 @@ class HandlerPermissions implements PhonePermissions {
     return true;
   }
 
+  /// Says that Android's question went away without an answer; the package never answers then.
+  static const MethodChannel _questions = MethodChannel('stafett/permissions');
+
+  /// The question that is open now.
+  Completer<void>? _open;
+
+  /// Asks, and takes a question that went away for a no that can be asked again, or for what the
+  /// phone has given meanwhile.
+  Future<Permit> _ask(List<handler.Permission> wanted) async {
+    final open = _open = Completer<void>();
+    return Future.any([
+      wanted.request().then((answers) => _worst(answers.values)),
+      open.future.then((_) async {
+        for (final permission in wanted) {
+          if (!await permission.isGranted) return Permit.refused;
+        }
+        return Permit.granted;
+      }),
+    ]).whenComplete(() {
+      if (_open == open) _open = null;
+    });
+  }
+
   @override
-  Future<Permit> askBluetooth() async => _worst((await (await _bluetooth()).request()).values);
+  Future<Permit> askBluetooth() async => _ask(await _bluetooth());
 
   @override
   Future<bool> hasNotifications() => handler.Permission.notification.isGranted;
 
   @override
-  Future<Permit> askNotifications() async => _worst([await handler.Permission.notification.request()]);
+  Future<Permit> askNotifications() => _ask(const [handler.Permission.notification]);
 
   @override
   Future<void> openAppSettings() async {

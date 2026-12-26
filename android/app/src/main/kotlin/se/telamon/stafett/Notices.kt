@@ -27,7 +27,7 @@ class Notices(private val activity: Activity, messenger: BinaryMessenger) : Meth
         const val MESSAGE_ID = 2
         const val OPEN_SCHEME = "stafett-open"
 
-        /** The screens that want the service, the last that asked last. Two can be open at the same time. */
+        /** The screens that want the service, the last that asked last. There is one (`singleTask`), and two while Android changes it for a new one. */
         val wanting = mutableListOf<Notices>()
 
         /**

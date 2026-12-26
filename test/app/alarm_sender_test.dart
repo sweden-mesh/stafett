@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/ui/strings.dart';
 import 'package:stafett/src/app/alarm_sender.dart';
 import 'package:stafett/src/app/lou_settings.dart';
 import 'package:stafett/src/background/alarm_given_up.dart';
@@ -633,9 +634,12 @@ void main() {
     }
 
     testWidgets('comes once', (tester) async {
+      final sent = phoneNow(tester);
       await sentAway(tester);
+      final use24Hour = tester.platformDispatcher.alwaysUse24HourFormat;
       expect(notifier.calls, [
         'alarm given up: Your alarm may not have gone out | '
+            'The alarm is from ${strings.nameDay(sent, sent)}, ${strings.clock(sent, use24Hour: use24Hour)}. '
             'Stafett has stopped trying. Check that the radio is connected, then send it again.',
       ]);
       await alarm.read(); // changes nothing
@@ -1436,9 +1440,13 @@ void main() {
         unawaited(notice.dispose());
       }
 
+      final sent = phoneNow(tester);
       await startAgain(tester, after: const Duration(days: 2));
       expect(alarm.state, AlarmState.gaveUp);
       await told(1);
+      final day = strings.nameDay(sent, phoneNow(tester));
+      expect(day, isNot(strings.nameDay(phoneNow(tester), phoneNow(tester))));
+      expect(notifier.alarmGivenUp!.text, startsWith('The alarm is from $day, '));
       await startAgain(tester);
       expect(alarm.state, AlarmState.gaveUp);
       await told(1);
@@ -1562,6 +1570,19 @@ void main() {
       await startAgain(tester, after: const Duration(minutes: 9), radioThere: false);
       await next(tester, const Duration(minutes: 2));
       expect(alarm.state, AlarmState.gaveUp);
+      await finish(tester);
+    });
+
+    testWidgets('one from a clock that was days ahead is said without a time', (tester) async {
+      await open(tester, on: false);
+      await store.putSetting(Alarm.noteKey, 'try=${phoneNow(tester).add(const Duration(days: 3)).millisecondsSinceEpoch}');
+      await startAgain(tester);
+      expect(alarm.state, AlarmState.gaveUp);
+      expect(alarm.givenUpFrom, isNull);
+      final notifier = FakeNotifier();
+      final notice = AlarmGivenUp(alarm, notifier);
+      addTearDown(notice.dispose);
+      expect(notifier.alarmGivenUp!.text, startsWith('Stafett has stopped trying.'));
       await finish(tester);
     });
 

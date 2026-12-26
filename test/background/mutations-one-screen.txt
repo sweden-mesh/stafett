@@ -1,0 +1,127 @@
+lib/src/ui/screens/my_radio_screen.dart
+----
+else if (widget.toAlarm)
+----
+else if (false)
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+else if (widget.toAlarm)
+----
+else
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+, alarmSaidAbove: widget.toAlarm
+----
+
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+AlarmStatus(alarm: _app.alarm, rest: false)
+----
+AlarmStatus(alarm: _app.alarm)
+----
+test/ui/my_radio_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+gaveUp ? givenUp : rest
+----
+gaveUp ? true : rest
+----
+test/ui/my_radio_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+_askedAt!.isAfter(now()) ? null : _askedAt
+----
+_askedAt
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+_askedAt!.isAfter(now()) ? null : _askedAt
+----
+now()
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/background/alarm_given_up.dart
+----
+'$when${strings.alarmGivenUpDo}'
+----
+strings.alarmGivenUpDo
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/firstrun/handler_permissions.dart
+----
+return Permit.refused;
+        }
+        return Permit.granted;
+----
+return Permit.refused;
+        }
+        return Permit.refused;
+----
+test/firstrun/handler_permissions_test.dart
+====
+lib/src/firstrun/handler_permissions.dart
+----
+if (!await permission.isGranted) return Permit.refused;
+----
+
+----
+test/firstrun/handler_permissions_test.dart
+====
+lib/src/firstrun/handler_permissions.dart
+----
+final open = _open = Completer<void>();
+----
+final open = Completer<void>();
+----
+test/firstrun/handler_permissions_test.dart
+====
+android/app/src/main/AndroidManifest.xml
+----
+"singleTask"
+----
+"singleTop"
+----
+test/report/reports_test.dart
+====
+lib/main.dart
+----
+  catchErrors(_keep);
+
+----
+  catchErrors(_keep);
+  await null;
+
+----
+test/report/reports_test.dart
+====
+lib/src/firstrun/handler_permissions.dart
+----
+if (call.method == 'interrupted') _open?.complete();
+----
+
+----
+test/firstrun/handler_permissions_test.dart
+====
+lib/src/firstrun/handler_permissions.dart
+----
+  HandlerPermissions() {
+----
+  HandlerPermissions();
+  void _hear() {
+----
+test/firstrun/handler_permissions_test.dart
