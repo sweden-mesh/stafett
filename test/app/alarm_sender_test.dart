@@ -1082,6 +1082,21 @@ void main() {
       expect(console.lines, isEmpty);
     });
 
+    testWidgets('nor does a second alarm that went, with the first one still out', (tester) async {
+      await open(tester);
+      await send(tester);
+      await next(tester, const Duration(minutes: 5));
+      final asked = tester.binding.clock.now().millisecondsSinceEpoch;
+      await send(tester);
+      await settle(tester);
+      expect(console.lines, ['sos', 'sos']);
+      await store.putSetting(Alarm.tryingKey, '$asked'); // as when the app ends before this note is gone
+      await startAgain(tester, after: const Duration(minutes: 2));
+      expect([alarm.state, alarm.out], [AlarmState.sent, true]);
+      await finish(tester);
+      expect(console.lines, ['sos', 'sos']);
+    });
+
     testWidgets('an alarm asked for after one that went is tried on, also when it was the first that was sure', (tester) async {
       await open(tester);
       await send(tester);
