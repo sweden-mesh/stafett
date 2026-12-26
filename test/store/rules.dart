@@ -184,6 +184,17 @@ void storeRules(String name, Future<ChatStore> Function(DateTime Function() now)
       expect(await store.addIncoming(boId, direct('hej'), title: 'Bo'), isTrue);
     });
 
+    test('what was sent in a conversation at a time is found, and nothing else', () async {
+      await store.addOutgoing(pratId, out(1, 'ett', channel: 2, time: 7), title: prat.name, radio: one);
+      await store.addOutgoing(pratId, out(2, 'två', channel: 2, time: 7), title: prat.name);
+      await store.addOutgoing(pratId, out(3, 'senare', channel: 2, time: 8), title: prat.name);
+      await store.addOutgoing(hemligId, out(4, 'annan grupp', channel: 3, time: 7), title: hemlig.name);
+      await store.addIncoming(pratId, onChannel('hört', time: 7), title: prat.name);
+      final found = await store.sentAt(pratId, 7);
+      expect([for (final m in found) (m.text, m.radio)], [('ett', one), ('två', null)]);
+      expect(await store.sentAt(pratId, 9), isEmpty);
+    });
+
     test('an outgoing message with the words of an incoming one is not a duplicate of it', () async {
       await store.addIncoming(adaId, direct('hej', time: 2000), title: 'Ada');
       await store.addOutgoing(adaId, out(1, 'hej', time: 2000), title: 'Ada');

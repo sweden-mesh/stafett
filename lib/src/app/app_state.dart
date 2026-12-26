@@ -34,6 +34,7 @@ import 'repeater_control.dart';
 import 'repeaters_heard.dart';
 import 'map_tiles.dart';
 import 'national_guidelines.dart';
+import 'own_messages.dart';
 import 'secrets.dart';
 
 /// What the status line shows, at one moment.
@@ -210,6 +211,7 @@ class AppState {
       secrets ?? MemorySecrets(),
     );
     app.names = await NameHistory.load(store, now: now);
+    app._own = await OwnMessages.load(store);
     app._held = await store.setting(heldKey) != null;
     app._autoChannels = await store.setting(autoChannelsKey) != 'off';
     final favourites = await store.setting(favouritesKey);
@@ -281,12 +283,17 @@ class AppState {
     return radio;
   }
 
+  late final OwnMessages _own;
+
   /// Everything that brings what [radio] hears and sends into the store.
   List<StreamSubscription<Object?>> _storeFrom(RadioParts radio) => [
     radio.inbox.messages.listen((message) => _inTurn(() => _place(radio, message, RadioParts.keyText(message.radio)), radio)),
     // The key is read when the news comes: its turn at the store can be after the link is gone.
     radio.outbox.updates.listen((message) {
-      final key = radio.key;
+      final key = radio.key, name = radio.session.selfInfo?.name, where = radio.sent[message.id];
+      if (message.isChannel && where != null && key != null && name != null) {
+        if (_own.sent(where.$1, message.senderTime, message.text, radio: key, name: name)) _inTurn(_own.keepNames, radio);
+      }
       _inTurn(() => _follow(radio, message, key), radio);
     }),
     radio.contacts.changed.listen((_) => _inTurn(() => _mergeKnown(), radio)),
@@ -863,6 +870,7 @@ class AppState {
       return;
     }
     final id = ConversationId.channel(slot);
+    if (await _own.isOwn(id, message, by: radio)) return;
     // An alarm is never dropped.
     if (slot.name == alarmGroup || !await _isDeleted(id)) await _keep(id, message, slot.name, way, radio);
   }

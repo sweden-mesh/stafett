@@ -276,6 +276,9 @@ abstract interface class ChatStore {
   /// whose id is lower: the page above.
   Future<List<StoredMessage>> messages(ConversationId id, {int limit = 100, int? before});
 
+  /// What was sent from here in a conversation with the time [senderTime], oldest first.
+  Future<List<StoredMessage>> sentAt(ConversationId id, int senderTime);
+
   /// Stores a received message, with the path and the [snr] (dB) and [rssi] (dBm) of the packet
   /// that carried it when the radio reported that packet, and the [radio] that handed it over. False
   /// when it was kept already and so was dropped. Throws [ArgumentError] for a [radio] that is not 64

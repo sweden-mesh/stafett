@@ -200,6 +200,10 @@ const String sqlForgetOutboxIds =
 const String sqlMessages =
     'SELECT $_messageColumns FROM messages WHERE conversation = ? AND id < ? ORDER BY id DESC LIMIT ?';
 
+/// Args: conversation, sender time.
+const String sqlSentAt =
+    'SELECT $_messageColumns FROM messages WHERE outgoing = 1 AND conversation = ? AND sender_time = ? ORDER BY id';
+
 /// Args: the conversation to move to, the one to move from. A message that would be a second copy
 /// of an incoming one stays where it is.
 const String sqlMoveMessages = 'UPDATE OR IGNORE messages SET conversation = ? WHERE conversation = ?';

@@ -72,6 +72,10 @@ class SqfliteChatStore implements ChatStore {
   }
 
   @override
+  Future<List<StoredMessage>> sentAt(ConversationId id, int senderTime) async =>
+      [for (final row in await _db.rawQuery(sqlSentAt, [id.value, senderTime])) _message(row)];
+
+  @override
   Future<bool> addIncoming(
     ConversationId id,
     IncomingMessage message, {

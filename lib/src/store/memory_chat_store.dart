@@ -93,6 +93,12 @@ class MemoryChatStore implements ChatStore {
   }
 
   @override
+  Future<List<StoredMessage>> sentAt(ConversationId id, int senderTime) async => [
+    for (final message in _messages.values)
+      if (message.outgoing && message.conversation == id && message.senderTime == senderTime) message,
+  ];
+
+  @override
   Future<bool> addIncoming(
     ConversationId id,
     IncomingMessage message, {

@@ -2126,6 +2126,125 @@ void main() {
       expect(b.errors, hasLength(1));
     });
 
+    group('the owner\'s own message', () {
+      /// Sends [text] to #prat through the first radio. Gives its name and the message as stored.
+      Future<(String, StoredMessage)> send(Bench b, String text) async {
+        b.app.sendChannel(b.app.channels.slots.firstWhere((s) => s.index == 2), text);
+        await b.settle();
+        return (b.app.session.selfInfo!.name, (await b.store.messages(pratId)).last);
+      }
+
+      List<int> echo(String name, String text, int time) => channelMessageFrame(channel: 1, text: '$name: $text', time: time);
+
+      test('heard by the second radio is not shown again, and not told of', () async {
+        final b = await bench();
+        final (link, radio) = await second(b);
+        final heard = <Arrival>[];
+        b.app.arrivals.listen(heard.add);
+        final (name, mine) = await send(b, 'hej');
+        await hand(b, link, radio, echo(name, 'hej', mine.senderTime));
+        expect(await b.texts(pratId), ['hej']);
+        expect(heard, isEmpty);
+      });
+
+      test('handed over after a restart of the app is known by the store', () async {
+        final store = MemoryChatStore();
+        final first = await bench(store: store);
+        final (name, mine) = await send(first, 'hej');
+        final b = await bench(store: store);
+        final (link, radio) = await second(b);
+        await hand(b, link, radio, echo(name, 'hej', mine.senderTime));
+        expect(await b.texts(pratId), ['hej']);
+      });
+
+      test('heard before the store has it is known all the same', () async {
+        final store = GatedStore();
+        final b = await bench(store: store);
+        final (link, radio) = await second(b);
+        store.gate = Completer<void>();
+        b.radio.waiting.add(channelMessageFrame(channel: 2, text: 'Bo: före', time: 1));
+        b.link.fromRadio([0x83]);
+        await pumpEventQueue();
+        int? time;
+        b.app.outbox.updates.listen((message) => time ??= message.senderTime);
+        b.app.sendChannel(b.app.channels.slots.firstWhere((s) => s.index == 2), 'hej');
+        await pumpEventQueue();
+        expect(await b.texts(pratId), isEmpty, reason: 'the store is still busy with the message before');
+        radio.waiting.add(echo(b.app.session.selfInfo!.name, 'hej', time!));
+        link.fromRadio([0x83]);
+        await pumpEventQueue();
+        store.gate!.complete();
+        await b.settle();
+        expect(await b.texts(pratId), ['före', 'hej']);
+      });
+
+      for (final (what, name, text, later) in [
+        ('a stranger with the same words in the same second', 'Bo', 'hej', 0),
+        ('the owner\'s name with other words', null, 'hej igen', 0),
+        ('the owner\'s name and words at another time', null, 'hej', 1),
+      ]) {
+        test('$what is shown', () async {
+          final b = await bench();
+          final (link, radio) = await second(b);
+          final (own, mine) = await send(b, 'hej');
+          await hand(b, link, radio, echo(name ?? own, text, mine.senderTime + later));
+          expect(await b.texts(pratId), ['hej', text]);
+        });
+      }
+
+      for (final name in ['Räven: ficka', '[SE] Räven', 'Räven:']) {
+        test('is known when the radio is called $name', () async {
+          final radioOne = Radio();
+          final link = ScriptedLink();
+          final b = await bench(radio: radioOne, link: link, connect: false);
+          final answers = link.onSend!;
+          link.onSend = (f) => f[0] == cmdAppStart ? [selfInfoFrame(name: name)] : answers(f);
+          await b.app.connect();
+          await b.settle();
+          final (other, radio) = await second(b);
+          final (_, mine) = await send(b, 'hej: du');
+          await hand(b, other, radio, echo(name, 'hej: du', mine.senderTime));
+          expect(await b.texts(pratId), ['hej: du']);
+        });
+      }
+
+      test('is known when the radio that sent it is off, and when it has a new name', () async {
+        final b = await bench();
+        final (link, radio) = await second(b);
+        final (name, mine) = await send(b, 'hej');
+        await b.app.setRadioName('Nytt');
+        await hand(b, link, radio, echo(name, 'hej', mine.senderTime));
+        b.link.drop();
+        await b.settle();
+        await hand(b, link, radio, echo(name, 'hej', mine.senderTime));
+        expect(await b.texts(pratId), ['hej']);
+      });
+
+      test('with one radio nothing is hidden: a namesake with the same words in the same second is shown', () async {
+        final b = await bench();
+        final (name, mine) = await send(b, 'hej');
+        await b.receive(channelMessageFrame(channel: 2, text: '$name: hej', time: mine.senderTime));
+        expect(await b.texts(pratId), ['hej', 'hej']);
+      });
+
+      test('sent with another app, it was never kept here and is shown', () async {
+        final b = await bench();
+        final (link, radio) = await second(b);
+        await hand(b, link, radio, echo('Bo', 'hej', 7));
+        await hand(b, link, radio, echo(b.app.session.selfInfo!.name, 'hej', 7));
+        expect(await b.texts(pratId), ['hej', 'hej']);
+      });
+
+      test('in another group is shown', () async {
+        final b = await bench();
+        final (link, radio) = await second(b);
+        final (name, mine) = await send(b, 'hej');
+        await hand(b, link, radio, channelMessageFrame(channel: 0, text: '$name: hej', time: mine.senderTime));
+        final public = (await b.store.conversations()).singleWhere((c) => c.title == 'Public');
+        expect(await b.texts(public.id), ['hej']);
+      });
+    });
+
     test('put away with the first: no timer is left and nothing more is stored', () async {
       final b = await bench();
       final (link, radio) = await second(b);
