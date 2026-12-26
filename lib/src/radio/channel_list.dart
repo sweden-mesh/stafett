@@ -97,6 +97,11 @@ class ChannelSlot {
 }
 
 /// The radio's channel slots.
+///
+/// [read], [joinHashtag], [joinPrivate] and [leave] run one at a time, in the order they were asked
+/// for: each decides from the whole list what to write, so two at once could take the same slot. One
+/// that waits when the link goes fails with [RadioNotStarted], and nothing of it reaches the radio
+/// that is started next: a start waits for the radio's answers, and its turn comes before them.
 class ChannelList {
   ChannelList(this.session);
 
@@ -106,6 +111,7 @@ class ChannelList {
   final RadioSession session;
 
   final StreamController<void> _changed = StreamController<void>.broadcast();
+  Future<void> _turn = Future<void>.value();
   List<ChannelSlot> _slots = const [];
 
   /// The public key of the radio that [_slots] were read from.
@@ -131,7 +137,9 @@ class ChannelList {
   /// Reads the slots one by one (command 31), from 0 up to the number the device info gives. The
   /// firmware answers "not found" for an index past its last slot, and the reading stops there
   /// without an error. Any other failure throws a [RadioException] and leaves [slots] as it was.
-  Future<void> read() async {
+  Future<void> read() => _inTurn(_read);
+
+  Future<void> _read() async {
     final count = session.deviceInfo?.maxChannels;
     if (count == null) throw const RadioNotStarted();
     final from = session.selfInfo!.publicKey;
@@ -187,11 +195,10 @@ class ChannelList {
   /// same key) is returned as it is, under the name it has there.
   Future<ChannelSlot> joinPrivate(GroupLink group) => _join(group.name, group.secret);
 
-  Future<ChannelSlot> _join(String name, Uint8List secret) async {
-    if (!session.isStarted) throw const RadioNotStarted();
+  Future<ChannelSlot> _join(String name, Uint8List secret) => _inTurn(() async {
     // Asked for before the radio's groups were read (a link opened right after connecting): an
     // unread list is not a full radio.
-    if (slots.isEmpty) await read();
+    if (slots.isEmpty) await _read();
     final id = sha256.convert(secret).toString().substring(0, 16);
     for (final slot in _slots) {
       if (!slot.isEmpty && slot.id == id) return slot;
@@ -204,13 +211,12 @@ class ChannelList {
     _slots = List.unmodifiable([..._slots]..[free] = set);
     _changed.add(null);
     return set;
-  }
+  });
 
   /// Empties the slot that holds [channel] (command 32 with no name and a secret of zeros, which is
   /// how a slot reads when empty) and reads the slot back. Nothing is sent when no slot holds it.
   /// Throws a [RadioException] when the radio fails; [slots] is then as it was.
-  Future<void> leave(ChannelSlot channel) async {
-    if (!session.isStarted) throw const RadioNotStarted();
+  Future<void> leave(ChannelSlot channel) => _inTurn(() async {
     final at = slots.indexWhere((slot) => !slot.isEmpty && slot.id == channel.id);
     if (at < 0) return;
     final index = _slots[at].index;
@@ -218,6 +224,15 @@ class ChannelList {
     final read = ChannelSlot.parse(await session.request(buildGetChannelFrame(index), expect: const {respCodeChannelInfo}));
     _slots = List.unmodifiable([..._slots]..[at] = read);
     _changed.add(null);
+  });
+
+  Future<T> _inTurn<T>(Future<T> Function() work) {
+    final done = _turn.then((_) {
+      if (!session.isStarted) throw const RadioNotStarted();
+      return work();
+    });
+    _turn = done.then((_) {}, onError: (Object _) {});
+    return done;
   }
 
   Future<void> dispose() => _changed.close();
