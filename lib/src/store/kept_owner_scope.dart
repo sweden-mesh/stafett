@@ -32,6 +32,9 @@ class KeptOwnerScope {
   final List<ScopeController> _controllers = [];
   final List<StreamSubscription<ScopeChoice>> _choices = [];
   OwnerScope _saved;
+
+  /// The latest save failed.
+  bool _lost = false;
   Future<void> _saving = Future<void>.value();
 
   /// Gives [controller] the owner's choice, now and whenever it is made on another of the owner's radios,
@@ -64,9 +67,13 @@ class KeptOwnerScope {
     // With several radios, news that is no longer true is left alone: that of a choice given to one radio
     // can come after the owner has made the next on another, and would take that back.
     if (_controllers.length > 1 && owner != _ownerOf(controller, controller.choice)) return;
-    if (owner == _saved) return;
+    if (owner == _saved && !_lost) return;
+    _lost = false;
     _saved = owner;
-    _saving = _saving.then((_) => _store.saveOwnerScope(owner));
+    // One that fails is saved the next time the scope changes, also when the owner chose nothing new.
+    _saving = _saving.then((_) => _store.saveOwnerScope(owner)).catchError((Object _) {
+      _lost = true;
+    });
     for (final other in _controllers) {
       if (!identical(other, controller)) owner.applyTo(other);
     }

@@ -281,6 +281,7 @@ class AppState {
   /// when it became another one. What was given to a radio stays with it: only what is asked for from now on
   /// goes through the new one.
   bool _choose() {
+    if (_disposed) return false;
     _chooseAgain?.cancel();
     _chooseAgain = null;
     final now = _elapsed();
@@ -783,6 +784,8 @@ class AppState {
         await Future.wait([for (final radio in _radios) radio.link.close()]);
       } finally {
         _lettingGo = false;
+        // One that was connected again before the last had gone is not in use yet.
+        _choose();
         _tell();
       }
     }
@@ -796,7 +799,10 @@ class AppState {
   /// app's next start waits for "Connect" again.
   /// The other radios "Disconnect" let go of are opened again too, after the first. Nobody waits for them,
   /// and one that is not there says nothing here and is tried again.
-  Future<bool> connect() async {
+  ///
+  /// [again]: this is one more try for the first radio, not the person asking. One whose fault the person has to
+  /// mend is then left alone, or the phone would ask for its PIN at every try.
+  Future<bool> connect({bool again = false}) async {
     if (_held) {
       _held = false;
       try {
@@ -808,16 +814,19 @@ class AppState {
     }
     // Bluetooth links are made one at a time, in the order they are asked for.
     final first = link.open();
-    for (final radio in _closed.where((radio) => !identical(radio, _first))) {
-      _open(radio);
-    }
+    final others = {..._closed, if (!again) ..._needPerson}..remove(_first);
     _closed.clear();
+    _needPerson.removeAll(others);
+    others.forEach(_open);
     await first;
     return _startSession(_first);
   }
 
   /// The next try for each radio other than the first that could not be opened.
   final Map<RadioParts, Timer> _again = {};
+
+  /// Those among them that wait for the person to mend something, and then to ask for "Connect".
+  final Set<RadioParts> _needPerson = {};
 
   /// Opens a radio other than the first, and tries again on the app's one schedule
   /// ([BleLink.reconnectDelays]) until it is there, as `StartConnect` does for the first. A fault the person
@@ -827,9 +836,17 @@ class AppState {
     radio.link.open().then<void>((_) {}, onError: (Object error, StackTrace trace) {
       if (error is! LinkException) Error.throwWithStackTrace(error, trace);
       final fault = radio.link.fault;
-      if (_disposed || _held || radio.link.state != LinkState.off || fault == null || fault.needsPerson) return;
+      if (_disposed || _held || radio.link.state != LinkState.off || fault == null) return;
+      if (fault.needsPerson) {
+        _needPerson.add(radio);
+        return;
+      }
+      _again[radio]?.cancel();
       const delays = BleLink.reconnectDelays;
-      _again[radio] = _newTimer(delays[tries < delays.length ? tries : delays.length - 1], () => _open(radio, tries + 1));
+      _again[radio] = _newTimer(delays[tries < delays.length ? tries : delays.length - 1], () {
+        // Closed on purpose meanwhile.
+        if (!_disposed && radio.link.fault != null) _open(radio, tries + 1);
+      });
     });
   }
 

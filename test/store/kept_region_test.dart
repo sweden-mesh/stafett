@@ -6,6 +6,17 @@ import 'package:stafett/src/store/memory_chat_store.dart';
 
 import '../scope/scope_controller_test.dart' show announcement, bench, relay;
 
+/// A store on a full phone, while [full].
+class _FullStore extends MemoryChatStore {
+  bool full = true;
+
+  @override
+  Future<void> putSetting(String key, String? value) async {
+    if (full) throw StateError('the disk is full');
+    return super.putSetting(key, value);
+  }
+}
+
 void main() {
   const day = Duration(days: 1);
 
@@ -68,5 +79,18 @@ void main() {
     expect(KeptRegion.write(null, 7), isNull);
     final engine = ScopeEngine(countryCode: 'SE')..restoreLearned('Not A Region', 1, 2);
     expect(engine.choice(2), const ScopeChoice('se', ScopeSource.country));
+  });
+
+  test('a region that could not be saved is saved later, also when it is the same, and closing goes on', () async {
+    final store = _FullStore();
+    final b = bench(country: 'SE');
+    final kept = await KeptRegion.attach(store, b.controller);
+    await b.start();
+    await b.hear(announcement('jkp'));
+    await kept.saved;
+    store.full = false;
+    await b.hear(announcement('jkp', repeater: 2));
+    await kept.dispose();
+    expect(KeptRegion.read(await store.setting(KeptRegion.settingKey))?.$1, 'jkp');
   });
 }

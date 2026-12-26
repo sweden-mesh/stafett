@@ -17,6 +17,17 @@ class CountingStore extends MemoryChatStore {
   }
 }
 
+/// A store on a full phone, while [full].
+class _FullStore extends MemoryChatStore {
+  bool full = true;
+
+  @override
+  Future<void> putSetting(String key, String? value) async {
+    if (full) throw StateError('the disk is full');
+    return super.putSetting(key, value);
+  }
+}
+
 void main() {
   test('a saved name is in the controller before the start, so the first scope the radio gets is the owner\'s', () async {
     final store = CountingStore();
@@ -237,5 +248,23 @@ void main() {
     expect(store.puts, isEmpty);
     expect(b.sets, isEmpty);
     expect(cmdSetScope, 63);
+  });
+
+  test('a choice that could not be saved is saved the next time the scope changes, and closing goes on', () async {
+    final store = _FullStore()..full = false;
+    await store.saveOwnerScope(OwnerScope.named('se-jkp'));
+    final b = bench(country: 'SE');
+    final kept = await KeptOwnerScope.attach(store, b.controller);
+    await b.start();
+    store.full = true;
+    b.controller.chooseAutomatic();
+    await pumpEventQueue();
+    await kept.saved;
+    expect(kept.ownerScope, const OwnerScope.automatic(), reason: 'it is in use, saved or not');
+    expect(await store.loadOwnerScope(), OwnerScope.named('se-jkp'), reason: 'the save failed, so the test means something');
+    store.full = false;
+    await b.hear(announcement('jkp'));
+    await kept.dispose();
+    expect(await store.loadOwnerScope(), const OwnerScope.automatic());
   });
 }

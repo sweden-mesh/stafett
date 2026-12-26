@@ -57,9 +57,10 @@ class KeptVotes {
     await _saving;
   }
 
+  /// One that fails is left: the next has everything again.
   void _save() {
     if (!_saves()) return;
     final written = write(_controller.heardVotes());
-    _saving = _saving.then((_) => _store.putSetting(settingKey, written));
+    _saving = _saving.then((_) => _store.putSetting(settingKey, written)).catchError((Object _) {});
   }
 }

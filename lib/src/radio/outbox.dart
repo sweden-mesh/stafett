@@ -124,6 +124,9 @@ class _Sending {
   final ChannelSlot? channel;
   final Contact? to;
 
+  /// The slot the latest send went to. Null when the radio did not have the channel.
+  int? slot;
+
   /// The payload length a repeat of this message has on the air.
   final int packetLength;
 
@@ -235,6 +238,11 @@ class Outbox {
   /// The scope a channel's messages carry when it is not the radio's default; null, or a function
   /// that gives null, leaves the default. Asked at every send of a channel message.
   SendScope? Function(ChannelSlot channel)? channelScope;
+
+  /// How a channel message gets its slot, at every send ([ChannelList.atSlot]): between a send and its retry
+  /// the person can leave the group, and another can take its slot. Not set: the slot it was in when it was
+  /// written.
+  Future<void> Function(ChannelSlot channel, Future<void> Function(int? slot) send) atSlot = (channel, send) => send(channel.index);
 
   /// Sends and their scope commands, one after the other.
   Future<void> _turn = Future<void>.value();
@@ -358,21 +366,29 @@ class Outbox {
 
   Future<void> _sendChannel(_Sending message) => _inTurn(() async {
     if (!_sameRadio(message)) return _notSent(message);
-    final scope = channelScope?.call(message.channel!);
-    if (scope != null) await _setScope(scope);
-    if (scope == null && _scopeLeft) await _scopeBack();
-    message.ownScope = scope != null;
+    message.slot = null;
     try {
-      await session.request(
-        buildSendChannelTextMsgFrame(message.channel!.index, message.text, timestamp: message.time),
-        expect: const {respCodeOk},
-      );
+      // The scope is set when the slot is known: finding it can take a reading of every slot, and nothing else
+      // is to go out under a group's scope meanwhile.
+      await atSlot(message.channel!, (slot) async {
+        // Its turn can have come after another radio did.
+        if (slot == null || !_sameRadio(message)) return;
+        final scope = channelScope?.call(message.channel!);
+        if (scope != null) await _setScope(scope);
+        if (scope == null && _scopeLeft) await _scopeBack();
+        message.ownScope = scope != null;
+        try {
+          await session.request(buildSendChannelTextMsgFrame(slot, message.text, timestamp: message.time), expect: const {respCodeOk});
+          message.slot = slot;
+        } finally {
+          if (_scopeLeft) await _scopeBack();
+        }
+      });
     } on RadioException {
       _notSent(message);
       return;
-    } finally {
-      if (_scopeLeft) await _scopeBack();
     }
+    if (message.slot == null) return _notSent(message);
     message.attempts++;
     if (!message.nearby) _set(message, DeliveryState.sent);
     _openWindow(message);
@@ -424,7 +440,7 @@ class Outbox {
     message.waitForAck = _after(span, () => _notConfirmed(message));
   }
 
-  /// The radio refused or did not answer: nothing went out this time.
+  /// The radio refused, did not answer or no longer has the group: nothing went out this time.
   void _notSent(_Sending message) {
     if (message.state == DeliveryState.delivered) return;
     if (message.attempts > 0 && message.nearby) return;
@@ -488,7 +504,7 @@ class Outbox {
   void heardNearby(int index) {
     for (final window in _windows) {
       final message = window.message;
-      if (message.channel?.index != index || message.state != DeliveryState.sent || !_sameRadio(message)) continue;
+      if (message.channel == null || message.slot != index || message.state != DeliveryState.sent || !_sameRadio(message)) continue;
       message.nearby = true;
       _set(message, DeliveryState.heardNearby);
     }

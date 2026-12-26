@@ -29,6 +29,7 @@ class StartConnect {
   Timer? _timer;
   int _run = 0;
   int _tries = 0;
+  bool _asked = true;
 
   /// A try is running or waiting.
   bool get trying => _trying;
@@ -61,7 +62,9 @@ class StartConnect {
     _watch = null;
   }
 
-  void _begin() {
+  /// [asked]: the person, or the start of the app, not a link that dropped.
+  void _begin({bool asked = true}) {
+    _asked = asked;
     _trying = true;
     _tries = 0;
     _try(++_run);
@@ -70,13 +73,13 @@ class StartConnect {
   void _dropped() {
     final link = app.link;
     if (_trying || app.heldByYou || !reopens(link.state, link.fault, reconnectsItself: link.reconnectsItself)) return;
-    _begin();
+    _begin(asked: false);
   }
 
   Future<void> _try(int run) async {
     LinkFault? fault;
     try {
-      await app.connect();
+      await app.connect(again: _tries > 0 || !_asked);
     } on LinkException catch (error) {
       fault = error.fault;
     }

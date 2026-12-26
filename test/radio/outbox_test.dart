@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -75,6 +76,14 @@ Future<Bench> bench(Iterable<List<int>> Function(Uint8List frame) answer) async 
 }
 
 Iterable<List<int>> okToAll(Uint8List frame) => [ok];
+
+/// A link whose writes never end while [hangs] is true.
+class _HangingLink extends ScriptedLink {
+  bool hangs = false;
+
+  @override
+  Future<void> send(Uint8List frame) => hangs ? Completer<void>().future : super.send(frame);
+}
 
 void main() {
   group('after a timeout', () {
@@ -380,6 +389,80 @@ void main() {
       expect(last(passedOn), DeliveryState.repeated);
       expect(last(waiting), DeliveryState.heardNearby);
       expect(b.states.where((s) => s == DeliveryState.heardNearby).length, 1);
+    });
+
+    test('is sent to the slot its channel has at each send, and heard nearby only there', () async {
+      final b = await bench(okToAll);
+      b.outbox.atSlot = (_, send) => send(slot.index + 1);
+      b.outbox.sendChannel(slot, 'hej');
+      await pumpEventQueue();
+      expect(b.sent.single[2], slot.index + 1);
+      b.outbox.heardNearby(slot.index);
+      await pumpEventQueue();
+      expect(b.states.last, DeliveryState.sent, reason: 'another channel has that slot now');
+      b.outbox.heardNearby(slot.index + 1);
+      await pumpEventQueue();
+      expect(b.states.last, DeliveryState.heardNearby);
+    });
+
+    test('is not sent when another radio came while its scope was set: the slot was found on the one before', () async {
+      final link = _HangingLink()..onSend = radio();
+      await link.open();
+      final session = sessionOn(link);
+      await session.start();
+      final outbox = Outbox(session)..channelScope = (_) => const SendScope.region('se');
+      final states = <DeliveryState>[];
+      outbox.updates.listen((message) => states.add(message.state));
+      link.hangs = true;
+      outbox.sendChannel(slot, 'hej');
+      await pumpEventQueue();
+      link
+        ..hangs = false
+        ..drop();
+      await link.open();
+      await session.start();
+      link
+        ..sent.clear()
+        ..onSend = okToAll;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(states, [DeliveryState.sending, DeliveryState.failed]);
+      expect(link.sent, isEmpty);
+    });
+
+    test('whose turn comes after another radio took over is not sent through that one', () async {
+      final b = await bench(okToAll);
+      b.outbox.atSlot = (_, send) async {
+        b.link.drop();
+        b.link.onSend = radio({cmdAppStart: [selfInfoFrame()..[4] = 0xB0]});
+        await b.link.open();
+        await b.session.start();
+        b.link
+          ..sent.clear()
+          ..onSend = okToAll;
+        await send(slot.index);
+      };
+      b.outbox.sendChannel(slot, 'hej');
+      await pumpEventQueue();
+      expect(b.states, [DeliveryState.sending, DeliveryState.failed]);
+      expect(b.link.sent, isEmpty);
+    });
+
+    test('whose channel the radio no longer has is not sent: the first send has failed, a retry is not confirmed', () async {
+      final b = await bench(okToAll);
+      int? now;
+      b.outbox.atSlot = (_, send) => send(now);
+      b.outbox.sendChannel(slot, 'hej');
+      await pumpEventQueue();
+      expect(b.states, [DeliveryState.sending, DeliveryState.failed]);
+      now = slot.index;
+      b.outbox.sendChannel(slot, 'hej');
+      await pumpEventQueue();
+      now = null;
+      await b.pass(const Duration(seconds: 15));
+      expect(b.states.last, DeliveryState.notConfirmed);
+      await b.pass(const Duration(seconds: 15));
+      expect(b.sent, hasLength(1));
+      expect(b.outcomes, hasLength(1));
     });
 
     test('a message to one person is never heard nearby: its own answer is what counts', () async {

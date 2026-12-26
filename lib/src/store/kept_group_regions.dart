@@ -41,6 +41,9 @@ class KeptGroupRegions {
   final StreamController<ConversationId> _changes = StreamController<ConversationId>.broadcast();
   Future<void> _saving = Future<void>.value();
 
+  /// The latest save failed.
+  bool _lost = false;
+
   /// The group whose choice changed, at every change.
   Stream<ConversationId> get changes => _changes.stream;
 
@@ -50,16 +53,20 @@ class KeptGroupRegions {
   /// What was chosen for [group]: automatic when nothing was.
   GroupRegion of(ConversationId group) => _chosen[group.value] ?? const GroupRegion.automatic();
 
-  /// Keeps [region] as [group]'s choice. Nothing is saved when it is the choice already.
+  /// Keeps [region] as [group]'s choice. Nothing is saved when it is the choice already. A save that fails
+  /// is made again at the next call, whichever group that is for.
   void set(ConversationId group, GroupRegion region) {
-    if (of(group) == region) return;
+    if (of(group) == region && !_lost) return;
+    _lost = false;
     if (region.isAutomatic) {
       _chosen.remove(group.value);
     } else {
       _chosen[group.value] = region;
     }
     final written = write(_chosen);
-    _saving = _saving.then((_) => _store.putSetting(settingKey, written));
+    _saving = _saving.then((_) => _store.putSetting(settingKey, written)).catchError((Object _) {
+      _lost = true;
+    });
     if (!_changes.isClosed) _changes.add(group);
   }
 

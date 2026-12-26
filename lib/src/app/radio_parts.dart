@@ -28,12 +28,13 @@ class RadioParts {
     String? countryCode,
   }) {
     final session = RadioSession(link, now: now, timeout: timeout, newTimer: newTimer);
-    final outbox = Outbox(session);
+    final channels = ChannelList(session);
+    final outbox = Outbox(session)..atSlot = channels.atSlot;
     return RadioParts._(
       link,
       session,
       ContactBook(session),
-      ChannelList(session),
+      channels,
       Inbox(session),
       outbox,
       ScopeController(session, outbox, engine: ScopeEngine(countryCode: countryCode)),

@@ -98,7 +98,7 @@ class ChannelSlot {
 
 /// The radio's channel slots.
 ///
-/// [read], [joinHashtag], [joinPrivate] and [leave] run one at a time, in the order they were asked
+/// [read], [joinHashtag], [joinPrivate], [leave] and [atSlot] run one at a time, in the order they were asked
 /// for: each decides from the whole list what to write, so two at once could take the same slot. One
 /// that waits when the link goes fails with [RadioNotStarted], and nothing of it reaches the radio
 /// that is started next: a start waits for the radio's answers, and its turn comes before them.
@@ -225,12 +225,22 @@ class ChannelList {
   /// how a slot reads when empty) and reads the slot back. Nothing is sent when no slot holds it.
   /// Throws a [RadioException] when the radio fails; [slots] is then as it was.
   Future<void> leave(ChannelSlot channel) => _inTurn(() async {
+    // An old list can name a slot that another phone has given another group.
+    if (!isCurrent) await _read();
     final at = slots.indexWhere((slot) => !slot.isEmpty && slot.id == channel.id);
     if (at < 0) return;
     final index = _slots[at].index;
     final read = await _write(index, '', Uint8List(16));
     _slots = List.unmodifiable([..._slots]..[at] = read);
     _changed.add(null);
+  });
+
+  /// Runs [send] with the slot that [channel] is in now, null when the radio does not have it. The slots are
+  /// read first when they are not known, and none is read or written until [send] is done: what is sent
+  /// to a slot number then cannot reach another group. Fails as [read] does.
+  Future<void> atSlot(ChannelSlot channel, Future<void> Function(int? slot) send) => _inTurn(() async {
+    if (!isCurrent) await _read();
+    await send(_slots.where((slot) => !slot.isEmpty && slot.id == channel.id).firstOrNull?.index);
   });
 
   /// Writes a slot and gives what the radio then has in it. When that fails the slot can hold either,
