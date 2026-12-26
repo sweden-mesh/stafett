@@ -30,7 +30,11 @@ void main() {
       text(tester, 'about-maker-words'),
       'I fix things that annoy me, and share the fixes. Stafett is free and open source, and runs on evenings, spare parts and curiosity.',
     );
-    expect(text(tester, 'about-privacy'), 'No ads, no account, no personal data.');
+    expect(
+      text(tester, 'about-privacy'),
+      'No ads and no account, and Stafett never sends messages over the internet. It uses the internet for map pictures, updates, '
+      "and Sweden's advice on settings.",
+    );
     expect(text(tester, 'about-version'), stafettVersion);
     expect(find.text('Version'), findsOneWidget);
     expect(find.byKey(const Key('about-updates')), findsNothing, reason: 'this build looks for no updates');

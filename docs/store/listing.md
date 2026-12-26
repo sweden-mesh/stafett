@@ -15,26 +15,27 @@ Stafett: MeshCore chat
 ## Short description (max 80)
 
 ```
-Chat over your MeshCore radio. No internet, no account, nothing sent to us.
+Chat over your MeshCore radio. No mobile network, no account, no ads.
 ```
-75 characters.
+69 characters.
 
 ## Full description (max 4000), English (en-US, the default language)
 
-1862 characters including line breaks.
+2169 characters including line breaks.
 
 ```
-Stafett is a chat app for people who have just got a MeshCore radio. Pair the radio over Bluetooth or plug it in with USB, and write in channels and direct messages that travel radio to radio, with no mobile network or internet.
+Stafett is a chat app for people who have just got a MeshCore radio. Pair the radio over Bluetooth or plug it in with USB, and write in channels and direct messages that travel radio to radio, with no mobile network or internet connection.
 
 Stafett sets the radio up for you: it chooses the right radio settings for your country and keeps the radio reachable, without asking you about presets or regions.
 
-NO INTERNET. NO ACCOUNT. NOTHING SENT TO US.
-Stafett has no server and does not use the internet at all: the app does not even have Android's internet permission. Your messages, contacts and settings stay on your phone and on your radio.
+NO ACCOUNT. NOTHING ABOUT YOU SENT TO US.
+The app never sends messages over the internet. Your messages, contacts and settings stay on your phone and on your radio.
+- The app uses the internet for two things: map pictures from OpenStreetMap when a map is shown, and Sweden's recommended radio settings when you check a radio or log in to a repeater you manage
 - No ads
 - No analytics or usage statistics
 - No crash reporting upload: after an error the app keeps a short text that you can read and send yourself, if you want to
 - No account or sign-in
-- No location tracking: the country comes from the mobile network; only a phone without one is asked once for a coarse position, used on the phone and forgotten; your exact position goes only in an alarm you send, if you have switched that on
+- No location tracking: the country comes from the mobile network; only a phone without one is asked once for a coarse position. If Android already allows it, the last position is also used for a message's way on the map and to find your county. Your phone's exact position goes only in an alarm you send, if you have switched that on
 
 WHAT YOU CAN DO
 - Channels: the public channel, hashtag channels, and private groups you join by code or QR.
@@ -58,20 +59,21 @@ Privacy policy: https://telamon-it.github.io/stafett/privacy/
 
 ## Full description, Swedish (sv-SE, a translation in Play Console)
 
-1882 characters including line breaks.
+2202 characters including line breaks.
 
 ```
 Stafett är en chattapp för dig som just har skaffat en MeshCore-radio. Para ihop radion med Bluetooth eller koppla in den med USB, och skriv i kanaler och direktmeddelanden som går från radio till radio, utan mobilnät eller internet.
 
 Stafett ställer in radion åt dig: den väljer rätt radioinställningar för ditt land och håller radion nåbar, utan att fråga om förinställningar eller regioner.
 
-INGET INTERNET. INGET KONTO. INGENTING SKICKAS TILL OSS.
-Stafett har ingen server och använder inte internet alls: appen har inte ens Androids behörighet för internet. Dina meddelanden, kontakter och inställningar stannar i telefonen och i radion.
+INGET KONTO. INGENTING OM DIG SKICKAS TILL OSS.
+Appen skickar aldrig meddelanden över internet. Dina meddelanden, kontakter och inställningar stannar i telefonen och i radion.
+- Appen använder internet till två saker: kartbilder från OpenStreetMap när en karta visas, och Sveriges rekommenderade radioinställningar när du kontrollerar en radio eller loggar in på en repeater du sköter
 - Ingen reklam
 - Ingen statistik eller analys
 - Inga automatiska felrapporter: efter ett fel sparar appen en kort text som du själv kan läsa och skicka om du vill
 - Inget konto eller inloggning
-- Ingen platsspårning: landet tas från mobilnätet; bara en telefon utan mobilnät tillfrågas en gång om ungefärlig position, som används i telefonen och glöms; din exakta position följer bara med ett larm du skickar, om du har slagit på det
+- Ingen platsspårning: landet tas från mobilnätet; bara en telefon utan mobilnät tillfrågas en gång om ungefärlig position. Om Android redan tillåter det används den senaste positionen också för ett meddelandes väg på kartan och för att hitta ditt län. Telefonens exakta position följer bara med ett larm du skickar, om du har slagit på det
 
 DET HÄR KAN DU GÖRA
 - Kanaler: den publika kanalen, hashtag-kanaler och privata grupper som du går med i via kod eller QR.
@@ -109,16 +111,17 @@ the Swedish listing is added only when the app has Swedish text; until then the 
 | Developer name | TELAMON |
 | Contact email (public) | stafett@telamon.it (operator 2026-12-12) |
 | Website | https://github.com/sweden-mesh/stafett |
-| Privacy policy URL | https://telamon-it.github.io/stafett/privacy/ (to be published: `privacy-policy.md`) |
+| Privacy policy URL | https://telamon-it.github.io/stafett/privacy/ (`privacy-policy.md`) |
 | Application id | se.telamon.stafett (permanent after the first upload) |
 | Version | 0.1.0-beta.1 (versionCode 1) on GitHub; the first Play upload needs versionCode 2 or higher only if 1 was ever uploaded |
 
-## Claims and where they were checked (2026-12-12, release build of 3e4862ea)
+## Claims and where they were checked (2026-12-26, code of 6452910f)
 
 | Claim | Source |
 |-------|--------|
-| No internet permission | Release merged manifest (`build/app/intermediates/merged_manifests/release/`): no `android.permission.INTERNET`. Flutter adds it only to debug and profile builds. |
-| No server, nothing sent | No HTTP client in `pubspec.yaml` dependencies (flutter, intl, crypto, ffi, universal_ble, qr, flserial, sqflite, web, permission_handler); without the internet permission nothing could be sent. |
+| The internet is used for two things in the Play build | Every `HttpClient` in `lib/`: `map_tiles.dart` (OpenStreetMap), `national_guidelines.dart` (meshcoresverige.se) and `app_update.dart` (GitHub, not in the Play build, `main.dart`). |
+| The app never sends messages over the internet | Messages go only to the link to the radio (`lib/src/radio/`); neither of the two requests carries any. |
+| A position is read four ways | `phone_country.dart`, `chat_screen.dart` (a message's way), `companion_check.dart` (the county), `alarm_sender.dart`. |
 | No ads, analytics, crash upload | No such SDK in the dependencies. Reports: README "Reports" (kept locally, sent only by the user through the share sheet). |
 | Bluetooth and USB | `universal_ble`, `flserial`; manifest `bluetooth_le` and `usb.host` features, both optional. |
 | Country settings, no preset questions | README first paragraph; `lib/src/app/radio_map.dart`. |

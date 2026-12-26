@@ -1,18 +1,32 @@
 # Play Console: Data safety form
 
-App content > Data safety. Answers for Stafett 0.1.0, from the release merged manifest and the code
-(2026-12-12). Check each against the Console's wording, which changes.
+App content > Data safety. Answers for Stafett's Play build, from the manifest and the code
+(2026-12-26). Check each against the Console's wording, which changes.
 
-## The one point to decide
+## What the Play build does on the internet
 
-Stafett has no server and no internet permission, so nothing reaches the developer or any third
-party. But a message the user writes leaves the phone: over Bluetooth or USB to the user's own
+| Use | When | Who answers | What they can see |
+|-----|------|-------------|-------------------|
+| Map pictures (`map_tiles.dart`) | A map is shown: by itself on the page of a person whose position is known and of a repeater one has logged in to, and when the way of a message is opened | OpenStreetMap | The phone's internet address and the area looked at |
+| Sweden's recommended settings (`national_guidelines.dart`) | The settings check is started, or somebody logs in to a repeater they manage | meshcoresverige.se, run by the maker of Stafett | The phone's internet address |
+
+No name, account, identifier, message or key goes with them; they do say that the app is Stafett. The build from GitHub also asks GitHub for updates
+(`app_update.dart`); the Play build asks Google Play on the phone instead.
+
+## Two points to decide
+
+**1. Map pictures.** The area looked at is often where the user is, so OpenStreetMap could tell roughly where they are.
+Read the form's help on approximate location, and on data a service only uses to answer, before the answer "No" under
+Location is kept. If in doubt, declare Location > Approximate location as shared, optional, purpose "App functionality":
+too much said costs a line in the listing, too little can stop the app.
+
+**2. Messages.** Stafett has no server, and no message goes over the internet. But a message the user writes leaves the phone: over Bluetooth or USB to the user's own
 radio, and from there over the air to other users' radios. Play's form defines "collected" as data
 transmitted off the device by the app.
 
 - **Reading used here:** the transfer is the user's own action, to other people the user chose to
   write to, through the user's own hardware; neither the developer nor a third-party service ever
-  receives it. Play exempts "user-initiated" transfers the user reasonably expects, and data that
+  receives the message. Play exempts "user-initiated" transfers the user reasonably expects, and data that
   never reaches the developer is not "collected" in the sense of the form. So: no data collected,
   no data shared.
 - **Check in Play Console** (the help text beside the "collected" question). If the Console insists
@@ -34,7 +48,7 @@ transmitted off the device by the app.
 
 | Category | Collected | Shared | Justification |
 |----------|-----------|--------|---------------|
-| Location | No | No | Only on a phone with no mobile network to say its country, the app asks once for coarse location, reads the last position Android knows, looks up the country in its built-in map and forgets the position: never stored, never sent (on-device processing is not collection). ACCESS_FINE_LOCATION is used for a Bluetooth search up to Android 11, and for the alarm when the user has switched on "Send where I am" (off from the start): the exact position is then sent in that alarm only, by the user's own action, over the radio to other users, and never stored; a permission given for the alarm is used for nothing else. Read Play's rule on user-initiated sharing again before the form is filled in. A position the radio itself shares (its own GPS, or one the user enters in the radio) is the radio's, sent by the radio. |
+| Location | No | No | Only on a phone with no mobile network to say its country, the app asks once for coarse location, and at each such start reads the last position Android knows, looks up the country in its built-in map and forgets the position: never stored, never sent (on-device processing is not collection). Where Android already allows it, the last position is read again for the map of a message's way and for the county in the settings check; it is not stored, and what the map's server can see is point 1 above. ACCESS_FINE_LOCATION is used for a Bluetooth search up to Android 11, and for the alarm when the user has switched on "Send where I am" (off from the start): the exact position is then sent in that alarm, and in a second one if it is found late, over the radio to other users, and never stored. With the switch off, the radio puts its own position in the alarm if it knows one; a permission given for the alarm is used for nothing else. Read Play's rule on user-initiated sharing again before the form is filled in. A position the radio itself shares (its own GPS, or one the user enters in the radio) is the radio's, sent by the radio. |
 | Personal info | No | No | No accounts. The user's display name is set in the radio and sent with messages by the radio. |
 | Messages | No (see the decision above) | No | Stored on the phone; sent only to the recipients the user writes to, over the radio. |
 | Photos, videos, audio, files, calendar, contacts (phone) | No | No | Not accessed. |
@@ -45,6 +59,6 @@ transmitted off the device by the app.
 ## Facts to have at hand
 
 - `android:allowBackup="false"` (operator 2026-12-12, "2 yes", as GPSim-lo): Android Auto Backup does
-  not copy chats or settings to a Google account, so "nothing leaves the phone" holds for backups too.
+  not copy chats or settings to a Google account, so chats do not leave the phone in a backup.
   Android 12 and later can still copy app data in a direct phone-to-phone transfer the user starts.
-- After saving, the preview label should read "No data collected" and "No data shared".
+- After saving, the preview label should read "No data collected" and "No data shared", unless point 1 or 2 was declared.

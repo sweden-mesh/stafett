@@ -161,6 +161,31 @@ void main() {
     await b.app.dispose();
   });
 
+  test('each address the app asks by itself is named in the privacy policy and the store texts', () {
+    // The page said "does not use the internet" for six days after beta.9 did (NEWCOMER-APP-85). A new address here
+    // means: change the public page first (docs/store/privacy-policy.md), then this list.
+    const named = {
+      'api.github.com': 'GitHub',
+      'meshcoresverige.se': 'meshcoresverige.se',
+      'tile.openstreetmap.org': 'OpenStreetMap',
+    };
+    // Opened in the phone's browser by a tap, never asked by the app.
+    const links = {'github.com', 'ko-fi.com', 'meshmapper.net'};
+    final found = <String>{
+      for (final file in Directory('lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart')))
+        for (final match in RegExp(r'''Uri\.(?:parse|https?)\(\s*['"](?:https?://)?([^/'"$:]+)(?=[/'"])''').allMatches(file.readAsStringSync()))
+          match.group(1)!,
+    };
+    expect(found, {...named.keys, ...links});
+    for (final text in ['privacy-policy', 'data-safety', 'permissions']) {
+      final words = File('docs/store/$text.md').readAsStringSync();
+      for (final name in named.values) {
+        expect(words, contains(name), reason: '$text.md does not name $name');
+      }
+      expect(words, isNot(contains('no internet permission')), reason: text);
+    }
+  });
+
   test('reports cannot be sent by the app: only the update check and the map tiles use the network', () {
     // The sideload build asks for INTERNET for the anonymous update check (operator 2026-12-20:
     // "no personal data, anonymous update check is fine"). The Play build keeps it for the map

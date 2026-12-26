@@ -25,9 +25,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
     <!-- A newer beta, from Settings or a band on the list (NEWCOMER-APP-22): the releases on GitHub
          are read, the APK is fetched and checked, and Android's installer asks before it installs.
-         Nothing else uses the network. Play does not allow an app like this one to install packages,
-         so a Play build leaves both out: src/play/AndroidManifest.xml removes them when the build is
-         made with -Pstafett.play=true (see app/build.gradle.kts). -->
+         The map's pictures and Sweden's recommended settings use the network too: docs/store/permissions.md.
+         Play does not allow an app like this one to install packages, so a Play build leaves that one out:
+         src/play/AndroidManifest.xml removes it when the build is made with -Pstafett.play=true (see
+         app/build.gradle.kts). -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <application
