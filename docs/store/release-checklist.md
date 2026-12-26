@@ -27,8 +27,10 @@ closed test). Anything marked "check in Play Console" may differ today.
 
 ## 2. Build and upload
 
-1. Build the bundle: `flutter build appbundle --release` with `ANDROID_HOME` set (the AAB, not the APK,
-   goes to Play). Signed with the release key through `android/key.properties`.
+1. Build the bundle: `flutter build appbundle --release -Pstafett.play=true` with `ANDROID_HOME` set (the
+   AAB, not the APK, goes to Play). Without `-Pstafett.play=true` it is the GitHub build, which updates
+   itself from GitHub and asks to install packages: never upload that one. The Play build is offered its
+   update inside the app by Google Play. Signed with the release key through `android/key.properties`.
    Ready 2026-12-12: `/srv/share/meshcore/stafett/releases/stafett-0.1.0-beta.2-2.aab` (0.1.0-beta.2, versionCode 2,
    commit 521eb1de, signed with the release key, certificate SHA-256 D5:B7:EB:D1...).
 2. Version: `pubspec.yaml` `version: <name>+<code>`; every upload needs a higher code than the last.

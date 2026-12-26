@@ -897,6 +897,7 @@
   "aboutVersion": "Version",
   "aboutUpdates": "Updates",
   "aboutUpdatesFrom": "GitHub pre-releases",
+  "aboutUpdatesFromPlay": "Google Play",
   "@@x-part-update": "A newer test version of the app: a toast above the list's tabs that a swipe puts away and a tap opens Settings from, and a line under the version in Settings. The tap on Update fetches it, checks it, and hands it to the phone, which asks before it installs.",
   "updateAvailable": "Stafett {version} is available",
   "@updateAvailable": {
@@ -906,6 +907,10 @@
       }
     }
   },
+  "updateAvailablePlay": "A newer Stafett is available",
+  "updateFetchingPlay": "Fetching the newer Stafett. You can keep using the app meanwhile.",
+  "updateReady": "The newer Stafett is here. Restart to start using it: your radio connects again by itself.",
+  "updateRestart": "Restart to update",
   "updateToastHint": "Tap to see it in Settings.",
   "updateNow": "Update",
   "updateFetching": "Fetching Stafett {version}. This can take a minute or two.",

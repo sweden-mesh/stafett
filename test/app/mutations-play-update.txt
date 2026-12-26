@@ -1,0 +1,119 @@
+lib/src/app/play_update.dart
+----
+UpdateOffer.play(found.code, ready: found.fetched)
+----
+UpdateOffer.play(found.code)
+----
+test/app/play_update_test.dart
+====
+lib/src/app/play_update.dart
+----
+PlayFetch.declined => const UpdateFetch.declined()
+----
+PlayFetch.declined => const UpdateFetch.failed()
+----
+test/app/play_update_test.dart
+====
+lib/src/app/play_update.dart
+----
+await play.restart() ? InstallStart.started : InstallStart.failed
+----
+await play.restart() ? InstallStart.started : InstallStart.started
+----
+test/app/play_update_test.dart
+====
+lib/src/app/app_update.dart
+----
+if (newer < 0 || (newer == 0 && !found.ready)) return;
+----
+if (newer <= 0) return;
+----
+test/app/play_update_test.dart
+====
+lib/src/app/app_update.dart
+----
+if (newer < 0 || (newer == 0 && !found.ready)) return;
+----
+if (newer < 0) return;
+----
+test/app/play_update_test.dart
+====
+lib/src/app/app_update.dart
+----
+_state = found.ready ? UpdateState.restart : UpdateState.idle;
+----
+_state = UpdateState.idle;
+----
+test/app/play_update_test.dart
+====
+lib/src/app/app_update.dart
+----
+version = '$code.0.0'
+----
+version = '$code'
+----
+test/app/play_update_test.dart
+====
+lib/src/app/app_update.dart
+----
+if (await installer.install('') == InstallStart.started) return;
+----
+await installer.install('');
+----
+test/app/play_update_test.dart
+====
+lib/src/app/phone/phone_play.dart
+----
+progress(received, total);
+----
+
+----
+test/app/play_update_test.dart
+====
+lib/src/app/phone/phone_play.dart
+----
+'declined' => PlayFetch.declined,
+----
+
+----
+test/app/play_update_test.dart
+====
+lib/src/ui/widgets/update_offer.dart
+----
+updates.state == UpdateState.restart ? strings.updateRestart : strings.updateNow
+----
+strings.updateNow
+----
+test/ui/update_test.dart
+====
+lib/src/ui/widgets/update_offer.dart
+----
+PlayUpdate() => strings.aboutUpdatesFromPlay
+----
+PlayUpdate() => strings.aboutUpdatesFrom
+----
+test/ui/update_test.dart
+====
+lib/src/app/app_update.dart
+----
+if (_state == UpdateState.downloading && !found.ready) return;
+----
+
+----
+test/app/play_update_test.dart
+====
+lib/src/app/app_update.dart
+----
+if (total <= 0) return;
+----
+if (total < 0) return;
+----
+test/app/play_update_test.dart
+====
+lib/src/app/app_update.dart
+----
+received.clamp(0, total)
+----
+received
+----
+test/app/play_update_test.dart

@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/app/app_update.dart';
+import 'package:stafett/src/app/play_update.dart';
 import 'package:stafett/src/background/app_lifecycle.dart';
 import 'package:stafett/src/firstrun/kept_radio.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
@@ -13,6 +14,7 @@ import 'package:stafett/src/store/memory_chat_store.dart';
 
 import '../app/app_update_test.dart' show FakeInstaller, FakeWeb, answer, release;
 import '../background/support.dart' show FakeLifecycle;
+import '../app/play_update_test.dart' show FakePlay, playUpdates;
 import 'first_run_support.dart';
 import 'support.dart' show loadFonts;
 
@@ -151,7 +153,7 @@ void main() {
       expect(find.byKey(const Key('update-toast')), findsNothing);
       await openSettings(tester);
       expect(find.byKey(const Key('update-words')), findsNothing);
-      expect((updates.check.web as FakeWeb).asked, isEmpty);
+      expect(((updates.check as AppUpdate).web as FakeWeb).asked, isEmpty);
     });
 
     testWidgets('Settings shows nothing when there is nothing newer', (tester) async {
@@ -163,13 +165,71 @@ void main() {
     });
   });
 
+  group('the Play build updates itself through Google Play (NEWCOMER-APP-23)', () {
+    Future<void> open(WidgetTester tester, FakePlay play) async {
+      await showShell(tester, await openRig(tester, kept: kept), updates: playUpdates(play));
+      await settle(tester);
+    }
+
+    Future<void> press(WidgetTester tester) async {
+      await tester.scrollUntilVisible(find.byKey(const Key('update-now')), 200);
+      await tester.tap(find.byKey(const Key('update-now')));
+      await settle(tester);
+    }
+
+    String said(WidgetTester tester) => tester.widget<Text>(find.byKey(const Key('update-words'))).data!;
+
+    testWidgets('offered in the toast and in Settings, fetched, and restarted into by a second press', (tester) async {
+      final play = FakePlay(code: 31);
+      await open(tester, play);
+      expect(find.descendant(of: find.byKey(const Key('update-toast')), matching: find.text('A newer Stafett is available')), findsOneWidget);
+      await openSettings(tester);
+      await tester.scrollUntilVisible(find.byKey(const Key('update-now')), 200);
+      expect(said(tester), 'A newer Stafett is available');
+      play.hold = Completer<void>();
+      await press(tester);
+      expect(said(tester), 'Fetching the newer Stafett. You can keep using the app meanwhile.');
+      expect(tester.widget<LinearProgressIndicator>(find.byKey(const Key('update-progress'))).value, 0.25);
+      play.hold!.complete();
+      await settle(tester);
+      expect(said(tester), 'The newer Stafett is here. Restart to start using it: your radio connects again by itself.');
+      expect(find.text('Restart to update'), findsOneWidget);
+      expect(play.restarted, 0);
+      await press(tester);
+      expect(play.restarted, 1);
+    });
+
+    testWidgets('declined, the offer stands as before; failed, it is said', (tester) async {
+      final play = FakePlay(code: 31)..answer = PlayFetch.declined;
+      await open(tester, play);
+      await openSettings(tester);
+      await press(tester);
+      expect(said(tester), 'A newer Stafett is available');
+      expect(find.text('Update'), findsOneWidget);
+      play.answer = PlayFetch.failed;
+      await press(tester);
+      expect(said(tester), startsWith('The update could not be fetched.'));
+    });
+
+    testWidgets('nothing newer: nothing shown, and "About Stafett" says Google Play', (tester) async {
+      await open(tester, FakePlay());
+      expect(find.byKey(const Key('update-toast')), findsNothing);
+      await openSettings(tester);
+      expect(find.byKey(const Key('update-words')), findsNothing);
+      await tester.tap(find.byKey(const Key('about-app')));
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.widget<Text>(find.byKey(const Key('about-updates'))).data, 'Google Play');
+    });
+  });
+
   group('the toast at the bottom (NEWCOMER-APP-50)', () {
     Finder toast() => find.byKey(const Key('update-toast'));
 
     testWidgets('looked for at the start and every 15 minutes while the app is on the screen, not behind another app', (tester) async {
       final lifecycle = FakeLifecycle();
       final (updates, _) = await openWith(tester, [release('0.1.0-beta.8')], lifecycle: lifecycle, now: tester.binding.clock.now);
-      final web = updates.check.web as FakeWeb;
+      final web = (updates.check as AppUpdate).web as FakeWeb;
       expect(web.asked, hasLength(1));
       await tester.pump(AppUpdate.checkEvery);
       await settle(tester);

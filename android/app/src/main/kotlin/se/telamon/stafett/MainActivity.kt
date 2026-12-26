@@ -42,6 +42,7 @@ class MainActivity : FlutterActivity() {
     // The USB bridge is upstream's file, kept unchanged in its own package.
     private val usbFunctions by lazy { MeshcoreUsbFunctions(this) }
     private var notices: Notices? = null
+    private var store: StoreUpdate? = null
     private val place by lazy { PhonePlace(this) }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -53,6 +54,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         usbFunctions.configureFlutterEngine(flutterEngine)
         notices = Notices(this, flutterEngine.dartExecutor.binaryMessenger)
+        store = StoreUpdate(this, flutterEngine.dartExecutor.binaryMessenger)
         // A repeater's admin password, when its owner asks Stafett to remember it: keystore-sealed.
         Secrets(this, flutterEngine.dartExecutor.binaryMessenger)
         // The phone's Bluetooth settings, where an old pairing is removed, and the Android version,
@@ -226,6 +228,7 @@ class MainActivity : FlutterActivity() {
         // The Dart side ends with this screen, and the link with it: a service left running would
         // say "connected" for a link that is gone.
         place.stop()
+        store?.close()
         notices?.close()
         usbFunctions.dispose()
         super.onDestroy()

@@ -23,12 +23,12 @@ import 'version.dart';
 ///   wait doubles, up to [AppUpdate.longestWait], and Settings waits too; any answer brings it back
 ///   to [AppUpdate.checkEvery]. Offline, an answer it cannot read, or nothing newer: no new offer,
 ///   and nothing is said;
-/// - the Play build asks nothing: Play updates it. It is told apart by its manifest, which leaves out
-///   REQUEST_INSTALL_PACKAGES ([Installer.canInstall]);
+/// - the Play build never asks GitHub: it asks Google Play on the phone instead (play_update.dart). It
+///   is told apart by its manifest, which leaves out REQUEST_INSTALL_PACKAGES ([Installer.canInstall]);
 /// - [AppUpdate.fetch] saves the APK and keeps it only when its SHA-256 is the one the release
 ///   gives. A file that does not match is deleted and never handed to the installer;
 /// - nothing is installed without the person: the tap on "Update", then Android's own question.
-class AppUpdate {
+class AppUpdate implements UpdateSource {
   AppUpdate(this.web, this.store, {DateTime Function() now = DateTime.now, this.current = stafettVersion, Uri? releases})
     : _now = now,
       releases = releases ?? releasesUri;
@@ -52,6 +52,7 @@ class AppUpdate {
   static const String offerKey = 'update.offer';
 
   final UpdateWeb web;
+  @override
   final ChatStore store;
   final String current;
   final Uri releases;
@@ -60,6 +61,7 @@ class AppUpdate {
   /// The release to offer, or null. [always] asks even when the last check is less than
   /// [checkEvery] ago, but not while GitHub's refusal is waited out. Between checks, and when the
   /// feed has not changed, it is the offer the feed gave last.
+  @override
   Future<UpdateOffer?> check({bool always = false}) async {
     try {
       final now = _now();
@@ -97,14 +99,15 @@ class AppUpdate {
 
   /// Saves the APK of [offer] in [folder] and checks it against the release's SHA-256. [progress]
   /// hears the bytes received so far and the total, -1 while the total is unknown.
+  @override
   Future<UpdateFetch> fetch(UpdateOffer offer, String folder, {UpdateProgress? progress}) async {
     final path = '$folder/stafett-${offer.version}.apk';
     final file = File(path);
     try {
-      final said = await web.read(offer.sha256);
+      final said = await web.read(offer.sha256!);
       final wanted = said == null ? null : RegExp('^[0-9a-fA-F]{64}').stringMatch(utf8.decode(said, allowMalformed: true).trim());
       if (wanted == null) return const UpdateFetch.failed();
-      if (!await web.save(offer.apk, path, progress: progress)) {
+      if (!await web.save(offer.apk!, path, progress: progress)) {
         if (file.existsSync()) file.deleteSync();
         return const UpdateFetch.failed();
       }
@@ -121,32 +124,58 @@ class AppUpdate {
   }
 }
 
+/// Where [Updates] looks for a newer Stafett and gets it from: GitHub ([AppUpdate]) or Google Play.
+abstract interface class UpdateSource {
+  ChatStore get store;
+
+  /// What there is to offer, or null. [always]: the person opened Settings.
+  Future<UpdateOffer?> check({bool always = false});
+
+  /// Gets [offer]. [folder] is the installer's.
+  Future<UpdateFetch> fetch(UpdateOffer offer, String folder, {UpdateProgress? progress});
+}
+
 /// A release newer than the app, with the two files to fetch.
 class UpdateOffer {
-  const UpdateOffer({required this.version, required this.apk, required this.sha256});
+  const UpdateOffer({required this.version, required Uri this.apk, required Uri this.sha256}) : ready = false;
+
+  /// From Google Play, which gives the build number [code] and no name. It is kept as a version so
+  /// that offers are compared as GitHub's are, and never shown ([name]). [ready]: Play has fetched it.
+  const UpdateOffer.play(int code, {this.ready = false}) : version = '$code.0.0', apk = null, sha256 = null;
 
   /// As the app writes its own: `0.1.0-beta.9`, without the tag's `v`.
   final String version;
-  final Uri apk;
-  final Uri sha256;
+  final Uri? apk;
+  final Uri? sha256;
+
+  /// Fetched already: only the restart is left.
+  final bool ready;
+
+  /// The version to show, or null when the store did not say it.
+  String? get name => apk == null ? null : version;
 
   @override
-  bool operator ==(Object other) => other is UpdateOffer && other.version == version && other.apk == apk && other.sha256 == sha256;
+  bool operator ==(Object other) => other is UpdateOffer && other.version == version && other.apk == apk && other.sha256 == sha256 && other.ready == ready;
 
   @override
-  int get hashCode => Object.hash(version, apk, sha256);
+  int get hashCode => Object.hash(version, apk, sha256, ready);
 
   @override
   String toString() => 'UpdateOffer($version)';
 }
 
 /// What became of a fetch.
-enum UpdateFetchOutcome { ready, damaged, failed }
+///
+/// [restart] and [declined] come from Google Play: it has fetched the update and waits for the
+/// restart, or the person said no to its question.
+enum UpdateFetchOutcome { ready, damaged, failed, restart, declined }
 
 class UpdateFetch {
   const UpdateFetch.ready(String this.path) : outcome = UpdateFetchOutcome.ready;
   const UpdateFetch.damaged() : outcome = UpdateFetchOutcome.damaged, path = null;
   const UpdateFetch.failed() : outcome = UpdateFetchOutcome.failed, path = null;
+  const UpdateFetch.restart() : outcome = UpdateFetchOutcome.restart, path = null;
+  const UpdateFetch.declined() : outcome = UpdateFetchOutcome.declined, path = null;
 
   final UpdateFetchOutcome outcome;
 
@@ -357,6 +386,9 @@ enum UpdateState {
 
   /// Android first asks to allow installs from Stafett: its screen was opened.
   allow,
+
+  /// Google Play has fetched it: the app restarts when the person says so.
+  restart,
 }
 
 /// What Android's installer said when it was handed the APK.
@@ -383,7 +415,7 @@ class Updates {
   /// The setting that holds the version whose toast was swiped away.
   static const String toastGoneKey = 'update.toast.gone';
 
-  final AppUpdate check;
+  final UpdateSource check;
   final Installer installer;
   final StreamController<void> _changes = StreamController<void>.broadcast();
   Future<bool>? _allowed;
@@ -419,7 +451,7 @@ class Updates {
   }
 
   /// The app is on the screen: [look] now, and every [AppUpdate.checkEvery] until [stop]. GitHub is
-  /// asked only when [AppUpdate.check] finds it time. Nothing in the Play build.
+  /// asked only when [AppUpdate.check] finds it time.
   Future<void> start() async {
     if (_timer != null || !await (_allowed ??= installer.canInstall())) return;
     _timer ??= Timer.periodic(AppUpdate.checkEvery, (_) => look());
@@ -439,23 +471,35 @@ class Updates {
     if (!_changes.isClosed) _changes.add(null);
   }
 
-  /// Asks GitHub, as [AppUpdate.check] does. Nothing in the Play build.
+  /// Asks GitHub, as [AppUpdate.check] does, or Google Play in the Play build.
   Future<void> look({bool always = false}) async {
     if (!await (_allowed ??= installer.canInstall())) return;
     _toastGone ??= await check.store.setting(toastGoneKey);
     final found = await check.check(always: always);
     if (found == null || found == _offer) return;
+    // The fetch under way ends first: the next look finds the newer one again.
+    if (_state == UpdateState.downloading && !found.ready) return;
     final had = _offer;
-    if (had != null && compareVersions(found.version, had.version)! <= 0) return;
+    if (had != null) {
+      final newer = compareVersions(found.version, had.version)!;
+      if (newer < 0 || (newer == 0 && !found.ready)) return;
+    }
     _offer = found;
-    _state = UpdateState.idle;
+    _state = found.ready ? UpdateState.restart : UpdateState.idle;
     _tell();
   }
 
-  /// "Update": fetches and checks the APK, then hands it to Android's installer.
+  /// "Update": fetches and checks the APK, then hands it to Android's installer. From Google Play it
+  /// is fetched first, and the next press restarts the app into it.
   Future<void> update() async {
     final offer = _offer;
     if (offer == null || _state == UpdateState.downloading) return;
+    if (_state == UpdateState.restart) {
+      if (await installer.install('') == InstallStart.started) return;
+      _state = UpdateState.failed;
+      _tell();
+      return;
+    }
     _state = UpdateState.downloading;
     _progress = null;
     _tell();
@@ -468,6 +512,10 @@ class Updates {
         _state = UpdateState.damaged;
       case UpdateFetchOutcome.failed:
         _state = UpdateState.failed;
+      case UpdateFetchOutcome.restart:
+        _state = UpdateState.restart;
+      case UpdateFetchOutcome.declined:
+        _state = UpdateState.idle;
       case UpdateFetchOutcome.ready:
         _state = switch (await installer.install(fetched.path!)) {
           InstallStart.started => UpdateState.idle,

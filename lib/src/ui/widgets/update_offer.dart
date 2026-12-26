@@ -1,17 +1,35 @@
 import 'package:flutter/material.dart';
 
 import '../../app/app_update.dart';
+import '../../app/play_update.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
 import 'rebuild_on.dart';
 
 /// What is said of a newer beta: that it is there, or how far its update has come.
 String updateWords(UpdateOffer offer, UpdateState state) => switch (state) {
-  UpdateState.idle => strings.updateAvailable(offer.version),
-  UpdateState.downloading => strings.updateFetching(offer.version),
+  UpdateState.idle => _available(offer),
+  UpdateState.downloading => switch (offer.name) {
+    final name? => strings.updateFetching(name),
+    null => strings.updateFetchingPlay,
+  },
   UpdateState.damaged => strings.updateDamaged,
   UpdateState.failed => strings.updateFailed,
   UpdateState.allow => strings.updateAllow,
+  UpdateState.restart => strings.updateReady,
+};
+
+/// Where updates come from, for "About Stafett". Null when nothing looks for them.
+String? updatesFrom(Updates? updates) => switch (updates?.check) {
+  null => null,
+  PlayUpdate() => strings.aboutUpdatesFromPlay,
+  _ => strings.aboutUpdatesFrom,
+};
+
+/// Google Play does not say which version it has.
+String _available(UpdateOffer offer) => switch (offer.name) {
+  final name? => strings.updateAvailable(name),
+  null => strings.updateAvailablePlay,
 };
 
 /// While the update runs: a bar in the place of "Update" (NEWCOMER-APP-37), filled as the APK comes,
@@ -76,7 +94,7 @@ class UpdateOfferView extends StatelessWidget {
               if (fetching)
                 UpdateProgressBar(progress: updates.progress)
               else
-                OutlinedButton(key: const Key('update-now'), onPressed: updates.update, child: Text(strings.updateNow)),
+                OutlinedButton(key: const Key('update-now'), onPressed: updates.update, child: Text(updates.state == UpdateState.restart ? strings.updateRestart : strings.updateNow)),
             ],
           ),
         );
@@ -141,7 +159,7 @@ class _UpdateToastState extends State<UpdateToast> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(strings.updateAvailable(offer.version), style: StafettType.body.copyWith(color: colors.ink)),
+                    Text(_available(offer), style: StafettType.body.copyWith(color: colors.ink)),
                     const SizedBox(height: Space.xs),
                     Text(strings.updateToastHint, style: StafettType.meta.copyWith(color: colors.inkMuted)),
                   ],

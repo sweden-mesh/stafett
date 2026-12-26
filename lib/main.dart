@@ -12,7 +12,9 @@ import 'src/app/app_update.dart';
 import 'src/app/map_tiles.dart';
 import 'src/app/national_guidelines.dart';
 import 'src/app/phone/phone_installer.dart';
+import 'src/app/phone/phone_play.dart';
 import 'src/app/phone/phone_secrets.dart';
+import 'src/app/play_update.dart';
 import 'src/background/background.dart';
 import 'src/background/phone/phone_notifier.dart';
 import 'src/background/phone/widgets_lifecycle.dart';
@@ -94,6 +96,10 @@ Future<void> _start() async {
   final links = GroupLinks();
   WidgetsBinding.instance.addObserver(PhoneLinks(links));
   links.offer(PlatformDispatcher.instance.defaultRouteName);
+  // The Play build may not install packages: Google Play updates it, and GitHub is never asked.
+  final installer = PhoneInstaller();
+  final play = PlayUpdate(PhonePlay(), store);
+  final updates = await installer.canInstall() ? Updates(AppUpdate(HttpUpdateWeb(), store), installer) : Updates(play, play);
   runApp(
     StafettShell(
       app: opened,
@@ -102,7 +108,7 @@ Future<void> _start() async {
       reports: reports,
       outside: outside,
       links: links,
-      updates: Updates(AppUpdate(HttpUpdateWeb(), store), PhoneInstaller()),
+      updates: updates,
       firstRun: FirstRun(
         radios: radios,
         permissions: HandlerPermissions(),

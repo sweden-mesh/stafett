@@ -13,12 +13,12 @@ import '../widgets/settings_row.dart';
 /// Every link leaves the app by the phone's browser ([Outside.open]), which takes only https. Where
 /// there is no [outside] the links are not shown: the words still are.
 class AboutScreen extends StatelessWidget {
-  const AboutScreen({super.key, this.outside, this.updates = false});
+  const AboutScreen({super.key, this.outside, this.updatesFrom});
 
   final Outside? outside;
 
-  /// Whether this build looks for newer betas, among GitHub's pre-releases.
-  final bool updates;
+  /// Where this build looks for a newer Stafett, in words. Null when it does not look.
+  final String? updatesFrom;
 
   static final Uri source = Uri.parse('https://github.com/sweden-mesh/stafett');
   static final Uri kofi = Uri.parse('https://ko-fi.com/H8P62CRRAT');
@@ -47,7 +47,7 @@ class AboutScreen extends StatelessWidget {
                   Text(strings.aboutMakerWords, key: const Key('about-maker-words'), style: body),
                   const SizedBox(height: Space.m),
                   _Fact(strings.aboutVersion, stafettVersion, valueKey: const Key('about-version')),
-                  if (updates) _Fact(strings.aboutUpdates, strings.aboutUpdatesFrom, valueKey: const Key('about-updates')),
+                  if (updatesFrom case final from?) _Fact(strings.aboutUpdates, from, valueKey: const Key('about-updates')),
                   if (outside != null) ...[
                     const SizedBox(height: Space.l),
                     FilledButton(

@@ -542,7 +542,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
           what: strings.settingsAboutWhat,
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
-              builder: (_) => SwipeBack(child: AboutScreen(outside: widget.outside, updates: widget.updates != null)),
+              builder: (_) => SwipeBack(child: AboutScreen(outside: widget.outside, updatesFrom: updatesFrom(widget.updates))),
             ),
           ),
         ),

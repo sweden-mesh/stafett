@@ -60,6 +60,8 @@ android {
     if (playBuild) {
         sourceSets.getByName("release").manifest.srcFile("src/play/AndroidManifest.xml")
     }
+    // The Play build's own StoreUpdate.kt asks Google Play; the sideloaded build's does nothing.
+    sourceSets.getByName("main").kotlin.directories.add(if (playBuild) "src/play/kotlin" else "src/sideload/kotlin")
 
     buildTypes {
         release {
@@ -73,6 +75,11 @@ kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
+}
+
+dependencies {
+    // Google Play's update inside the app: in the Play build only.
+    if (playBuild) implementation("com.google.android.play:app-update:2.1.0")
 }
 
 flutter {
