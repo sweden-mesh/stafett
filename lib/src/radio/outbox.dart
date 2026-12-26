@@ -188,7 +188,7 @@ class _Window {
 /// - the radio remembers only its last 8 confirmation codes (EXPECTED_ACK_TABLE_SIZE), so only
 ///   those are kept here. A late confirmation still makes a given-up message `delivered`;
 /// - every flood send, first or retry, direct or channel, gives one [FloodOutcome] when its window
-///   closes;
+///   closes, unless its radio is gone by then: that no repeat was heard proves nothing then;
 /// - a channel message for which [channelScope] gives a [SendScope] goes out with that scope, on its
 ///   retry too: the scope is set for the next sends just before (command 54, kept in the radio's
 ///   memory only, so its default and its own learning stay as they are), and the default is back
@@ -449,7 +449,9 @@ class Outbox {
     window.timer = _after(repeatWindow, () {
       _windows.remove(window);
       final confirmed = message.state == DeliveryState.delivered;
-      _outcomes.add(FloodOutcome(messageId: message.id, attempt: window.attempt, repeated: window.repeated || confirmed, ownScope: message.ownScope, nearby: message.nearby));
+      if (_sameRadio(message)) {
+        _outcomes.add(FloodOutcome(messageId: message.id, attempt: window.attempt, repeated: window.repeated || confirmed, ownScope: message.ownScope, nearby: message.nearby));
+      }
       if (message.channel != null) _notConfirmed(message);
     });
   }

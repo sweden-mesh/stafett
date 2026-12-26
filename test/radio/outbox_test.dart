@@ -988,6 +988,20 @@ void main() {
       expect(b.link.sent.map((f) => f[0]), [cmdSetScope, cmdSendChannel, cmdSendChannel], reason: 'taken back once');
     });
 
+    test('that no repeat was heard is not said about a message whose radio is gone, with another one there or none', () async {
+      final b = await bench(okToAll);
+      b.outbox.sendChannel(slot, 'hej');
+      await pumpEventQueue();
+      await comesBack(b, 0xB0, okToAll);
+      await b.pass(seconds * 60);
+      expect(b.outcomes, isEmpty);
+      b.outbox.sendChannel(slot, 'hej');
+      await pumpEventQueue();
+      b.link.drop();
+      await b.pass(seconds * 60);
+      expect(b.outcomes, isEmpty);
+    });
+
     test('a new message goes out through the new radio', () async {
       final b = await bench(okToAll);
       await comesBack(b, 0xB0, okToAll);

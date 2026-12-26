@@ -14,8 +14,8 @@
 /// moment, on a clock nobody can set (a [Stopwatch]), so that a change of the phone's clock does
 /// not hold a radio back. [current] is the main radio until now, null for none.
 ///
-/// Gives the main radio, null when none is connected, and the time to ask again if nothing happens
-/// before it. That is null when only a radio that comes, goes or is moved can change the answer.
+/// Gives the main radio, null when none is connected, and when to ask again if nothing happens
+/// before: a moment on the same clock as [now], so the wait from now is `askAgain - now`. It is null when only a radio that comes, goes or is moved can change the answer.
 ({String? main, Duration? askAgain}) mainRadio({
   required List<String> order,
   required Map<String, Duration> connectedSince,

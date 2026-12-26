@@ -295,8 +295,7 @@ abstract interface class ChatStore {
   Future<int> addOutgoing(ConversationId id, OutgoingMessage message, {required String title, String outbox = '', String? radio});
 
   /// Takes a later report of the outbox for a message stored with [addOutgoing]. False when no
-  /// message of that outbox id is kept: nothing is stored then. [radio] is kept when none was yet: a
-  /// message can be written before a radio is there to send it.
+  /// message of that outbox id is kept: nothing is stored then. [radio] is kept when none was yet.
   Future<bool> updateOutgoing(OutgoingMessage message, {String outbox = '', String? radio});
 
   /// For when the outbox that sent the kept messages is gone: those it left `sending` or `sent`

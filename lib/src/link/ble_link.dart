@@ -259,7 +259,8 @@ class BleLink extends LinkBase {
   }
 
   /// [_setUp] while the phone pairs: it may take [pairingTimeout]. A pairing the phone reports as failed,
-  /// or one not made by then, ends the try as a refused pairing, not as a radio out of reach.
+  /// or one not made by then, ends the try as a refused pairing. A link that is lost meanwhile ends it as
+  /// what it was, a refused pairing or a radio out of reach ([_whyNotPaired]).
   Future<void> _whilePairing(BleDevice device, int run) async {
     final end = _pairingEnd = Completer<void>();
     var over = false;
