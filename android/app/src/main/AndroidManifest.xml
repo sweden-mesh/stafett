@@ -1,12 +1,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
     <!-- Bluetooth to the radio. On Android 12 and newer the scan is declared as never used for location
-         and no location permission exists for the app. The three legacy permissions are what Android 11
-         and older (minSdk 24) scan and connect with: there the system gives no scan result without the
-         location permission. The position is never read. -->
+         so the search needs no location there. The two older Bluetooth permissions and the exact
+         location are what Android 11 and older (minSdk 24) scan and connect with: there the system gives
+         no scan result without the location permission.
+         The exact location has one more use, on every version: an alarm carries where the phone is, when
+         the owner has switched that on beside the alarm. It is asked for by that switch only, and read
+         only while the alarm is held or is out (PhonePlace.kt). Never stored. -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false"/>

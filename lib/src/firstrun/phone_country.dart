@@ -1,7 +1,6 @@
 import 'dart:ui';
 
 import 'package:flutter/services.dart';
-import 'package:permission_handler/permission_handler.dart' as handler;
 
 import '../store/chat_store.dart';
 import 'country.dart';
@@ -32,18 +31,13 @@ class PhoneCountry {
   }
 
   Future<String?> _positionCountry() async {
-    try {
-      var status = await handler.Permission.location.status;
-      if (!status.isGranted && await store.setting(askedKey) == null) {
-        await store.putSetting(askedKey, '1');
-        status = await handler.Permission.location.request();
-      }
-      if (!status.isGranted) return null;
-    } on PlatformException {
-      return null;
-    } on MissingPluginException {
-      return null;
+    // Asked through the app's own code: the permission package would ask for the exact place too.
+    var allowed = await _call<bool>('placeAllowed', {'exact': false}) ?? false;
+    if (!allowed && await store.setting(askedKey) == null) {
+      await store.putSetting(askedKey, '1');
+      allowed = await _call<bool>('askPlace', {'exact': false}) ?? false;
     }
+    if (!allowed) return null;
     final at = await _call<List<Object?>>('lastPosition');
     if (at == null || at.length != 2) return null;
     final map = CountryMap.parse(await rootBundle.loadString('assets/countries.json'));
@@ -58,9 +52,9 @@ class PhoneCountry {
     return ((at[0] as num).toDouble(), (at[1] as num).toDouble());
   }
 
-  static Future<T?> _call<T>(String method) async {
+  static Future<T?> _call<T>(String method, [Map<String, Object?>? arguments]) async {
     try {
-      return await _phone.invokeMethod<T>(method);
+      return await _phone.invokeMethod<T>(method, arguments);
     } on PlatformException {
       return null;
     } on MissingPluginException {

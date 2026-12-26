@@ -19,6 +19,7 @@ import 'src/background/phone/widgets_lifecycle.dart';
 import 'src/firstrun/handler_permissions.dart';
 import 'src/firstrun/kept_radio.dart';
 import 'src/firstrun/phone_country.dart';
+import 'src/firstrun/phone_place.dart';
 import 'src/firstrun/radios.dart';
 import 'src/firstrun/setup_advert.dart';
 import 'src/link/chosen_link.dart';
@@ -84,6 +85,8 @@ Future<void> _start() async {
   );
   opened.guidelines = NationalGuidelines(HttpUpdateWeb(), store: store);
   opened.phonePosition = PhoneCountry.lastPosition;
+  opened.alarm.place = const PhonePlaceNow();
+  await opened.alarm.read();
   opened.mapTiles = MapTiles(HttpTileWeb(), store, '${(await getApplicationSupportDirectory()).path}/map-tiles');
   final background = await Background.start(opened, link, PhoneNotifier());
   // A private group's link, from a QR code read by the phone's camera or tapped in another app:

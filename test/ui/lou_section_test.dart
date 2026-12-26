@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/app/alarm_sender.dart';
 import 'package:stafett/src/app/lou_settings.dart';
+import 'package:stafett/src/store/memory_chat_store.dart';
 import 'package:stafett/src/ui/screens/my_radio_screen.dart';
 import 'package:stafett/src/ui/theme/stafett_theme.dart';
 
+import '../app/fake_place.dart';
 import '../app/lou_console.dart';
 import 'first_run_support.dart' show settle;
 import 'support.dart';
 
 /// The section over a scripted lou radio whose settings were read once, as the app does at a start.
-Future<(Console, LouSettings)> show(WidgetTester tester, LouPart part, {void Function(Console)? setUp, bool armed = true}) async {
+Future<(Console, LouSettings)> show(WidgetTester tester, LouPart part, {void Function(Console)? setUp, bool armed = true, FakePlace? place, bool placeOn = false}) async {
   late Console console;
   late LouSettings lou;
   await tester.runAsync(() async {
@@ -18,6 +21,8 @@ Future<(Console, LouSettings)> show(WidgetTester tester, LouPart part, {void Fun
     await lou.read();
   });
   console.lines.clear();
+  final alarm = Alarm(MemoryChatStore(), place: place, radio: () => lou);
+  if (placeOn) await alarm.setWithPlace(true);
   tester.view.physicalSize = const Size(390, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -26,7 +31,7 @@ Future<(Console, LouSettings)> show(WidgetTester tester, LouPart part, {void Fun
       theme: StafettTheme.light,
       home: Scaffold(
         body: SingleChildScrollView(
-          child: LouSection(settings: lou, part: part, zone: () => const Duration(hours: 3), alarmArmed: armed),
+          child: LouSection(settings: lou, part: part, zone: () => const Duration(hours: 3), alarmArmed: armed, alarm: alarm),
         ),
       ),
     ),
@@ -211,7 +216,7 @@ void main() {
     testWidgets('held for 3 seconds it sends one alarm, says so, and offers the all-clear', (tester) async {
       final (console, _) = await show(tester, LouPart.plain);
       await hold(tester, heldLongEnough);
-      expect(console.lines, ['sos'], reason: 'no position: this app has none to give');
+      expect(console.lines, ['sos'], reason: 'the place is off until it is switched on');
       expect(find.text('The alarm went out.'), findsOneWidget);
       await tester.tap(find.text('Send that all is well again'));
       await settle(tester);
@@ -274,6 +279,63 @@ void main() {
       await tester.tap(find.text('Send that all is well again'));
       await settle(tester);
       expect(find.byKey(const Key('alarm-all-clear')), findsOneWidget);
+    });
+
+    testWidgets('says where the phone is, once that is switched on', (tester) async {
+      final place = FakePlace(here: (57.5, 14.25));
+      final (console, _) = await show(tester, LouPart.plain, place: place);
+      expect(isOn(tester, 'alarm-place'), isFalse);
+      expect(find.textContaining('Your position goes with it only if your radio knows it'), findsOneWidget);
+      await tap(tester, 'alarm-place-switch');
+      expect(isOn(tester, 'alarm-place'), isTrue);
+      expect(find.textContaining('with your name and where you are'), findsOneWidget);
+      expect(console.lines, isEmpty);
+      await hold(tester, heldLongEnough);
+      expect(console.lines, ['sos 57.50000,14.25000']);
+      expect(find.text('The alarm went out, with where you are.'), findsOneWidget);
+      expect(find.byKey(const Key('alarm-follow')), findsNothing);
+      await tap(tester, 'alarm-place-switch');
+      expect(isOn(tester, 'alarm-place'), isFalse);
+    });
+
+    testWidgets('says what to do when Android does not give the place', (tester) async {
+      await show(tester, LouPart.plain, place: FakePlace(allows: false));
+      await tap(tester, 'alarm-place-switch');
+      expect(isOn(tester, 'alarm-place'), isFalse);
+      expect(find.textContaining('does not let Stafett see exactly where you are'), findsOneWidget);
+    });
+
+    testWidgets('a hold let go early stops the search', (tester) async {
+      final place = FakePlace();
+      final (console, _) = await show(tester, LouPart.plain, place: place, placeOn: true);
+      await hold(tester, const Duration(seconds: 1));
+      expect([place.searches, place.searching], [1, false]);
+      expect(console.lines, isEmpty);
+    });
+
+    testWidgets('goes out at once without the place, and says what becomes of it', (tester) async {
+      final place = FakePlace();
+      final (console, _) = await show(tester, LouPart.plain, place: place, placeOn: true);
+      await hold(tester, heldLongEnough);
+      await tester.pump(Alarm.glance);
+      await settle(tester);
+      expect(console.lines, ['sos']);
+      expect(find.text('The alarm went out.'), findsOneWidget);
+      expect(find.textContaining('Keep Stafett open'), findsOneWidget);
+      await tester.pump(Alarm.limit);
+      await tester.pump(Alarm.rest);
+      await tester.pump(Alarm.rest);
+      await settle(tester);
+      expect(find.text('Where you are could not be sent. Write it in a message.'), findsOneWidget);
+      await hold(tester, heldLongEnough);
+      await tester.pump(Alarm.glance);
+      place.arrive((57.5, 14.25));
+      await tester.pump(Alarm.rest);
+      await settle(tester);
+      expect(console.lines, ['sos', 'sos', 'sos 57.50000,14.25000']);
+      expect(find.text('A second alarm went out, with where you are.'), findsOneWidget);
+      await tap(tester, 'alarm-all-clear');
+      expect(find.byKey(const Key('alarm-follow')), findsNothing);
     });
 
     testWidgets('a build for testing sends nothing and says why', (tester) async {

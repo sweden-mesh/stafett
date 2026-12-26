@@ -35,6 +35,8 @@ radio as part of how MeshCore works.
 - Location (coarse), only if your phone has no mobile network to tell which country it is in: asked once,
   to find your country for the right radio region and settings. The last position the phone knows is looked
   up in a map built into the app and then forgotten: never stored, never sent.
+- Location (exact), only if you switch on "Send where I am" beside the alarm: an alarm you send then says where your
+  phone is, to everyone nearby who has the emergency group. It is read only while you send an alarm, and Stafett does not store it.
 - Location, on Android 11 and older: Android also requires it for a Bluetooth search.
 - Notifications: to show new messages, and while the app keeps the connection to your radio open.
 

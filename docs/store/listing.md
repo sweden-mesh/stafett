@@ -34,7 +34,7 @@ Stafett has no server and does not use the internet at all: the app does not eve
 - No analytics or usage statistics
 - No crash reporting upload: after an error the app keeps a short text that you can read and send yourself, if you want to
 - No account or sign-in
-- No location tracking: the country comes from the mobile network; only a phone without one is asked once for a coarse position, used on the phone and forgotten
+- No location tracking: the country comes from the mobile network; only a phone without one is asked once for a coarse position, used on the phone and forgotten; your exact position goes only in an alarm you send, if you have switched that on
 
 WHAT YOU CAN DO
 - Channels: the public channel, hashtag channels, and private groups you join by code or QR.
@@ -71,7 +71,7 @@ Stafett har ingen server och använder inte internet alls: appen har inte ens An
 - Ingen statistik eller analys
 - Inga automatiska felrapporter: efter ett fel sparar appen en kort text som du själv kan läsa och skicka om du vill
 - Inget konto eller inloggning
-- Ingen platsspårning: landet tas från mobilnätet; bara en telefon utan mobilnät tillfrågas en gång om ungefärlig position, som används i telefonen och glöms
+- Ingen platsspårning: landet tas från mobilnätet; bara en telefon utan mobilnät tillfrågas en gång om ungefärlig position, som används i telefonen och glöms; din exakta position följer bara med ett larm du skickar, om du har slagit på det
 
 DET HÄR KAN DU GÖRA
 - Kanaler: den publika kanalen, hashtag-kanaler och privata grupper som du går med i via kod eller QR.

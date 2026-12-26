@@ -9,7 +9,7 @@ Source: the release merged manifest of 0.1.0-beta.1 (targetSdk 36, minSdk 24), 2
 | BLUETOOTH_SCAN (flag `neverForLocation`) | all | Find the user's radio. The flag tells Android the scan is never used to derive a location. |
 | BLUETOOTH_CONNECT | all | Connect to the radio and talk to it. |
 | BLUETOOTH, BLUETOOTH_ADMIN | Android 11 (`maxSdkVersion 30`) | The older names for the two above. |
-| ACCESS_FINE_LOCATION | Android 11 (`maxSdkVersion 30`) | Android 6 to 11 allow a Bluetooth search only with the location permission. The app asks for it only on those versions (`lib/src/firstrun/phone_permissions.dart`, `scanNeedsLocation`) and never reads a location. |
+| ACCESS_FINE_LOCATION | all | (1) An alarm on the emergency group says where the phone is, only when the user has switched that on beside the alarm (off from the start). The switch asks; the position is read only while the alarm is held or is out, and never stored (`lib/src/app/alarm_sender.dart`, `PhonePlace.kt`). (2) Android 6 to 11 allow a Bluetooth search only with the location permission; there the app asks for it at the first start (`lib/src/firstrun/phone_permissions.dart`, `scanNeedsLocation`). |
 | ACCESS_COARSE_LOCATION | all | Asked once, and only when the phone has no mobile network country (no SIM, Wi-Fi only): the last known position is looked up in the built-in map (`assets/countries.json`) to find the country, for the right region and radio settings, and is then forgotten. Never stored or sent (`lib/src/firstrun/phone_country.dart`). |
 | FOREGROUND_SERVICE, FOREGROUND_SERVICE_CONNECTED_DEVICE | all | Keep the link to the radio while the app is in the background, so messages arrive. |
 | POST_NOTIFICATIONS | all | New messages, and the notification of the foreground service. |
@@ -21,10 +21,10 @@ requests.
 
 ## Location permission declaration
 
-Two uses, both in the foreground only. Text, if the Console asks:
+Three uses, all in the foreground only. Text, if the Console asks:
 
 ```
-Stafett uses location in two narrow ways, never in the background. (1) Country: the app needs the country the phone is in to choose the radio region and settings. It first asks Android for the mobile network's country, which needs no permission. Only on a phone without one (no SIM card, Wi-Fi only) does it ask once for coarse location, read the last position Android already knows, look up the country in a map built into the app, and discard the position. The position is never stored and never sent; the app has no internet permission. (2) Bluetooth on Android 6 to 11: Android allows a Bluetooth device search only with the location permission, so ACCESS_FINE_LOCATION is declared for those versions only (maxSdkVersion 30). On Android 12 and later the search uses BLUETOOTH_SCAN with neverForLocation.
+Stafett uses location in three narrow ways, never in the background. (1) Country: the app needs the country the phone is in to choose the radio region and settings. It first asks Android for the mobile network's country, which needs no permission. Only on a phone without one (no SIM card, Wi-Fi only) does it ask once for coarse location, read the last position Android already knows, look up the country in a map built into the app, and discard the position. The position is never stored and never sent; the app has no internet permission. (2) Bluetooth on Android 6 to 11: Android allows a Bluetooth device search only with the location permission, so it is asked for on those versions. On Android 12 and later the search uses BLUETOOTH_SCAN with neverForLocation. (3) Emergency alarm: a user can send an alarm over their own radio to people nearby. If they have switched on "Send where I am", the alarm carries the phone's exact position, so that help can find them. It is off from the start, asked for only by that switch, read only while an alarm is being sent, sent only in that alarm, and never stored.
 ```
 
 ## Foreground service declaration (type: connectedDevice)

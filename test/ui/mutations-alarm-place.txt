@@ -1,0 +1,151 @@
+lib/src/app/alarm_sender.dart
+----
+await search?.timeout(glance, onTimeout: () => null)
+----
+await search
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    if (withPlace)
+----
+    if (true)
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+Future.wait([search, Future<void>.delayed(rest)])
+----
+Future.wait([search])
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+static const Duration rest = Duration(seconds: 61);
+----
+static const Duration rest = Duration(seconds: 59);
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+      if (turn != _turn) break;
+
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    _turn++;
+    _search = null;
+    unawaited(place?.stop());
+----
+    _search = null;
+    unawaited(place?.stop());
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+          how = AlarmFollow.sent;
+          break;
+----
+          how = AlarmFollow.sent;
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+Timer(limit, () => over = true)
+----
+Timer(limit * 3, () => over = true)
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+at == null ? pause : rest
+----
+at == null ? Duration.zero : rest
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    _allowed = _wanted && (await place?.allowed() ?? false);
+----
+    _allowed = _wanted;
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    _refused = on && !_allowed;
+----
+    _refused = !_allowed;
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+_wanted ? 'on' : null
+----
+'on'
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+    widget.onLetGo();
+----
+
+----
+test/ui/lou_section_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+          widget.onStart();
+
+----
+
+----
+test/ui/lou_section_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+alarm.refused ? strings.alarmPlaceRefused : strings.alarmPlaceWhat
+----
+strings.alarmPlaceWhat
+----
+test/ui/lou_section_test.dart
+====
+lib/src/firstrun/phone_country.dart
+----
+('askPlace', {'exact': false})
+----
+('askPlace', {'exact': true})
+----
+test/firstrun/phone_place_test.dart
+====
+lib/src/firstrun/phone_country.dart
+----
+      await store.putSetting(askedKey, '1');
+
+----
+
+----
+test/firstrun/phone_place_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+      unawaited(place?.stop());
+      rethrow;
+----
+      rethrow;
+----
+test/app/alarm_sender_test.dart

@@ -42,6 +42,17 @@ class MainActivity : FlutterActivity() {
     // The USB bridge is upstream's file, kept unchanged in its own package.
     private val usbFunctions by lazy { MeshcoreUsbFunctions(this) }
     private var notices: Notices? = null
+    private val place by lazy { PhonePlace(this) }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == PhonePlace.REQUEST) place.answered()
+    }
+
+    override fun onDestroy() {
+        place.stop()
+        super.onDestroy()
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -81,6 +92,14 @@ class MainActivity : FlutterActivity() {
                     // The last position Android knows, for the country and the radio check's county, when
                     // coarse location is allowed; null otherwise. Nothing is asked of the GPS and nothing is kept.
                     "lastPosition" -> result.success(lastPosition())
+                    // The exact place, for an alarm: see PhonePlace.
+                    "placeAllowed" -> result.success(place.allowed(call.argument<Boolean>("exact") ?: true))
+                    "askPlace" -> place.ask(call.argument<Boolean>("exact") ?: true, result)
+                    "placeNow" -> place.now(call.argument<Number>("limit")?.toLong() ?: 0L, result)
+                    "placeStop" -> {
+                        place.stop()
+                        result.success(null)
+                    }
                     // For a problem report: the app's version, the Android version, the phone's model.
                     "about" -> result.success(
                         mapOf(

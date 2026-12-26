@@ -1,3 +1,4 @@
+import 'alarm_sender.dart';
 import 'dart:async';
 
 import '../../connector/meshcore_protocol.dart';
@@ -282,6 +283,10 @@ class AppState {
   /// The phone's last known position, for the radio check's county (NEWCOMER-APP-58): never
   /// asked for, null unless Android already allows location. None until main gives it.
   Future<(double, double)?> Function() phonePosition = () async => null;
+
+  /// The alarm on #sos, with the phone's place when the owner wants that (NEWCOMER-APP-84). The
+  /// place is none until main gives it.
+  late final Alarm alarm = Alarm(store, radio: () => _louSettings);
 
   /// The map's pictures, for a repeater's position (NEWCOMER-APP-35). None until the app gives
   /// them: main does, a test gives a fake web. Without them the position is the two numbers only.
@@ -613,6 +618,7 @@ class AppState {
     await contacts.dispose();
     await session.dispose();
     await attention.dispose();
+    await alarm.dispose();
     await _louSettings?.dispose();
     await _louChanged.close();
     await _statuses.close();

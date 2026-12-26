@@ -37,7 +37,8 @@ The region and radio settings follow the country the phone is in (`lib/src/first
 the mobile network's country first (no permission), then, only on a phone without one, the last known
 position looked up in a built-in map (`assets/countries.json`, Natural Earth 1:50m, public domain,
 made by `scripts/make-country-map.py`) after asking once for coarse location, then the SIM's country,
-then the language setting. The position is never stored or sent.
+then the language setting. That position is never stored or sent. The phone's
+exact position goes only in an alarm (`lib/src/app/alarm_sender.dart`), when the owner has switched that on.
 
 ## Reports
 

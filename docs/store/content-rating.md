@@ -11,7 +11,7 @@ App content > Content rating (IARC questionnaire). Answer from the app as it is.
 | Violence, sexual content, profanity, drugs, gambling, horror (made by the developer) | No | The app has no content of its own. |
 | Does the app let users interact or exchange content with other users? | **Yes** | Users write to each other in channels and direct messages over the radio. |
 | Is the user-to-user communication moderated? | No | Radio to radio; there is no server where moderation could happen. Users can block a sender. |
-| Does the app share the user's current physical location with other users? | **Yes, optionally** | The user's radio can include a position in its adverts and in the #sos alarm (from the radio's GPS, rounded when the lou position privacy is on). The app does not read the phone's location. |
+| Does the app share the user's current physical location with other users? | **Yes, optionally** | The user's radio can include a position in its adverts and in the #sos alarm (from the radio's GPS, rounded when the lou position privacy is on). The phone's own position goes only in an alarm, and only when the user has switched that on. |
 | Does the app allow purchases of digital goods? | No | |
 | Does the app contain or link to unrestricted web access? | No | The first-run screen opens a few community sites in the system browser; no in-app browser. |
 | Does the app contain ads? | No | |

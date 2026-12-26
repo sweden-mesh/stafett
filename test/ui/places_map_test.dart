@@ -298,7 +298,7 @@ void main() {
         expect(tester.widget<Text>(find.byKey(const Key('map-sender-left-out'))).data, '$lake is not on the map: where they are is not known.');
         expect(
           tester.widget<Text>(find.byKey(const Key('map-phone-left-out'))).data,
-          'Your phone is not on the map: its position is not known. Stafett shows it only when the phone already allows location, and never sends it.',
+          'Your phone is not on the map: its position is not known. Stafett shows it only when the phone already allows location, and does not send it.',
         );
         expect(tester.widget<Text>(find.byKey(const Key('map-left-out'))).data, '3 relays on the way have no known position and are not on the map.');
       });

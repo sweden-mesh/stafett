@@ -138,7 +138,7 @@ void main() {
       expect(find.text(strings.locationWhy), findsOneWidget);
       expect(find.text(strings.bluetoothWhy), findsNothing);
       expect(strings.locationWhy, startsWith('Your phone will now ask about your location'));
-      expect(strings.locationWhy, endsWith('Stafett does not read or keep your position.'));
+      expect(strings.locationWhy, endsWith('Stafett does not keep your position.'));
       expect('. '.allMatches(strings.locationWhy).length, 1, reason: 'two sentences');
       expect(rig.permissions.calls, isEmpty);
       expect(rig.ble.calls, isNot(contains('startScan')));
@@ -311,7 +311,7 @@ void main() {
       expect(
         find.text(
           'This phone finds a radio only while its Location is switched on, so switch it on and come back here. '
-          'Stafett does not read or keep your position.',
+          'Stafett does not keep your position.',
         ),
         findsOneWidget,
       );

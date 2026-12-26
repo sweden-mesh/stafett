@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../app/alarm_sender.dart';
 import '../../app/app_state.dart';
 import '../../app/app_update.dart';
 import '../../app/lou_settings.dart';
@@ -667,7 +668,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
       if (info != null) ...[
         _Heading(strings.region),
         _Words('${strings.regionInUse(status.scope)} ${strings.regionChangeIt}', key: const Key('radio-region'), style: body),
-        if (_app.louSettings != null) LouSection(settings: _app.louSettings!, part: LouPart.plain),
+        if (_app.louSettings != null) LouSection(settings: _app.louSettings!, part: LouPart.plain, alarm: _app.alarm),
         CompanionCheck(app: _app, countryCode: widget.countryCode),
         ..._aboutParts(RadioParameters.of(info), device?.model, device?.version, _kept),
       ],
