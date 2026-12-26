@@ -72,6 +72,16 @@ class RadioParts {
   Future<void> sharing = Future<void>.value();
   bool shareAsked = false;
 
+  /// The putting of the phone's groups on this radio, as [sharing], for one that is not in use.
+  Future<void> grouping = Future<void>.value();
+  bool groupsAsked = false;
+
+  /// The groups this radio had when they were last looked at: only others than those are news to share.
+  Set<ConversationId> groupsSeen = const {};
+
+  /// The phone's groups that found no free slot on this radio at the last copy, latest message first.
+  List<String> withoutRoom = const [];
+
   /// This radio's work with the store, one piece at a time. A queue for each radio: one that does not
   /// answer holds up nothing that came through another.
   Future<void> work = Future<void>.value();

@@ -119,10 +119,10 @@ class Scene {
 
   set time(DateTime at) => _clock[0] = at;
 
-  /// [autoGroups]: as `app_state.bench`'s.
-  static Future<Scene> open({bool connect = true, Radio? radio, bool autoGroups = true}) async {
+  /// [autoGroups]: as `app_state.bench`'s. [own]: a store of the test's own, whose clock it then sets itself.
+  static Future<Scene> open({bool connect = true, Radio? radio, bool autoGroups = true, MemoryChatStore? own}) async {
     final clock = [noon];
-    final store = MemoryChatStore(now: () => clock[0]);
+    final store = own ?? MemoryChatStore(now: () => clock[0]);
     return Scene(
       await app_state.bench(store: store, connect: connect, radio: radio ?? meshRadio(), autoGroups: autoGroups),
       store,

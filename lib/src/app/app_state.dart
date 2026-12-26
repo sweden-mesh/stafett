@@ -50,6 +50,7 @@ class AppStatus {
     this.repeatersHeard = 0,
     this.heldByYou = false,
     this.groupsWithoutRoom = const [],
+    this.noRoomOn,
     this.radiosHere = 1,
   });
 
@@ -75,6 +76,9 @@ class AppStatus {
   /// See [AppState.groupsWithoutRoom].
   final List<String> groupsWithoutRoom;
 
+  /// See [AppState.noRoomOn].
+  final String? noRoomOn;
+
   /// How many of the owner's radios are connected and started, when any is: 1 with one radio.
   final int radiosHere;
 
@@ -91,10 +95,11 @@ class AppStatus {
       other.repeatersHeard == repeatersHeard &&
       other.heldByYou == heldByYou &&
       other.radiosHere == radiosHere &&
+      other.noRoomOn == noRoomOn &&
       other.groupsWithoutRoom.join('\n') == groupsWithoutRoom.join('\n');
 
   @override
-  int get hashCode => Object.hash(link, fault, radioName, scope, repeatersHeard, heldByYou, radiosHere, Object.hashAll(groupsWithoutRoom));
+  int get hashCode => Object.hash(link, fault, radioName, scope, repeatersHeard, heldByYou, radiosHere, noRoomOn, Object.hashAll(groupsWithoutRoom));
 
   @override
   String toString() => 'AppStatus(${link.name}, ${radioName ?? 'not started'}, $scope)';
@@ -382,6 +387,7 @@ class AppState {
         if (identical(radio, _main)) _inTurn(_retitle);
         _inTurn(() => _keepChannels(radio), radio);
         _inTurn(_followGroups, radio);
+        _inTurn(() async => _shareNews(radio), radio);
         if (identical(radio, _main)) _channelsChanged.add(null);
       }),
       radio.scope.choices.listen(ifMain(_tell)),
@@ -585,7 +591,8 @@ class AppState {
       scope: scope.choice,
       repeatersHeard: _repeaters.count,
       heldByYou: _held,
-      groupsWithoutRoom: _withoutRoom,
+      groupsWithoutRoom: groupsWithoutRoom,
+      noRoomOn: noRoomOn,
       radiosHere: _since.length > 1 ? _since.length : 1,
     );
   }
@@ -681,15 +688,65 @@ class AppState {
   Set<ConversationId> _deletedGroups = {};
 
   /// The names of the groups that found no free slot on the radio at the last copy, latest message
-  /// first. Empty when all fitted.
-  List<String> get groupsWithoutRoom => _withoutRoom;
-  List<String> _withoutRoom = const [];
+  /// first. Empty when all fitted. The radio in use comes first, then the others connected: [noRoomOn].
+  List<String> get groupsWithoutRoom => _fullRadio.withoutRoom;
+
+  /// The name of the radio that [groupsWithoutRoom] is about. Null when it is the one in use.
+  String? get noRoomOn => identical(_fullRadio, _main) ? null : _fullRadio.session.selfInfo?.name;
+
+  RadioParts get _fullRadio => [_main, ..._radios]
+      .firstWhere((radio) => radio.withoutRoom.isNotEmpty && (identical(radio, _main) || radio.session.isStarted), orElse: () => _main);
   Future<void> _copying = Future<void>.value();
 
   /// Puts the phone's groups on the radio connected, as at every start: after a group came back from
   /// the archive, was deleted, or was archived to make room. Nothing while no radio is started; a
   /// radio that fails is tried again at the next start.
-  Future<void> copyGroups() => _inCopy(() async {});
+  /// With several radios every one that is started gets them.
+  Future<void> copyGroups() {
+    _copyToOthers();
+    return _inCopy(() async {});
+  }
+
+  /// [copyGroups] with several radios, when a group can have come to one of them: joined there, or brought
+  /// by it. Nothing with one radio, which is given groups at its start only.
+  void shareGroups() {
+    if (_radios.length == 1 || _groupsAsked) return;
+    _groupsAsked = true;
+    _copyToOthers();
+    unawaited(_inCopy(() async => _groupsAsked = false));
+  }
+
+  bool _groupsAsked = false;
+
+  /// [shareGroups] when [radio] has other groups than it had. Not at every reading: a radio that refuses a
+  /// group, or does not keep it, is read again after each try, and would be tried for ever.
+  void _shareNews(RadioParts radio) {
+    final now = {for (final slot in radio.channels.inUse) ConversationId.channel(slot)};
+    if (now.length == radio.groupsSeen.length && radio.groupsSeen.containsAll(now)) return;
+    radio.groupsSeen = now;
+    shareGroups();
+  }
+
+  /// The same for the radios that are not in use. Each on its own: one that does not answer holds up no other.
+  void _copyToOthers() {
+    for (final radio in _radios) {
+      if (identical(radio, _main) || radio.groupsAsked || !radio.session.isStarted) continue;
+      radio.groupsAsked = true;
+      radio.grouping = radio.grouping.then((_) async {
+        await radio.lists;
+        radio.groupsAsked = false;
+        if (!_disposed && radio.session.isStarted) await _copyTo(radio);
+      }).catchError((Object error) {
+        if (!_errors.isClosed) _errors.add(error);
+      });
+    }
+  }
+
+  Future<void> _copyTo(RadioParts radio) => _quietly(() async {
+    await radio.inbox.drain();
+    await _placed(radio);
+    await _copyGroups(radio);
+  });
 
   /// "Delete chat" for a group, after the store took it: the group leaves the radio connected and,
   /// at their next start, every other radio ([copyGroups]). Nothing for a person. The chat need not
@@ -698,6 +755,7 @@ class AppState {
     if (!id.isChannel) return;
     // At once, not in its turn: a copy that runs now must not keep the group again.
     _deletedGroups = {..._deletedGroups, id};
+    _copyToOthers();
     await _inCopy(() => _keepDeleted({..._deletedGroups, id}));
   }
 
@@ -707,13 +765,7 @@ class AppState {
   Future<void> _inCopy(Future<void> Function() first) {
     final copy = _copying.then((_) async {
       await first();
-      final radio = _main;
-      if (!radio.session.isStarted) return;
-      await _quietly(() async {
-        await radio.inbox.drain();
-        await _placed(radio);
-        await _copyGroups(radio.channels);
-      });
+      if (_main.session.isStarted) await _copyTo(_main);
     });
     _copying = copy.catchError((Object error) {
       if (!_errors.isClosed) _errors.add(error);
@@ -728,7 +780,8 @@ class AppState {
 
   /// Takes the groups deleted in Stafett off the radio, then puts every group the phone copies and
   /// the radio lacks in a free slot, and says which had none.
-  Future<void> _copyGroups(ChannelList channels) async {
+  Future<void> _copyGroups(RadioParts radio) async {
+    final channels = radio.channels;
     // The owner can delete a group, or add one again, while the radio answers: each is asked anew.
     for (final slot in channels.inUse) {
       if (await _isDeleted(ConversationId.channel(slot))) await channels.leave(slot);
@@ -747,7 +800,7 @@ class AppState {
         withoutRoom.add(ChannelList.hashtagName(group.title)!);
       }
     }
-    _withoutRoom = List.unmodifiable(withoutRoom);
+    radio.withoutRoom = List.unmodifiable(withoutRoom);
     _tell();
   }
 
@@ -1068,6 +1121,8 @@ class AppState {
     radio.lists = _readLists(radio);
     if (!_choose() && identical(radio, _main)) _takeOver();
     _share();
+    // The one in use gets its groups when it takes over.
+    _copyToOthers();
     // One more is here, whichever sends.
     _tell();
   }

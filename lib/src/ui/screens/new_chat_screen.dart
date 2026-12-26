@@ -123,6 +123,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
   /// screen.
   Future<void> _open(ConversationId id, String title) async {
     await _app.store.keepConversation(id, title: title);
+    if (id.isChannel) _app.shareGroups();
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(builder: (_) => SwipeBack(child: ChatScreen(app: _app, id: id, title: title))),

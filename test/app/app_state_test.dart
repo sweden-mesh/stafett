@@ -2590,6 +2590,191 @@ void main() {
       });
     });
 
+    group('and the groups anyone can join by name', () {
+      /// The names the radio has in its slots, in slot order.
+      List<String> names(Radio radio) => [
+        for (final index in radio.slots.keys.toList()..sort())
+          if (ChannelSlot.parse(Uint8List.fromList(radio.slots[index]!)) case final slot when !slot.isEmpty) slot.name,
+      ];
+      List<int> tagged(int index, String name) => channelFrame(index, name, secret: hashtagSecret(name));
+      final public = channelFrame(0, 'Public', secret: otherSecret);
+      Radio holding(List<String> groups) => Radio()..slots = {0: public, for (final (at, name) in groups.indexed) at + 1: tagged(at + 1, name)};
+      Future<(ScriptedLink, Radio)> other(Bench b, Radio radio, {bool open = true}) => second(b, slots: radio.slots, like: radio, open: open);
+      int writes(ScriptedLink link) => link.sent.where((f) => f[0] == cmdSetChannel).length;
+      ConversationId idOf(String name) => ConversationId.channel(ChannelSlot.parse(Uint8List.fromList(tagged(1, name))));
+      Future<void> delete(Bench b, String name) async {
+        await b.store.deleteConversation(idOf(name));
+        await b.app.forgetGroup(idOf(name));
+        await b.settle();
+      }
+
+      test('each gets the other one\'s, and nothing is written twice', () async {
+        final b = await bench(radio: holding(['#ett', '#lika']));
+        final (link, radio) = await other(b, holding(['#lika', '#tva']));
+        await b.settle();
+        await b.settle();
+        expect(names(b.radio), ['Public', '#ett', '#lika', '#tva']);
+        expect(names(radio), ['Public', '#lika', '#tva', '#ett']);
+        expect((writes(b.link), writes(link)), (1, 1));
+      });
+
+      test('one that is joined reaches both, and one that was away at its next start', () async {
+        final b = await bench(radio: holding([]));
+        final (link, radio) = await other(b, holding([]));
+        await b.app.channels.joinHashtag('#ny');
+        await b.settle();
+        await b.settle();
+        expect(names(b.radio), ['Public', '#ny']);
+        expect(names(radio), ['Public', '#ny']);
+        link.drop();
+        await b.settle();
+        await b.app.channels.joinHashtag('#sen');
+        await b.settle();
+        expect(names(radio), ['Public', '#ny']);
+        await link.open();
+        await b.settle();
+        await b.settle();
+        expect(names(radio), ['Public', '#ny', '#sen']);
+      });
+
+      test('with groups not added by themselves, one joined in the app still reaches both', () async {
+        final b = await bench(radio: holding([]));
+        final (_, radio) = await other(b, holding(['#egen']));
+        await b.app.setAutoAddChannels(false);
+        final slot = await b.app.channels.joinHashtag('#ny');
+        await b.app.store.keepConversation(ConversationId.channel(slot), title: slot.name);
+        b.app.shareGroups();
+        await b.settle();
+        await b.settle();
+        expect(names(radio), ['Public', '#egen', '#ny']);
+      });
+
+      test('one that comes back from the archive comes back to both', () async {
+        final b = await bench(radio: holding([]));
+        await b.store.keepConversation(idOf('#ny'), title: '#ny');
+        await b.store.setArchived(idOf('#ny'), archived: true);
+        final (_, radio) = await other(b, holding([]));
+        await b.settle();
+        expect(names(radio), ['Public']);
+        // Its radio already has it, so nothing there tells of it.
+        await b.app.channels.joinHashtag('#ny');
+        await b.settle();
+        await b.store.setArchived(idOf('#ny'), archived: false);
+        await b.app.copyGroups();
+        await b.settle();
+        expect(names(radio), ['Public', '#ny']);
+      });
+
+      test('one that is left goes from both, and from one that was away at its next start', () async {
+        final b = await bench(radio: holding(['#ett', '#lika']));
+        final (link, radio) = await other(b, holding(['#ett', '#lika']));
+        await b.settle();
+        await delete(b, '#ett');
+        await b.settle();
+        expect(names(b.radio), ['Public', '#lika']);
+        expect(names(radio), ['Public', '#lika']);
+        link.drop();
+        await b.settle();
+        await delete(b, '#lika');
+        await link.open();
+        await b.settle();
+        await b.settle();
+        expect((names(b.radio).join(), names(radio).join()), ('Public', 'Public'), reason: 'nor does it come back from the one that was away');
+      });
+
+      test('one that goes in the middle is given the rest when it is back', () async {
+        final b = await bench(radio: holding(['#ett', '#lika']));
+        final (link, radio) = await other(b, holding([]), open: false);
+        var asked = 0;
+        radio.before = (f) {
+          if (f[0] != cmdSetChannel || ++asked != 2) return null;
+          link.drop();
+          return const [];
+        };
+        await link.open();
+        await b.settle();
+        await b.settle();
+        expect(names(radio), hasLength(2));
+        await link.open();
+        await b.settle();
+        await b.settle();
+        expect(names(radio), unorderedEquals(['Public', '#ett', '#lika']));
+        expect(b.errors, isEmpty);
+      });
+
+      test('one that does not answer holds up neither the other one nor who waits', () async {
+        final b = await bench(radio: holding([]));
+        final (_, radio) = await other(b, holding([]));
+        radio.before = (f) => f[0] == cmdSetChannel ? const [] : null;
+        await b.app.channels.joinHashtag('#ny');
+        await b.app.copyGroups();
+        expect((names(b.radio).last, names(radio).last), ('#ny', 'Public'));
+        await b.pass(const Duration(seconds: 30));
+        expect(b.errors, isEmpty);
+      });
+
+      test('a full one keeps what it has, and is named while it is there', () async {
+        final b = await bench(radio: holding(['#ett']));
+        final full = Radio()..slots = {0: public, for (final at in [1, 2, 3]) at: channelFrame(at, 'Hemlig $at', secret: List.filled(16, at))};
+        final (link, radio) = await other(b, full);
+        await b.settle();
+        await b.settle();
+        expect(names(radio), ['Public', 'Hemlig 1', 'Hemlig 2', 'Hemlig 3']);
+        expect(b.app.groupsWithoutRoom, ['#ett']);
+        expect(b.app.noRoomOn, isNotNull);
+        expect(b.statuses.last.noRoomOn, b.app.noRoomOn);
+        expect((writes(b.link), writes(link)), (0, 0));
+        link.drop();
+        await b.settle();
+        expect((b.app.groupsWithoutRoom.length, b.app.noRoomOn), (0, null));
+      });
+
+      test('one that refuses a group, or does not keep it, is not asked for ever', () async {
+        for (final keeps in [false, true]) {
+          final b = await bench(radio: holding(['#ett']));
+          final (link, radio) = await other(b, holding([]), open: false);
+          radio.before = (f) => f[0] != cmdSetChannel ? null : [keeps ? ok : [1, 3]];
+          await link.open();
+          for (var turn = 0; turn < 20; turn++) {
+            await pumpEventQueue();
+          }
+          final asked = writes(link);
+          expect(asked, inInclusiveRange(1, 4));
+          for (var turn = 0; turn < 20; turn++) {
+            await pumpEventQueue();
+          }
+          expect(writes(link), asked);
+          await b.settle();
+          expect(b.errors, isEmpty);
+        }
+      });
+
+      test('one in use that does not answer holds up no other', () async {
+        final b = await bench(radio: holding(['#ett']));
+        final (_, radio) = await other(b, holding(['#ett']));
+        await b.settle();
+        b.radio.before = (f) => f[0] == cmdSetChannel || f[0] == cmdNextMessage ? const [] : null;
+        final waiting = b.app.copyGroups();
+        await pumpEventQueue();
+        await b.store.deleteConversation(idOf('#ett'));
+        unawaited(b.app.forgetGroup(idOf('#ett')));
+        await pumpEventQueue();
+        expect(names(radio), ['Public']);
+        await b.pass(const Duration(seconds: 30));
+        await waiting;
+      });
+
+      test('with one radio a join writes nothing more', () async {
+        final b = await bench(radio: holding(['#ett']));
+        await b.app.channels.joinHashtag('#ny');
+        await b.settle();
+        final sent = b.link.sent.length;
+        b.app.shareGroups();
+        await b.settle();
+        expect((b.link.sent.length, writes(b.link)), (sent, 1));
+      });
+    });
+
     group('and the favourites', () {
       Radio marked(Map<int, int> flags) =>
           Radio()..contacts = [for (final MapEntry(:key, :value) in flags.entries) contactFrame(seed: key, name: 'P$key', flags: value, type: key == 3 ? 2 : 1)];
@@ -3119,16 +3304,17 @@ void main() {
         expect(b.app.remote, same(b.app.remote), reason: 'it keeps the clock it was told');
       });
 
-      test('gets the groups the phone copies, and only it is written to', () async {
+      test('has the groups the phone copies before it is the one that sends', () async {
         final b = await bench();
         await b.store.keepConversation(ConversationId.parse('c:${ChannelList.hashtagId('#sol')}'), title: '#sol');
         final (link, radio) = await second(b);
-        expect(sent(link, cmdSetChannel), 0, reason: 'not while the first sends');
-        final before = sent(b.link, cmdSetChannel);
-        b.link.drop();
         await b.settle();
         expect([for (final s in radio.slots.values) String.fromCharCodes(s)].where((s) => s.contains('#sol')), hasLength(1));
-        expect(sent(b.link, cmdSetChannel), before);
+        final before = (sent(b.link, cmdSetChannel), sent(link, cmdSetChannel));
+        expect(before.$2, 1);
+        b.link.drop();
+        await b.settle();
+        expect((sent(b.link, cmdSetChannel), sent(link, cmdSetChannel)), before, reason: 'nothing is left to give');
       });
 
       test('groups kept from before stay listed while a radio has not been read', () async {
@@ -3437,12 +3623,14 @@ void main() {
       expect(titles, isNot(anyElement(contains('gammal'))));
     });
 
-    test('nothing is sent or changed by holding it: no message, no group, no contact', () async {
+    test('no message is sent by holding it, and nobody given or taken away: only the phone\'s groups come', () async {
       final b = await bench();
       await b.store.keepConversation(ConversationId.channel(ChannelSlot.parse(Uint8List.fromList(channelFrame(3, '#ny', secret: hashtagSecret('#ny'))))), title: '#ny');
       final (link, _) = await second(b);
-      const quiet = {cmdSendChannel, cmdSendDirect, cmdSetChannel, cmdAddUpdateContact, cmdRemoveContact};
+      const quiet = {cmdSendChannel, cmdSendDirect, cmdAddUpdateContact, cmdRemoveContact};
+      await b.settle();
       expect(link.sent.map((f) => f[0]).where(quiet.contains), isEmpty);
+      expect(link.sent.where((f) => f[0] == cmdSetChannel), hasLength(1), reason: '#ny');
       final id = b.app.sendChannel(b.app.channels.slots.firstWhere((s) => s.index == 2), 'hej');
       await b.settle();
       expect(id, isNotNull);

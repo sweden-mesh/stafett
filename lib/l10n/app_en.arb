@@ -39,6 +39,17 @@
       }
     }
   },
+  "noRoomBandOn": "No room on {radio} for {groups}.",
+  "@noRoomBandOn": {
+    "placeholders": {
+      "radio": {
+        "type": "String"
+      },
+      "groups": {
+        "type": "String"
+      }
+    }
+  },
   "noRoomChoose": "Choose",
   "noRoomClose": "Close",
   "noRoomAsk": "Groups that did not fit",

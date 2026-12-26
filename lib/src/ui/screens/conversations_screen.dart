@@ -236,13 +236,18 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [toast, tabs]);
   }
 
+  /// The radio the band about groups without room was about last ([AppState.noRoomOn]).
+  String? _noRoomOn;
+
   /// The one band under the header, or null: see [headerBand].
   Widget? _band(HeaderWords words) {
     final nothingHeard = _nothingHeard.isTime;
     // What a closed band was about has ended: the next time is a new one, and is said again.
     if (!nothingHeard) _hidden.remove(HeaderBand.noRadios);
     final withoutRoom = widget.app.status.groupsWithoutRoom;
-    if (withoutRoom.isEmpty) _hidden.remove(HeaderBand.noRoom);
+    // The same when it is about another radio.
+    if (withoutRoom.isEmpty || widget.app.status.noRoomOn != _noRoomOn) _hidden.remove(HeaderBand.noRoom);
+    _noRoomOn = widget.app.status.noRoomOn;
     final band = headerBand(
       hasRadio: widget.hasRadio,
       canPair: widget.onPairRadio != null,
@@ -272,7 +277,10 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         );
       case HeaderBand.noRoom:
         return _Band(
-          strings.noRoomBand(withoutRoom.join(', ')),
+          switch (widget.app.status.noRoomOn) {
+            null => strings.noRoomBand(withoutRoom.join(', ')),
+            final radio => strings.noRoomBandOn(radio, withoutRoom.join(', ')),
+          },
           wordsKey: const Key('no-room'),
           actions: [_BandAction(strings.noRoomChoose, key: const Key('no-room-choose'), onPressed: _askNoRoom)],
           onHide: () => hide(HeaderBand.noRoom),

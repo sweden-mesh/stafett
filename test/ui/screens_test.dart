@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -127,6 +128,17 @@ class _ToldHello extends NearbyHello {
 
   @override
   Future<HelloOutcome> send(AppState app) async => told ?? (throw StateError('not foreseen'));
+}
+
+/// Has the app hold another radio too, connected, called [name], that answers with [answer].
+Future<void> holdAnother(Scene scene, Iterable<List<int>> Function(Uint8List) answer, {String name = 'Spare'}) async {
+  final link = ScriptedLink();
+  final self = selfInfoFrame(name: name);
+  self[4] = 0xB0;
+  link.onSend = (f) => f[0] == cmdAppStart ? [self] : answer(f);
+  await scene.bench.app.addRadio(link);
+  await link.open();
+  await scene.bench.settle();
 }
 
 void main() {
@@ -1313,6 +1325,35 @@ void main() {
       expect([for (final c in await scene.store.conversations()) c.title], contains('#fiske'));
     });
 
+    testWidgets('a group joined by name goes to the other radio too, also when groups are not added by themselves', (tester) async {
+      late Map<int, List<int>> slots;
+      final store = _GatedStore();
+      final scene = await really(tester, () async {
+        final scene = await Scene.open(own: store);
+        await scene.bench.app.setAutoAddChannels(false);
+        slots = {0: channelFrame(0, 'Public', secret: publicSecret)};
+        await holdAnother(scene, (meshRadio()..slots = slots).answer);
+        return scene;
+      });
+      await opened(tester, scene: scene, people: false);
+      await tester.enterText(find.byKey(const Key('channel-name')), 'Fiske');
+      // Not the bench's settle: what the button started runs on the test's clock, and only moves with it.
+      Future<void> turns() async {
+        for (var i = 0; i < 6; i++) {
+          await really(tester, pumpEventQueue);
+          await tester.pump();
+        }
+      }
+
+      store.gate = Completer<void>();
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Join'));
+      await turns();
+      expect(slots, hasLength(1), reason: 'the phone does not keep it yet');
+      store.gate!.complete();
+      await turns();
+      expect([for (final slot in slots.values) utf8.decode(slot, allowMalformed: true)], contains(contains('#fiske')));
+    });
+
     group('a private group', () {
       // An invented key: no real group's.
       const hexKey = '000102030405060708090a0b0c0d0e0f';
@@ -1631,6 +1672,39 @@ void main() {
       });
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('no-room')), findsNothing);
+    });
+
+    testWidgets('the band names the radio when it is not the one in use', (tester) async {
+      final scene = await really(tester, () async {
+        final scene = await Scene.open(radio: meshRadio()..slots = {0: channelFrame(0, 'Public', secret: publicSecret), 1: hashtag(1, '#fika')});
+        await holdAnother(scene, (meshRadio()..slots = {for (var at = 0; at < 4; at++) at: channelFrame(at, 'Hidden $at', secret: List.filled(16, at + 1))}).answer);
+        await scene.bench.settle();
+        return scene;
+      });
+      await show(tester, scene.bench.app, people: false);
+      expect(tester.widget<Text>(find.byKey(const Key('no-room'))).data, 'No room on Spare for #fika.');
+    });
+
+    testWidgets('a hidden band comes back when it is about another radio', (tester) async {
+      final scene = await full(tester);
+      await show(tester, scene.bench.app, people: false);
+      await tester.tap(find.byKey(const Key('band-hide')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('no-room')), findsNothing);
+      await really(tester, () async {
+        await holdAnother(scene, (meshRadio()..slots = {for (var at = 0; at < 4; at++) at: channelFrame(at, 'Hidden $at', secret: List.filled(16, at + 1))}).answer);
+        scene.bench.radio.slots = {0: channelFrame(0, 'Public', secret: publicSecret), 1: hashtag(1, '#fika')};
+        await scene.store.setArchived(idOf('#test'), archived: true);
+        for (final name in ['#a', '#b']) {
+          await scene.store.setArchived(idOf(name), archived: true);
+        }
+        scene.bench.link.drop();
+        await scene.bench.link.open();
+        await scene.bench.settle();
+        await scene.bench.pass(const Duration(seconds: 11));
+      });
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(find.byKey(const Key('no-room'))).data, startsWith('No room on Spare for '));
     });
 
     testWidgets('the band can be hidden', (tester) async {
@@ -2038,4 +2112,15 @@ void main() {
       });
     }
   });
+}
+
+/// A store that waits for [gate] before it keeps a chat, when that is set.
+class _GatedStore extends MemoryChatStore {
+  Completer<void>? gate;
+
+  @override
+  Future<void> keepConversation(ConversationId id, {required String title}) async {
+    await gate?.future;
+    return super.keepConversation(id, title: title);
+  }
 }
