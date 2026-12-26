@@ -268,7 +268,7 @@ class _NeighboursScreenState extends State<NeighboursScreen> {
   }
 
   Contact? _known(String keyStart) {
-    for (final contact in widget.app.contacts.contacts) {
+    for (final contact in widget.app.known) {
       final hex = contact.publicKey.take(4).map((b) => b.toRadixString(16).padLeft(2, '0')).join();
       if (hex == keyStart) return contact;
     }

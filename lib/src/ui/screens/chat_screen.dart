@@ -166,7 +166,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   /// When Stafett last heard from the person of a direct chat ([Chat.lastHeard]). Null in a group.
-  DateTime? _lastHeard(DateTime now) => widget.id.isChannel ? null : Chat.lastHeard(_messages, _chat.contact, now);
+  DateTime? _lastHeard(DateTime now) => widget.id.isChannel ? null : Chat.lastHeard(_messages, _chat.person, now);
 
   /// The list is turned over, so "after" is up, toward the older messages.
   void _nearTop() {
@@ -395,11 +395,11 @@ class _ChatScreenState extends State<ChatScreen> {
   /// one to three plain sentences.
   void _way(StoredMessage message) {
     final colors = StafettColors.of(context);
-    final lines = wayWords(message, channel: widget.id.isChannel, contact: _chat.contact);
+    final lines = wayWords(message, channel: widget.id.isChannel, contact: _chat.person);
     final path = message.hops;
     final steps = message.outgoing || path == null || path.isEmpty
         ? const <WayHop>[]
-        : hopsOf(path, message.bytesPerHop, widget.app.contacts.contacts);
+        : hopsOf(path, message.bytesPerHop, widget.app.known);
     final from = widget.id.isChannel ? message.senderName : widget.title;
     final incoming = !message.outgoing;
     // The positions under "Advanced" open the way on a map when at least one relay is on it. The
@@ -409,7 +409,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final onMap = wayOnMap(steps);
     final senderName = message.senderName;
     final named = widget.id.isChannel && senderName != null ? _chat.peopleNamed(senderName) : const <Contact>[];
-    final sender = widget.id.isChannel ? (named.length == 1 ? named.single : null) : _chat.contact;
+    final sender = widget.id.isChannel ? (named.length == 1 ? named.single : null) : _chat.person;
     final VoidCallback? openMap = tiles == null || onMap.radios.isEmpty
         ? null
         : () async {
@@ -545,7 +545,7 @@ class _ChatScreenState extends State<ChatScreen> {
         child: InkWell(key: const Key('bar-group'), onTap: () => _openGroup(title), child: child),
       );
     }
-    final person = _chat.contact;
+    final person = _chat.person;
     if (person == null) return child;
     return Semantics(
       button: true,
@@ -643,8 +643,8 @@ class _ChatScreenState extends State<ChatScreen> {
     final title = _title ?? widget.title;
     final now = widget.now();
     final heard = _lastHeard(now);
-    final person = widget.id.isChannel ? null : _chat.contact;
-    final clash = person != null && namesakes(person, widget.app.contacts.people).isNotEmpty;
+    final person = widget.id.isChannel ? null : _chat.person;
+    final clash = person != null && namesakes(person, widget.app.knownPeople).isNotEmpty;
     // Under the name: "Group" for a group, when a person was last heard for a direct chat.
     final second = widget.id.isChannel
         ? strings.group

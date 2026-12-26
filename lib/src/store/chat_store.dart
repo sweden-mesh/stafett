@@ -214,6 +214,94 @@ class KeptName {
   String toString() => 'KeptName(${key.substring(0, 8)}, $name, $firstSeen, $lastSeen)';
 }
 
+/// A contact as the owner's radios have it: what the contact's own adverts say, when it was last heard,
+/// and which of the radios hold it. No path and no flags: those are one radio's own.
+class KeptContact {
+  const KeptContact({
+    required this.key,
+    required this.name,
+    required this.typeCode,
+    required this.latitude,
+    required this.longitude,
+    required this.lastAdvert,
+    required this.lastModified,
+    required this.radios,
+  });
+
+  KeptContact.of(Contact contact, {required String key, required Set<String> radios})
+    : this(
+        key: key,
+        name: contact.name,
+        typeCode: contact.typeCode,
+        latitude: contact.latitude,
+        longitude: contact.longitude,
+        lastAdvert: contact.lastAdvert,
+        lastModified: contact.lastModified,
+        radios: radios,
+      );
+
+  /// The contact's public key in 64 hex digits, as in a [ConversationId] of a contact.
+  final String key;
+
+  /// The rest as in [Contact].
+  final String name;
+  final int typeCode;
+  final double latitude;
+  final double longitude;
+  final int lastAdvert;
+  final int lastModified;
+
+  /// The public keys of the owner's radios that hold it, in 64 hex digits. Empty for one that is kept only
+  /// because of its conversation.
+  final Set<String> radios;
+
+  KeptContact heldBy(Set<String> radios) => KeptContact(
+    key: key,
+    name: name,
+    typeCode: typeCode,
+    latitude: latitude,
+    longitude: longitude,
+    lastAdvert: lastAdvert,
+    lastModified: lastModified,
+    radios: radios,
+  );
+
+  /// Whether this is from a later advert than [other], or heard later when it is the same one.
+  bool isNewerThan(KeptContact other) =>
+      lastAdvert > other.lastAdvert || (lastAdvert == other.lastAdvert && lastModified > other.lastModified);
+
+  /// As a contact without a path.
+  Contact get contact => _contact(0, Contact.pathUnknown, Uint8List(0));
+
+  /// These words, with the path and the flags of [own], which is a radio's contact with this key.
+  Contact on(Contact own) => _contact(own.flags, own.outPathLength, own.outPath);
+
+  Contact _contact(int flags, int pathLength, Uint8List path) => Contact(
+    publicKey: Uint8List.fromList([for (var i = 0; i < 64; i += 2) int.parse(key.substring(i, i + 2), radix: 16)]),
+    typeCode: typeCode,
+    flags: flags,
+    outPathLength: pathLength,
+    outPath: path,
+    name: name,
+    lastAdvert: lastAdvert,
+    latitude: latitude,
+    longitude: longitude,
+    lastModified: lastModified,
+  );
+
+  (String, String, int, double, double, int, int) get _said => (key, name, typeCode, latitude, longitude, lastAdvert, lastModified);
+
+  @override
+  bool operator ==(Object other) =>
+      other is KeptContact && other._said == _said && other.radios.length == radios.length && other.radios.containsAll(radios);
+
+  @override
+  int get hashCode => Object.hash(_said, Object.hashAllUnordered(radios));
+
+  @override
+  String toString() => 'KeptContact(${key.substring(0, 8)}, $name, $lastAdvert, ${radios.length} radios)';
+}
+
 /// Throws [ArgumentError] when [key] is not a public key in 64 hex digits.
 void checkNameKey(String key) {
   if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(key)) throw ArgumentError.value(key, 'key', 'not a public key in hex');
@@ -258,6 +346,9 @@ void checkNameKey(String key) {
 /// - [keepName] keeps each name a contact's key has had once, by key and name: the first call for a
 ///   pair sets its first and last seen, a later one only its last seen. A deleted conversation
 ///   leaves its names;
+/// - [keepContacts] keeps the contacts of the owner's radios, and which radio holds which. One that no
+///   radio holds any more is taken away, unless there is a conversation with it. It is not said in
+///   [changes]: a radio hears its contacts all the time;
 /// - no channel secret and no key but the public key of a contact or of an own radio is taken or kept.
 abstract interface class ChatStore {
   /// One event after every call that changed what is kept.
@@ -334,6 +425,14 @@ abstract interface class ChatStore {
   /// not kept yet gets [at] as its first and last seen; a kept one gets [at] as its last seen. True
   /// when the pair is new. Throws [ArgumentError] for a key that is not 64 hex digits.
   Future<bool> keepName(String key, String name, DateTime at);
+
+  /// Every contact kept, by key.
+  Future<List<KeptContact>> keptContacts();
+
+  /// Keeps each of [put] as it is, held by the radio with the public key [radio], and lets that radio no
+  /// longer hold those whose keys are in [gone]. The other radios' are left as they were. All of it or, when
+  /// it fails, nothing. Throws [ArgumentError] for a key that is not 64 hex digits.
+  Future<void> keepContacts(String radio, {required List<KeptContact> put, required List<String> gone});
 
   /// Null when [key] was never set.
   Future<String?> setting(String key);

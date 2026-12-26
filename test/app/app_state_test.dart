@@ -1934,6 +1934,127 @@ void main() {
       await b.settle();
     }
 
+    group('and who they know', () {
+      List<String> known(Bench b) => [for (final contact in b.app.known) contact.name];
+      Radio knows(List<List<int>> contacts) => Radio()..contacts = contacts;
+
+      test('with one radio it is that radio\'s own list, also right after it lost one', () async {
+        final b = await bench();
+        expect(b.app.known, same(b.app.contacts.contacts));
+        await b.app.contacts.remove(b.app.contacts.contacts.single);
+        expect(b.app.known, isEmpty);
+      });
+
+      test('everyone either knows is there, whichever is in use, and is told of', () async {
+        final b = await bench();
+        var told = 0;
+        final listening = b.app.contactsChanged.listen((_) => told++);
+        final (_, _) = await second(b, like: knows([contactFrame(seed: 2, name: 'Bo'), contactFrame(seed: 3, name: 'Hill', type: 2)]));
+        expect(told, greaterThan(0));
+        expect(known(b), ['Ada', 'Bo', 'Hill']);
+        expect([for (final person in b.app.knownPeople) person.name], ['Ada', 'Bo']);
+        b.link.drop();
+        await b.settle();
+        expect(known(b), ['Bo', 'Hill', 'Ada'], reason: 'the second is in use');
+        await listening.cancel();
+      });
+
+      test('one the radio in use does not hold has a name and a page, and cannot be written to', () async {
+        final b = await bench();
+        await second(b, like: knows([contactFrame(seed: 9, name: 'Bo')]));
+        final chat = Chat(b.app, boId);
+        expect((chat.person?.name, chat.contact), ('Bo', null));
+        expect(chat.refusal('hej'), SendRefusal.personGone);
+        expect(Chat(b.app, adaId).person, Chat(b.app, adaId).contact);
+      });
+
+      test('a chat\'s title follows a rename that only the other radio heard', () async {
+        final b = await bench();
+        await b.app.store.keepConversation(adaId, title: 'Ada');
+        await second(b, like: knows([contactFrame(seed: 1, name: 'Ada-2', lastAdvert: 1700000900)]));
+        expect((await b.app.store.conversation(adaId))!.title, 'Ada-2');
+        expect([for (final name in b.app.names.of(ada.publicKey)) name.name], ['Ada', 'Ada-2']);
+        b.link.drop();
+        await b.settle();
+        await back(b);
+        await b.pass(const Duration(seconds: 10));
+        expect((await b.app.store.conversation(adaId))!.title, 'Ada-2', reason: 'the first radio has the old name still');
+        b.app.sendDirect(b.app.contacts.contacts.single, 'hej');
+        await b.settle();
+        expect((await b.app.store.conversation(adaId))!.title, 'Ada-2', reason: 'nor does writing bring it back');
+      });
+
+      test('a radio put on another\'s link does not get its contacts', () async {
+        final b = await bench();
+        final (link, radio) = await second(b, like: knows([contactFrame(seed: 9, name: 'Bo')]));
+        link.drop();
+        await b.settle();
+        final self = selfInfoFrame();
+        self[4] = 0xC0;
+        // Its list never ends, and meanwhile it says that a contact went.
+        link.onSend = (f) => switch (f[0]) {
+          cmdAppStart => [self],
+          cmdGetContacts => const [],
+          _ => radio.answer(f),
+        };
+        await link.open();
+        await b.settle();
+        link.fromRadio([0x8F, ...key(9)]);
+        await b.pass(const Duration(seconds: 30));
+        final holders = (await b.app.store.keptContacts()).firstWhere((kept) => kept.name == 'Bo').radios;
+        expect(holders.single, startsWith('b0'));
+      });
+
+      test('a contact dropped by a radio that has not said which it is takes nothing from the one before', () async {
+        final b = await bench();
+        final (link, _) = await second(b, like: knows([contactFrame(seed: 9, name: 'Bo')]));
+        link.drop();
+        await b.settle();
+        link.onSend = (_) => const [];
+        await link.open();
+        await b.settle();
+        link.fromRadio([0x8F, ...key(9)]);
+        await b.settle();
+        expect((await b.app.store.keptContacts()).map((kept) => kept.name), ['Ada', 'Bo']);
+      });
+
+      test('those kept from an earlier run are there as soon as the second radio is held, and it is told', () async {
+        final store = MemoryChatStore();
+        await store.keepConversation(adaId, title: 'Ada');
+        final newer = Contact.parse(Uint8List.fromList(contactFrame(seed: 1, name: 'Ada-2', lastAdvert: 1700000900)));
+        await store.keepContacts('b2' * 32, put: [
+          for (final contact in [newer, bo])
+            KeptContact.of(contact, key: ConversationId.contact(contact).value.substring(2), radios: const {}),
+        ], gone: const []);
+        final b = await bench(store: store);
+        expect(known(b), ['Ada'], reason: 'one radio: its own list');
+        var told = 0;
+        final listening = b.app.contactsChanged.listen((_) => told++);
+        await second(b, open: false);
+        await b.settle();
+        expect(known(b), ['Ada-2', 'Bo']);
+        expect(told, greaterThan(0));
+        expect((await store.conversation(adaId))!.title, 'Ada-2');
+        await listening.cancel();
+      });
+
+      test('a list not read yet says nothing', () async {
+        final b = await bench();
+        final (link, _) = await second(b, open: false, like: knows([contactFrame(seed: 2, name: 'Bo')])..contactsAnswer = const []);
+        await link.open();
+        await b.settle();
+        link.fromRadio([0x80, ...key(2)]);
+        await b.settle();
+        expect((await b.app.store.keptContacts()).map((kept) => kept.name), ['Ada']);
+      });
+
+      test('they are kept across a restart', () async {
+        final b = await bench();
+        final kept = (await b.app.store.keptContacts()).single;
+        expect((kept.name, kept.radios.single), ('Ada', ConversationId.contactKey(b.app.session.selfInfo!.publicKey).value.substring(2)));
+      });
+    });
+
     group('the one that sends', () {
       ChannelSlot prat(Bench b) => b.app.channels.slots.firstWhere((s) => s.name == '#prat');
       int sent(ScriptedLink link, [int command = cmdSendChannel]) => link.sent.where((f) => f[0] == command).length;

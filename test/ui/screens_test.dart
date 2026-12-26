@@ -9,6 +9,7 @@ import 'package:stafett/src/app/app_state.dart';
 import 'package:stafett/src/firstrun/nearby_hello.dart';
 import 'package:stafett/src/link/link.dart';
 import 'package:stafett/src/link/no_link.dart';
+import 'package:stafett/src/link/scripted_link.dart';
 import 'package:stafett/src/radio/channel_list.dart';
 import 'package:stafett/src/radio/contact.dart';
 import 'package:stafett/src/radio/outbox.dart';
@@ -1117,6 +1118,23 @@ void main() {
       for (final other in [mast, 'Notice board', 'Weather-4']) {
         expect(find.text(other), findsNothing, reason: other);
       }
+    });
+
+    testWidgets('a person only another of the owner\'s radios knows is listed too', (tester) async {
+      final scene = await really(tester, () async {
+        final scene = await Scene.open();
+        final link = ScriptedLink(), other = meshRadio()..contacts = [contactFrame(seed: 33, name: 'Known elsewhere')];
+        final self = selfInfoFrame();
+        self[4] = 0xB0;
+        link.onSend = (f) => f[0] == cmdAppStart ? [self] : other.answer(f);
+        await scene.bench.app.addRadio(link);
+        await link.open();
+        await scene.bench.settle();
+        return scene;
+      });
+      await opened(tester, scene: scene);
+      expect(find.text('Known elsewhere'), findsOneWidget);
+      expect(find.text(hill), findsOneWidget);
     });
 
     testWidgets('how people get into the list is said under them, quietly, and promises no time', (tester) async {

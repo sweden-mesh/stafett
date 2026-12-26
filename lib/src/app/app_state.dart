@@ -30,6 +30,7 @@ import '../store/kept_votes.dart';
 import 'contact_tidier.dart';
 import 'heard_ways.dart' show HeardWay;
 import 'radio_parts.dart';
+import 'kept_contacts.dart';
 import 'name_history.dart';
 import 'repeater_control.dart';
 import 'repeaters_heard.dart';
@@ -144,6 +145,8 @@ class Arrival {
 ///   not stored;
 /// - whenever the contacts or the channels change, every conversation whose contact or channel has
 ///   another name than its title gets that name as its title. A name that is empty changes nothing;
+/// - the contacts of every radio are kept on the phone ([KeptContacts]), and the lists and names on the
+///   screens are of all of them ([known]);
 /// - whenever the contacts change, [names] keeps each name a contact's key has not had before;
 /// - while [autoAddChannels] is on, as it is at first, every channel the radio has in a slot is kept
 ///   as a conversation: when it is switched on and whenever the channels are read, at every connect
@@ -220,6 +223,7 @@ class AppState {
     );
     app.names = await NameHistory.load(store, now: now);
     app._own = await OwnMessages.load(store);
+    app._kept = await KeptContacts.load(store);
     app._held = await store.setting(heldKey) != null;
     app._autoChannels = await store.setting(autoChannelsKey) != 'off';
     final favourites = await store.setting(favouritesKey);
@@ -290,6 +294,7 @@ class AppState {
     final (region, at) = _main.scope.learnedRegion;
     _main = _radios.firstWhere((radio) => radio.name == main);
     if (region != null && at != null) _main.scope.learnedByAnother(region, at);
+    _known = null;
     // The new one's names, groups and region are the ones to go by.
     for (final work in [_retitle, _followNames, _firstRepeatersTab]) {
       _inTurn(work);
@@ -329,6 +334,8 @@ class AppState {
     _subscriptions.addAll(_follows(radio));
     // Before the start, so that the first region it is given is the owner's.
     if (_radios.length == 2) _subscriptions.add(alarm.changed.listen((_) => _choose()));
+    // From now on those another radio is kept to hold are among them.
+    _knownChanged();
     _ownerScope.follow(radio.scope);
     radio.scope.sharesDebtsWith(_first.scope);
     await _keepScope(radio);
@@ -339,6 +346,7 @@ class AppState {
   }
 
   late final OwnMessages _own;
+  late final KeptContacts _kept;
 
   /// Everything the app does when [radio] says something. What is about the one radio the screens speak
   /// of is done for [_main] alone.
@@ -349,7 +357,15 @@ class AppState {
     return [
       radio.session.starts.listen((_) => _onStart(radio)),
       ..._storeFrom(radio),
+      radio.contacts.changed.listen((_) {
+        final from = RadioParts.keyText(radio.contacts.readFrom), held = radio.contacts.contacts;
+        // Nothing is said of a list not read yet, or read from the radio that was on this link before. One
+        // that has not answered its start could be another: its list is read again when it has.
+        if (from == null || from != radio.key) return;
+        _inTurn(() => _keepContacts(from, held), radio);
+      }),
       radio.contacts.changed.listen(ifMain(() {
+        _known = null;
         for (final work in [_retitle, _followNames, _firstRepeatersTab]) {
           _inTurn(work);
         }
@@ -374,7 +390,27 @@ class AppState {
     ];
   }
 
-  Future<void> _followNames() => names.follow(contacts.contacts);
+  Future<void> _followNames() => names.follow(known);
+
+  /// Everyone the owner's radios know: the contacts of the radio in use, and after them those that only
+  /// another one holds. What the screens list and take names from. With one radio, its [contacts].
+  List<Contact> get known => _radios.length == 1 ? contacts.contacts : _known ??= _kept.withThoseOf(contacts.contacts);
+  List<Contact>? _known;
+
+  /// The people among [known].
+  List<Contact> get knownPeople => List.unmodifiable(known.where((contact) => contact.type == ContactType.chat));
+
+  /// Keeps what the radio with the key [radio] holds.
+  Future<void> _keepContacts(String radio, List<Contact> held) async {
+    if (await _kept.follow(radio, held) && _radios.length > 1) _knownChanged();
+  }
+
+  void _knownChanged() {
+    _known = null;
+    _inTurn(_retitle);
+    _inTurn(_followNames);
+    if (!_contactsChanged.isClosed) _contactsChanged.add(null);
+  }
 
   /// Gives [radio] the region the app learned and the votes it heard, and each group's own. Only the
   /// radio in use saves its own from then on.
@@ -652,12 +688,12 @@ class AppState {
 
   /// Whether the person of [id] is a favourite: their contact on the radio has the favourite bit, or
   /// the phone keeps them as one.
-  bool isFavourite(ConversationId id) => _favourites.contains(id) || (_contactOf(id)?.isFavourite ?? false);
+  bool isFavourite(ConversationId id) => _favourites.contains(id) || (_contactOf(id, known)?.isFavourite ?? false);
 
   /// Makes the person of [id] a favourite, or no longer one. On the radio when they are among its
   /// contacts and it says OK; else on this phone, kept across restarts. Clearing clears both.
   Future<void> setFavourite(ConversationId id, {required bool on}) async {
-    final contact = _contactOf(id);
+    final contact = _contactOf(id, contacts.contacts);
     final onRadio = contact != null && await _quietly(() => contacts.setFavourite(contact, on: on));
     final keep = on && !onRadio;
     if (keep == _favourites.contains(id)) return;
@@ -706,10 +742,10 @@ class AppState {
     await setShowsRepeaters(false);
   }
 
-  bool get _hasFavourite => _favourites.isNotEmpty || contacts.people.any((person) => person.isFavourite);
+  bool get _hasFavourite => _favourites.isNotEmpty || known.any((contact) => contact.type == ContactType.chat && contact.isFavourite);
 
-  Contact? _contactOf(ConversationId id) {
-    for (final contact in contacts.contacts) {
+  static Contact? _contactOf(ConversationId id, List<Contact> among) {
+    for (final contact in among) {
       if (ConversationId.contact(contact) == id) return contact;
     }
     return null;
@@ -771,8 +807,8 @@ class AppState {
   /// Sends [text] to one contact and stores it. Gives the outbox's id of the message. Throws
   /// [ArgumentError] as [Outbox.sendDirect] does.
   int sendDirect(Contact to, String text) {
-    final id = outbox.sendDirect(to, text);
-    _main.sent[id] = (ConversationId.contact(to), to.name);
+    final id = outbox.sendDirect(to, text), conversation = ConversationId.contact(to);
+    _main.sent[id] = (conversation, _titleOf(conversation, to.name));
     return id;
   }
 
@@ -1106,7 +1142,7 @@ class AppState {
       if (!conversation.id.isUnknownSender) continue;
       final sender = _sender(conversation.id);
       if (sender == null) continue;
-      await store.mergeConversation(conversation.id, ConversationId.contact(sender), title: sender.name);
+      await store.mergeConversation(conversation.id, ConversationId.contact(sender), title: _titleOf(ConversationId.contact(sender), sender.name));
     }
   }
 
@@ -1152,10 +1188,7 @@ class AppState {
       }
       return null;
     }
-    for (final contact in contacts.contacts) {
-      if (ConversationId.contact(contact) == id) return contact.name;
-    }
-    return null;
+    return _contactOf(id, known)?.name;
   }
 
   /// The main radio's name for a chat, else [own].

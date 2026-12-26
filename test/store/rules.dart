@@ -789,6 +789,58 @@ void storeRules(String name, Future<ChatStore> Function(DateTime Function() now)
       });
     });
 
+    group('the radios\' contacts', () {
+      KeptContact of(Contact contact, {Set<String> radios = const {}}) =>
+          KeptContact.of(contact, key: ConversationId.contact(contact).value.substring(2), radios: radios);
+      final adaKey = of(ada).key, boKey = of(bo).key;
+      final placed = KeptContact(
+        key: boKey, name: 'Bo 🏡', typeCode: 2, latitude: 57.782614, longitude: -14.161788, lastAdvert: 4294967295, lastModified: 7, radios: const {},
+      );
+
+      test('are kept as given, by key, each with the radios that hold it', () async {
+        expect(await store.keptContacts(), isEmpty);
+        await store.keepContacts(one, put: [placed, of(ada)], gone: const []);
+        await store.keepContacts(two, put: [of(ada)], gone: const []);
+        expect(await store.keptContacts(), [of(ada, radios: {one, two}), placed.heldBy({one})]);
+      });
+
+      test('given again it has the new words, and is still held by both', () async {
+        await store.keepContacts(one, put: [of(ada)], gone: const []);
+        final renamed = Contact.parse(Uint8List.fromList(contactFrame(seed: 1, name: 'Ada-2', lastAdvert: 1700000900, lat: 57000000)));
+        await store.keepContacts(two, put: [of(renamed)], gone: const []);
+        await store.keepContacts(two, put: [of(renamed)], gone: const []);
+        expect(await store.keptContacts(), [of(renamed, radios: {one, two})]);
+      });
+
+      test('a radio lets go of its own only; the last one takes the contact away, unless there is a conversation', () async {
+        await store.keepContacts(one, put: [of(ada), of(bo)], gone: const []);
+        await store.keepContacts(two, put: [of(ada)], gone: const []);
+        await store.addIncoming(boId, direct('hej', from: bo), title: 'Bo');
+        await store.keepContacts(one, put: const [], gone: [adaKey, boKey, 'c3' * 32]);
+        expect(await store.keptContacts(), [of(ada, radios: {two}), of(bo)]);
+        await store.deleteConversation(boId);
+        await store.keepContacts(two, put: const [], gone: [adaKey]);
+        expect(await store.keptContacts(), isEmpty);
+      });
+
+      test('a key that is not 64 hex digits is refused, and nothing is kept', () async {
+        final wrong = KeptContact(key: 'ab', name: '', typeCode: 1, latitude: 0, longitude: 0, lastAdvert: 0, lastModified: 0, radios: const {});
+        await expectLater(store.keepContacts('radio-1', put: [of(ada)], gone: const []), throwsArgumentError);
+        await expectLater(store.keepContacts(one, put: [of(ada), wrong], gone: const []), throwsArgumentError);
+        expect(await store.keptContacts(), isEmpty);
+      });
+
+      test('are not said among the changes: a radio hears its contacts all the time', () async {
+        var events = 0;
+        final listening = store.changes.listen((_) => events++);
+        await store.keepContacts(one, put: [of(ada)], gone: const []);
+        await store.keepContacts(one, put: const [], gone: [adaKey]);
+        await pumpEventQueue();
+        expect(events, 0);
+        await listening.cancel();
+      });
+    });
+
     test('a setting is kept, replaced and taken away', () async {
       await store.putSetting('a', 'ett');
       await store.putSetting('b', 'två');

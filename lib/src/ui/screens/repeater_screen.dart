@@ -146,7 +146,7 @@ class _RepeaterScreenState extends State<RepeaterScreen> {
       _ => strings.kindRepeater,
     };
     String lower(String words) => words.isEmpty ? words : words[0].toLowerCase() + words.substring(1);
-    final way = wayNames(contact, _app.contacts.contacts);
+    final way = wayNames(contact, _app.known);
     return Scaffold(
       appBar: AppBar(),
       body: SafeArea(

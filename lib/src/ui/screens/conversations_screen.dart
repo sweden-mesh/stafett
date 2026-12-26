@@ -436,7 +436,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     ];
     final kept = {for (final row in chats) row.conversation.id};
     final more = [
-      for (final person in widget.app.contacts.people)
+      for (final person in widget.app.knownPeople)
         if (!kept.contains(ConversationId.contact(person)))
           ConversationRow(Conversation(id: ConversationId.contact(person), title: person.name, lastMessageAt: null, unread: 0), null),
     ]..sort((a, b) => a.conversation.title.toLowerCase().compareTo(b.conversation.title.toLowerCase()));
@@ -523,7 +523,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   /// A chat with a contact that is no person's chat radio: a room or a repeater. Those are in the
   /// Repeaters tab, and People lists people only.
   bool _notAPerson(ConversationId id) {
-    for (final contact in widget.app.contacts.contacts) {
+    for (final contact in widget.app.known) {
       if (contact.type != ContactType.chat && ConversationId.contact(contact) == id) return true;
     }
     return false;
@@ -533,7 +533,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   Widget _repeaters() => RebuildOn(
     streams: [widget.app.contactsChanged],
     builder: (context) => RepeatersList(
-      contacts: widget.app.contacts.contacts,
+      contacts: widget.app.known,
       typed: _searching ? _search.text : '',
       now: widget.now(),
       onTap: _openRepeater,
@@ -549,7 +549,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   /// Whether the person of a chat has a name another person the radio knows has too.
   bool _clash(ConversationId id) {
     if (id.isChannel) return false;
-    final people = widget.app.contacts.people;
+    final people = widget.app.knownPeople;
     for (final person in people) {
       if (ConversationId.contact(person) == id) return namesakes(person, people).isNotEmpty;
     }
@@ -618,7 +618,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   }
 
   void _openPerson(ConversationId id) {
-    for (final person in widget.app.contacts.people) {
+    for (final person in widget.app.knownPeople) {
       if (ConversationId.contact(person) == id) {
         Navigator.of(context).push(PersonScreen.route(widget.app, person, now: widget.now));
         return;
@@ -720,7 +720,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                         // Nothing to find until there is a chat, or on the Repeaters tab a repeater.
                         onSearch: rows == null ||
                                 switch (_tab) {
-                                  2 => widget.app.contacts.contacts.every((c) => !isListedAsRepeater(c)),
+                                  2 => widget.app.known.every((c) => !isListedAsRepeater(c)),
                                   1 => _everyone(rows).isEmpty,
                                   _ => rows.isEmpty,
                                 }

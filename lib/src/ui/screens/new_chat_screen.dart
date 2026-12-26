@@ -250,7 +250,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
     final withPeople = widget.groups != true, withGroups = widget.groups != false;
     final channels = widget.groups == null ? _app.channels.inUse : const <ChannelSlot>[];
     final people = withPeople
-        ? ([..._app.contacts.people]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())))
+        ? ([..._app.knownPeople]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())))
         : const <Contact>[];
     final started = _app.status.isStarted;
     if (!started && channels.isEmpty && people.isEmpty) return _Words(strings.notConnectedNoLists);

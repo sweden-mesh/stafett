@@ -33,6 +33,9 @@ class MemoryChatStore implements ChatStore {
   /// By key and then name: the first and the last seen.
   final Map<(String, String), (DateTime, DateTime)> _names = {};
 
+  /// By key.
+  final Map<String, KeptContact> _contacts = {};
+
   @override
   Stream<void> get changes => _changes.stream;
 
@@ -307,6 +310,29 @@ class MemoryChatStore implements ChatStore {
     _names[(key, name)] = (kept?.$1 ?? at, at);
     _changed();
     return kept == null;
+  }
+
+  @override
+  Future<List<KeptContact>> keptContacts() async => [
+    for (final key in _contacts.keys.toList()..sort()) _contacts[key]!.heldBy({..._contacts[key]!.radios}),
+  ];
+
+  @override
+  Future<void> keepContacts(String radio, {required List<KeptContact> put, required List<String> gone}) async {
+    checkNameKey(radio);
+    for (final contact in put) {
+      checkNameKey(contact.key);
+    }
+    for (final contact in put) {
+      _contacts[contact.key] = contact.heldBy({...?_contacts[contact.key]?.radios, radio});
+    }
+    for (final key in gone) {
+      _contacts[key]?.radios.remove(radio);
+    }
+    if (gone.isNotEmpty) {
+      final chats = {for (final id in _conversations.keys) id.value};
+      _contacts.removeWhere((key, contact) => contact.radios.isEmpty && !chats.contains('d:$key'));
+    }
   }
 
   @override

@@ -103,9 +103,14 @@ class Chat {
 
   /// The contact this conversation is with. Null for a channel, and when the radio does not hold
   /// the contact: one the radio dropped, or a sender known only by the start of a key.
-  Contact? get contact {
+  Contact? get contact => _among(app.contacts.contacts);
+
+  /// The same, also when only another of the owner's radios holds them ([AppState.known]).
+  Contact? get person => _among(app.known);
+
+  Contact? _among(List<Contact> contacts) {
     if (id.isChannel) return null;
-    for (final contact in app.contacts.contacts) {
+    for (final contact in contacts) {
       if (ConversationId.contact(contact) == id) return contact;
     }
     return null;
@@ -138,12 +143,12 @@ class Chat {
   /// Sends a new message with the text of [old], which is left as it is.
   SendRefusal? sendAgain(StoredMessage old) => send(old.text);
 
-  /// The people among the radio's contacts whose name is [name], compared as [sameName] writes
+  /// The people among the radios' contacts whose name is [name], compared as [sameName] writes
   /// them. Repeaters and rooms are not people. With nobody by that name now, the people who had it
   /// earlier ([AppState.names]): a message sent under an old name still finds its person. A name
   /// somebody holds now is theirs alone; who had it before is not asked.
   List<Contact> peopleNamed(String name) {
-    final people = app.contacts.people;
+    final people = app.knownPeople;
     final now = [
       for (final person in people)
         if (sameName(person.name) == sameName(name)) person,
@@ -159,7 +164,7 @@ class Chat {
   /// has the name, nobody is close, or several are.
   Contact? personCloseTo(String name) {
     if (peopleNamed(name).isNotEmpty) return null;
-    final people = app.contacts.people;
+    final people = app.knownPeople;
     final at = closeOneOf(name, [for (final person in people) person.name]);
     return at == null ? null : people[at];
   }

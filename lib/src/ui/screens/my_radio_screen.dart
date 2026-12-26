@@ -756,7 +756,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
           settings: _app.louSettings!,
           part: LouPart.advanced,
           nameOfKey: (start) {
-            for (final person in _app.contacts.contacts) {
+            for (final person in _app.known) {
               if (LouSettings.keyHex(person.publicKey).startsWith(start)) return person.name;
             }
             return null;

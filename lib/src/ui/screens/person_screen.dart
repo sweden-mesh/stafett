@@ -148,7 +148,7 @@ class _PersonScreenState extends State<PersonScreen> {
     final place = LatLng(person.latitude, person.longitude);
     final tiles = widget.app.mapTiles;
     final earlier = widget.app.names.earlier(person.publicKey, person.name);
-    final others = namesakes(person, widget.app.contacts.people);
+    final others = namesakes(person, widget.app.knownPeople);
     final favourite = widget.app.isFavourite(_id);
     return Scaffold(
       appBar: AppBar(shape: Border(bottom: BorderSide(color: colors.divider, width: Shape.hairline))),

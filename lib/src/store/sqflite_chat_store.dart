@@ -248,6 +248,47 @@ class SqfliteChatStore implements ChatStore {
   }
 
   @override
+  Future<List<KeptContact>> keptContacts() async {
+    final all = <String, KeptContact>{};
+    for (final row in await _db.rawQuery(sqlContacts)) {
+      final key = row['contact_key']! as String, radio = row['radio'] as String?;
+      final kept = all[key] ??= KeptContact(
+        key: key,
+        name: row['name']! as String,
+        typeCode: row['type']! as int,
+        latitude: (row['latitude']! as num).toDouble(),
+        longitude: (row['longitude']! as num).toDouble(),
+        lastAdvert: row['last_advert']! as int,
+        lastModified: row['last_modified']! as int,
+        radios: {},
+      );
+      if (radio != null) kept.radios.add(radio);
+    }
+    return all.values.toList();
+  }
+
+  @override
+  Future<void> keepContacts(String radio, {required List<KeptContact> put, required List<String> gone}) async {
+    checkNameKey(radio);
+    for (final contact in put) {
+      checkNameKey(contact.key);
+    }
+    await _db.transaction((txn) async {
+      final batch = txn.batch();
+      for (final c in put) {
+        batch
+          ..rawInsert(sqlUpsertContact, [c.key, c.name, c.typeCode, c.latitude, c.longitude, c.lastAdvert, c.lastModified])
+          ..rawInsert(sqlHoldContact, [c.key, radio]);
+      }
+      for (final key in gone) {
+        batch.rawDelete(sqlLetContactGo, [key, radio]);
+      }
+      if (gone.isNotEmpty) batch.rawDelete(sqlSweepContacts);
+      await batch.commit(noResult: true);
+    });
+  }
+
+  @override
   Future<String?> setting(String key) async {
     final rows = await _db.rawQuery(sqlSetting, [key]);
     return rows.isEmpty ? null : rows.first['value']! as String;

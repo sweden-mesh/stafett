@@ -107,6 +107,26 @@ CREATE TABLE names (
     "ALTER TABLE messages ADD COLUMN outbox TEXT NOT NULL DEFAULT ''",
     'DROP INDEX messages_by_outbox_id',
     'CREATE UNIQUE INDEX messages_by_outbox_id ON messages (outbox, outbox_id) WHERE outbox_id IS NOT NULL',
+    // The contacts of the owner's radios, so that each is there while another radio is in use. Only what
+    //   the contact says of itself in its adverts. contact_key: its public key, 64 hex digits. type: as in the
+    //   radio's frame. last_advert: seconds, the contact's clock; last_modified: seconds, the radio's.
+    '''
+CREATE TABLE contacts (
+  contact_key TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  type INTEGER NOT NULL,
+  latitude REAL NOT NULL,
+  longitude REAL NOT NULL,
+  last_advert INTEGER NOT NULL,
+  last_modified INTEGER NOT NULL
+)''',
+    // Which of the owner's radios (its public key) holds which contact.
+    '''
+CREATE TABLE contact_radios (
+  contact_key TEXT NOT NULL REFERENCES contacts (contact_key) ON DELETE CASCADE,
+  radio TEXT NOT NULL,
+  PRIMARY KEY (contact_key, radio)
+)''',
   ],
 };
 
@@ -224,6 +244,31 @@ const String sqlInsertName = 'INSERT INTO names (contact_key, name, first_seen, 
 
 /// Args: last seen, key, name.
 const String sqlTouchName = 'UPDATE names SET last_seen = ? WHERE contact_key = ? AND name = ?';
+
+// Contacts.
+
+/// One row for each radio that holds the contact, or one with a null radio when none does. By key.
+const String sqlContacts =
+    'SELECT c.contact_key, name, type, latitude, longitude, last_advert, last_modified, radio FROM contacts c '
+    'LEFT JOIN contact_radios r ON r.contact_key = c.contact_key ORDER BY c.contact_key, radio';
+
+/// Args: key, name, type, latitude, longitude, last advert, last modified.
+const String sqlUpsertContact =
+    'INSERT INTO contacts (contact_key, name, type, latitude, longitude, last_advert, last_modified) '
+    'VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (contact_key) DO UPDATE SET name = excluded.name, type = excluded.type, '
+    'latitude = excluded.latitude, longitude = excluded.longitude, last_advert = excluded.last_advert, '
+    'last_modified = excluded.last_modified';
+
+/// Args: key, radio.
+const String sqlHoldContact = 'INSERT OR IGNORE INTO contact_radios (contact_key, radio) VALUES (?, ?)';
+
+/// Args: key, radio.
+const String sqlLetContactGo = 'DELETE FROM contact_radios WHERE contact_key = ? AND radio = ?';
+
+/// The contacts no radio holds and nobody has a conversation with.
+const String sqlSweepContacts =
+    'DELETE FROM contacts WHERE NOT EXISTS (SELECT 1 FROM contact_radios r WHERE r.contact_key = contacts.contact_key) '
+    "AND NOT EXISTS (SELECT 1 FROM conversations WHERE id = 'd:' || contacts.contact_key)";
 
 // Settings.
 

@@ -39,6 +39,10 @@ class ContactBook {
   bool _full = false;
   int _lastModified = 0;
 
+  /// The public key of the radio that the list was last read from. Null before the first [refresh].
+  Uint8List? get readFrom => _readFrom;
+  Uint8List? _readFrom;
+
   /// Every contact, in the radio's order, new ones last. Cannot be changed.
   List<Contact> get contacts => _contacts;
 
@@ -68,6 +72,7 @@ class ContactBook {
   /// contact, an end frame with the newest "last modified". Throws a [RadioException] and leaves
   /// the list as it was when the radio fails or a frame is too short.
   Future<void> refresh() => _inTurn(() async {
+    final from = session.selfInfo?.publicKey;
     final frames = await session.requestMany(
       buildGetContactsFrame(),
       collect: const {respCodeContactsStart, respCodeContact},
@@ -80,6 +85,7 @@ class ContactBook {
         if (frame[0] == respCodeContact) Contact.parse(frame),
     ];
     _contacts = List.unmodifiable(read);
+    _readFrom = from;
     _lastModified = ByteData.sublistView(end).getUint32(1, Endian.little);
     final room = session.deviceInfo?.maxContacts ?? 0;
     _full = room > 0 && read.length >= room;

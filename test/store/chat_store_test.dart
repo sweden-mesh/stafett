@@ -167,6 +167,8 @@ void main() {
         'index messages_by_conversation',
         'index messages_by_outbox_id',
         'index messages_incoming_once',
+        'table contact_radios',
+        'table contacts',
         'table conversations',
         'table messages',
         'table names',
