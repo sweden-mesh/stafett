@@ -57,11 +57,11 @@ const link133 = BleFailure(BleFailureKind.link, code: 133);
 
 void main() {
   group('connecting', () {
-    test('open stops the scan, connects, asks for the MTU, discovers and subscribes, in that order', () async {
+    test('open connects, asks for the MTU, discovers and subscribes, in that order, and leaves a search alone', () async {
       final b = Bench()..radio.isBonded = true;
       await b.link.open();
       await pumpEventQueue();
-      expect(b.phone.calls, ['stopScan', 'connect', 'requestMtu', 'discover', 'subscribe']);
+      expect(b.phone.calls, ['connect', 'requestMtu', 'discover', 'subscribe']);
       expect(b.states, [LinkState.connecting, LinkState.connected]);
       expect(b.link.fault, isNull);
       expect(b.link.faultWords, isNull);
@@ -335,17 +335,17 @@ void main() {
       b.radio.connectGate!.complete();
     });
 
-    test('a running scan is stopped when a connect starts', () async {
+    test('a search the owner has running goes on when a link connects', () async {
       final b = Bench();
       await BleScanner(b.phone).start();
       expect(b.phone.scanning, isTrue);
       b.radio.connectGate = Completer<void>();
       final opening = b.link.open();
       await pumpEventQueue();
-      expect(b.phone.scanning, isFalse);
       expect(b.link.state, LinkState.connecting);
       b.radio.connectGate!.complete();
       await opening;
+      expect(b.phone.scanning, isTrue);
     });
 
     test('a second open while connected does nothing', () async {

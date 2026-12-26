@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../link/ble_link.dart';
 import '../link/ble_radio.dart';
+import '../link/connect_turns.dart';
 import '../link/universal_ble_radio.dart';
 import '../link/link.dart';
 import '../link/usb_link.dart';
@@ -31,10 +32,13 @@ class Radios {
   /// How long one search for radios runs.
   final Duration scanTime;
 
+  /// Shared by every Bluetooth link made here.
+  final ConnectTurns _turns = ConnectTurns();
+
   BleScanner scanner() => BleScanner(bluetooth, timeout: scanTime);
 
   Link linkFor(KeptRadio radio) => switch (radio.kind) {
-    RadioKind.bluetooth => BleLink(radio.id, radio: bluetooth, timer: timer),
+    RadioKind.bluetooth => BleLink(radio.id, radio: bluetooth, timer: timer, turns: _turns),
     RadioKind.usb => usbLink(radio.id),
   };
 

@@ -207,6 +207,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
       _show(_Stage.locationOff);
       return;
     }
+    if (!mounted) return;
     _found.clear();
     _scanning = true;
     _waitedLong = false;
@@ -219,7 +220,11 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
       _showFault(error.fault, error.detail, error.about);
       return;
     }
-    if (!mounted) return;
+    if (!mounted) {
+      // The screen was left while the phone started the search: [dispose] had nothing to stop yet.
+      await _scanner.stop();
+      return;
+    }
     _sayHoldClose = Timer(FirstRunScreen.sayHoldCloseAfter, () {
       if (mounted) setState(() => _waitedLong = true);
     });
