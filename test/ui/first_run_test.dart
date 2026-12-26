@@ -1308,6 +1308,24 @@ void main() {
         expect(find.descendant(of: find.byType(AppBar), matching: find.text('Family')), findsOneWidget);
       });
 
+      testWidgets('closed before the radio answered, the group it then has is kept', (tester) async {
+        final rig = await openRig(tester, kept: kept);
+        // Else the app keeps every group of the radio by itself.
+        await rig.app.setAutoAddChannels(false);
+        final links = GroupLinks();
+        await showShell(tester, rig, links: links);
+        links.offer(groupLink);
+        await settle(tester);
+        await tester.tap(find.widgetWithText(FilledButton, 'Join'));
+        Navigator.of(tester.element(find.byKey(const Key('join-group')))).pop();
+        for (var i = 0; i < 4; i++) {
+          await settle(tester);
+        }
+        await tester.pumpAndSettle();
+        expect(rig.count(cmdSetChannel), 1);
+        expect((await rig.app.store.conversations()).map((c) => c.title), contains('Family'));
+      });
+
       testWidgets('"Not now" joins nothing', (tester) async {
         final rig = await openRig(tester, kept: kept);
         final links = GroupLinks();

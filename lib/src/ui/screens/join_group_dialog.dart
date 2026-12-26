@@ -4,6 +4,7 @@ import '../../app/app_state.dart';
 import '../../radio/channel_list.dart';
 import '../../radio/group_link.dart';
 import '../../radio/radio_exception.dart';
+import '../../store/chat_store.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
 
@@ -35,6 +36,8 @@ class _JoinGroupDialogState extends State<JoinGroupDialog> {
     });
     try {
       final slot = await widget.app.channels.joinPrivate(widget.group);
+      // Also when the dialog was closed meanwhile: the radio has the group now.
+      await widget.app.store.keepConversation(ConversationId.channel(slot), title: slot.name);
       if (mounted) Navigator.of(context).pop<ChannelSlot>(slot);
       return;
     } on RadioNoRoom {

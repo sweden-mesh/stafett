@@ -1348,9 +1348,11 @@ void main() {
       await openAdvanced(tester);
       expect(find.text('This radio cannot pick a region by itself.'), findsOneWidget);
       expect(find.text(strings.regionRadioWhat), findsNothing);
+      // The commands of the start come first, else one of them is taken for the tap's.
+      await settle(tester);
       final sent = rig.sent.length;
       await tapKey(tester, 'region-radio');
-      expect(rig.sent.length, sent);
+      expect(rig.sent.sublist(sent), isEmpty);
       expect(rig.sent.where((f) => f[0] == cmdSetScope), isNot(contains(setScope('<auto>'))));
       expect(rig.app.scope.radioDecides, isFalse, reason: 'the row takes no tap');
       expect(rig.radio.scope, 'se');

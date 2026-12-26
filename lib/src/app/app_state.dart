@@ -148,8 +148,8 @@ class Arrival {
 ///   [status]. A private group needs its secret, which the phone never keeps: it stays on its
 ///   radio, and is listed only while that radio's groups are [radioGroups];
 /// - a group deleted in Stafett ([forgetGroup]) leaves the radio connected at once and every other
-///   radio at its next start, until the phone keeps it again (it is added again, or a message
-///   brings it back); its freed slot takes a group that had no room. Until then auto-add does not
+///   radio at its next start, until the phone keeps it again (it is added again; of its messages only
+///   those of the alarm group bring it back); its freed slot takes a group that had no room. Until then auto-add does not
 ///   bring it back;
 /// - a person is a favourite ([isFavourite]) when the radio's contact has the favourite bit, or when
 ///   the phone keeps them as one. [setFavourite] writes the bit on the radio when the person is among
@@ -242,6 +242,7 @@ class AppState {
       contacts.changed.listen((_) => app._inTurn(app._retitle)),
       contacts.changed.listen((_) => app._inTurn(() => app.names.follow(app.contacts.contacts))),
       contacts.changed.listen((_) => app._inTurn(app._firstRepeatersTab)),
+      channels.changed.listen((_) => app._inTurn(app._placeWaiting)),
       channels.changed.listen((_) => app._inTurn(app._retitle)),
       channels.changed.listen((_) => app._inTurn(app._keepChannels)),
       channels.changed.listen((_) => app._inTurn(app._followGroups)),
@@ -329,9 +330,16 @@ class AppState {
   final Map<int, (ConversationId, String)> _sent = {};
   final Set<int> _stored = {};
   Future<void> _work = Future<void>.value();
-  Future<void> _lists = Future<void>.value();
+
+  /// The reading of the contacts and the groups at the last start. True when the contacts were read.
+  Future<bool> _lists = Future<bool>.value(false);
   Future<bool>? _starting;
   int _unplaced = 0;
+
+  /// Group messages, by the key of the radio they came through, that wait until its slots are read
+  /// again: only they tell which group a message is in. In memory only: they are lost when the app is closed
+  /// before the radio is back.
+  final Map<String, List<ChannelMessage>> _waiting = {};
 
   AppStatus get status =>
       AppStatus(
@@ -353,8 +361,9 @@ class AppState {
   /// What the owner chose for the scope: a name, no scope, automatic, or that the radio decides.
   OwnerScope get ownerScope => _ownerScope.ownerScope;
 
-  /// Channel messages that were not kept because their slot held no known channel.
-  int get unplaced => _unplaced;
+  /// Channel messages that are not kept: their slot held no known channel, or their radio went before
+  /// its slots were read, and has not been back.
+  int get unplaced => _waiting.values.fold(_unplaced, (sum, messages) => sum + messages.length);
 
   /// What went wrong while storing, other than a radio that failed.
   Stream<Object> get errors => _errors.stream;
@@ -434,14 +443,23 @@ class AppState {
   /// wait for it.
   Future<void> forgetGroup(ConversationId id) async {
     if (!id.isChannel) return;
+    // At once, not in its turn: a copy that runs now must not keep the group again.
+    _deletedGroups = {..._deletedGroups, id};
     await _inCopy(() => _keepDeleted({..._deletedGroups, id}));
   }
 
-  /// [first], then a copy to the radio when one is started: one at a time, in the order asked.
+  /// [first], then a copy to the radio when one is started: one at a time, in the order asked. The
+  /// messages that wait in the radio are taken and placed before the copy: each says only which slot
+  /// it is in, and the copy can put another group there.
   Future<void> _inCopy(Future<void> Function() first) {
     final copy = _copying.then((_) async {
       await first();
-      if (session.isStarted) await _quietly(_copyGroups);
+      if (!session.isStarted) return;
+      await _quietly(() async {
+        await inbox.drain();
+        await _placed();
+        await _copyGroups();
+      });
     });
     _copying = copy.catchError((Object error) {
       if (!_errors.isClosed) _errors.add(error);
@@ -457,17 +475,17 @@ class AppState {
   /// Takes the groups deleted in Stafett off the radio, then puts every group the phone copies and
   /// the radio lacks in a free slot, and says which had none.
   Future<void> _copyGroups() async {
-    final kept = await store.conversations();
-    final keptIds = {for (final conversation in kept) conversation.id};
+    // The owner can delete a group, or add one again, while the radio answers: each is asked anew.
     for (final slot in channels.inUse) {
-      final id = ConversationId.channel(slot);
-      if (_deletedGroups.contains(id) && !keptIds.contains(id)) await channels.leave(slot);
+      if (await _isDeleted(ConversationId.channel(slot))) await channels.leave(slot);
     }
     // A deleted group the phone keeps again was added again: radios keep it from now on.
+    final kept = await store.conversations();
+    final keptIds = {for (final conversation in kept) conversation.id};
     if (_deletedGroups.any(keptIds.contains)) await _keepDeleted(_deletedGroups.difference(keptIds));
     final withoutRoom = <String>[];
     for (final group in kept) {
-      if (group.archived || !copiesGroup(group.id, group.title)) continue;
+      if (group.archived || _deletedGroups.contains(group.id) || !copiesGroup(group.id, group.title)) continue;
       // One the radio has already is given back as it is, and nothing is sent.
       try {
         await channels.joinHashtag(group.title);
@@ -671,10 +689,16 @@ class AppState {
     _lists = () async {
       final read = await _quietly(contacts.refresh);
       await _quietly(channels.read);
-      await _quietly(_askLou);
-      await copyGroups();
-      if (read) _tidy();
+      return read;
     }();
+    unawaited(_afterLists(_lists));
+  }
+
+  Future<void> _afterLists(Future<bool> lists) async {
+    final read = await lists;
+    await _quietly(_askLou);
+    await copyGroups();
+    if (read) _tidy();
   }
 
   /// What the connected radio says of itself as a lou companion, null for a stock radio and
@@ -750,6 +774,13 @@ class AppState {
     _inTurn(tidier.pass);
   }
 
+  /// Ends when everything asked of [_inTurn] until now is done.
+  Future<void> _placed() {
+    final done = Completer<void>();
+    _inTurn(() async => done.complete());
+    return done.future;
+  }
+
   /// True when [work] ended without the radio failing.
   static Future<bool> _quietly(Future<void> Function() work) async {
     try {
@@ -767,9 +798,9 @@ class AppState {
     });
   }
 
-  /// Whether the slots of the radio in use have been read, since the app started: before that no group
+  /// Whether the slots of the radio in use have been read since it was connected: before that no group
   /// can be said to be missing. False while no radio is started.
-  bool get groupsKnown => session.isStarted && _keyText(channels.readFrom) == _radioKey;
+  bool get groupsKnown => session.isStarted && channels.isCurrent;
 
   /// The public key of the radio in use as the store keeps it. Null while no radio is started.
   String? get _radioKey => _keyText(session.selfInfo?.publicKey);
@@ -786,17 +817,13 @@ class AppState {
           await _quietly(channels.read);
           slot = _slot(message.channelIndex, radio);
         }
-        if (slot == null) {
-          _unplaced++;
+        if (slot == null && radio != null && !_slotsKnown(radio)) {
+          (_waiting[radio] ??= []).add(message);
           return;
         }
-        await _keep(
-          ConversationId.channel(slot),
-          message,
-          slot.name,
-          _ways.claim(group: true, pathLength: message.pathLength, mark: slot.hash),
-          radio,
-        );
+        await _placeWaiting();
+        final way = slot == null ? null : _ways.claim(group: true, pathLength: message.pathLength, mark: slot.hash);
+        await _placeInGroup(message, slot, way, radio);
       case DirectMessage():
         final way = _ways.claim(group: false, pathLength: message.pathLength, mark: message.senderKeyPrefix[0]);
         final unknown = ConversationId.unknownSender(message.senderKeyPrefix);
@@ -813,6 +840,41 @@ class AppState {
     }
   }
 
+  /// The slots of [radio] are read, and since its last start.
+  bool _slotsKnown(String radio) => channels.isCurrent && _keyText(channels.readFrom) == radio;
+
+  Future<void> _placeInGroup(ChannelMessage message, ChannelSlot? slot, HeardWay? way, String? radio) async {
+    if (slot == null) {
+      _unplaced++;
+      return;
+    }
+    final id = ConversationId.channel(slot);
+    // An alarm is never dropped.
+    if (slot.name == alarmGroup || !await _isDeleted(id)) await _keep(id, message, slot.name, way, radio);
+  }
+
+  /// The group was deleted in Stafett and not added again: its messages do not bring it back, while a
+  /// radio still has it.
+  Future<bool> _isDeleted(ConversationId id) async =>
+      _deletedGroups.contains(id) && !(await store.conversations()).any((conversation) => conversation.id == id);
+
+  /// Puts the messages that waited for the slots read last in their groups, in the order they came. How
+  /// they were heard is not looked for: the packets noted now are newer than they are. One that cannot
+  /// be stored is told of and counted, and keeps nothing after it back.
+  Future<void> _placeWaiting() async {
+    final radio = _keyText(channels.readFrom), waiting = _waiting[radio];
+    // Another radio can be started meanwhile: the rest then go on waiting.
+    while (radio != null && waiting != null && waiting.isNotEmpty && _slotsKnown(radio)) {
+      final message = waiting.removeAt(0);
+      try {
+        await _placeInGroup(message, _slot(message.channelIndex, radio), null, radio);
+      } catch (error) {
+        _unplaced++;
+        if (!_errors.isClosed) _errors.add(error);
+      }
+    }
+  }
+
   Future<void> _keep(ConversationId id, IncomingMessage message, String title, HeardWay? way, String? radio) async {
     // The matched packet's SNR, else the one the message frame itself carries (protocol 3); that
     // frame has no RSSI.
@@ -822,10 +884,11 @@ class AppState {
   }
 
   /// The group in slot [index] of [radio], the one a message came through. Null when the slot is
-  /// empty, and when the slots known are another radio's: the message can wait its turn here while
-  /// its radio goes and another one comes, and is better not kept than kept in a wrong group.
+  /// empty, and when the slots known are another radio's or from before this start: the message can
+  /// wait its turn here while its radio goes and another one comes, or another phone can have put
+  /// another group in the slot, and it must not be kept in a wrong one.
   ChannelSlot? _slot(int index, String? radio) {
-    if (radio == null || _keyText(channels.readFrom) != radio) return null;
+    if (radio == null || !_slotsKnown(radio)) return null;
     for (final slot in channels.slots) {
       if (slot.index == index && !slot.isEmpty) return slot;
     }

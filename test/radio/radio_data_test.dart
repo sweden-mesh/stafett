@@ -661,6 +661,17 @@ void main() {
       expect(written(link), [1]);
     });
 
+    test('a slot that was written and could not be read back is not given to the next group', () async {
+      final (link, list, _) = await held();
+      final answers = link.onSend!;
+      link.onSend = (f) => f[0] == cmdGetChannel ? [[1, 4]] : answers(f);
+      await expectLater(list.joinHashtag('#ny'), throwsA(isA<RadioRefused>()));
+      expect(list.isCurrent, isFalse);
+      link.onSend = answers;
+      expect((await list.joinHashtag('#till')).index, 2);
+      expect(list.inUse.map((s) => s.name), ['Ett', '#ny', '#till']);
+    });
+
     test('one that fails does not stop the next', () async {
       final (link, list, _) = await held();
       final answers = link.onSend!;
@@ -773,6 +784,15 @@ void main() {
       expect(joined.index, 1);
       expect(link.sent.where((f) => f[0] == cmdSetChannel).map((f) => f[1]), [1]);
       expect(list.inUse.map((s) => s.name), ['Två', 'Ny']);
+    });
+
+    test('joining on the same radio, back again, reads its slots first: another phone can have filled one', () async {
+      final (link, list) = await changed(0xA0);
+      expect(list.isCurrent, isFalse);
+      expect((await list.joinHashtag('#ny')).index, 1);
+      expect(link.sent.where((f) => f[0] == cmdSetChannel).map((f) => f[1]), [1]);
+      expect(list.inUse.map((s) => s.name), ['Två', 'Ny']);
+      expect(list.isCurrent, isTrue);
     });
 
     test('leaving a group that was read from the other radio empties nothing', () async {

@@ -134,6 +134,7 @@ class RadioSession {
     _selfInfo = self;
     _clockSet = clock[0] == respCodeOk;
     _started = true;
+    _startCount++;
     _starts.add(null);
   }
 
@@ -227,6 +228,10 @@ class RadioSession {
 
   Future<Uint8List> _exchange(Uint8List command, Set<int> expect) async =>
       (await _exchangeMany(command, const {}, expect)).last;
+
+  /// How many times [start] succeeded: what was read in an earlier one may have changed since.
+  int get startCount => _startCount;
+  int _startCount = 0;
 
   /// Counts the starts: a command asked for in one is never sent in the next, where the radio may be
   /// another.

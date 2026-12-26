@@ -117,6 +117,14 @@ class ChannelList {
   /// The public key of the radio that [_slots] were read from.
   Uint8List? _readFrom;
 
+  /// The [RadioSession.startCount] that [_slots] were read in. Null when what the radio has now is not
+  /// known: before the first reading, and after a slot was written and could not be read back.
+  int? _readIn;
+
+  /// Whether the list was read since the radio's last start. One read earlier may be out of date:
+  /// another phone can have changed the radio's groups meanwhile.
+  bool get isCurrent => _readIn == session.startCount;
+
   /// Every slot read, empty ones too, in order. Cannot be changed. Empty when another radio has
   /// been started since: a slot can be another group there, so its own slots are read first. While
   /// no radio is started it is the list last read.
@@ -142,7 +150,7 @@ class ChannelList {
   Future<void> _read() async {
     final count = session.deviceInfo?.maxChannels;
     if (count == null) throw const RadioNotStarted();
-    final from = session.selfInfo!.publicKey;
+    final from = session.selfInfo!.publicKey, start = session.startCount;
     final read = <ChannelSlot>[];
     for (var index = 0; index < count; index++) {
       try {
@@ -154,6 +162,7 @@ class ChannelList {
     }
     _slots = List.unmodifiable(read);
     _readFrom = from;
+    _readIn = start;
     _changed.add(null);
   }
 
@@ -197,8 +206,8 @@ class ChannelList {
 
   Future<ChannelSlot> _join(String name, Uint8List secret) => _inTurn(() async {
     // Asked for before the radio's groups were read (a link opened right after connecting): an
-    // unread list is not a full radio.
-    if (slots.isEmpty) await _read();
+    // unread list is not a full radio, and an old one can call a slot free that is not.
+    if (!isCurrent) await _read();
     final id = sha256.convert(secret).toString().substring(0, 16);
     for (final slot in _slots) {
       if (!slot.isEmpty && slot.id == id) return slot;
@@ -206,8 +215,7 @@ class ChannelList {
     final free = _slots.indexWhere((slot) => slot.isEmpty);
     if (free < 0) throw const RadioNoRoom();
     final index = _slots[free].index;
-    await session.request(buildSetChannelFrame(index, name, secret), expect: const {respCodeOk});
-    final set = ChannelSlot.parse(await session.request(buildGetChannelFrame(index), expect: const {respCodeChannelInfo}));
+    final set = await _write(index, name, secret);
     _slots = List.unmodifiable([..._slots]..[free] = set);
     _changed.add(null);
     return set;
@@ -220,11 +228,21 @@ class ChannelList {
     final at = slots.indexWhere((slot) => !slot.isEmpty && slot.id == channel.id);
     if (at < 0) return;
     final index = _slots[at].index;
-    await session.request(buildSetChannelFrame(index, '', Uint8List(16)), expect: const {respCodeOk});
-    final read = ChannelSlot.parse(await session.request(buildGetChannelFrame(index), expect: const {respCodeChannelInfo}));
+    final read = await _write(index, '', Uint8List(16));
     _slots = List.unmodifiable([..._slots]..[at] = read);
     _changed.add(null);
   });
+
+  /// Writes a slot and gives what the radio then has in it. When that fails the slot can hold either,
+  /// and the list is no longer [isCurrent].
+  Future<ChannelSlot> _write(int index, String name, Uint8List secret) async {
+    final readIn = _readIn;
+    _readIn = null;
+    await session.request(buildSetChannelFrame(index, name, secret), expect: const {respCodeOk});
+    final slot = ChannelSlot.parse(await session.request(buildGetChannelFrame(index), expect: const {respCodeChannelInfo}));
+    _readIn = readIn;
+    return slot;
+  }
 
   Future<T> _inTurn<T>(Future<T> Function() work) {
     final done = _turn.then((_) {
