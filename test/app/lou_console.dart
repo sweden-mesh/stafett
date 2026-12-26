@@ -29,6 +29,9 @@ class Console {
   List<String> blocked = [];
   bool silent = false;
 
+  /// The cable breaks in the middle of a line: an error that is none of the link's own.
+  bool broken = false;
+
   /// Every line the app sent.
   final List<String> lines = [];
 
@@ -42,6 +45,7 @@ class Console {
     if (f[0] != 66) return radio()(f);
     final line = utf8.decode(f.sublist(1));
     lines.add(line);
+    if (broken) throw StateError('the port is gone');
     if (silent) return const [];
     return [
       [29, ...utf8.encode(instead[line] ?? answerLine(line))],

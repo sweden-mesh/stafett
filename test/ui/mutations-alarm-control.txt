@@ -1,13 +1,5 @@
 lib/src/ui/screens/my_radio_lou.dart
 ----
-    if (!widget.alarmArmed) return setState(() => _alarmSaid = strings.alarmTestBuild);
-----
-
-----
-test/ui/lou_section_test.dart
-====
-lib/src/ui/screens/my_radio_lou.dart
-----
     this.alarmArmed = !kDebugMode,
 ----
     this.alarmArmed = true,
@@ -24,31 +16,6 @@ test/ui/lou_section_test.dart
 ====
 lib/src/ui/screens/my_radio_lou.dart
 ----
-      went = out;
-
-----
-
-----
-test/ui/lou_section_test.dart
-====
-lib/src/ui/screens/my_radio_lou.dart
-----
-said = (refusal.answer ?? '').contains('less than a minute ago') ? strings.alarmTooSoon : strings.alarmNotSent;
-----
-said = strings.alarmNotSent;
-----
-test/ui/lou_section_test.dart
-====
-lib/src/ui/screens/my_radio_lou.dart
-----
-      if (_lou.has('sos')) ..._alarmParts(body, muted),
-----
-      ..._alarmParts(body, muted),
-----
-test/ui/lou_section_test.dart
-====
-lib/src/ui/screens/my_radio_lou.dart
-----
       _held.value = 0;
       widget.onHeld();
 ----
@@ -59,24 +26,25 @@ test/ui/lou_section_test.dart
 ====
 lib/src/ui/screens/my_radio_lou.dart
 ----
-    if (_held.isAnimating) _held.value = 0;
+_lou.has('sos') && widget.alarm != null
 ----
-
-----
-test/ui/lou_section_test.dart
-====
-lib/src/ui/screens/my_radio_lou.dart
-----
-onTap: () => _alarm(_lou.sendAllClear, strings.alarmAllClearSent, out: false)
-----
-onTap: () => _alarm(_lou.sendAllClear, strings.alarmAllClearSent, out: true)
+widget.alarm != null
 ----
 test/ui/lou_section_test.dart
 ====
 lib/src/ui/screens/my_radio_lou.dart
 ----
-    var went = _alarmOut;
+    if (!_held.isAnimating) return;
+    _held.value = 0;
 ----
-    var went = false;
+    if (!_held.isAnimating) return;
+----
+test/ui/lou_section_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+    if (armed) {
+----
+    if (true) {
 ----
 test/ui/lou_section_test.dart

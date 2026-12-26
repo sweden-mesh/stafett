@@ -21,7 +21,7 @@ Future<(Console, LouSettings)> show(WidgetTester tester, LouPart part, {void Fun
     await lou.read();
   });
   console.lines.clear();
-  final alarm = Alarm(MemoryChatStore(), place: place, radio: () => lou);
+  final alarm = Alarm(MemoryChatStore(), place: place, radio: () => lou, now: tester.binding.clock.now);
   if (placeOn) await alarm.setWithPlace(true);
   tester.view.physicalSize = const Size(390, 2400);
   tester.view.devicePixelRatio = 1;
@@ -213,6 +213,16 @@ void main() {
       expect(find.byKey(const Key('alarm-said')), findsNothing);
     });
 
+    testWidgets('with animations switched off on the phone it must be held just as long', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      final (console, _) = await show(tester, LouPart.plain);
+      await hold(tester, const Duration(milliseconds: 2900));
+      expect(console.lines, isEmpty);
+      await hold(tester, heldLongEnough);
+      expect(console.lines, ['sos']);
+    });
+
     testWidgets('held for 3 seconds it sends one alarm, says so, and offers the all-clear', (tester) async {
       final (console, _) = await show(tester, LouPart.plain);
       await hold(tester, heldLongEnough);
@@ -251,6 +261,46 @@ void main() {
       handle.dispose();
     });
 
+    testWidgets('a yes to the question counts also when the radio\'s part of the page has gone meanwhile', (tester) async {
+      final handle = tester.ensureSemantics();
+      final navigator = GlobalKey<NavigatorState>();
+      final here = ValueNotifier(true);
+      late Console console;
+      late LouSettings lou;
+      await tester.runAsync(() async => (console, lou) = await settings());
+      console.lines.clear();
+      final alarm = Alarm(MemoryChatStore(), radio: () => lou, now: tester.binding.clock.now);
+      await tester.pumpWidget(MaterialApp(
+        navigatorKey: navigator,
+        theme: StafettTheme.light,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ValueListenableBuilder(
+              valueListenable: here,
+              builder: (_, there, _) => there ? LouSection(settings: lou, part: LouPart.plain, zone: () => Duration.zero, alarmArmed: true, alarm: alarm) : const SizedBox(),
+            ),
+          ),
+        ),
+      ));
+      longPress(tester);
+      await settle(tester);
+      here.value = false;
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('alarm-confirm-send')));
+      await settle(tester);
+      expect(console.lines, ['sos']);
+      handle.dispose();
+    });
+
+    testWidgets('the question says that the place goes with it, when it does', (tester) async {
+      final handle = tester.ensureSemantics();
+      await show(tester, LouPart.plain, place: FakePlace(), placeOn: true);
+      longPress(tester);
+      await settle(tester);
+      expect(find.descendant(of: find.byKey(const Key('alarm-confirm')), matching: find.textContaining('where you are if the phone can find it')), findsOneWidget);
+      handle.dispose();
+    });
+
     testWidgets('a hold that goes on past the 3 seconds still sends once', (tester) async {
       final (console, _) = await show(tester, LouPart.plain);
       await hold(tester, const Duration(seconds: 8));
@@ -265,11 +315,19 @@ void main() {
       expect(find.byKey(const Key('alarm-all-clear')), findsNothing);
     });
 
-    testWidgets('an alarm that did not go out for another reason says what to check', (tester) async {
+    testWidgets('an alarm that did not go out is tried again, says so, and can be stopped', (tester) async {
       final (console, _) = await show(tester, LouPart.plain);
       console.instead['sos'] = 'Error, not sent';
       await hold(tester, heldLongEnough);
-      expect(find.text('The alarm did not go out. Check that the radio is connected, then hold again.'), findsOneWidget);
+      expect(find.textContaining('The alarm has not gone out. Stafett tries again'), findsOneWidget);
+      await tester.pump(Alarm.again);
+      await settle(tester);
+      expect(console.lines, ['sos', 'sos']);
+      await tap(tester, 'alarm-stop');
+      expect(find.byKey(const Key('alarm-said')), findsNothing);
+      await tester.pump(Alarm.again);
+      await settle(tester);
+      expect(console.lines, ['sos', 'sos']);
     });
 
     testWidgets('an all-clear that did not go leaves the alarm out, to be cleared again', (tester) async {
@@ -279,6 +337,33 @@ void main() {
       await tester.tap(find.text('Send that all is well again'));
       await settle(tester);
       expect(find.byKey(const Key('alarm-all-clear')), findsOneWidget);
+      expect(find.textContaining('The all-clear did not go out'), findsOneWidget);
+    });
+
+    testWidgets('goes out also while a setting is being changed', (tester) async {
+      final (console, _) = await show(tester, LouPart.plain);
+      console.silent = true;
+      await tester.tap(find.byKey(const Key('battery-extreme')));
+      await tester.pump();
+      console.silent = false;
+      await hold(tester, heldLongEnough);
+      await tester.pump(const Duration(seconds: 30));
+      await settle(tester);
+      expect(console.lines, contains('sos'));
+      await tester.pump(Alarm.again);
+      await settle(tester);
+    });
+
+    testWidgets('the page going away under the finger stops the search', (tester) async {
+      final place = FakePlace();
+      await show(tester, LouPart.plain, place: place, placeOn: true);
+      final finger = await tester.startGesture(tester.getCenter(find.byKey(const Key('alarm-hold'))));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(place.searching, isTrue);
+      await tester.pumpWidget(const SizedBox());
+      expect(place.searching, isFalse);
+      await finger.up();
     });
 
     testWidgets('says where the phone is, once that is switched on', (tester) async {
@@ -288,7 +373,7 @@ void main() {
       expect(find.textContaining('Your position goes with it only if your radio knows it'), findsOneWidget);
       await tap(tester, 'alarm-place-switch');
       expect(isOn(tester, 'alarm-place'), isTrue);
-      expect(find.textContaining('with your name and where you are'), findsOneWidget);
+      expect(find.textContaining('where you are if the phone can find it'), findsOneWidget);
       expect(console.lines, isEmpty);
       await hold(tester, heldLongEnough);
       expect(console.lines, ['sos 57.50000,14.25000']);
@@ -326,7 +411,7 @@ void main() {
       await tester.pump(Alarm.rest);
       await tester.pump(Alarm.rest);
       await settle(tester);
-      expect(find.text('Where you are could not be sent. Write it in a message.'), findsOneWidget);
+      expect(find.text('Where you are may not have gone out. Write it in a message.'), findsOneWidget);
       await hold(tester, heldLongEnough);
       await tester.pump(Alarm.glance);
       place.arrive((57.5, 14.25));

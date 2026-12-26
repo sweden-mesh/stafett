@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.WindowManager
 import io.flutter.plugin.common.MethodChannel
 
 /**
@@ -55,19 +56,25 @@ class PhonePlace(private val activity: Activity) {
         asked = null
     }
 
-    private fun good(at: Location) =
-        SystemClock.elapsedRealtimeNanos() - at.elapsedRealtimeNanos <= FRESH_MILLIS * 1_000_000 &&
-            at.hasAccuracy() && at.accuracy <= GOOD_METRES
+    private fun age(at: Location) = (SystemClock.elapsedRealtimeNanos() - at.elapsedRealtimeNanos) / 1_000_000
 
-    /** The place as [latitude, longitude], as soon as there is a good one; null after [limit] ms or [stop]. */
+    private fun words(at: Location) = listOf(at.latitude, at.longitude, age(at))
+
+    private fun good(at: Location) =
+        age(at) <= FRESH_MILLIS && at.hasAccuracy() && at.accuracy <= GOOD_METRES
+
+    /** The place as [latitude, longitude, age in ms], as soon as there is a good one; null after [limit] ms or [stop]. */
     fun now(limit: Long, result: MethodChannel.Result) {
-        stop()
+        search?.invoke()
         val manager = activity.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
         if (manager == null || !allowed(exact = true)) return result.success(null)
+        // Android gives an app no place once the screen is off. It stays on until [stop], which the
+        // Dart side calls at the end of every alarm.
+        activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         try {
             val providers = manager.getProviders(true).filter { it != LocationManager.PASSIVE_PROVIDER }
             val known = providers.mapNotNull { manager.getLastKnownLocation(it) }.filter(::good).minByOrNull { it.accuracy }
-            if (known != null) return result.success(listOf(known.latitude, known.longitude))
+            if (known != null) return result.success(words(known))
             if (providers.isEmpty()) return result.success(null)
             var over = false
             lateinit var listener: LocationListener
@@ -78,7 +85,7 @@ class PhonePlace(private val activity: Activity) {
                 search = null
                 main.removeCallbacks(end)
                 manager.removeUpdates(listener)
-                result.success(at?.let { listOf(it.latitude, it.longitude) })
+                result.success(at?.let(::words))
             }
             end = Runnable { finish(null) }
             // Every method is written out: before Android 11 the interface has no bodies of its own.
@@ -94,7 +101,8 @@ class PhonePlace(private val activity: Activity) {
             search = { finish(null) }
             main.postDelayed(end, limit)
             for (provider in providers) manager.requestLocationUpdates(provider, 1000L, 0f, listener, Looper.getMainLooper())
-        } catch (e: SecurityException) {
+        } catch (e: RuntimeException) {
+            // Taken back just now (SecurityException), or a provider that is gone.
             val running = search
             if (running != null) running() else result.success(null)
         }
@@ -102,5 +110,6 @@ class PhonePlace(private val activity: Activity) {
 
     fun stop() {
         search?.invoke()
+        activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 }

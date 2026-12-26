@@ -16,10 +16,10 @@ class PhonePlaceNow implements PlaceNow {
   Future<bool> ask() async => await call<bool>('askPlace', {'exact': true}) ?? false;
 
   @override
-  Future<(double, double)?> find(Duration limit) async {
+  Future<((double, double), Duration)?> find(Duration limit) async {
     final at = await call<List<Object?>>('placeNow', {'limit': limit.inMilliseconds});
-    if (at == null || at.length != 2) return null;
-    return ((at[0] as num).toDouble(), (at[1] as num).toDouble());
+    if (at == null || at.length != 3) return null;
+    return (((at[0] as num).toDouble(), (at[1] as num).toDouble()), Duration(milliseconds: (at[2] as num).toInt()));
   }
 
   @override

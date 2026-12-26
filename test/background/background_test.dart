@@ -267,7 +267,7 @@ void main() {
         await back.receive(onSos('Bo: !SOS 57.1235,14.6543 bat41%'));
         final notice = back.notifier.alarms[sosId(back)]!;
         expect(notice.title, 'Alarm from Bo');
-        expect(notice.text, 'It says where they are. Tap to see it on a map. Their radio has 41 % battery left.');
+        expect(notice.text, 'It says where they are. Tap, then choose Show on a map. Their radio has 41 % battery left.');
         expect(notice.quiet, isFalse);
         expect(notice.countWords, isNull);
         expect(back.notifier.messages, isEmpty, reason: 'it is an alarm\'s notification, not a message\'s');

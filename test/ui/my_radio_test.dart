@@ -1752,4 +1752,19 @@ void main() {
       });
     }
   });
+
+  testWidgets('an alarm the radio did not take is still shown, and can be stopped, when the radio is away', (tester) async {
+    final rig = await openRig(tester, kept: kept);
+    await openMyRadio(tester, rig);
+    await openRadio(tester);
+    expect(find.byKey(const Key('alarm-said')), findsNothing);
+    rig.box.drop(19);
+    await settle(tester);
+    unawaited(rig.app.alarm.send());
+    await settle(tester);
+    expect(words(tester, 'alarm-said'), contains('Stafett tries again'));
+    await tapKey(tester, 'alarm-stop');
+    expect(find.byKey(const Key('alarm-said')), findsNothing);
+    await tester.pump(const Duration(seconds: 10));
+  });
 }

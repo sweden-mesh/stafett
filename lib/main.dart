@@ -86,7 +86,7 @@ Future<void> _start() async {
     secrets: PhoneSecrets(),
   );
   opened.guidelines = NationalGuidelines(HttpUpdateWeb(), store: store);
-  opened.phonePosition = PhoneCountry.lastPosition;
+  opened.phonePosition = PhoneCountry(store).lastPosition;
   opened.alarm.place = const PhonePlaceNow();
   await opened.alarm.read();
   opened.mapTiles = MapTiles(HttpTileWeb(), store, '${(await getApplicationSupportDirectory()).path}/map-tiles');

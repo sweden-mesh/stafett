@@ -56,7 +56,11 @@ class UsbLink extends LinkBase {
   @override
   Future<void> send(Uint8List frame) async {
     requireConnected();
-    await _service.write(frame);
+    try {
+      await _service.write(frame);
+    } catch (error) {
+      throw LinkException(LinkFault.radioGone, '$error');
+    }
   }
 
   @override

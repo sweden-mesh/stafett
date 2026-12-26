@@ -8,17 +8,95 @@ test/app/alarm_sender_test.dart
 ====
 lib/src/app/alarm_sender.dart
 ----
-    if (withPlace)
+if (withPlace && _state != AlarmState.sending)
 ----
-    if (true)
+if (_state != AlarmState.sending)
 ----
 test/app/alarm_sender_test.dart
 ====
 lib/src/app/alarm_sender.dart
 ----
-Future.wait([search, Future<void>.delayed(rest)])
+    if (!on) _forgetPlace();
+
 ----
-Future.wait([search])
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    _places++;
+
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    if (_follow == AlarmFollow.looking) _follow = AlarmFollow.none;
+
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+age.isNegative || age > keep ? null
+----
+false ? null
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+          return _wentOut(turn, false);
+----
+          continue;
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+final at = withPlace ? _young : null;
+----
+final at = null as (double, double)?;
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+?? _young;
+      if (!mine())
+----
+;
+      if (!mine())
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+_find(_young == null ? rest : fresh)
+----
+_find(rest)
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+      if (now().isAfter(end)) {
+----
+      if (false) {
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    if (!waiting) return;
+    _turn++;
+----
+    if (!waiting) return;
 ----
 test/app/alarm_sender_test.dart
 ====
@@ -32,62 +110,9 @@ test/app/alarm_sender_test.dart
 ====
 lib/src/app/alarm_sender.dart
 ----
-      if (turn != _turn) break;
-
-----
-
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
-    _turn++;
-    _search = null;
-    unawaited(place?.stop());
-----
-    _search = null;
-    unawaited(place?.stop());
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
-          how = AlarmFollow.sent;
-          break;
-----
-          how = AlarmFollow.sent;
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
-Timer(limit, () => over = true)
-----
-Timer(limit * 3, () => over = true)
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
-at == null ? pause : rest
-----
-at == null ? Duration.zero : rest
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
     _allowed = _wanted && (await place?.allowed() ?? false);
 ----
     _allowed = _wanted;
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
-    _refused = on && !_allowed;
-----
-    _refused = !_allowed;
 ----
 test/app/alarm_sender_test.dart
 ====
@@ -101,9 +126,18 @@ test/app/alarm_sender_test.dart
 ====
 lib/src/ui/screens/my_radio_lou.dart
 ----
-    widget.onLetGo();
+alarm.withPlace ? strings.alarmConfirmWhatPlace : strings.alarmConfirmWhat
 ----
-
+strings.alarmConfirmWhat
+----
+test/ui/lou_section_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+    widget.onLetGo();
+  }
+----
+  }
 ----
 test/ui/lou_section_test.dart
 ====
@@ -118,11 +152,30 @@ test/ui/lou_section_test.dart
 ====
 lib/src/ui/screens/my_radio_lou.dart
 ----
-alarm.refused ? strings.alarmPlaceRefused : strings.alarmPlaceWhat
+          if (alarm.waiting) _Button(strings.alarmStopTrying, key: const Key('alarm-stop'), onTap: alarm.cancel),
+
 ----
-strings.alarmPlaceWhat
+
 ----
 test/ui/lou_section_test.dart
+====
+lib/src/ui/screens/my_radio_screen.dart
+----
+      if (info == null || _app.louSettings == null) AlarmStatus(alarm: _app.alarm),
+
+----
+
+----
+test/ui/my_radio_test.dart
+====
+lib/src/firstrun/phone_country.dart
+----
+    if (await store.setting(Alarm.onlyAlarmKey) != null) return null;
+
+----
+
+----
+test/firstrun/phone_place_test.dart
 ====
 lib/src/firstrun/phone_country.dart
 ----
@@ -132,20 +185,250 @@ lib/src/firstrun/phone_country.dart
 ----
 test/firstrun/phone_place_test.dart
 ====
-lib/src/firstrun/phone_country.dart
+lib/src/app/play_update.dart
 ----
-      await store.putSetting(askedKey, '1');
-
+Timer(silence, () => end(PlayFetch.failed))
 ----
-
+Timer(silence * 9, () => end(PlayFetch.failed))
 ----
-test/firstrun/phone_place_test.dart
+test/app/play_update_test.dart
+====
+lib/src/app/play_update.dart
+----
+      quiet.cancel();
+      quiet = wait();
+----
+      quiet.cancel();
+----
+test/app/play_update_test.dart
 ====
 lib/src/app/alarm_sender.dart
 ----
-      unawaited(place?.stop());
-      rethrow;
+    if (went == _Went.out || went == _Went.unsure) _out = true;
 ----
-      rethrow;
+    if (went == _Went.out) _out = true;
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    if (_stopped == _turn && _asked == 0) {
+----
+    if (false) {
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    if (_state == AlarmState.sending && _stopped == null) return;
+----
+    if (_state == AlarmState.sending) return;
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    if (_state == AlarmState.sending && _stopped == null) return;
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    _set(_asked > 0 ? AlarmState.sending : _afterStop);
+----
+    _set(_afterStop);
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+_out ? AlarmState.gaveUp : AlarmState.none
+----
+AlarmState.none
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    var said = AlarmState.clearedUnsure;
+----
+    var said = AlarmState.notCleared;
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+        if (refusal.answer != null) said = AlarmState.notCleared;
+
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    if (said == AlarmState.cleared) _out = false;
+    if (said != AlarmState.notCleared) _clearedAt = now();
+    if (turn != _turn) return;
+----
+    if (turn != _turn) return;
+    if (said == AlarmState.cleared) _out = false;
+    if (said != AlarmState.notCleared) _clearedAt = now();
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+at != null && now().difference(at) < rest
+----
+false
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+at != null && now().difference(at) < rest
+----
+at != null
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+radio()?.session.isStarted ?? false
+----
+radio() != null
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+      unsure = went == _Went.unsure;
+
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+        _Went.unsure => again,
+
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+now().subtract(found.$2)
+----
+now()
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+      if (withPlace && _finding == 0 && _young == null) unawaited(_find(rest));
+
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    if (on && !(await place?.allowed() ?? false)) await _store.putSetting(onlyAlarmKey, '1');
+    _allowed = on && (await place?.ask() ?? false);
+----
+    final had = await place?.allowed() ?? false;
+    _allowed = on && (await place?.ask() ?? false);
+    if (_allowed && !had) await _store.putSetting(onlyAlarmKey, '1');
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+, animationBehavior: AnimationBehavior.preserve
+----
+
+----
+test/ui/lou_section_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+    if (send == true) held();
+----
+    if (send == true && mounted) held();
+----
+test/ui/lou_section_test.dart
+====
+lib/src/ui/screens/my_radio_lou.dart
+----
+      if (mounted) setState(() => _testBuild = true);
+----
+      if (mounted) setState(() {});
+----
+test/ui/lou_section_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    if (places != _places || found == null) return null;
+----
+    if (found == null) return null;
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+        if (_follow == AlarmFollow.looking && withPlace) {
+----
+        if (false) {
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    _stopped = null;
+    _endSearch();
+    _follow = AlarmFollow.none;
+    _set(AlarmState.clearing);
+----
+    _stopped = null;
+    _set(AlarmState.clearing);
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+said == AlarmState.notCleared && looked && withPlace
+----
+false
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+said == AlarmState.notCleared && looked && withPlace
+----
+looked && withPlace
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+        null => pause,
+----
+        null => Duration.zero,
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+answer.contains('less than a minute ago') && !_justCleared ? _Went.tooSoon : _Went.no
+----
+_Went.no
 ----
 test/app/alarm_sender_test.dart

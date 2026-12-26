@@ -117,6 +117,22 @@ void main() {
     expect(updates.state, UpdateState.restart);
   });
 
+  testWidgets('a fetch Play says nothing about for five minutes gives the button back', (tester) async {
+    final play = FakePlay(code: 31)..hold = Completer<void>();
+    final updates = playUpdates(play);
+    await updates.look();
+    unawaited(updates.update());
+    await tester.pump(PlayUpdate.silence - const Duration(seconds: 1));
+    expect(updates.state, UpdateState.downloading);
+    await tester.pump(const Duration(seconds: 1));
+    expect(updates.state, UpdateState.failed);
+    play.hold!.complete(); // too late: found at the next look instead
+    play.fetched = true;
+    await tester.pump();
+    await updates.look();
+    expect(updates.state, UpdateState.restart);
+  });
+
   test('a restart Play could not make is said', () async {
     final play = FakePlay(code: 31, fetched: true)..restarts = false;
     final updates = playUpdates(play);

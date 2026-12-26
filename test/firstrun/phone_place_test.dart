@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/app/alarm_sender.dart';
 import 'package:stafett/src/firstrun/phone_country.dart';
 import 'package:stafett/src/firstrun/phone_place.dart';
 import 'package:stafett/src/store/memory_chat_store.dart';
@@ -29,14 +30,14 @@ void main() {
   group('the exact place', () {
     const place = PhonePlaceNow();
 
-    test('is Android\'s two numbers, asked for with the limit in milliseconds', () async {
-      answers['placeNow'] = [57.5, 14];
-      expect(await place.find(const Duration(seconds: 61)), (57.5, 14.0));
+    test('is Android\'s two numbers and their age, asked for with the limit in milliseconds', () async {
+      answers['placeNow'] = [57.5, 14, 2500];
+      expect(await place.find(const Duration(seconds: 61)), ((57.5, 14.0), const Duration(milliseconds: 2500)));
       expect(calls, ['placeNow 61000']);
     });
 
     test('is none for no answer, half an answer, and a fault', () async {
-      for (final answer in [null, <double>[], [57.5], PlatformException(code: 'gone')]) {
+      for (final answer in [null, <double>[], [57.5], [57.5, 14.0], PlatformException(code: 'gone')]) {
         answers['placeNow'] = answer;
         expect(await place.find(Duration.zero), isNull, reason: '$answer');
       }
@@ -81,6 +82,16 @@ void main() {
       answers['askPlace'] = true;
       answers['lastPosition'] = [57.78, 14.16];
       expect(await PhoneCountry(MemoryChatStore()).find(swede), 'SE');
+    });
+
+    test('is not looked up from a position that was allowed for the alarm only', () async {
+      final store = MemoryChatStore();
+      await store.putSetting(Alarm.onlyAlarmKey, '1');
+      answers['placeAllowed'] = true;
+      answers['lastPosition'] = [57.78, 14.16];
+      expect(await PhoneCountry(store).lastPosition(), isNull);
+      expect(await PhoneCountry(store).find(swede), 'DE', reason: 'the language is what is left');
+      expect(calls, isNot(contains('lastPosition')));
     });
   });
 }

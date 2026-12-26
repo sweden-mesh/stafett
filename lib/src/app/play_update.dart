@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../store/chat_store.dart';
 import 'app_update.dart';
 
@@ -23,11 +25,34 @@ class PlayUpdate implements UpdateSource, Installer {
 
   @override
   Future<UpdateFetch> fetch(UpdateOffer offer, String folder, {UpdateProgress? progress}) async =>
-      switch (await play.fetch(progress ?? (_, _) {})) {
+      switch (await _fetch(progress)) {
         PlayFetch.fetched => const UpdateFetch.restart(),
         PlayFetch.declined => const UpdateFetch.declined(),
         PlayFetch.failed => const UpdateFetch.failed(),
       };
+
+  /// Play says nothing while it waits, for Wi-Fi for instance. After so long without a word the
+  /// button is given back; what Play fetches later all the same is found by the next [check].
+  static const Duration silence = Duration(minutes: 5);
+
+  Future<PlayFetch> _fetch(UpdateProgress? progress) async {
+    final ended = Completer<PlayFetch>();
+    void end(PlayFetch how) {
+      if (!ended.isCompleted) ended.complete(how);
+    }
+
+    Timer wait() => Timer(silence, () => end(PlayFetch.failed));
+    var quiet = wait();
+    unawaited(play.fetch((done, all) {
+      if (ended.isCompleted) return;
+      quiet.cancel();
+      quiet = wait();
+      progress?.call(done, all);
+    }).then(end, onError: (Object _) => end(PlayFetch.failed)));
+    final how = await ended.future;
+    quiet.cancel();
+    return how;
+  }
 
   /// Play keeps the file itself.
   @override

@@ -55,34 +55,18 @@ class _LouSectionState extends State<LouSection> {
   bool _busy = false;
   bool _refused = false;
 
-  /// What the alarm control last did, as a sentence; null before it did anything.
-  String? _alarmSaid;
-  bool _alarmOut = false;
+  /// The control was held in a build for testing.
+  bool _testBuild = false;
 
-  /// The control was held to its end: the alarm goes out, once.
-  Future<void> _sendAlarm() async {
-    if (!widget.alarmArmed) return setState(() => _alarmSaid = strings.alarmTestBuild);
-    await _alarm(() async => await widget.alarm!.send() ? strings.alarmSentPlace : strings.alarmSent, out: true);
-  }
-
-  Future<void> _alarm(Future<String> Function() send, {required bool out}) async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    String said;
-    var went = _alarmOut;
-    try {
-      said = await send();
-      went = out;
-    } on LouRefused catch (refusal) {
-      // The radio sends one alarm a minute, and says so in its own words.
-      said = (refusal.answer ?? '').contains('less than a minute ago') ? strings.alarmTooSoon : strings.alarmNotSent;
+  /// The control was held to its end: the alarm goes out, once. Also while a setting is changed on
+  /// the radio.
+  void _sendAlarm(Alarm alarm, bool armed) {
+    if (armed) {
+      unawaited(alarm.send());
+    } else {
+      alarm.letGo();
+      if (mounted) setState(() => _testBuild = true);
     }
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _alarmSaid = said;
-      _alarmOut = went;
-    });
   }
 
   LouSettings get _lou => widget.settings;
@@ -181,31 +165,25 @@ class _LouSectionState extends State<LouSection> {
           _Button(strings.quietUntil(quiet.to!), key: const Key('quiet-until'), onTap: () => _pickHour(quiet.to!, (time) => _lou.setQuietHours(quiet.from, time, zone: widget.zone()))),
         ],
       ],
-      if (_lou.has('sos') && widget.alarm != null) ..._alarmParts(widget.alarm!, body, muted),
+      if (_lou.has('sos') && widget.alarm != null) ..._alarmParts(widget.alarm!, widget.alarmArmed, body, muted),
     ];
   }
 
   /// The alarm: what it is, the control that is held, and what it last did.
-  List<Widget> _alarmParts(Alarm alarm, TextStyle body, TextStyle muted) => [
+  List<Widget> _alarmParts(Alarm alarm, bool armed, TextStyle body, TextStyle muted) => [
     _Heading(strings.alarmHeading),
     _Words(alarm.withPlace ? strings.alarmWhatPlace : strings.alarmWhat, key: const Key('alarm-what'), style: muted),
     const SizedBox(height: Space.m),
     Padding(
       padding: const EdgeInsets.symmetric(horizontal: Space.m),
-      child: _HoldButton(key: const Key('alarm-hold'), words: strings.alarmHold, hold: LouSection.alarmHold, onStart: alarm.prepare, onLetGo: alarm.letGo, onHeld: _sendAlarm),
+      child: _HoldButton(key: const Key('alarm-hold'), words: strings.alarmHold, hold: LouSection.alarmHold, confirmWhat: alarm.withPlace ? strings.alarmConfirmWhatPlace : strings.alarmConfirmWhat, onStart: alarm.prepare, onLetGo: alarm.letGo, onHeld: () => _sendAlarm(alarm, armed)),
     ),
-    if (_alarmSaid != null) ...[
+    if (_testBuild) ...[
       const SizedBox(height: Space.s),
-      _Words(_alarmSaid!, key: const Key('alarm-said'), style: body),
+      _Words(strings.alarmTestBuild, key: const Key('alarm-said'), style: body),
     ],
-    if (_followWords(alarm.follow) case final said?) ...[
-      const SizedBox(height: Space.xs),
-      _Words(said, key: const Key('alarm-follow'), style: body),
-    ],
-    if (_alarmOut) _Button(strings.alarmAllClear, key: const Key('alarm-all-clear'), onTap: () => _alarm(() async {
-      await alarm.allClear();
-      return strings.alarmAllClearSent;
-    }, out: false)),
+    AlarmStatus(alarm: alarm),
+    if (alarm.out) _Button(strings.alarmAllClear, key: const Key('alarm-all-clear'), onTap: () => unawaited(alarm.allClear())),
     const SizedBox(height: Space.s),
     _Switch(
       name: 'alarm-place',
@@ -215,14 +193,6 @@ class _LouSectionState extends State<LouSection> {
     ),
     _Words(alarm.refused ? strings.alarmPlaceRefused : strings.alarmPlaceWhat, key: const Key('alarm-place-what'), style: muted),
   ];
-
-  /// What became of the place after an alarm that went out without it.
-  static String? _followWords(AlarmFollow follow) => switch (follow) {
-    AlarmFollow.none => null,
-    AlarmFollow.looking => strings.alarmPlaceLooking,
-    AlarmFollow.sent => strings.alarmPlaceSent,
-    AlarmFollow.notFound => strings.alarmPlaceNotFound,
-  };
 
   /// The hours the switch sets when it is switched on: a night.
   static const _quietFrom = '22:00', _quietTo = '07:00';
@@ -372,14 +342,69 @@ class _LouSectionState extends State<LouSection> {
   static const int _lowBatteryDefault = 3300;
 }
 
+/// What the alarm last did, in words, and the way to stop one that is tried again. Shown also while
+/// the radio is away, when the rest of its page is gone.
+class AlarmStatus extends StatelessWidget {
+  const AlarmStatus({super.key, required this.alarm});
+
+  final Alarm alarm;
+
+  static String? _words(AlarmState state) => switch (state) {
+    AlarmState.none => null,
+    AlarmState.sending || AlarmState.clearing => strings.alarmSending,
+    AlarmState.sent => strings.alarmSent,
+    AlarmState.sentPlace => strings.alarmSentPlace,
+    AlarmState.tooSoon => strings.alarmTooSoon,
+    AlarmState.waiting => strings.alarmWaiting,
+    AlarmState.waitingUnsure => strings.alarmWaitingUnsure,
+    AlarmState.gaveUp => strings.alarmGaveUp,
+    AlarmState.cleared => strings.alarmAllClearSent,
+    AlarmState.notCleared => strings.alarmAllClearNotSent,
+    AlarmState.clearedUnsure => strings.alarmAllClearUnsure,
+  };
+
+  /// What became of the place after an alarm that went out without it.
+  static String? _followWords(AlarmFollow follow) => switch (follow) {
+    AlarmFollow.none => null,
+    AlarmFollow.looking => strings.alarmPlaceLooking,
+    AlarmFollow.sent => strings.alarmPlaceSent,
+    AlarmFollow.notFound => strings.alarmPlaceNotFound,
+  };
+
+  @override
+  Widget build(BuildContext context) => RebuildOn(
+    streams: [alarm.changed],
+    builder: (context) {
+      final body = StafettType.body.copyWith(color: StafettColors.of(context).ink);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_words(alarm.state) case final said?) ...[
+            const SizedBox(height: Space.s),
+            Semantics(liveRegion: true, child: _Words(said, key: const Key('alarm-said'), style: body)),
+          ],
+          if (alarm.waiting) _Button(strings.alarmStopTrying, key: const Key('alarm-stop'), onTap: alarm.cancel),
+          if (_followWords(alarm.follow) case final said?) ...[
+            const SizedBox(height: Space.xs),
+            _Words(said, key: const Key('alarm-follow'), style: body),
+          ],
+        ],
+      );
+    },
+  );
+}
+
 /// A button that does its work only when it was held for [hold]: a tap, or a finger that slips
-/// off, does nothing. A bar under the words fills while it is held. With animations switched off
-/// on the phone the bar jumps; the time held is the same.
+/// off, does nothing. A bar under the words fills while it is held, also with animations switched off
+/// on the phone: Flutter would otherwise cut the time to a twentieth.
 class _HoldButton extends StatefulWidget {
-  const _HoldButton({super.key, required this.words, required this.hold, required this.onStart, required this.onLetGo, required this.onHeld});
+  const _HoldButton({super.key, required this.words, required this.hold, required this.confirmWhat, required this.onStart, required this.onLetGo, required this.onHeld});
 
   final String words;
   final Duration hold;
+
+  /// What a screen reader's user is told before saying yes.
+  final String confirmWhat;
   final VoidCallback onHeld;
 
   /// The finger came down, and it let go before the end.
@@ -390,7 +415,7 @@ class _HoldButton extends StatefulWidget {
 }
 
 class _HoldButtonState extends State<_HoldButton> with SingleTickerProviderStateMixin {
-  late final AnimationController _held = AnimationController(vsync: this, duration: widget.hold)
+  late final AnimationController _held = AnimationController(vsync: this, duration: widget.hold, animationBehavior: AnimationBehavior.preserve)
     ..addStatusListener((status) {
       if (status != AnimationStatus.completed) return;
       _held.value = 0;
@@ -410,19 +435,21 @@ class _HoldButtonState extends State<_HoldButton> with SingleTickerProviderState
   }
 
   Future<void> _confirm() async {
+    // Kept, since the page's part for the radio goes when the radio does: the yes counts all the same.
+    final held = widget.onHeld;
     final send = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         key: const Key('alarm-confirm'),
         title: Text(strings.alarmConfirmTitle),
-        content: Text(strings.alarmConfirmWhat),
+        content: Text(widget.confirmWhat),
         actions: [
           TextButton(key: const Key('alarm-confirm-cancel'), onPressed: () => Navigator.of(context).pop(false), child: Text(strings.cancel)),
           FilledButton(key: const Key('alarm-confirm-send'), onPressed: () => Navigator.of(context).pop(true), child: Text(strings.alarmConfirmSend)),
         ],
       ),
     );
-    if (send == true && mounted) widget.onHeld();
+    if (send == true) held();
   }
 
   @override

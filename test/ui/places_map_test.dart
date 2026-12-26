@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:stafett/src/app/map_tiles.dart';
 import 'package:stafett/src/app/message_hops.dart';
 import 'package:stafett/src/firstrun/phone_country.dart';
+import 'package:stafett/src/store/memory_chat_store.dart';
 import 'package:stafett/src/radio/channel_list.dart';
 import 'package:stafett/src/radio/incoming_message.dart';
 import 'package:stafett/src/store/chat_store.dart' show ConversationId;
@@ -409,7 +410,7 @@ void main() {
           messenger.setMockMethodCallHandler(const MethodChannel('flutter.baseflow.com/permissions/methods'), null);
         });
         final scene = await passed(tester, all);
-        scene.bench.app.phonePosition = PhoneCountry.lastPosition;
+        scene.bench.app.phonePosition = PhoneCountry(MemoryChatStore()).lastPosition;
         expect(phoneCalls, isEmpty, reason: 'not read before the map is opened');
         await tester.tap(find.byKey(const Key('way-place-0-0')));
         await changed(tester);

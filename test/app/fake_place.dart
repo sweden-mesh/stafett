@@ -9,12 +9,19 @@ class FakePlace implements PlaceNow {
 
   (double, double)? here;
 
+  /// How old the place is when the phone gives it.
+  Duration age = Duration.zero;
+
   /// What Android says when asked, and what the owner's settings say now.
   bool allows;
+
+  /// The person says yes to Android's question.
+  bool allowsWhenAsked = false;
+
   /// A place that was already on its way when the search was stopped: it comes all the same.
   bool late = false;
   int asked = 0, searches = 0, stops = 0;
-  Completer<(double, double)?>? _running;
+  Completer<((double, double), Duration)?>? _running;
   Timer? _end;
 
   bool get searching => _running != null;
@@ -25,15 +32,16 @@ class FakePlace implements PlaceNow {
   @override
   Future<bool> ask() async {
     asked++;
+    if (allowsWhenAsked) allows = true;
     return allows;
   }
 
   @override
-  Future<(double, double)?> find(Duration limit) {
+  Future<((double, double), Duration)?> find(Duration limit) {
     _finish(null);
     searches++;
     if (!allows) return Future.value(null);
-    if (here != null) return Future.value(here);
+    if (here != null) return Future.value((here!, age));
     final running = _running = Completer();
     _end = Timer(limit, () => _finish(null));
     return running.future;
@@ -46,7 +54,7 @@ class FakePlace implements PlaceNow {
 
   void _finish((double, double)? at) {
     _end?.cancel();
-    _running?.complete(at);
+    _running?.complete(at == null ? null : (at, age));
     _running = null;
   }
 
