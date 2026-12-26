@@ -65,7 +65,7 @@ class FakeBleDevice implements BleDevice {
   bool connected = false;
   int agreedMtu = 185;
   int? askedMtu;
-  Duration? connectTimeout, discoverTimeout, subscribeTimeout;
+  Duration? connectTimeout, discoverTimeout, subscribeTimeout, writeTimeout;
 
   /// When set, connect takes this long, and fails as a timeout when its limit is shorter: for fake time.
   Duration? connectTakes;
@@ -75,6 +75,9 @@ class FakeBleDevice implements BleDevice {
 
   /// When set, connect waits for it.
   Completer<void>? connectGate;
+
+  /// When set, a write waits for it: an ESP32 radio, whose first write waits for the PIN.
+  Completer<void>? writeGate;
 
   /// Runs inside subscribe, before it returns: for things that happen while the phone asks for the PIN.
   void Function()? duringSubscribe;
@@ -164,8 +167,10 @@ class FakeBleDevice implements BleDevice {
   });
 
   @override
-  Future<void> write(Uint8List bytes) async {
+  Future<void> write(Uint8List bytes, {Duration? timeout}) async {
     calls.add('write');
+    writeTimeout = timeout;
+    await writeGate?.future;
     if (writeError != null) throw writeError!;
     written.add(bytes);
   }

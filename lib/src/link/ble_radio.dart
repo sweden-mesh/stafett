@@ -53,7 +53,7 @@ abstract class BleDevice {
   /// Finds the MeshCore service and its two characteristics. [timeout] null: the phone's own limit.
   Future<void> discover({Duration? timeout});
 
-  /// Turns notifications on. This is where a phone asks for the PIN. [timeout] null: the phone's own limit.
+  /// Turns notifications on. This is where a phone asks for the PIN of an nRF52 radio. [timeout] null: the phone's own limit.
   Future<void> subscribe({Duration? timeout});
 
   /// How each pairing the phone makes with this radio ends: true when it was made, false when it failed.
@@ -62,8 +62,9 @@ abstract class BleDevice {
   /// What the radio notifies, one event per notification.
   Stream<Uint8List> get notifications;
 
-  /// One write to the radio, without response when the radio allows it.
-  Future<void> write(Uint8List bytes);
+  /// One write to the radio, without response when the radio allows it. This is where a phone asks for
+  /// the PIN of an ESP32 radio, and the write ends after the answer. [timeout] null: the phone's own limit.
+  Future<void> write(Uint8List bytes, {Duration? timeout});
 
   /// Connected or not, with the phone's reason code when it is not.
   Stream<BleConnection> get connection;

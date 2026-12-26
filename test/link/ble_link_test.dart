@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/connector/meshcore_protocol.dart' show buildDeviceQueryFrame;
 import 'package:stafett/src/link/ble_faults.dart';
 import 'package:stafett/src/link/ble_link.dart';
 import 'package:stafett/src/link/ble_radio.dart';
@@ -91,6 +92,187 @@ void main() {
       expect(b.pairingTimers.waiting, 0);
       expect(b.pairings, [true, false]);
       expect(b.timers.asked, isEmpty);
+    });
+
+    // The Pixel 6, 2026-12-26: LouMob3 let the app subscribe unpaired and asked for the PIN at the first
+    // command, where the wait was 5 s. "The radio connected but did not answer", with the question still open.
+    test('a radio that asks for the PIN at the first write is waited for there too', () async {
+      final b = Bench();
+      b.radio.writeGate = Completer<void>();
+      final opening = b.link.open();
+      await pumpEventQueue();
+      expect(b.phone.calls.last, 'write');
+      expect(b.link.state, LinkState.connecting, reason: 'not connected before the PIN is typed');
+      expect(b.link.pairing, isTrue);
+      expect(b.radio.writeTimeout, const Duration(seconds: 60));
+      b.radio.paired(true);
+      b.radio.writeGate!.complete();
+      await opening;
+      expect(b.link.state, LinkState.connected);
+      expect(b.radio.written, [
+        buildDeviceQueryFrame(),
+      ], reason: 'the query for the version, which changes nothing in the radio');
+      expect(b.pairingTimers.waiting, 0);
+    });
+
+    test('a radio paired at the subscription gets no extra write', () async {
+      final b = Bench();
+      b.radio.duringSubscribe = () => b.radio.paired(true);
+      await b.link.open();
+      expect(b.phone.calls, isNot(contains('write')));
+    });
+
+    // A wrong PIN: the phone tells of the pairing, or the write fails first, with or without a name, or
+    // the radio hangs up (19) and the phone says so only after the write.
+    for (final (name, error, code) in <(String, BleFailure?, int?)>[
+      ('the pairing', null, null),
+      ('a write not allowed', const BleFailure(BleFailureKind.pairing), null),
+      ('a write with a status the package has no name for', const BleFailure(BleFailureKind.other, text: 'x'), null),
+      ('a link that ended, without a reason', const BleFailure(BleFailureKind.link), null),
+      ('a link that the radio ended, told late', const BleFailure(BleFailureKind.link), 19),
+    ]) {
+      test('a wrong PIN at the first write is a refused pairing and not tried again: $name', () async {
+        final b = Bench();
+        b.radio
+          ..writeGate = Completer<void>()
+          ..writeError = error;
+        if (code != null) b.onPause = () async => b.radio.drop(code);
+        final failed = expectLater(b.link.open(), throwsFault(LinkFault.pairingRefused));
+        await pumpEventQueue();
+        error == null ? b.radio.paired(false) : b.radio.writeGate!.complete();
+        await failed;
+        expect(b.link.pairing, isFalse);
+        expect(b.phone.calls.last, 'disconnect');
+        expect(b.timers.asked, isEmpty, reason: 'each try would ask for the PIN again');
+      });
+    }
+
+    // Each story is told in the orders the phone may choose: the write first, or the pairing first.
+    for (final pairingFirst in [false, true]) {
+      final order = pairingFirst ? 'the failed pairing told first' : 'the failed write told first';
+
+      Future<Bench> fails(void Function(Bench) then, Matcher fault) async {
+        final b = Bench();
+        b.radio
+          ..writeGate = Completer<void>()
+          ..writeError = const BleFailure(BleFailureKind.link);
+        b.onPause = () async => then(b);
+        final failed = expectLater(b.link.open(), fault);
+        await pumpEventQueue();
+        pairingFirst ? b.radio.paired(false) : b.radio.writeGate!.complete();
+        await failed;
+        return b;
+      }
+
+      for (final code in [8, 62]) {
+        test('a radio out of reach at the first write ($code) is out of reach, not refused: $order', () async {
+          await fails((b) => b.radio.drop(code), throwsFault(LinkFault.outOfRange));
+        });
+      }
+
+      test('a radio switched off at the first write is gone, not refused: $order', () async {
+        await fails((b) => b.radio.drop(21), throwsFault(LinkFault.radioGone));
+      });
+
+      // The phone may end the link (22) before it says that Bluetooth is off.
+      for (final code in [null, 22]) {
+        test('Bluetooth switched off at the first write (link ended: $code) is said as that: $order', () async {
+          await fails((b) {
+            b.phone.adapterNow = BleAdapter.off;
+            if (code != null) b.radio.drop(code);
+          }, throwsFault(LinkFault.bluetoothOff));
+        });
+      }
+
+      for (final code in [5, 6, 19, 22]) {
+        test('a link that ended ($code) after the right PIN is gone, not refused: $order', () async {
+          await fails((b) {
+            b.radio.isBonded = true;
+            b.radio.drop(code);
+          }, throwsFault(LinkFault.radioGone));
+        });
+      }
+
+      test('a try closed while the reason is looked for leaves the next one asking for the PIN: $order', () async {
+        final pause = Completer<void>();
+        final b = Bench();
+        b.radio
+          ..writeGate = Completer<void>()
+          ..writeError = const BleFailure(BleFailureKind.link);
+        b.onPause = () => pause.future;
+        final failed = expectLater(b.link.open(), throwsA(isA<LinkException>()));
+        await pumpEventQueue();
+        pairingFirst ? b.radio.paired(false) : b.radio.writeGate!.complete();
+        await pumpEventQueue();
+        await b.link.close();
+        expect(b.link.pairing, isFalse);
+        b.radio
+          ..writeGate = Completer<void>()
+          ..writeError = null;
+        final next = b.link.open();
+        await pumpEventQueue();
+        pause.complete();
+        await failed;
+        expect(b.link.pairing, isTrue, reason: 'the old try ends without a word about the new one');
+        b.radio.paired(true);
+        b.radio.writeGate!.complete();
+        await next;
+        expect(b.link.state, LinkState.connected);
+      });
+
+      test('close while the reason is looked for ends the open without a fault: $order', () async {
+        final b = await fails((b) => unawaited(b.link.close()), throwsA(isA<LinkException>()));
+        expect(b.link.state, LinkState.off);
+        expect(b.link.fault, isNull);
+      });
+    }
+
+    test('a write that failed although the pairing was made connects', () async {
+      final b = Bench();
+      b.radio.writeError = const BleFailure(BleFailureKind.pairing);
+      b.onPause = () async => b.radio.isBonded = true;
+      await b.link.open();
+      expect(b.link.state, LinkState.connected);
+      expect(b.link.pairing, isFalse);
+    });
+
+    test('a failure before the first write is told at once, as it was', () async {
+      final b = Bench();
+      b.radio.subscribeError = const BleFailure(BleFailureKind.pairing);
+      await expectLater(b.link.open(), throwsFault(LinkFault.pairingRefused));
+      expect(b.pauses, isEmpty);
+    });
+
+    test('close at the first write ends the open at once, without a fault', () async {
+      final b = Bench();
+      b.radio.writeGate = Completer<void>();
+      final failed = expectLater(b.link.open(), throwsA(isA<LinkException>()));
+      await pumpEventQueue();
+      await b.link.close();
+      await failed;
+      b.radio.writeGate!.complete();
+      await pumpEventQueue();
+      expect(b.link.state, LinkState.off);
+      expect(b.link.fault, isNull);
+    });
+
+    test('a try that began with a pairing makes no extra write, whatever the phone says later', () async {
+      final b = Bench()..radio.isBonded = true;
+      b.radio.duringSubscribe = () => b.radio.isBonded = false;
+      await b.link.open();
+      expect(b.radio.written, isEmpty);
+    });
+
+    test('no PIN within 60 s at the first write is a refused pairing, and a late one changes nothing', () async {
+      final b = Bench();
+      b.radio.writeGate = Completer<void>();
+      final failed = expectLater(b.link.open(), throwsFault(LinkFault.pairingRefused));
+      await pumpEventQueue();
+      b.pairingTimers.fire();
+      await failed;
+      b.radio.writeGate!.complete();
+      await pumpEventQueue();
+      expect(b.link.state, LinkState.off);
     });
 
     test('a pairing the phone reports as failed ends the try at once as a refused pairing, not retried', () async {
@@ -354,7 +536,7 @@ void main() {
     });
 
     test('one frame is one write, unchanged', () async {
-      final b = Bench();
+      final b = Bench()..radio.isBonded = true;
       await b.link.open();
       final frame = Uint8List.fromList(List.generate(182, (i) => i));
       await b.link.send(frame);
@@ -362,7 +544,7 @@ void main() {
     });
 
     test('a frame longer than the MTU allows is refused, not cut', () async {
-      final b = Bench();
+      final b = Bench()..radio.isBonded = true;
       await b.link.open();
       expect(b.link.maxFrame, 182);
       await expectLater(
@@ -439,7 +621,7 @@ void main() {
     });
 
     test('a try shows as connecting, and a reconnect leaves one subscription and one frame per notification', () async {
-      final b = Bench();
+      final b = Bench()..radio.isBonded = true;
       await b.link.open();
       b.radio.drop(19);
       await pumpEventQueue();

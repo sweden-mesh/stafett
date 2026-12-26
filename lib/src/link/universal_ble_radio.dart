@@ -94,7 +94,9 @@ class _UniversalDevice implements BleDevice {
   @override
   Future<bool> bonded() async {
     try {
-      return await ub.UniversalBle.isPaired(_id) ?? false;
+      // Its own queue: the answer is wanted while a write waits for the PIN, and that write holds the
+      // radio's queue until it ends.
+      return await ub.UniversalBle.isPaired(_id, queueId: 'bonded $_id') ?? false;
     } catch (_) {
       return false;
     }
@@ -163,13 +165,14 @@ class _UniversalDevice implements BleDevice {
 
   /// Without response when the radio offers it, as upstream writes.
   @override
-  Future<void> write(Uint8List bytes) => _translated(
+  Future<void> write(Uint8List bytes, {Duration? timeout}) => _translated(
     () => ub.UniversalBle.write(
       _id,
       MeshCoreUuids.service,
       MeshCoreUuids.rxCharacteristic,
       bytes,
       withoutResponse: _withoutResponse,
+      timeout: timeout,
     ),
     down: () => _downCode,
   );

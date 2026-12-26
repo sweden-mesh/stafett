@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import '../../connector/meshcore_protocol.dart' show buildDeviceQueryFrame;
 import 'ble_faults.dart';
 import 'ble_radio.dart';
 import 'link.dart';
@@ -84,6 +85,12 @@ class BleLink extends LinkBase {
   /// tries once more by itself before it gives up.
   static const Set<int> retriedCodes = {133, 147};
 
+  /// Statuses of a link that ended for the distance, the air or a radio switched off, not for the pairing.
+  static const Set<int> lostCodes = {8, 21, 62, 133, 147};
+
+  /// How long the rest of the story may come after the first word of a failed pairing.
+  static const Duration dropReasonDelay = Duration(milliseconds: 500);
+
   static const int wantedMtu = 185;
   static const Duration connectTimeout = Duration(seconds: 15);
 
@@ -117,6 +124,9 @@ class BleLink extends LinkBase {
   bool _wanted = false;
   bool _bonded = false;
   bool _droppedInSetup = false;
+
+  /// The try has come to the write that asks for the PIN.
+  bool _askingByWrite = false;
   int? _dropCode;
   bool _pairing = false;
   Completer<void>? _pairingEnd;
@@ -161,6 +171,7 @@ class BleLink extends LinkBase {
     final run = ++_run;
     setState(LinkState.connecting);
     _droppedInSetup = false;
+    _askingByWrite = false;
     _dropCode = null;
     _bonded = false;
     try {
@@ -182,7 +193,9 @@ class BleLink extends LinkBase {
       return null;
     } catch (error) {
       if (run != _run) return _closed;
-      final cause = error is BleFailure && error.code == null && _droppedInSetup
+      // How the link ended says more than a failure without a code, but not more than one of these.
+      const known = {BleFailureKind.pairing, BleFailureKind.adapterOff, BleFailureKind.permission};
+      final cause = error is BleFailure && !known.contains(error.kind) && error.code == null && _droppedInSetup
           ? BleFailure(BleFailureKind.link, code: _dropCode)
           : error;
       final fault = bleFault(cause, bonded: _bonded, settingUp: true);
@@ -198,7 +211,7 @@ class BleLink extends LinkBase {
     }
   }
 
-  /// Connect, MTU, discover, subscribe. [check] throws when the try is over; with [limit] (a first
+  /// Connect, MTU, discover, subscribe, and on a first pairing one write. [check] throws when the try is over; with [limit] (a first
   /// pairing) every step that may wait for the PIN gets that much time.
   Future<void> _setUp(BleDevice device, void Function() check, {Duration? limit}) async {
     await device.connect(limit ?? connectTimeout);
@@ -214,6 +227,35 @@ class BleLink extends LinkBase {
     check();
     _notifySubscription = device.notifications.listen(_onNotification);
     await device.subscribe(timeout: limit);
+    check();
+    // An nRF52 radio asks for the PIN at the subscription, an ESP32 one only at the first write
+    // (SerialBLEInterface.cpp: the notifications are open, the write needs the pairing). So the first
+    // write is made here too, inside the time for the PIN: it ends when the pairing is made. The query
+    // for the version changes nothing in the radio, and a second answer to it is passed over.
+    if (limit != null && !await device.bonded()) {
+      check();
+      _askingByWrite = true;
+      await device.write(buildDeviceQueryFrame(), timeout: limit);
+    }
+  }
+
+  /// Judges a failure at the write that asks for the PIN. The phone tells of the write, the pairing, the
+  /// link's end and Bluetooth in no fixed order, so none of them is believed alone: after a short wait it is
+  /// asked how things stand. Returns when the pairing was made after all (a link that ended is then the
+  /// caller's to see), and throws why it was not.
+  Future<void> _whyNotPaired(BleDevice device, int run) async {
+    await _pause(dropReasonDelay);
+    _stillWanted(run);
+    _requireOn(await _radio.adapter());
+    final made = await device.bonded();
+    _stillWanted(run);
+    if (made) {
+      // The statuses of a refused pairing (5, 6, 22) cannot mean that any more.
+      if (!lostCodes.contains(_dropCode)) _dropCode = null;
+      return;
+    }
+    if (_droppedInSetup && lostCodes.contains(_dropCode)) throw BleFailure(BleFailureKind.link, code: _dropCode);
+    throw const BleFailure(BleFailureKind.pairing);
   }
 
   /// [_setUp] while the phone pairs: it may take [pairingTimeout]. A pairing the phone reports as failed,
@@ -226,7 +268,10 @@ class BleLink extends LinkBase {
     }
 
     final limit = _newPairingTimer(pairingTimeout, unfinished);
-    final pairings = device.pairings.listen((made) => made ? _setPairing(false) : unfinished());
+    final pairings = device.pairings.listen((made) {
+      if (run != _run) return;
+      made ? _setPairing(false) : unfinished();
+    });
     _setPairing(true);
     try {
       await Future.any([
@@ -236,12 +281,15 @@ class BleLink extends LinkBase {
         }, limit: pairingTimeout),
         end.future,
       ]);
+    } on BleFailure {
+      if (!_askingByWrite || run != _run) rethrow;
+      await _whyNotPaired(device, run);
     } finally {
       over = true;
       limit.cancel();
       if (identical(_pairingEnd, end)) _pairingEnd = null;
       unawaited(pairings.cancel());
-      _setPairing(false);
+      if (run == _run) _setPairing(false);
     }
   }
 
@@ -255,6 +303,7 @@ class BleLink extends LinkBase {
   void _stopPairing() {
     final end = _pairingEnd;
     _pairingEnd = null;
+    _setPairing(false);
     if (end != null && !end.isCompleted) end.completeError(const BleFailure(BleFailureKind.other, text: 'closed'));
   }
 

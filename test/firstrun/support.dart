@@ -226,8 +226,8 @@ class AnsweringDevice extends FakeBleDevice {
   final List<Uint8List> frames = [];
 
   @override
-  Future<void> write(Uint8List bytes) async {
-    await super.write(bytes);
+  Future<void> write(Uint8List bytes, {Duration? timeout}) async {
+    await super.write(bytes, timeout: timeout);
     frames.add(bytes);
     for (final answer in radio.answer(bytes)) {
       notify(answer);
