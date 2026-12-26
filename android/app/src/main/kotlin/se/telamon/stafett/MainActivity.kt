@@ -49,11 +49,6 @@ class MainActivity : FlutterActivity() {
         if (requestCode == PhonePlace.REQUEST) place.answered()
     }
 
-    override fun onDestroy() {
-        place.stop()
-        super.onDestroy()
-    }
-
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         usbFunctions.configureFlutterEngine(flutterEngine)
@@ -230,6 +225,7 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         // The Dart side ends with this screen, and the link with it: a service left running would
         // say "connected" for a link that is gone.
+        place.stop()
         notices?.close()
         usbFunctions.dispose()
         super.onDestroy()
