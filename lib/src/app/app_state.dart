@@ -1,5 +1,6 @@
 import 'alarm_sender.dart';
 import 'dart:async';
+import 'dart:typed_data';
 
 import '../../connector/meshcore_protocol.dart';
 import '../background/app_lifecycle.dart';
@@ -231,11 +232,8 @@ class AppState {
     app._last = app.status;
     app._subscriptions = [
       session.starts.listen((_) => app._onStart()),
-      // The radio is read when the message comes: its turn at the store can be after the link is gone.
-      app.inbox.messages.listen((message) {
-        final radio = app._radioKey;
-        app._inTurn(() => app._place(message, radio));
-      }),
+      app.inbox.messages.listen((message) => app._inTurn(() => app._place(message, _keyText(message.radio)))),
+      // The radio is read when the news comes: its turn at the store can be after the link is gone.
       outbox.updates.listen((message) {
         final radio = app._radioKey;
         app._inTurn(() => app._follow(message, radio));
@@ -770,20 +768,19 @@ class AppState {
   }
 
   /// The public key of the radio in use as the store keeps it. Null while no radio is started.
-  String? get _radioKey {
-    final self = session.selfInfo;
-    return self == null ? null : ConversationId.contactKey(self.publicKey).value.substring(2);
-  }
+  String? get _radioKey => _keyText(session.selfInfo?.publicKey);
+
+  static String? _keyText(Uint8List? key) => key == null ? null : ConversationId.contactKey(key).value.substring(2);
 
   Future<void> _place(IncomingMessage message, String? radio) async {
     await _lists;
     switch (message) {
       case ChannelMessage():
-        if (message.hops == 0) outbox.heardNearby(message.channelIndex);
-        var slot = _slot(message.channelIndex);
-        if (slot == null) {
+        if (message.hops == 0 && radio == _radioKey) outbox.heardNearby(message.channelIndex);
+        var slot = _slot(message.channelIndex, radio);
+        if (slot == null && radio == _radioKey) {
           await _quietly(channels.read);
-          slot = _slot(message.channelIndex);
+          slot = _slot(message.channelIndex, radio);
         }
         if (slot == null) {
           _unplaced++;
@@ -820,7 +817,11 @@ class AppState {
     if (!_arrivals.isClosed) _arrivals.add(Arrival(id, title, senderNameOf(message), message.text));
   }
 
-  ChannelSlot? _slot(int index) {
+  /// The group in slot [index] of [radio], the one a message came through. Null when the slot is
+  /// empty, and when the slots known are another radio's: the message can wait its turn here while
+  /// its radio goes and another one comes, and is better not kept than kept in a wrong group.
+  ChannelSlot? _slot(int index, String? radio) {
+    if (radio == null || _keyText(channels.readFrom) != radio) return null;
     for (final slot in channels.slots) {
       if (slot.index == index && !slot.isEmpty) return slot;
     }

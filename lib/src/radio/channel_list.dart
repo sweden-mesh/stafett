@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 
 import '../../connector/meshcore_protocol.dart';
 import 'device_info.dart';
@@ -107,11 +108,22 @@ class ChannelList {
   final StreamController<void> _changed = StreamController<void>.broadcast();
   List<ChannelSlot> _slots = const [];
 
-  /// Every slot read, empty ones too, in order. Cannot be changed.
-  List<ChannelSlot> get slots => _slots;
+  /// The public key of the radio that [_slots] were read from.
+  Uint8List? _readFrom;
+
+  /// Every slot read, empty ones too, in order. Cannot be changed. Empty when another radio has
+  /// been started since: a slot can be another group there, so its own slots are read first. While
+  /// no radio is started it is the list last read.
+  List<ChannelSlot> get slots {
+    final now = session.selfInfo?.publicKey, then = _readFrom;
+    return now == null || then == null || listEquals(now, then) ? _slots : const [];
+  }
+
+  /// The public key of the radio that the list was last read from. Null before the first reading.
+  Uint8List? get readFrom => _readFrom;
 
   /// The slots that hold a channel.
-  List<ChannelSlot> get inUse => List.unmodifiable(_slots.where((s) => !s.isEmpty));
+  List<ChannelSlot> get inUse => List.unmodifiable(slots.where((s) => !s.isEmpty));
 
   /// One event each time [slots] changed.
   Stream<void> get changed => _changed.stream;
@@ -122,6 +134,7 @@ class ChannelList {
   Future<void> read() async {
     final count = session.deviceInfo?.maxChannels;
     if (count == null) throw const RadioNotStarted();
+    final from = session.selfInfo!.publicKey;
     final read = <ChannelSlot>[];
     for (var index = 0; index < count; index++) {
       try {
@@ -132,6 +145,7 @@ class ChannelList {
       }
     }
     _slots = List.unmodifiable(read);
+    _readFrom = from;
     _changed.add(null);
   }
 
@@ -177,7 +191,7 @@ class ChannelList {
     if (!session.isStarted) throw const RadioNotStarted();
     // Asked for before the radio's groups were read (a link opened right after connecting): an
     // unread list is not a full radio.
-    if (_slots.isEmpty) await read();
+    if (slots.isEmpty) await read();
     final id = sha256.convert(secret).toString().substring(0, 16);
     for (final slot in _slots) {
       if (!slot.isEmpty && slot.id == id) return slot;
@@ -197,7 +211,7 @@ class ChannelList {
   /// Throws a [RadioException] when the radio fails; [slots] is then as it was.
   Future<void> leave(ChannelSlot channel) async {
     if (!session.isStarted) throw const RadioNotStarted();
-    final at = _slots.indexWhere((slot) => !slot.isEmpty && slot.id == channel.id);
+    final at = slots.indexWhere((slot) => !slot.isEmpty && slot.id == channel.id);
     if (at < 0) return;
     final index = _slots[at].index;
     await session.request(buildSetChannelFrame(index, '', Uint8List(16)), expect: const {respCodeOk});

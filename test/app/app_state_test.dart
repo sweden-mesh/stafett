@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/app/app_state.dart';
+import 'package:stafett/src/app/chat.dart';
 import 'package:stafett/src/app/secrets.dart';
 import 'package:stafett/src/link/link.dart';
 import 'package:stafett/src/link/scripted_link.dart';
@@ -178,11 +179,12 @@ Future<Bench> bench({
   String? country,
   bool connect = true,
   Radio? radio,
+  ScriptedLink? link,
   bool autoGroups = true,
   Secrets? secrets,
 }) async {
   final timers = FakeTimers();
-  final link = ScriptedLink();
+  link ??= ScriptedLink();
   radio ??= Radio();
   link.onSend = radio.answer;
   store ??= MemoryChatStore(now: () => phoneTime.add(timers.time));
@@ -201,6 +203,17 @@ Future<Bench> bench({
     await b.settle();
   }
   return b;
+}
+
+/// A link whose writes end only when [hold] does, when it is set: the answer can come before that.
+class HeldLink extends ScriptedLink {
+  Completer<void>? hold;
+
+  @override
+  Future<void> send(Uint8List frame) async {
+    await super.send(frame);
+    await hold?.future;
+  }
 }
 
 /// A store whose next [failures] calls to store an incoming message fail.
@@ -1066,6 +1079,102 @@ void main() {
       final own = ConversationId.contactKey(b.app.session.selfInfo!.publicKey).value.substring(2);
       await b.receive(directFrame(seed: 9, text: 'från nio'));
       expect((await b.store.messages(boUnknown)).single.radio, own);
+    });
+
+    test('a group message is refused, not sent to another group, until a new radio\'s groups are read', () async {
+      final b = await bench();
+      final chat = Chat(b.app, pratId);
+      expect(chat.refusal('hej'), isNull);
+      b.link.drop();
+      await b.settle();
+      final self = selfInfoFrame();
+      self[4] = 0xB0;
+      b.radio.before = (f) => switch (f[0]) {
+        cmdAppStart => [self],
+        cmdGetChannel => [[1, 4]],
+        _ => null,
+      };
+      await b.app.connect();
+      await b.settle();
+      expect(b.app.session.isStarted, isTrue);
+      expect(chat.send('hemligt'), SendRefusal.channelGone);
+      await b.settle();
+      expect(b.count(cmdSendChannel), 0);
+    });
+
+    /// The link goes and comes back with a radio whose key starts with 0xB0. [slotTwo] is its slot 2.
+    Future<void> another(Bench b, List<int> slotTwo) async {
+      b.link.drop();
+      await pumpEventQueue();
+      final self = selfInfoFrame();
+      self[4] = 0xB0;
+      b.radio
+        ..slots = {2: slotTwo}
+        ..before = (f) => f[0] == cmdAppStart ? [self] : null;
+      await b.app.connect();
+    }
+
+    test('a group message whose radio goes before its frame is handed on is kept, in its own group', () async {
+      final link = HeldLink();
+      final b = await bench(link: link);
+      b.radio.waiting.add(channelMessageFrame(channel: 2, text: 'Ada: sista'));
+      link.hold = Completer<void>();
+      b.link.fromRadio([0x83]);
+      await pumpEventQueue();
+      expect(b.radio.waiting, isEmpty, reason: 'the radio has handed it over');
+      b.link.drop();
+      link.hold!.complete();
+      await b.settle();
+      expect(await b.texts(pratId), ['sista']);
+      expect(b.app.unplaced, 0);
+    });
+
+    test('a group message still waiting for its turn when another radio comes is not put in that radio\'s group', () async {
+      final radio = Radio()..waiting.add(channelMessageFrame(channel: 2, text: 'Ada: till prat'));
+      // The first radio never gives its contacts, so the message waits for the lists.
+      radio.before = (f) => f[0] == cmdGetContacts ? const [] : null;
+      final b = await bench(radio: radio, connect: false);
+      unawaited(b.app.connect());
+      await pumpEventQueue();
+      expect(radio.waiting, isEmpty, reason: 'the radio has handed it over');
+      await another(b, channelFrame(2, 'Hemlig', secret: otherSecret));
+      await b.settle();
+      expect(b.app.channels.inUse.single.name, 'Hemlig');
+      for (final conversation in await b.store.conversations()) {
+        expect(await b.store.messages(conversation.id), isEmpty, reason: conversation.title);
+      }
+      expect(b.app.unplaced, 1);
+    });
+
+    test('a group message of a radio that goes before its groups are read is not put in the last radio\'s group', () async {
+      final b = await bench();
+      b.link.drop();
+      await b.settle();
+      final self = selfInfoFrame();
+      self[4] = 0xB0;
+      // The second radio hands a message over and never gives its contacts, so its groups are not read.
+      b.radio
+        ..waiting.add(channelMessageFrame(channel: 2, text: 'Bo: hos två'))
+        ..before = (f) => switch (f[0]) {
+          cmdAppStart => [self],
+          cmdGetContacts => const [],
+          _ => null,
+        };
+      unawaited(b.app.connect());
+      await pumpEventQueue();
+      expect(b.radio.waiting, isEmpty, reason: 'the radio has handed it over');
+      b.link.drop();
+      await b.settle();
+      expect(await b.texts(pratId), isEmpty);
+      expect(b.app.unplaced, 1);
+    });
+
+    test('a group message of the new radio is put in its own group, not in the one the old radio had in that slot', () async {
+      final b = await bench();
+      await another(b, channelFrame(2, 'Hemlig', secret: otherSecret));
+      await b.receive(channelMessageFrame(channel: 2, text: 'Bo: hos två'));
+      expect(await b.texts(pratId), isEmpty);
+      expect(await b.texts(ConversationId.channel(b.app.channels.inUse.single)), ['hos två']);
     });
 
     test('a message written with no radio there has none', () async {
