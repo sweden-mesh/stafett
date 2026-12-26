@@ -504,14 +504,6 @@ test/app/alarm_sender_test.dart
 ====
 lib/src/app/alarm_sender.dart
 ----
-_sure = out != null && !out.endsWith('?');
-----
-_sure = out != null;
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
 if (_out) _state = _sure ? AlarmState.sent : AlarmState.gaveUp;
 ----
 if (_out) _state = AlarmState.sent;
@@ -553,22 +545,6 @@ test/app/alarm_sender_test.dart
 ====
 lib/src/app/alarm_sender.dart
 ----
-_out || _asked > 0 ? '
-----
-_out ? '
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
-(_state == AlarmState.sending && _stopped == null) ? '
-----
-_state == AlarmState.sending ? '
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
 waiting || (_state == AlarmState.sending
 ----
 (_state == AlarmState.sending
@@ -598,57 +574,6 @@ lib/src/app/alarm_sender.dart
 ----
     if (went == _Went.out || went == _Went.unsure) {
 
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
-_sure = went != _Went.unsure;
-----
-_sure = true;
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
-if (_turn == 0) _takeUp(trying, out, cleared);
-----
-_takeUp(trying, out, cleared);
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
-    _clearedAt = _time(_keptCleared = cleared);
-
-----
-    _keptCleared = cleared;
-
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
-    if (_sure && !_outAt!.isBefore(asked)) return _set(AlarmState.sent);
-
-----
-
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
-_sure && !_outAt!.isBefore(asked)
-----
-_sure
-----
-test/app/alarm_sender_test.dart
-====
-lib/src/app/alarm_sender.dart
-----
-if (!_out || went != _Went.unsure) _outAt = now();
-----
-if (!_out) _outAt = now();
 ----
 test/app/alarm_sender_test.dart
 ====
@@ -690,11 +615,142 @@ lib/src/radio/radio_session.dart
 ----
 test/radio/radio_session_test.dart
 ====
+lib/src/app/alarm_sender.dart
+----
+if (_turn == 0) _takeUp(note);
+----
+_takeUp(note);
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    _clearedAt = _time(said['cleared']);
+
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+_sure = said.containsKey('out');
+----
+_sure = said.containsKey('out') || said.containsKey('maybe');
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+_out = _sure || said.containsKey('maybe');
+----
+_out = _sure;
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+final trying = !_gone && (
+----
+final trying = (
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+_state == AlarmState.sending && _stopped == null));
+----
+_state == AlarmState.sending));
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+if (_out || _asked > 0) _out && _sure ? 'out' : 'maybe',
+----
+if (_out) _out && _sure ? 'out' : 'maybe',
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+if (_out || _asked > 0) _out && _sure ? 'out' : 'maybe',
+----
+if (_out || _asked > 0) _sure ? 'out' : 'maybe',
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+      if (cleared != null) 'cleared=${cleared.millisecondsSinceEpoch}',
+
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+putSetting(noteKey, note)).catchError((Object _) {});
+----
+putSetting(noteKey, note));
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    _gone = false;
+
+----
+
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+if (went != _Went.unsure && turn == _turn) _gone = true;
+----
+if (went != _Went.unsure) _gone = true;
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+_sure = went != _Went.unsure || (_gone && turn == _turn);
+----
+_sure = went != _Went.unsure;
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+_sure = went != _Went.unsure || (_gone && turn == _turn);
+----
+_sure = true;
+----
+test/app/alarm_sender_test.dart
+====
+lib/src/app/alarm_sender.dart
+----
+    _remember(); // also when a new alarm was asked for meanwhile
+
+----
+
+----
+test/app/alarm_sender_test.dart
+====
 lib/src/scope/scope_controller.dart
 ----
-      _handedOver = false; // what it said before is not its own scope any more: it is asked below
-
+_handedOver = _known = false; // what
 ----
-
+_handedOver = false; // what
+----
+test/scope/scope_controller_test.dart
+====
+lib/src/scope/scope_controller.dart
+----
+_handedOver = _known = false; // what
+----
+_known = false; // what
 ----
 test/scope/scope_controller_test.dart

@@ -77,10 +77,10 @@ class Alarm {
   /// other parts of the app that read a position then leave it alone.
   static const String onlyAlarmKey = 'alarm.place.only';
 
-  /// When the alarm that is being tried was asked for, and since when one is out that no all-clear
-  /// has followed, with a `?` after it while nobody knows whether it went; and when an all-clear
-  /// last went. Android can end the app at any time: the next start takes them up again.
-  static const String tryingKey = 'alarm.trying', outKey = 'alarm.out', clearedKey = 'alarm.cleared';
+  /// What the next start takes up again, since Android can end the app at any time: `try=` when the
+  /// alarm that is being tried was asked for, `out` when one is out that no all-clear has followed
+  /// or `maybe` when nobody knows whether it went, and `cleared=` when an all-clear last went.
+  static const String noteKey = 'alarm.note';
 
   /// How long an alarm is tried and its place looked for, and the radio's own rest between two alarms.
   static const Duration limit = Duration(minutes: 10);
@@ -120,13 +120,15 @@ class Alarm {
   bool get out => _out;
   bool _out = false;
 
-  /// When it went, and whether the radio said so of the newest one. When the alarm that is being
-  /// tried was asked for.
-  DateTime? _outAt, _askedAt;
+  /// When the newest alarm was asked for, and whether the radio said that this one went.
+  DateTime? _askedAt;
+  bool _gone = false;
+
+  /// The radio said so of the newest one that is out.
   bool _sure = false;
 
   /// What the store holds, and the writes to it, one at a time.
-  String? _keptTrying, _keptOut, _keptCleared;
+  String? _keptNote;
   Future<void> _saving = Future<void>.value();
 
   /// An alarm did not go out and is tried again.
@@ -160,27 +162,22 @@ class Alarm {
   Future<void> read() async {
     _wanted = await _store.setting(placeKey) == 'on';
     _allowed = _wanted && (await place?.allowed() ?? false);
-    final trying = await _store.setting(tryingKey), out = await _store.setting(outKey);
-    final cleared = await _store.setting(clearedKey);
-    if (_turn == 0) _takeUp(trying, out, cleared);
+    final note = await _store.setting(noteKey);
+    if (_turn == 0) _takeUp(note);
     _tell();
   }
 
-  void _takeUp(String? trying, String? out, String? cleared) {
-    _clearedAt = _time(_keptCleared = cleared);
-    _keptTrying = trying;
-    _keptOut = out;
-    _sure = out != null && !out.endsWith('?');
-    _outAt = _time(out?.replaceAll('?', ''));
-    _out = _outAt != null;
-    _askedAt = _time(trying);
-    final asked = _askedAt;
+  void _takeUp(String? note) {
+    _keptNote = note;
+    final said = {for (final word in (note ?? '').split(' ')) word.split('=').first: word.split('=').last};
+    _clearedAt = _time(said['cleared']);
+    _sure = said.containsKey('out');
+    _out = _sure || said.containsKey('maybe');
+    final asked = _askedAt = _time(said['try']);
     if (asked == null) {
       if (_out) _state = _sure ? AlarmState.sent : AlarmState.gaveUp;
       return;
     }
-    // The app was ended just after this one went.
-    if (_sure && !_outAt!.isBefore(asked)) return _set(AlarmState.sent);
     final age = now().difference(asked);
     if (age.isNegative || age >= limit) return _set(AlarmState.gaveUp);
     _set(_out ? AlarmState.waitingUnsure : AlarmState.waiting);
@@ -192,19 +189,20 @@ class Alarm {
     return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
   }
 
-  /// Keeps what the next start must know. The alarm never waits for it. One the radio has just been
-  /// given may be out until the radio has answered.
+  /// Keeps what the next start must know, all of it in one write, so that the app cannot be ended
+  /// between two parts of it. The alarm never waits for it. One the radio has just been given may be
+  /// out until the radio has answered.
   void _remember() {
-    final trying = waiting || (_state == AlarmState.sending && _stopped == null) ? '${_askedAt?.millisecondsSinceEpoch}' : null;
-    final out = _out || _asked > 0 ? '${(_out ? _outAt : _askedAt)?.millisecondsSinceEpoch}${_out && _sure ? '' : '?'}' : null;
-    final cleared = _clearedAt == null ? null : '${_clearedAt!.millisecondsSinceEpoch}';
-    if (cleared != _keptCleared) _save(clearedKey, _keptCleared = cleared);
-    if (out != _keptOut) _save(outKey, _keptOut = out);
-    if (trying != _keptTrying) _save(tryingKey, _keptTrying = trying);
-  }
-
-  void _save(String key, String? value) {
-    _saving = _saving.then((_) => _store.putSetting(key, value)).catchError((Object _) {});
+    final trying = !_gone && (waiting || (_state == AlarmState.sending && _stopped == null));
+    final cleared = _clearedAt;
+    final note = [
+      if (trying) 'try=${_askedAt!.millisecondsSinceEpoch}',
+      if (_out || _asked > 0) _out && _sure ? 'out' : 'maybe',
+      if (cleared != null) 'cleared=${cleared.millisecondsSinceEpoch}',
+    ].join(' ');
+    if (note == (_keptNote ?? '')) return;
+    _keptNote = note;
+    _saving = _saving.then((_) => _store.putSetting(noteKey, note)).catchError((Object _) {});
   }
 
   Future<void> setWithPlace(bool on) async {
@@ -274,6 +272,7 @@ class Alarm {
     final search = _search ?? (withPlace ? _find(rest) : null);
     _search = null;
     _askedAt = now();
+    _gone = false;
     _set(AlarmState.sending);
     final at = await search?.timeout(glance, onTimeout: () => null);
     if (turn != _turn) return;
@@ -348,6 +347,7 @@ class Alarm {
   /// something else since.
   Future<_Went> _try((double, double)? at) async {
     if (!_ready) return _Went.no;
+    final turn = _turn;
     _asked++;
     _remember();
     var went = _Went.unsure;
@@ -365,8 +365,9 @@ class Alarm {
     if (went == _Went.out) _placeAt = at == null ? null : now();
     if (went != _Went.no) {
       // Too soon: one is out, though perhaps not from this phone.
-      if (!_out || went != _Went.unsure) _outAt = now();
-      _sure = went != _Went.unsure;
+      if (went != _Went.unsure && turn == _turn) _gone = true;
+      // The place that follows an alarm that went takes nothing from it.
+      _sure = went != _Went.unsure || (_gone && turn == _turn);
       _out = true;
     }
     _remember();
@@ -455,6 +456,7 @@ class Alarm {
     }
     if (said == AlarmState.cleared) _out = false;
     if (said != AlarmState.notCleared) _clearedAt = now();
+    _remember(); // also when a new alarm was asked for meanwhile
     if (turn != _turn) return;
     if (said == AlarmState.notCleared && looked) _followUp(turn);
     _set(said);

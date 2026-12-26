@@ -1783,6 +1783,31 @@ void main() {
       });
     }
 
+    test('a region given just before the learning failed to come on is given back when the choice does', () async {
+      final b = bench(country: 'SE');
+      String? holds;
+      var refuses = false;
+      b.link.onSend = (f) {
+        if (f[0] == cmdGetScope) return [learning(holds)];
+        if (f[0] != cmdSetScope) return b.answer(f);
+        if (listEquals(f, auto)) return refuses ? [[1, 1]] : [ok];
+        holds = listEquals(f, setScope('test')) ? 'test' : 'se';
+        return [ok];
+      };
+      await b.start();
+      refuses = true;
+      b.controller.engine.adopt('test', phoneTime.millisecondsSinceEpoch);
+      b.controller.restoreVotes(const []);
+      await pumpEventQueue();
+      expect(holds, 'test');
+      refuses = false;
+      b.controller.engine.adopt('se', phoneTime.millisecondsSinceEpoch);
+      b.controller.restoreVotes(const []);
+      await pumpEventQueue();
+      expect(holds, 'se');
+      expect(b.controller.choice.scope, 'se');
+    });
+
     test('a radio that cannot learn is never asked again: stock firmware', () async {
       final b = bench(country: 'SE')..onGet = [scopeOnRadio('se')];
       await b.start();

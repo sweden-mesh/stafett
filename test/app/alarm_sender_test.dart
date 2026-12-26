@@ -900,7 +900,7 @@ void main() {
       final old = alarm;
       alarm = Alarm(await tester.runAsync(() async {
         final next = MemoryChatStore();
-        for (final key in [Alarm.placeKey, Alarm.tryingKey, Alarm.outKey, Alarm.clearedKey]) {
+        for (final key in [Alarm.placeKey, Alarm.noteKey]) {
           await next.putSetting(key, await store.setting(key));
         }
         return next;
@@ -1071,30 +1071,57 @@ void main() {
       await finish(tester);
     });
 
-    testWidgets('between the two notes of an alarm that went: it does not go again', (tester) async {
+    testWidgets('what the app knows is one note, so it cannot end between two', (tester) async {
       await open(tester);
       final asked = tester.binding.clock.now().millisecondsSinceEpoch;
-      await store.putSetting(Alarm.tryingKey, '$asked');
-      await store.putSetting(Alarm.outKey, '${asked + 700}');
-      await startAgain(tester, after: const Duration(minutes: 2));
-      expect([alarm.state, alarm.out], [AlarmState.sent, true]);
+      console.silent = true;
+      unawaited(alarm.send());
+      await next(tester, Alarm.glance);
+      expect(await store.setting(Alarm.noteKey), 'try=$asked maybe');
+      (radio!.session.link as ScriptedLink).fromRadio([29, ...'> sent: !SOS bat78%'.codeUnits]);
+      await settle(tester);
+      expect(await store.setting(Alarm.noteKey), 'out');
+      console.silent = false;
+      final cleared = tester.binding.clock.now().millisecondsSinceEpoch;
+      await outcome(tester, alarm.allClear);
+      expect(await store.setting(Alarm.noteKey), 'cleared=$cleared');
       await finish(tester);
-      expect(console.lines, isEmpty);
     });
 
-    testWidgets('nor does a second alarm that went, with the first one still out', (tester) async {
+    testWidgets('an all-clear answered after a new alarm was asked for is known too', (tester) async {
+      await open(tester, on: false);
+      await send(tester);
+      console.silent = true;
+      unawaited(alarm.allClear());
+      await settle(tester);
+      expect(console.lines, ['sos', 'sos clear']);
+      unawaited(alarm.send());
+      await settle(tester);
+      (radio!.session.link as ScriptedLink).fromRadio([29, ...'> sent: !ALLCLEAR bat78%'.codeUnits]);
+      await settle(tester);
+      expect(console.lines, ['sos', 'sos clear', 'sos']);
+      await startAgain(tester);
+      console
+        ..silent = false
+        ..instead['sos'] = tooSoon;
+      await next(tester, Alarm.again);
+      await next(tester, const Duration(seconds: 1)); // the radio's quiet after the lost answer
+      expect(alarm.state, isNot(AlarmState.sent), reason: 'the radio speaks of the alarm before the all-clear');
+      await finish(tester);
+    });
+
+    testWidgets('an alarm that went still did when nobody answers for its place', (tester) async {
       await open(tester);
       await send(tester);
-      await next(tester, const Duration(minutes: 5));
-      final asked = tester.binding.clock.now().millisecondsSinceEpoch;
-      await send(tester);
-      await settle(tester);
-      expect(console.lines, ['sos', 'sos']);
-      await store.putSetting(Alarm.tryingKey, '$asked'); // as when the app ends before this note is gone
-      await startAgain(tester, after: const Duration(minutes: 2));
+      expect(alarm.state, AlarmState.sent);
+      place.here = here;
+      console.silent = true;
+      await next(tester, Alarm.rest);
+      await next(tester, const Duration(seconds: 1));
+      expect(console.lines.length, 2, reason: 'the place was given to the radio');
+      await startAgain(tester);
       expect([alarm.state, alarm.out], [AlarmState.sent, true]);
       await finish(tester);
-      expect(console.lines, ['sos', 'sos']);
     });
 
     testWidgets('an alarm asked for after one that went is tried on, also when it was the first that was sure', (tester) async {
@@ -1138,13 +1165,12 @@ void main() {
 
     testWidgets('a clock set back meanwhile, or a note nobody can read, sends nothing', (tester) async {
       await open(tester);
-      await store.putSetting(Alarm.tryingKey, '${tester.binding.clock.now().add(const Duration(hours: 1)).millisecondsSinceEpoch}');
+      await store.putSetting(Alarm.noteKey, 'try=${tester.binding.clock.now().add(const Duration(hours: 1)).millisecondsSinceEpoch}');
       await startAgain(tester);
       expect(alarm.state, AlarmState.gaveUp);
       await finish(tester);
       await open(tester);
-      await store.putSetting(Alarm.tryingKey, 'x');
-      await store.putSetting(Alarm.outKey, '?');
+      await store.putSetting(Alarm.noteKey, 'try=x cleared= ?');
       await startAgain(tester);
       expect([alarm.state, alarm.out], [AlarmState.none, false]);
       await finish(tester);
@@ -1155,7 +1181,7 @@ void main() {
       await open(tester);
       await send(tester);
       await outcome(tester, alarm.allClear);
-      await store.putSetting(Alarm.outKey, '1');
+      await store.putSetting(Alarm.noteKey, 'out');
       await alarm.read();
       expect([alarm.state, alarm.out], [AlarmState.cleared, false]);
       await finish(tester);
