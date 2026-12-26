@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +18,14 @@ Uint8List bytes(List<int> b) => Uint8List.fromList(b);
 
 /// The command codes sent after the three of the start.
 List<int> sentAfterStart(ScriptedLink link) => link.sent.skip(3).map((f) => f[0]).toList();
+
+/// A link whose writes never end while [hangs] is true.
+class _HangingLink extends ScriptedLink {
+  bool hangs = false;
+
+  @override
+  Future<void> send(Uint8List frame) => hangs ? Completer<void>().future : super.send(frame);
+}
 
 void main() {
   group('an answer of several frames', () {
@@ -561,6 +570,294 @@ void main() {
       final off = ScriptedLink();
       await off.open();
       await expectLater(ChannelList(sessionOn(off)).read(), throwsA(isA<RadioNotStarted>()));
+    });
+  });
+
+  group('reading, joining and leaving, asked for at the same time,', () {
+    final secret = List<int>.generate(16, (i) => 0xC0 + i);
+
+    /// A list read from a radio that keeps what is written to its [count] slots, with the group Ett in
+    /// slot 0. What it is asked from then on is in `link.sent`.
+    Future<(ScriptedLink, ChannelList, Map<int, List<int>>)> held({int count = 4}) async {
+      final (link, session) = await started({
+        cmdDeviceQuery: [deviceInfoFrame(channels: count)],
+      });
+      final onRadio = {for (var i = 0; i < count; i++) i: i == 0 ? channelFrame(0, 'Ett', secret: secret) : channelFrame(i, '')};
+      link.onSend = (f) {
+        if (f[0] == cmdGetChannel) return [onRadio[f[1]]!];
+        final name = f.sublist(2, 34).takeWhile((b) => b != 0).toList();
+        onRadio[f[1]] = channelFrame(f[1], String.fromCharCodes(name), secret: f.sublist(34, 50));
+        return [ok];
+      };
+      final list = ChannelList(session);
+      await list.read();
+      link.sent.clear();
+      return (link, list, onRadio);
+    }
+
+    Iterable<int> written(ScriptedLink link) => link.sent.where((f) => f[0] == cmdSetChannel).map((f) => f[1]);
+
+    test('a group joined during a reading is in the list after it', () async {
+      final (_, list, _) = await held();
+      final reading = list.read();
+      await list.joinHashtag('#ny');
+      await reading;
+      expect(list.inUse.map((s) => s.name), ['Ett', '#ny']);
+    });
+
+    test('a reading asked for during a join does not hide the new group', () async {
+      final (_, list, _) = await held();
+      final joining = list.joinHashtag('#ny');
+      await list.read();
+      await joining;
+      expect(list.inUse.map((s) => s.name), ['Ett', '#ny']);
+    });
+
+    test('a group left during a reading is not in the list after it', () async {
+      final (link, list, _) = await held();
+      final answers = link.onSend!;
+      Future<void>? leaving;
+      // Asked for when the reading has the group's slot already.
+      link.onSend = (f) {
+        if (f[0] == cmdGetChannel && f[1] == 1) leaving ??= list.leave(list.inUse.single);
+        return answers(f);
+      };
+      await list.read();
+      await leaving!;
+      expect(list.inUse, isEmpty);
+    });
+
+    test('with no radio there, a group in the list can be neither joined nor left', () async {
+      final (link, list, _) = await held();
+      final group = await list.joinHashtag('#ny');
+      link.drop();
+      await pumpEventQueue();
+      await expectLater(list.joinHashtag('#ny'), throwsA(isA<RadioNotStarted>()));
+      await expectLater(list.leave(group), throwsA(isA<RadioNotStarted>()));
+      expect(list.inUse.map((s) => s.name), ['Ett', '#ny']);
+    });
+
+    test('two joins take a slot each, in the order they were asked for', () async {
+      final (link, list, onRadio) = await held();
+      final slots = await Future.wait([list.joinHashtag('#ny'), list.joinHashtag('#till')]);
+      expect(slots.map((s) => (s.index, s.name)), [(1, '#ny'), (2, '#till')]);
+      expect(written(link), [1, 2]);
+      expect(list.inUse.map((s) => s.name), ['Ett', '#ny', '#till']);
+      expect(onRadio.values.map((f) => ChannelSlot.parse(bytes(f)).name), ['Ett', '#ny', '#till', '']);
+    });
+
+    test('a group is not let go of while something is being sent to its slot, and has none after that', () async {
+      final (link, list, _) = await held();
+      final group = list.inUse.single;
+      final gate = Completer<void>();
+      final slots = <int?>[];
+      Future<void> send(int? slot) {
+        slots.add(slot);
+        return gate.future;
+      }
+
+      final sending = list.atSlot(group, send);
+      final leaving = list.leave(group);
+      final after = list.atSlot(group, send);
+      await pumpEventQueue();
+      expect(slots, [0]);
+      expect(written(link), isEmpty);
+      gate.complete();
+      await Future.wait([sending, leaving, after]);
+      expect(slots, [0, null]);
+      expect(written(link), [0]);
+    });
+
+    test('nothing is sent when the radio was started again while its slots were read', () async {
+      final (link, list, _) = await held();
+      final group = list.inUse.single;
+      final answers = link.onSend!;
+      final start = radio({
+        cmdDeviceQuery: [deviceInfoFrame(channels: 4)],
+      });
+      link.onSend = (f) => f[0] == cmdGetChannel || f[0] == cmdSetChannel ? answers(f) : start(f);
+      await list.session.start();
+      expect(list.isCurrent, isFalse);
+      var sent = 0;
+      Future<void>? again;
+      link.onSend = (f) {
+        if (f[0] != cmdGetChannel) return start(f);
+        again ??= list.session.start();
+        return answers(f);
+      };
+      await expectLater(list.atSlot(group, (_) async => sent++), throwsA(isA<RadioNotStarted>()));
+      await again;
+      expect(sent, 0);
+      link.onSend = answers;
+      await list.atSlot(group, (_) async => sent++);
+      expect(sent, 1, reason: 'the next one reads them anew');
+    });
+
+    test('two joins of the same group write it once', () async {
+      final (link, list, _) = await held();
+      final slots = await Future.wait([list.joinHashtag('#ny'), list.joinHashtag('#ny')]);
+      expect(slots.map((s) => s.index), [1, 1]);
+      expect(written(link), [1]);
+    });
+
+    test('the second of two joins finds the radio full when the first took the last slot', () async {
+      final (link, list, _) = await held(count: 2);
+      final first = list.joinHashtag('#ny');
+      await expectLater(list.joinHashtag('#till'), throwsA(isA<RadioNoRoom>()));
+      expect((await first).index, 1);
+      expect(written(link), [1]);
+    });
+
+    test('a slot that was written and could not be read back is not given to the next group', () async {
+      final (link, list, _) = await held();
+      final answers = link.onSend!;
+      link.onSend = (f) => f[0] == cmdGetChannel ? [[1, 4]] : answers(f);
+      await expectLater(list.joinHashtag('#ny'), throwsA(isA<RadioRefused>()));
+      expect(list.isCurrent, isFalse);
+      link.onSend = answers;
+      expect((await list.joinHashtag('#till')).index, 2);
+      expect(list.inUse.map((s) => s.name), ['Ett', '#ny', '#till']);
+    });
+
+    test('one that fails does not stop the next', () async {
+      final (link, list, _) = await held();
+      final answers = link.onSend!;
+      var first = true;
+      link.onSend = (f) {
+        if (!first) return answers(f);
+        first = false;
+        return [[1, 4]];
+      };
+      final reading = expectLater(list.read(), throwsA(isA<RadioRefused>()));
+      expect((await list.joinHashtag('#ny')).index, 1);
+      await reading;
+    });
+
+    /// What a join ends as that waits for a reading whose last write hangs, when the link goes and the
+    /// radio whose key starts with [next] is started before the write is given up. Null starts none.
+    Future<(Object, _HangingLink)> waitedThrough(int? next) async {
+      Map<int, List<List<int>>> answers(int first) => {
+        cmdDeviceQuery: [deviceInfoFrame(channels: 2)],
+        cmdAppStart: [selfInfoFrame()..[4] = first],
+      };
+      final link = _HangingLink()..onSend = radio(answers(0xA0));
+      await link.open();
+      final session = sessionOn(link);
+      await session.start();
+      final list = ChannelList(session);
+      link.hangs = true;
+      final reading = expectLater(list.read(), throwsA(isA<RadioLinkLost>()));
+      final joining = list.joinHashtag('#ny').then<Object>((slot) => slot, onError: (Object e) => e);
+      await pumpEventQueue();
+      link
+        ..hangs = false
+        ..drop();
+      if (next != null) {
+        final start = radio(answers(next));
+        link.onSend = (f) => f[0] == cmdSetChannel ? [ok] : f[0] == cmdGetChannel ? [channelFrame(f[1], '')] : start(f);
+        await link.open();
+        await session.start();
+      }
+      await reading;
+      return (await joining, link);
+    }
+
+    test('one that waited when the link went writes nothing to the radio started next', () async {
+      for (final next in [0xA0, 0xB0]) {
+        final (end, link) = await waitedThrough(next);
+        expect(end, isA<RadioNotStarted>());
+        expect(written(link), isEmpty);
+      }
+    });
+
+    test('one that waited until no radio was there fails', () async {
+      final (end, link) = await waitedThrough(null);
+      expect(end, isA<RadioNotStarted>());
+      expect(written(link), isEmpty);
+    });
+  });
+
+  group('the channel list after another radio was started', () {
+    final a = List<int>.generate(16, (i) => 0xC0 + i), b = List<int>.generate(16, (i) => 0x30 + i);
+
+    /// A list read from a radio with the group Ett in slot 0, whose link then goes and comes back with
+    /// the radio whose key starts with [first] (0xA0 is the same one) and the group Två there.
+    Future<(ScriptedLink, ChannelList)> changed(int first) async {
+      final (link, session) = await started({
+        cmdDeviceQuery: [deviceInfoFrame(channels: 2)],
+      });
+      final list = ChannelList(session);
+      link.onSend = (f) => [f[1] == 0 ? channelFrame(0, 'Ett', secret: a) : channelFrame(f[1], '')];
+      await list.read();
+      link.drop();
+      await pumpEventQueue();
+      expect(list.inUse.single.name, 'Ett', reason: 'shown while no radio is there');
+      final self = selfInfoFrame();
+      self[4] = first;
+      link.onSend = radio({
+        cmdDeviceQuery: [deviceInfoFrame(channels: 2)],
+        cmdAppStart: [self],
+      });
+      await link.open();
+      await session.start();
+      link.sent.clear();
+      final slots = {0: channelFrame(0, 'Två', secret: b), 1: channelFrame(1, '')};
+      link.onSend = (f) {
+        if (f[0] == cmdGetChannel) return [slots[f[1]]!];
+        slots[f[1]] = channelFrame(f[1], 'Ny', secret: f.sublist(34, 50));
+        return [ok];
+      };
+      return (link, list);
+    }
+
+    test('is empty until its own slots are read, and they are what it has then', () async {
+      final (_, list) = await changed(0xB0);
+      expect(list.slots, isEmpty);
+      expect(list.inUse, isEmpty);
+      await list.read();
+      expect(list.inUse.single.name, 'Två');
+    });
+
+    test('a failed reading leaves it empty, not with the other radio\'s groups', () async {
+      final (link, list) = await changed(0xB0);
+      link.onSend = (_) => [[1, 4]];
+      await expectLater(list.read(), throwsA(isA<RadioRefused>()));
+      expect(list.slots, isEmpty);
+    });
+
+    test('joining reads its slots first: the group there is not written over', () async {
+      final (link, list) = await changed(0xB0);
+      final joined = await list.joinHashtag('#ny');
+      expect(joined.index, 1);
+      expect(link.sent.where((f) => f[0] == cmdSetChannel).map((f) => f[1]), [1]);
+      expect(list.inUse.map((s) => s.name), ['Två', 'Ny']);
+    });
+
+    test('joining on the same radio, back again, reads its slots first: another phone can have filled one', () async {
+      final (link, list) = await changed(0xA0);
+      expect(list.isCurrent, isFalse);
+      expect((await list.joinHashtag('#ny')).index, 1);
+      expect(link.sent.where((f) => f[0] == cmdSetChannel).map((f) => f[1]), [1]);
+      expect(list.inUse.map((s) => s.name), ['Två', 'Ny']);
+      expect(list.isCurrent, isTrue);
+    });
+
+    test('leaving a group that was read from the other radio empties nothing', () async {
+      final (link, list) = await changed(0xB0);
+      await list.leave(ChannelSlot.parse(bytes(channelFrame(0, 'Ett', secret: a))));
+      expect(link.sent.where((f) => f[0] == cmdSetChannel), isEmpty);
+    });
+
+    test('nor does it on the same radio, back again, when another phone gave the slot to another group', () async {
+      final (link, list) = await changed(0xA0);
+      await list.leave(list.inUse.single);
+      expect(link.sent.where((f) => f[0] == cmdSetChannel), isEmpty);
+      expect(list.inUse.single.name, 'Två');
+    });
+
+    test('the same radio, back again, keeps its list until it is read anew', () async {
+      final (_, list) = await changed(0xA0);
+      expect(list.inUse.single.name, 'Ett');
     });
   });
 

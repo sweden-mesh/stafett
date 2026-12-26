@@ -6,6 +6,17 @@ import 'package:stafett/src/store/kept_group_regions.dart';
 import 'package:stafett/src/store/memory_chat_store.dart';
 import 'package:stafett/src/store/sqflite_chat_store.dart';
 
+/// A store on a full phone, while [full].
+class _FullStore extends MemoryChatStore {
+  bool full = true;
+
+  @override
+  Future<void> putSetting(String key, String? value) async {
+    if (full) throw StateError('the disk is full');
+    return super.putSetting(key, value);
+  }
+}
+
 void main() {
   sqfliteFfiInit();
   final trail = ConversationId.parse('c:0123456789abcdef');
@@ -68,5 +79,24 @@ void main() {
     expect(KeptGroupRegions.read('{"c:0123456789abcdef":"scope:Bad","c:fedcba9876543210":"none"}'), {
       'c:fedcba9876543210': const GroupRegion.none(),
     });
+  });
+
+  test('a choice that could not be saved is saved with the next one, and closing goes on', () async {
+    final store = _FullStore();
+    final regions = await KeptGroupRegions.load(store);
+    regions.set(trail, GroupRegion.named('se-jkp'));
+    await regions.saved;
+    store.full = false;
+    regions.set(trail, GroupRegion.named('se-jkp'));
+    await regions.saved;
+    expect((await KeptGroupRegions.load(store)).of(trail), GroupRegion.named('se-jkp'), reason: 'chosen again, it is saved');
+    store.full = true;
+    regions.set(trail, GroupRegion.named('se'));
+    await regions.saved;
+    store.full = false;
+    regions.set(other, const GroupRegion.none());
+    await regions.dispose();
+    final again = await KeptGroupRegions.load(store);
+    expect((again.of(trail), again.of(other)), (GroupRegion.named('se'), const GroupRegion.none()));
   });
 }

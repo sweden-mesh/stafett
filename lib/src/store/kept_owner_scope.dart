@@ -33,6 +33,9 @@ class KeptOwnerScope {
   final ScopeController _controller;
   late final StreamSubscription<ScopeChoice> _choices;
   OwnerScope _saved;
+
+  /// The latest save failed.
+  bool _lost = false;
   Future<void> _saving = Future<void>.value();
 
   /// What the owner chose last, as it is, or is about to be, in the store.
@@ -49,8 +52,12 @@ class KeptOwnerScope {
 
   void _onChoice(ScopeChoice choice) {
     final owner = _controller.radioDecides ? const OwnerScope.radioDecides() : OwnerScope.of(choice);
-    if (owner == _saved) return;
+    if (owner == _saved && !_lost) return;
+    _lost = false;
     _saved = owner;
-    _saving = _saving.then((_) => _store.saveOwnerScope(owner));
+    // One that fails is saved the next time the scope changes, also when the owner chose nothing new.
+    _saving = _saving.then((_) => _store.saveOwnerScope(owner)).catchError((Object _) {
+      _lost = true;
+    });
   }
 }

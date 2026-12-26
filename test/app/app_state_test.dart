@@ -720,6 +720,112 @@ void main() {
       expect(await store.setting(AppState.deletedGroupsKey), isNull);
     });
 
+    test('a message sent again after its group was left never goes to the group that took its place', () async {
+      final radio = Radio()..slots = {0: publicFrame, 1: hashtag(1, '#test')};
+      final b = await bench(radio: radio);
+      List<int> places() => [for (final frame in b.link.sent) if (frame[0] == cmdSendChannel) frame[2]];
+      final test = b.app.channels.inUse.last;
+      b.app.sendChannel(test, 'hej');
+      await b.settle();
+      expect(places(), [1]);
+      await b.store.deleteConversation(testId);
+      await b.app.forgetGroup(testId);
+      await b.app.channels.joinHashtag('#fiske');
+      expect(names(radio), ['Public', '#fiske']);
+      await b.pass(const Duration(seconds: 16));
+      expect(places(), [1], reason: 'the radio no longer has #test');
+    });
+
+    test('a message sent again goes to the place its group has now', () async {
+      final radio = Radio()..slots = {0: publicFrame, 1: hashtag(1, '#test')};
+      final b = await bench(radio: radio);
+      final test = b.app.channels.inUse.last;
+      b.app.sendChannel(test, 'hej');
+      await b.settle();
+      await b.app.channels.leave(test);
+      await b.app.channels.joinHashtag('#fiske');
+      await b.app.channels.joinHashtag('#test');
+      await b.pass(const Duration(seconds: 16));
+      expect([for (final frame in b.link.sent) if (frame[0] == cmdSendChannel) frame[2]], [1, 2]);
+    });
+
+    test('nothing is sent to a group while the radio is letting go of it', () async {
+      final radio = Radio()..slots = {0: publicFrame, 1: hashtag(1, '#test')};
+      final b = await bench(radio: radio);
+      final test = b.app.channels.inUse.last;
+      final leaving = b.app.channels.leave(test);
+      b.app.sendChannel(test, 'hej');
+      await leaving;
+      await b.settle();
+      expect(b.count(cmdSendChannel), 0);
+    });
+
+    test('when the radio let go of a group and its answer was lost, nothing more is sent to the empty place', () async {
+      final radio = Radio()..slots = {0: publicFrame, 1: hashtag(1, '#test')};
+      final b = await bench(radio: radio);
+      List<int> places() => [for (final frame in b.link.sent) if (frame[0] == cmdSendChannel) frame[2]];
+      final test = b.app.channels.inUse.last;
+      b.app.sendChannel(test, 'hej');
+      await b.settle();
+      final answers = b.link.onSend!;
+      b.link.onSend = (frame) {
+        final answer = answers(frame);
+        return frame[0] == cmdSetChannel ? const [] : answer;
+      };
+      final leaving = expectLater(b.app.channels.leave(test), throwsA(anything));
+      await b.settle();
+      await b.pass(const Duration(seconds: 6));
+      await leaving;
+      expect(names(radio), ['Public']);
+      b.link.onSend = answers;
+      await b.pass(const Duration(seconds: 16));
+      await b.pass(const Duration(seconds: 16));
+      expect(places(), [1]);
+      final again = await b.app.channels.joinHashtag('#test');
+      expect(names(radio), ['Public', '#test']);
+      b.app.sendChannel(again, 'hej igen');
+      await b.settle();
+      expect(places(), [1, again.index]);
+    });
+
+    test('on another radio a message sent again waits until that one\'s groups are read, and goes to its place there', () async {
+      final radio1 = Radio()..slots = {0: publicFrame, 1: hashtag(1, '#test')};
+      final radio2 = Radio()..slots = {0: publicFrame, 1: hashtag(1, '#fiske'), 2: hashtag(2, '#test')};
+      final b = await bench(radio: radio1);
+      b.app.sendChannel(b.app.channels.inUse.last, 'hej');
+      await b.settle();
+      b.link.drop();
+      await b.settle();
+      final self = selfInfoFrame()..[4] = 0xB0;
+      // It answers the start, and then nothing about its groups until later.
+      final held = <Uint8List>[];
+      var slow = true;
+      b.link.onSend = (frame) {
+        if (frame[0] == cmdAppStart) return [self];
+        if (slow && frame[0] == cmdGetChannel) {
+          held.add(frame);
+          return const [];
+        }
+        return radio2.answer(frame);
+      };
+      await b.link.open();
+      await pumpEventQueue();
+      List<int> places() => [for (final frame in b.link.sent) if (frame[0] == cmdSendChannel) frame[2]];
+      expect(held, isNotEmpty);
+      b.timers.elapse(const Duration(seconds: 4));
+      await pumpEventQueue();
+      expect(places(), [1], reason: 'only the first radio\'s');
+      slow = false;
+      for (final frame in held) {
+        for (final answer in radio2.answer(frame)) {
+          b.link.fromRadio(answer);
+        }
+      }
+      await b.settle();
+      await b.pass(const Duration(seconds: 12));
+      expect(places(), [1, 2]);
+    });
+
     test('with "Auto-add groups" off, the radio keeps the groups the phone does not list', () async {
       final radio = Radio()..slots = {0: publicFrame, 1: hashtag(1, '#fiske')};
       final b = await bench(radio: radio, autoGroups: false);

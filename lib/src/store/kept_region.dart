@@ -51,6 +51,9 @@ class KeptRegion {
   final ScopeController _controller;
   late final List<StreamSubscription<void>> _subscriptions;
   String? _last;
+
+  /// The latest save failed.
+  bool _lost = false;
   Future<void> _saving = Future<void>.value();
 
   /// Ends when every save asked for so far is in the store.
@@ -66,8 +69,12 @@ class KeptRegion {
   void _save() {
     final (region, at) = _controller.learnedRegion;
     final written = write(region, at);
-    if (written == _last) return;
+    if (written == _last && !_lost) return;
+    _lost = false;
     _last = written;
-    _saving = _saving.then((_) => _store.putSetting(settingKey, written));
+    // One that fails is written at the next call, also when nothing has changed by then.
+    _saving = _saving.then((_) => _store.putSetting(settingKey, written)).catchError((Object _) {
+      _lost = true;
+    });
   }
 }

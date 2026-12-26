@@ -200,7 +200,7 @@ class AppState {
     final session = RadioSession(link, now: now, timeout: timeout, newTimer: newTimer);
     final contacts = ContactBook(session);
     final channels = ChannelList(session);
-    final outbox = Outbox(session);
+    final outbox = Outbox(session)..atSlot = channels.atSlot;
     final scope = ScopeController(session, outbox, engine: ScopeEngine(countryCode: countryCode));
     scope.inFront = lifecycle.inFront;
     final app = AppState._(
