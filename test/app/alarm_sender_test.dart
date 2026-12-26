@@ -14,10 +14,21 @@ const here = (57.123456, 14.6);
 const line = 'sos 57.12346,14.60000';
 const tooSoon = 'Error, sent less than a minute ago, wait 42 s';
 
+/// A store that can fail to write, as on a full phone.
+class SometimesFull extends MemoryChatStore {
+  bool failing = false;
+
+  @override
+  Future<void> putSetting(String key, String? value) async {
+    if (failing) throw StateError('full');
+    await super.putSetting(key, value);
+  }
+}
+
 void main() {
   late Console console;
   late FakePlace place;
-  late MemoryChatStore store;
+  late SometimesFull store;
   late Alarm alarm;
   LouSettings? radio;
 
@@ -26,7 +37,7 @@ void main() {
     await tester.runAsync(() async => (console, radio) = await settings());
     console.lines.clear();
     place = FakePlace(here: at, allows: allows);
-    store = MemoryChatStore();
+    store = SometimesFull();
     alarm = Alarm(store, place: place, radio: () => radio, now: tester.binding.clock.now);
     if (on) await alarm.setWithPlace(true);
     place.asked = 0;
@@ -876,6 +887,200 @@ void main() {
       expect(await outcome(tester, alarm.send), AlarmState.waiting);
       expect([alarm.out, console.lines], [false, isEmpty]);
       expect(await outcome(tester, alarm.allClear), AlarmState.notCleared);
+      await finish(tester);
+    });
+  });
+
+  group('Android ends the app, and it is started again', () {
+    /// A new alarm over the same store and radio, as the next start makes it. The old one is
+    /// gone without a word, as when the process is killed.
+    Future<void> startAgain(WidgetTester tester, {Duration after = Duration.zero, bool radioThere = true}) async {
+      final gone = radio;
+      radio = null; // what the old one still does reaches no radio
+      final old = alarm;
+      alarm = Alarm(await tester.runAsync(() async {
+        final next = MemoryChatStore();
+        for (final key in [Alarm.placeKey, Alarm.tryingKey, Alarm.outKey]) {
+          await next.putSetting(key, await store.setting(key));
+        }
+        return next;
+      }) as MemoryChatStore, place: place, radio: () => radio, now: tester.binding.clock.now);
+      unawaited(old.dispose());
+      await tester.pump(after);
+      if (radioThere) radio = gone;
+      await alarm.read();
+      await settle(tester);
+    }
+
+    testWidgets('nothing was sent: nothing is said and nothing goes', (tester) async {
+      await open(tester);
+      await startAgain(tester);
+      expect([alarm.state, alarm.out], [AlarmState.none, false]);
+      await finish(tester);
+      expect(console.lines, isEmpty);
+    });
+
+    testWidgets('an alarm that went is still out, and can be cleared for good', (tester) async {
+      await open(tester);
+      await send(tester);
+      await startAgain(tester, after: const Duration(hours: 3));
+      expect([alarm.state, alarm.out], [AlarmState.sent, true]);
+      expect(await outcome(tester, alarm.allClear), AlarmState.cleared);
+      await finish(tester);
+      expect(console.lines, ['sos', 'sos clear'], reason: 'the alarm is not sent again');
+    });
+
+    testWidgets('after an all-clear nothing is left of the alarm', (tester) async {
+      await open(tester);
+      await send(tester);
+      await outcome(tester, alarm.allClear);
+      await startAgain(tester);
+      expect([alarm.state, alarm.out], [AlarmState.none, false]);
+      await finish(tester);
+    });
+
+    testWidgets('one that is being tried is tried on, but not longer than its ten minutes', (tester) async {
+      await open(tester);
+      final there = radio;
+      radio = null;
+      await send(tester);
+      await next(tester, const Duration(minutes: 1));
+      await startAgain(tester, after: const Duration(minutes: 4));
+      expect([alarm.state, alarm.out], [AlarmState.waiting, false]);
+      await next(tester, const Duration(minutes: 4));
+      expect(alarm.state, AlarmState.waiting);
+      radio = there;
+      await next(tester, Alarm.again);
+      expect([alarm.state, console.lines], [AlarmState.sent, ['sos']]);
+      await finish(tester);
+    });
+
+    testWidgets('and gives up ten minutes after the alarm was asked for, not after the start', (tester) async {
+      await open(tester);
+      radio = null;
+      await send(tester);
+      await startAgain(tester, after: const Duration(minutes: 8));
+      expect(alarm.state, AlarmState.waiting);
+      for (var i = 0; i < 26; i++) {
+        await next(tester, Alarm.again);
+      }
+      expect(alarm.state, AlarmState.gaveUp);
+      await finish(tester);
+    });
+
+    testWidgets('one that was asked for longer ago is only said, and never goes by itself', (tester) async {
+      await open(tester);
+      final there = radio;
+      radio = null;
+      await send(tester);
+      await startAgain(tester, after: Alarm.limit);
+      radio = there;
+      expect([alarm.state, alarm.out], [AlarmState.gaveUp, false]);
+      await finish(tester);
+      expect(console.lines, isEmpty);
+    });
+
+    testWidgets('one stopped by the person is not taken up', (tester) async {
+      await open(tester);
+      final there = radio;
+      radio = null;
+      await send(tester);
+      alarm.cancel();
+      await settle(tester);
+      await startAgain(tester);
+      radio = there;
+      expect(alarm.state, AlarmState.none);
+      await finish(tester);
+      expect(console.lines, isEmpty);
+    });
+
+    testWidgets('one without an answer may be out: that is said, and "too soon" then means it went', (tester) async {
+      await open(tester);
+      console.silent = true;
+      unawaited(alarm.send());
+      await next(tester, Alarm.glance);
+      await next(tester, const Duration(seconds: 1));
+      expect(alarm.state, AlarmState.waitingUnsure);
+      await startAgain(tester);
+      expect([alarm.state, alarm.out], [AlarmState.waitingUnsure, true]);
+      console.silent = false;
+      console.instead['sos'] = tooSoon;
+      await next(tester, Alarm.again);
+      await next(tester, const Duration(seconds: 1)); // the radio's quiet after the lost answer
+      expect(alarm.state, AlarmState.sent);
+      await finish(tester);
+    });
+
+    testWidgets('one that may be out and was stopped is not said to have gone', (tester) async {
+      await open(tester);
+      console.silent = true;
+      unawaited(alarm.send());
+      await next(tester, Alarm.glance);
+      await next(tester, const Duration(seconds: 1));
+      alarm.cancel();
+      await settle(tester);
+      await startAgain(tester);
+      expect([alarm.state, alarm.out], [AlarmState.gaveUp, true]);
+      await finish(tester);
+    });
+
+    testWidgets('while the radio had it and had not answered: it may be out, and is tried again', (tester) async {
+      await open(tester);
+      console.silent = true;
+      unawaited(alarm.send());
+      await next(tester, Alarm.glance);
+      expect(console.lines, ['sos']);
+      await startAgain(tester);
+      expect([alarm.state, alarm.out], [AlarmState.waitingUnsure, true]);
+      console.silent = false;
+      await next(tester, Alarm.again);
+      await next(tester, const Duration(seconds: 1)); // the radio's quiet after the lost answer
+      expect(alarm.state, AlarmState.sent);
+      await finish(tester);
+    });
+
+    testWidgets('one the radio said no to is not out', (tester) async {
+      await open(tester);
+      console.instead['sos'] = 'Error, not sent';
+      await send(tester);
+      await startAgain(tester);
+      expect([alarm.state, alarm.out], [AlarmState.waiting, false]);
+      await finish(tester);
+    });
+
+    testWidgets('the store that fails holds no alarm up', (tester) async {
+      await open(tester);
+      store.failing = true;
+      await send(tester);
+      expect(alarm.state, AlarmState.sent);
+      await outcome(tester, alarm.allClear);
+      expect(console.lines, ['sos', 'sos clear']);
+      store.failing = false;
+      await finish(tester);
+    });
+
+    testWidgets('a clock set back meanwhile, or a note nobody can read, sends nothing', (tester) async {
+      await open(tester);
+      await store.putSetting(Alarm.tryingKey, '${tester.binding.clock.now().add(const Duration(hours: 1)).millisecondsSinceEpoch}');
+      await startAgain(tester);
+      expect(alarm.state, AlarmState.gaveUp);
+      await finish(tester);
+      await open(tester);
+      await store.putSetting(Alarm.tryingKey, 'x');
+      await store.putSetting(Alarm.outKey, '?');
+      await startAgain(tester);
+      expect([alarm.state, alarm.out], [AlarmState.none, false]);
+      await finish(tester);
+      expect(console.lines, isEmpty);
+    });
+
+    testWidgets('a second reading of the switch changes nothing about the alarm', (tester) async {
+      await open(tester);
+      await send(tester);
+      await outcome(tester, alarm.allClear);
+      await store.putSetting(Alarm.outKey, '1');
+      await alarm.read();
+      expect([alarm.state, alarm.out], [AlarmState.cleared, false]);
       await finish(tester);
     });
   });

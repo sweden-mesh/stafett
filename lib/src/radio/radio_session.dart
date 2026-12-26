@@ -254,8 +254,10 @@ class RadioSession {
     _waiting = waiting;
     _arm(waiting);
     try {
-      await link.send(command);
-      return await answer;
+      // The write is waited for too, so that the next command never goes in the middle of it. One
+      // that never ends is given up when the answer is: at its time limit, or when the link goes.
+      final sent = link.send(command).then((_) => answer);
+      return await Future.any([sent, answer.then((_) => sent)]);
     } on LinkException {
       throw const RadioLinkLost();
     } finally {

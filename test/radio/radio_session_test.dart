@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -196,6 +197,51 @@ void main() {
     expect(await session.request(Uint8List.fromList([20]), expect: {12}), [12]);
   });
 
+  test('a write that never ends is given up with its answer, and the next request works', () async {
+    final link = StuckLink()..onSend = radio();
+    await link.open();
+    final session = sessionOn(link);
+    await session.start();
+    link.stuck = true;
+    await expectLater(session.request(Uint8List.fromList([20]), expect: {12}), throwsA(isA<RadioTimeout>()));
+    link
+      ..stuck = false
+      ..onSend = (_) => [[12]];
+    expect(await session.request(Uint8List.fromList([20]), expect: {12}), [12]);
+  });
+
+  test('a link that goes during a write that never ends ends the request at once', () async {
+    final link = StuckLink()..onSend = radio();
+    await link.open();
+    final session = RadioSession(link, now: () => phoneTime, timeout: const Duration(minutes: 1));
+    await session.start();
+    link.stuck = true;
+    final asked = expectLater(session.request(Uint8List.fromList([20]), expect: {12}), throwsA(isA<RadioLinkLost>()));
+    await pumpEventQueue();
+    link.drop();
+    await asked;
+  });
+
+  test('an answer that comes before the write has ended waits for it: no command goes in the middle of another', () async {
+    final link = StuckLink()..onSend = radio();
+    await link.open();
+    final session = RadioSession(link, now: () => phoneTime, timeout: const Duration(minutes: 1));
+    await session.start();
+    link.stuck = true;
+    final before = link.sent.length;
+    var first = false;
+    final one = session.request(Uint8List.fromList([20]), expect: {12}).then((_) => first = true);
+    await pumpEventQueue();
+    link.fromRadio([12]);
+    link.onSend = (_) => [[13]];
+    final two = session.request(Uint8List.fromList([21]), expect: {13});
+    await pumpEventQueue();
+    expect([first, link.sent.length - before], [false, 1]);
+    link.free();
+    await one;
+    expect(await two, [13]);
+  });
+
   test('a start with no answer times out and leaves the session not started', () async {
     final link = ScriptedLink();
     await link.open();
@@ -388,4 +434,22 @@ void main() {
     expect(const RadioLinkLost().toString(), 'RadioLinkLost');
     expect(const RadioNotStarted().toString(), 'RadioNotStarted');
   });
+}
+
+/// A link whose writes can hang, as a cable's can.
+class StuckLink extends ScriptedLink {
+  bool stuck = false;
+  final Completer<void> _write = Completer<void>();
+
+  void free() {
+    stuck = false;
+    _write.complete();
+  }
+
+  @override
+  Future<void> send(Uint8List frame) async {
+    if (!stuck) return super.send(frame);
+    sent.add(frame);
+    await _write.future;
+  }
 }

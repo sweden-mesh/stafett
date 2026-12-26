@@ -77,6 +77,11 @@ class Alarm {
   /// other parts of the app that read a position then leave it alone.
   static const String onlyAlarmKey = 'alarm.place.only';
 
+  /// When the alarm that is being tried was asked for, and since when one is out that no all-clear
+  /// has followed, with a `?` after it while nobody knows whether it went. Android can end the app
+  /// at any time: the next start takes them up again.
+  static const String tryingKey = 'alarm.trying', outKey = 'alarm.out';
+
   /// How long an alarm is tried and its place looked for, and the radio's own rest between two alarms.
   static const Duration limit = Duration(minutes: 10);
   static const Duration rest = Duration(seconds: 61);
@@ -115,6 +120,14 @@ class Alarm {
   bool get out => _out;
   bool _out = false;
 
+  /// Since when, and whether the radio said so. When the alarm that is being tried was asked for.
+  DateTime? _outAt, _askedAt;
+  bool _sure = false;
+
+  /// What the store holds, and the writes to it, one at a time.
+  String? _keptTrying, _keptOut;
+  Future<void> _saving = Future<void>.value();
+
   /// An alarm did not go out and is tried again.
   bool get waiting => _state == AlarmState.waiting || _state == AlarmState.waitingUnsure;
 
@@ -141,11 +154,50 @@ class Alarm {
   /// When the last alarm went, if it said where the phone was.
   DateTime? _placeAt;
 
-  /// Reads the switch, and whether Android still allows it: the owner can take that back at any time.
+  /// Reads the switch, and whether Android still allows it: the owner can take that back at any
+  /// time. The first time it also takes up an alarm from before the app was ended.
   Future<void> read() async {
     _wanted = await _store.setting(placeKey) == 'on';
     _allowed = _wanted && (await place?.allowed() ?? false);
+    final trying = await _store.setting(tryingKey), out = await _store.setting(outKey);
+    if (_turn == 0) _takeUp(trying, out);
     _tell();
+  }
+
+  void _takeUp(String? trying, String? out) {
+    _keptTrying = trying;
+    _keptOut = out;
+    _sure = out != null && !out.endsWith('?');
+    _outAt = _time(out?.replaceAll('?', ''));
+    _out = _outAt != null;
+    _askedAt = _time(trying);
+    final asked = _askedAt;
+    if (asked == null) {
+      if (_out) _state = _sure ? AlarmState.sent : AlarmState.gaveUp;
+      return;
+    }
+    final age = now().difference(asked);
+    if (age.isNegative || age >= limit) return _set(AlarmState.gaveUp);
+    _set(_out ? AlarmState.waitingUnsure : AlarmState.waiting);
+    unawaited(_again(++_turn));
+  }
+
+  static DateTime? _time(String? written) {
+    final ms = int.tryParse(written ?? '');
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  /// Keeps what the next start must know. The alarm never waits for it. One the radio has just been
+  /// given may be out until the radio has answered.
+  void _remember() {
+    final trying = waiting || (_state == AlarmState.sending && _stopped == null) ? '${_askedAt?.millisecondsSinceEpoch}' : null;
+    final out = _out || _asked > 0 ? '${(_out ? _outAt : _askedAt)?.millisecondsSinceEpoch}${_out && _sure ? '' : '?'}' : null;
+    if (trying != _keptTrying) _save(tryingKey, _keptTrying = trying);
+    if (out != _keptOut) _save(outKey, _keptOut = out);
+  }
+
+  void _save(String key, String? value) {
+    _saving = _saving.then((_) => _store.putSetting(key, value)).catchError((Object _) {});
   }
 
   Future<void> setWithPlace(bool on) async {
@@ -214,6 +266,7 @@ class Alarm {
     _stopped = null;
     final search = _search ?? (withPlace ? _find(rest) : null);
     _search = null;
+    _askedAt = now();
     _set(AlarmState.sending);
     final at = await search?.timeout(glance, onTimeout: () => null);
     if (turn != _turn) return;
@@ -256,7 +309,7 @@ class Alarm {
   /// Tries an alarm that did not go out, until it does or [limit] has passed. The phone looks for
   /// the place all the while.
   Future<void> _again(int turn) async {
-    final end = now().add(limit);
+    final end = (_askedAt ?? now()).add(limit);
     while (true) {
       if (withPlace && _finding == 0 && _young == null) unawaited(_find(rest));
       await Future<void>.delayed(again);
@@ -289,6 +342,7 @@ class Alarm {
   Future<_Went> _try((double, double)? at) async {
     if (!_ready) return _Went.no;
     _asked++;
+    _remember();
     var went = _Went.unsure;
     try {
       await radio()!.sendSos(latitude: at?.$1, longitude: at?.$2);
@@ -302,7 +356,13 @@ class Alarm {
     _asked--;
     if (went == _Went.out || went == _Went.unsure) _alarmAt = now();
     if (went == _Went.out) _placeAt = at == null ? null : now();
-    if (went != _Went.no) _out = true; // too soon: one is out, though perhaps not from this phone
+    if (went != _Went.no) {
+      // Too soon: one is out, though perhaps not from this phone.
+      if (!_out) _outAt = now();
+      _sure = went != _Went.unsure || (_out && _sure);
+      _out = true;
+    }
+    _remember();
     if (_stopped == _turn && _asked == 0) {
       _stopped = null;
       _set(went == _Went.out || went == _Went.tooSoon ? AlarmState.sent : _afterStop);
@@ -388,6 +448,7 @@ class Alarm {
     }
     if (said == AlarmState.cleared) _out = false;
     if (said != AlarmState.notCleared) _clearedAt = now();
+    _remember();
     if (turn != _turn) return;
     if (said == AlarmState.notCleared && looked) _followUp(turn);
     _set(said);
@@ -395,6 +456,7 @@ class Alarm {
 
   void _set(AlarmState state) {
     _state = state;
+    _remember();
     _tell();
   }
 
