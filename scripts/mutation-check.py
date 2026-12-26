@@ -3,7 +3,8 @@
 
 The file holds blocks separated by a line `====`: the source path, a line `----`, the text to find,
 a line `----`, the text to put instead, a line `----`, the test path to run. A mutation that leaves the
-tests passing is reported: its rule has no test.
+tests passing is reported: its rule has no test. The tests must be green before anything is broken:
+with red ones every fault would look caught.
 
 A mutation can make the code loop or allocate without end. Each test run is therefore watched: past
 LIMIT_SECONDS or LIMIT_MB of memory its whole process group is killed, and the mutation counts as caught.
@@ -36,8 +37,14 @@ def run_watched(test):
             return False
     return proc.returncode == 0
 
+# Stopped from outside, it still puts the source back (the `finally` below).
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+
 survived = 0
 blocks = [b.strip("\n") for b in open(sys.argv[1]).read().split("\n====\n") if b.strip()]
+for test in sorted({b.split("\n----\n")[3].strip("\n") for b in blocks}):
+    if not run_watched(test):
+        sys.exit(f"{test} fails before anything is broken")
 for block in blocks:
     path, old, new, test = [part.strip("\n") for part in block.split("\n----\n")]
     source = open(path).read()

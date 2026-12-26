@@ -227,6 +227,7 @@ void main() {
       final (console, _) = await show(tester, LouPart.plain);
       await hold(tester, heldLongEnough);
       expect(console.lines, ['sos'], reason: 'the place is off until it is switched on');
+      expect(tester.getSize(find.byKey(const Key('alarm-held'))).width, 0, reason: 'the bar is empty again');
       expect(find.text('The alarm went out.'), findsOneWidget);
       await tester.tap(find.text('Send that all is well again'));
       await settle(tester);

@@ -236,6 +236,10 @@ void main() {
       await settle(tester);
       expect(console.lines, ['sos', line]);
       expect(alarm.follow, AlarmFollow.looking, reason: 'refused is not sent');
+      for (var i = 0; i < 4; i++) {
+        await next(tester, const Duration(seconds: 12));
+      }
+      expect(console.lines, hasLength(2), reason: 'the radio said no: it is left alone for its minute');
       final gone = radio;
       radio = null;
       await tester.pump(Alarm.rest);
@@ -756,6 +760,38 @@ void main() {
       expect(console.lines.last, 'sos 1.00000,2.00000');
     });
 
+    testWidgets('that comes due while the radio is away goes within seconds of its return', (tester) async {
+      await open(tester);
+      await send(tester);
+      place.here = here;
+      final gone = radio;
+      radio = null;
+      await next(tester, Alarm.rest);
+      expect(console.lines, ['sos']);
+      radio = gone;
+      await next(tester, Alarm.again);
+      expect(console.lines, ['sos', line]);
+      await finish(tester);
+    });
+
+    testWidgets('follows a new alarm at once after one that had it: a restarted radio has no minute to keep', (tester) async {
+      await open(tester, at: here);
+      await send(tester);
+      place.here = null;
+      await next(tester, Alarm.keep); // the place is too old by then, and the first alarm long gone
+      place.here = here;
+      await send(tester);
+      place.here = null;
+      await next(tester, const Duration(seconds: 20));
+      await alarm.setWithPlace(false); // forgets the place that was found
+      await alarm.setWithPlace(true);
+      expect(await send(tester), isFalse);
+      expect(alarm.follow, AlarmFollow.looking);
+      place.here = here;
+      await finish(tester);
+      expect(console.lines, [line, line, 'sos', line]);
+    });
+
     testWidgets('does not follow one that had it when a new hold is too soon', (tester) async {
       await open(tester, at: here);
       await send(tester);
@@ -850,6 +886,22 @@ void main() {
     await send(tester);
     expect(console.lines, ['sos']);
     await finish(tester);
+  });
+
+  testWidgets('a second hold while the radio has not answered the first sends nothing more', (tester) async {
+    await open(tester);
+    console.silent = true;
+    unawaited(alarm.send());
+    await next(tester, Alarm.glance);
+    expect(alarm.state, AlarmState.sending);
+    unawaited(alarm.send());
+    console.silent = false;
+    (radio!.session.link as ScriptedLink).fromRadio([29, ...'> sent: !SOS bat78%'.codeUnits]);
+    await settle(tester);
+    await next(tester, Alarm.glance);
+    expect(alarm.state, AlarmState.sent);
+    await finish(tester);
+    expect(console.lines, ['sos']);
   });
 
   testWidgets('a place that comes while the all-clear is on its way does not line up behind it', (tester) async {
