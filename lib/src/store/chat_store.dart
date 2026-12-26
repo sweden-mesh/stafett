@@ -128,6 +128,7 @@ class StoredMessage {
     this.hops,
     this.snr,
     this.rssi,
+    this.radio,
   });
 
   /// Counts up in the order the messages were stored.
@@ -168,6 +169,10 @@ class StoredMessage {
 
   /// How strong that packet was at this radio, in dBm. Null when no packet was matched to it.
   final int? rssi;
+
+  /// The public key, in 64 hex digits, of the owner's radio that an outgoing message was given to
+  /// (also one it refused), or that handed an incoming one over first. Null when not known, and for one kept before this was kept.
+  final String? radio;
 
   /// How many bytes of its key each of [hops] is.
   int get bytesPerHop => ((pathLength ?? 0) >> 6) + 1;
@@ -229,12 +234,15 @@ void checkNameKey(String key) {
 /// - an outgoing message is known by the id its [Outbox] gave it, and each [OutgoingMessage] the
 ///   outbox reports for that id replaces the state and the attempts kept. An outbox counts from 1,
 ///   so its ids mean something only while it lives: [settleOutgoing] is called before a new one is
-///   listened to;
+///   listened to. With several radios each has its outbox, and the caller's name for it (`outbox`)
+///   goes with every call: the same id in two outboxes is two messages;
+/// - a message keeps the radio it went through (`radio`, its public key). For one that two radios
+///   heard, that is the first that handed it over; for an outgoing one, the first that was told;
 /// - a channel conversation takes channel messages and a contact's takes direct messages; the other
 ///   kind is refused with [ArgumentError];
 /// - [mergeConversation] moves one direct conversation into another: its messages keep their ids, so
 ///   the two read in the order they were stored; an incoming message the other already holds is
-///   dropped; the unread counts are added and the later of the two latest times is kept; the result
+///   dropped, and the one that stays keeps its own radio; the unread counts are added and the later of the two latest times is kept; the result
 ///   is muted when either was;
 /// - a conversation is not muted until [setMuted] says so, and stays as it was set through every
 ///   message, title and opening. A mute with an end is over by itself once the store's clock has
@@ -250,7 +258,7 @@ void checkNameKey(String key) {
 /// - [keepName] keeps each name a contact's key has had once, by key and name: the first call for a
 ///   pair sets its first and last seen, a later one only its last seen. A deleted conversation
 ///   leaves its names;
-/// - no channel secret and no key but a contact's public key is taken or kept.
+/// - no channel secret and no key but the public key of a contact or of an own radio is taken or kept.
 abstract interface class ChatStore {
   /// One event after every call that changed what is kept.
   Stream<void> get changes;
@@ -269,22 +277,33 @@ abstract interface class ChatStore {
   Future<List<StoredMessage>> messages(ConversationId id, {int limit = 100, int? before});
 
   /// Stores a received message, with the path and the [snr] (dB) and [rssi] (dBm) of the packet
-  /// that carried it when the radio reported that packet. False when it was kept already and so was
-  /// dropped.
-  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title, Uint8List? hops, double? snr, int? rssi});
+  /// that carried it when the radio reported that packet, and the [radio] that handed it over. False
+  /// when it was kept already and so was dropped. Throws [ArgumentError] for a [radio] that is not 64
+  /// hex digits, as the two below do.
+  Future<bool> addIncoming(
+    ConversationId id,
+    IncomingMessage message, {
+    required String title,
+    Uint8List? hops,
+    double? snr,
+    int? rssi,
+    String? radio,
+  });
 
   /// Stores a message given to the outbox, with the state it has, and gives the stored message's id.
   /// A message of this outbox id that is kept already is left as it is.
-  Future<int> addOutgoing(ConversationId id, OutgoingMessage message, {required String title});
+  Future<int> addOutgoing(ConversationId id, OutgoingMessage message, {required String title, String outbox = '', String? radio});
 
   /// Takes a later report of the outbox for a message stored with [addOutgoing]. False when no
-  /// message of that outbox id is kept: nothing is stored then.
-  Future<bool> updateOutgoing(OutgoingMessage message);
+  /// message of that outbox id is kept: nothing is stored then. [radio] is kept when none was yet: a
+  /// message can be written before a radio is there to send it.
+  Future<bool> updateOutgoing(OutgoingMessage message, {String outbox = '', String? radio});
 
   /// For when the outbox that sent the kept messages is gone: those it left `sending` or `sent`
-  /// become `notConfirmed`, since nothing will confirm them now, and every outbox id is let go.
+  /// become `notConfirmed`, since nothing will confirm them now, and its ids are let go. Without
+  /// [outbox], all of them, as at the app's start.
   /// Gives the number of messages whose state changed.
-  Future<int> settleOutgoing();
+  Future<int> settleOutgoing({String? outbox});
 
   /// Moves everything of [from] into [into], gives [into] the [title], and takes [from] away. False
   /// when there is no [from]: nothing changes then. Throws [ArgumentError] when either is a channel
@@ -321,6 +340,11 @@ abstract interface class ChatStore {
   Future<void> putSetting(String key, String? value);
 
   Future<void> close();
+}
+
+/// Throws [ArgumentError] when [radio] is given and is not a public key in 64 hex digits.
+void checkRadio(String? radio) {
+  if (radio != null && !RegExp(r'^[0-9a-f]{64}$').hasMatch(radio)) throw ArgumentError.value(radio, 'radio', 'not a public key in hex');
 }
 
 /// Throws [ArgumentError] when a message of this kind does not belong in the conversation.

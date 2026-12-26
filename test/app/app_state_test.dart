@@ -208,7 +208,7 @@ class FailingStore extends MemoryChatStore {
   int failures = 0;
 
   @override
-  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title, Uint8List? hops, double? snr, int? rssi}) {
+  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title, Uint8List? hops, double? snr, int? rssi, String? radio}) {
     if (failures > 0) {
       failures--;
       throw StateError('the disk is full');
@@ -231,9 +231,17 @@ class FullStore extends MemoryChatStore {
 /// A store that takes its time to store an incoming message.
 class SlowStore extends MemoryChatStore {
   @override
-  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title, Uint8List? hops, double? snr, int? rssi}) async {
+  Future<bool> addIncoming(
+    ConversationId id,
+    IncomingMessage message, {
+    required String title,
+    Uint8List? hops,
+    double? snr,
+    int? rssi,
+    String? radio,
+  }) async {
     await pumpEventQueue();
-    return super.addIncoming(id, message, title: title);
+    return super.addIncoming(id, message, title: title, radio: radio);
   }
 }
 
@@ -1019,6 +1027,54 @@ void main() {
       await b.receive(directFrame(text: 'hej'));
       expect(await b.texts(adaId), ['hej']);
       expect((await b.store.conversation(adaId))!.unread, 1);
+    });
+
+    test('a message keeps the key of the radio it came through or was sent with', () async {
+      final b = await bench();
+      await b.receive(directFrame(text: 'hej'));
+      await b.receive(channelMessageFrame(channel: 2, text: 'Ada: hallå'));
+      b.app.sendDirect(ada, 'svar');
+      await b.settle();
+      final own = ConversationId.contactKey(b.app.session.selfInfo!.publicKey).value.substring(2);
+      expect((await b.store.messages(adaId)).map((m) => (m.text, m.radio)), [('hej', own), ('svar', own)]);
+      expect((await b.store.messages(pratId)).single.radio, own);
+    });
+
+    test('a message whose turn at the store comes after the link is gone still has its radio', () async {
+      final b = await bench(store: SlowStore());
+      final own = ConversationId.contactKey(b.app.session.selfInfo!.publicKey).value.substring(2);
+      b.app.inbox.messages.listen((_) => b.link.drop());
+      await b.receive(directFrame(text: 'ett'));
+      await b.settle();
+      expect(b.app.session.selfInfo, isNull, reason: 'the radio is gone');
+      expect((await b.store.messages(adaId)).map((m) => (m.text, m.radio)), [('ett', own)]);
+    });
+
+    test('a message the radio took but never answered for keeps that radio when the link goes', () async {
+      final b = await bench();
+      final own = ConversationId.contactKey(b.app.session.selfInfo!.publicKey).value.substring(2);
+      b.radio.silent = true;
+      b.app.sendDirect(ada, 'hej');
+      await b.settle();
+      b.link.drop();
+      await b.settle();
+      expect((await b.store.messages(adaId)).single.radio, own);
+    });
+
+    test('a message from someone who is not a contact keeps its radio too', () async {
+      final b = await bench();
+      final own = ConversationId.contactKey(b.app.session.selfInfo!.publicKey).value.substring(2);
+      await b.receive(directFrame(seed: 9, text: 'från nio'));
+      expect((await b.store.messages(boUnknown)).single.radio, own);
+    });
+
+    test('a message written with no radio there has none', () async {
+      final b = await bench();
+      b.link.drop();
+      await b.settle();
+      b.app.sendDirect(ada, 'hej');
+      await b.settle();
+      expect((await b.store.messages(adaId)).single.radio, isNull);
     });
 
     test('messages that waited on the radio are placed after the lists of that start are read', () async {

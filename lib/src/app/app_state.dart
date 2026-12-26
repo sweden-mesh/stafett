@@ -231,8 +231,15 @@ class AppState {
     app._last = app.status;
     app._subscriptions = [
       session.starts.listen((_) => app._onStart()),
-      app.inbox.messages.listen((message) => app._inTurn(() => app._place(message))),
-      outbox.updates.listen((message) => app._inTurn(() => app._follow(message))),
+      // The radio is read when the message comes: its turn at the store can be after the link is gone.
+      app.inbox.messages.listen((message) {
+        final radio = app._radioKey;
+        app._inTurn(() => app._place(message, radio));
+      }),
+      outbox.updates.listen((message) {
+        final radio = app._radioKey;
+        app._inTurn(() => app._follow(message, radio));
+      }),
       contacts.changed.listen((_) => app._inTurn(app._mergeKnown)),
       contacts.changed.listen((_) => app._inTurn(app._retitle)),
       contacts.changed.listen((_) => app._inTurn(() => app.names.follow(app.contacts.contacts))),
@@ -762,7 +769,13 @@ class AppState {
     });
   }
 
-  Future<void> _place(IncomingMessage message) async {
+  /// The public key of the radio in use as the store keeps it. Null while no radio is started.
+  String? get _radioKey {
+    final self = session.selfInfo;
+    return self == null ? null : ConversationId.contactKey(self.publicKey).value.substring(2);
+  }
+
+  Future<void> _place(IncomingMessage message, String? radio) async {
     await _lists;
     switch (message) {
       case ChannelMessage():
@@ -781,6 +794,7 @@ class AppState {
           message,
           slot.name,
           _ways.claim(group: true, pathLength: message.pathLength, mark: slot.hash),
+          radio,
         );
       case DirectMessage():
         final way = _ways.claim(group: false, pathLength: message.pathLength, mark: message.senderKeyPrefix[0]);
@@ -791,17 +805,18 @@ class AppState {
           sender = _sender(unknown);
         }
         if (sender == null) {
-          await _keep(unknown, message, unknown.value.substring(2), way);
+          await _keep(unknown, message, unknown.value.substring(2), way, radio);
         } else {
-          await _keep(ConversationId.contact(sender), message, sender.name, way);
+          await _keep(ConversationId.contact(sender), message, sender.name, way, radio);
         }
     }
   }
 
-  Future<void> _keep(ConversationId id, IncomingMessage message, String title, HeardWay? way) async {
+  Future<void> _keep(ConversationId id, IncomingMessage message, String title, HeardWay? way, String? radio) async {
     // The matched packet's SNR, else the one the message frame itself carries (protocol 3); that
     // frame has no RSSI.
-    if (!await store.addIncoming(id, message, title: title, hops: way?.path, snr: way?.snr ?? message.snr, rssi: way?.rssi)) return;
+    final snr = way?.snr ?? message.snr;
+    if (!await store.addIncoming(id, message, title: title, hops: way?.path, snr: snr, rssi: way?.rssi, radio: radio)) return;
     if (!_arrivals.isClosed) _arrivals.add(Arrival(id, title, senderNameOf(message), message.text));
   }
 
@@ -872,13 +887,13 @@ class AppState {
     return null;
   }
 
-  Future<void> _follow(OutgoingMessage message) async {
+  Future<void> _follow(OutgoingMessage message, String? radio) async {
     final where = _sent[message.id];
     if (where == null) return;
     if (_stored.add(message.id)) {
-      await store.addOutgoing(where.$1, message, title: where.$2);
+      await store.addOutgoing(where.$1, message, title: where.$2, radio: radio);
     } else {
-      await store.updateOutgoing(message);
+      await store.updateOutgoing(message, radio: radio);
     }
   }
 }

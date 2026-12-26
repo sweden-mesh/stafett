@@ -1,12 +1,12 @@
 /// Every SQL statement of the store, and the schema's versions. Nothing else in the app writes SQL.
 ///
 /// What is kept: conversations, messages and a few settings. What is never kept: a channel's secret,
-/// a private key, or any key but a contact's public key. A channel is known by `ChannelSlot.id`, a
+/// a private key, or any key but the public key of a contact or of one of the owner's radios. A channel is known by `ChannelSlot.id`, a
 /// digest the secret cannot be worked out from.
 library;
 
 /// The schema this code reads and writes.
-const int schemaVersion = 7;
+const int schemaVersion = 8;
 
 /// Asked at every open: without it SQLite does not hold a message to its conversation.
 const String sqlForeignKeysOn = 'PRAGMA foreign_keys = ON';
@@ -95,6 +95,19 @@ CREATE TABLE names (
     //   brings it back.
     'ALTER TABLE conversations ADD COLUMN archived INTEGER NOT NULL DEFAULT 0',
   ],
+  7: [
+    // Several radios (NEWCOMER-APP-9).
+    // radio: the 64 hex digits of the public key of the owner's radio that an outgoing message was
+    //   given to, or that handed an incoming one over first. Null when not known, and for a message kept
+    //   before this version.
+    'ALTER TABLE messages ADD COLUMN radio TEXT',
+    // outbox: which running outbox outbox_id counts in, since every radio has one and each counts
+    //   from 1. '' for the only one, and once that outbox is gone (NULLs would not count as equal in
+    //   the index below).
+    "ALTER TABLE messages ADD COLUMN outbox TEXT NOT NULL DEFAULT ''",
+    'DROP INDEX messages_by_outbox_id',
+    'CREATE UNIQUE INDEX messages_by_outbox_id ON messages (outbox, outbox_id) WHERE outbox_id IS NOT NULL',
+  ],
 };
 
 /// The statements, in order, that take a database from version [from] to [to]. Throws [StateError]
@@ -150,35 +163,38 @@ const String sqlDeleteConversation = 'DELETE FROM conversations WHERE id = ?';
 
 // Messages.
 
-const String _messageColumns = 'id, conversation, outgoing, text, sender_name, sender_time, local_time, state, attempts, path, hops, snr, rssi';
+const String _messageColumns = 'id, conversation, outgoing, text, sender_name, sender_time, local_time, state, attempts, path, hops, snr, rssi, radio';
 
 /// Args: conversation, sender name, sender time, text. A row when the incoming message is already kept.
 const String sqlFindIncoming =
     'SELECT id FROM messages '
     'WHERE outgoing = 0 AND conversation = ? AND sender_name = ? AND sender_time = ? AND text = ?';
 
-/// Args: conversation, text, sender name, sender time, local time, path length, hops, SNR, RSSI.
+/// Args: conversation, text, sender name, sender time, local time, path length, hops, SNR, RSSI, radio.
 const String sqlInsertIncoming =
-    'INSERT INTO messages (conversation, outgoing, text, sender_name, sender_time, local_time, path, hops, snr, rssi) '
-    'VALUES (?, 0, ?, ?, ?, ?, ?, ?, ?, ?)';
+    'INSERT INTO messages (conversation, outgoing, text, sender_name, sender_time, local_time, path, hops, snr, rssi, radio) '
+    'VALUES (?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
 
-/// Args: outbox id.
-const String sqlFindOutgoing = 'SELECT id FROM messages WHERE outbox_id = ?';
+/// Args: outbox, outbox id.
+const String sqlFindOutgoing = 'SELECT id FROM messages WHERE outbox = ? AND outbox_id = ?';
 
-/// Args: conversation, text, sender time, local time, state, attempts, outbox id.
+/// Args: conversation, text, sender time, local time, state, attempts, outbox, outbox id, radio.
 const String sqlInsertOutgoing =
-    'INSERT INTO messages (conversation, outgoing, text, sender_time, local_time, state, attempts, outbox_id) '
-    'VALUES (?, 1, ?, ?, ?, ?, ?, ?)';
+    'INSERT INTO messages (conversation, outgoing, text, sender_time, local_time, state, attempts, outbox, outbox_id, radio) '
+    'VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?)';
 
-/// Args: state, attempts, outbox id.
-const String sqlUpdateOutgoing = 'UPDATE messages SET state = ?, attempts = ? WHERE outbox_id = ?';
+/// Args: state, attempts, radio, outbox, outbox id. A radio that is known already stays.
+const String sqlUpdateOutgoing =
+    'UPDATE messages SET state = ?, attempts = ?, radio = COALESCE(radio, ?) WHERE outbox = ? AND outbox_id = ?';
 
-/// Args: the state to give, the first open state, the second open state. For the messages an outbox
-/// that is gone left unfinished.
-const String sqlSettleOutgoing = 'UPDATE messages SET state = ? WHERE outbox_id IS NOT NULL AND state IN (?, ?)';
+/// Args: the state to give, the outbox (null for every one), the first open state, the second open
+/// state. For the messages an outbox that is gone left unfinished.
+const String sqlSettleOutgoing =
+    'UPDATE messages SET state = ? WHERE outbox_id IS NOT NULL AND outbox = COALESCE(?, outbox) AND state IN (?, ?)';
 
-/// Lets go of every outbox id: the next outbox counts from 1 again.
-const String sqlForgetOutboxIds = 'UPDATE messages SET outbox_id = NULL WHERE outbox_id IS NOT NULL';
+/// Args: the outbox (null for every one). Lets go of its ids: the next one counts from 1 again.
+const String sqlForgetOutboxIds =
+    "UPDATE messages SET outbox_id = NULL, outbox = '' WHERE outbox_id IS NOT NULL AND outbox = COALESCE(?, outbox)";
 
 /// Args: conversation, the id to stay below, the most rows. Newest first.
 const String sqlMessages =

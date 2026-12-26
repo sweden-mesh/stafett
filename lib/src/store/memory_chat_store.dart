@@ -27,7 +27,7 @@ class MemoryChatStore implements ChatStore {
   /// By id, in the order stored.
   final Map<int, StoredMessage> _messages = {};
   int _lastId = 0;
-  final Map<int, int> _byOutboxId = {};
+  final Map<(String, int), int> _byOutboxId = {};
   final Map<String, String> _settings = {};
 
   /// By key and then name: the first and the last seen.
@@ -93,8 +93,17 @@ class MemoryChatStore implements ChatStore {
   }
 
   @override
-  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title, Uint8List? hops, double? snr, int? rssi}) async {
+  Future<bool> addIncoming(
+    ConversationId id,
+    IncomingMessage message, {
+    required String title,
+    Uint8List? hops,
+    double? snr,
+    int? rssi,
+    String? radio,
+  }) async {
     checkKind(id, channelMessage: message is ChannelMessage);
+    checkRadio(radio);
     final kept = _keep(id, title);
     final name = senderNameOf(message);
     final again = _messages.values.any(
@@ -122,6 +131,7 @@ class MemoryChatStore implements ChatStore {
         hops: hops,
         snr: snr,
         rssi: rssi,
+        radio: radio,
     );
     kept.lastMessageAt = at.millisecondsSinceEpoch;
     kept.unread++;
@@ -131,9 +141,10 @@ class MemoryChatStore implements ChatStore {
   }
 
   @override
-  Future<int> addOutgoing(ConversationId id, OutgoingMessage message, {required String title}) async {
+  Future<int> addOutgoing(ConversationId id, OutgoingMessage message, {required String title, String outbox = '', String? radio}) async {
     checkKind(id, channelMessage: message.isChannel);
-    final known = _byOutboxId[message.id];
+    checkRadio(radio);
+    final known = _byOutboxId[(outbox, message.id)];
     if (known != null) return known;
     final kept = _keep(id, title);
     final at = _now();
@@ -147,15 +158,16 @@ class MemoryChatStore implements ChatStore {
       localTime: at,
       state: message.state,
       attempts: message.attempts,
+      radio: radio,
     );
     _messages[stored.id] = stored;
-    _byOutboxId[message.id] = stored.id;
+    _byOutboxId[(outbox, message.id)] = stored.id;
     kept.lastMessageAt = at.millisecondsSinceEpoch;
     _changed();
     return stored.id;
   }
 
-  StoredMessage _copy(StoredMessage old, {ConversationId? conversation, DeliveryState? state, int? attempts}) => StoredMessage(
+  StoredMessage _copy(StoredMessage old, {ConversationId? conversation, DeliveryState? state, int? attempts, String? radio}) => StoredMessage(
     id: old.id,
     conversation: conversation ?? old.conversation,
     outgoing: old.outgoing,
@@ -169,31 +181,37 @@ class MemoryChatStore implements ChatStore {
     hops: old.hops,
     snr: old.snr,
     rssi: old.rssi,
+    radio: old.radio ?? radio,
   );
 
-  void _restate(int id, DeliveryState state, int attempts) {
-    _messages[id] = _copy(_messages[id]!, state: state, attempts: attempts);
+  void _restate(int id, DeliveryState state, int attempts, {String? radio}) {
+    _messages[id] = _copy(_messages[id]!, state: state, attempts: attempts, radio: radio);
   }
 
   @override
-  Future<bool> updateOutgoing(OutgoingMessage message) async {
-    final id = _byOutboxId[message.id];
+  Future<bool> updateOutgoing(OutgoingMessage message, {String outbox = '', String? radio}) async {
+    checkRadio(radio);
+    final id = _byOutboxId[(outbox, message.id)];
     if (id == null) return false;
-    _restate(id, message.state, message.attempts);
+    _restate(id, message.state, message.attempts, radio: radio);
     _changed();
     return true;
   }
 
   @override
-  Future<int> settleOutgoing() async {
+  Future<int> settleOutgoing({String? outbox}) async {
     var settled = 0;
-    for (final id in _byOutboxId.values) {
+    final gone = [
+      for (final key in _byOutboxId.keys)
+        if (outbox == null || key.$1 == outbox) key,
+    ];
+    for (final key in gone) {
+      final id = _byOutboxId.remove(key)!;
       final message = _messages[id]!;
       if (!unsettledStates.contains(message.state)) continue;
       _restate(id, DeliveryState.notConfirmed, message.attempts);
       settled++;
     }
-    _byOutboxId.clear();
     if (settled > 0) _changed();
     return settled;
   }

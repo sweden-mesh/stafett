@@ -156,8 +156,8 @@ void main() {
   });
 
   group('the schema', () {
-    test('is version 7, and a new database gets exactly its tables and indexes', () async {
-      expect(schemaVersion, 7);
+    test('is version 8, and a new database gets exactly its tables and indexes', () async {
+      expect(schemaVersion, 8);
       final db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath, options: OpenDatabaseOptions(singleInstance: false));
       for (final statement in migration(0, schemaVersion)) {
         await db.execute(statement);
@@ -186,8 +186,8 @@ void main() {
     });
 
     test('a step that is not written, and a database newer than the app, are errors', () {
-      expect(() => migration(7, 8), throwsStateError);
-      expect(() => migration(0, 8), throwsStateError);
+      expect(() => migration(8, 9), throwsStateError);
+      expect(() => migration(0, 9), throwsStateError);
       expect(() => migration(2, 1), throwsStateError);
     });
 
@@ -213,13 +213,13 @@ void main() {
       for (final statement in migration(0, schemaVersion)) {
         await db.execute(statement);
       }
-      await expectLater(db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 2, 0, null, null, null]), throwsA(isA<DatabaseException>()));
+      await expectLater(db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 2, 0, null, null, null, null]), throwsA(isA<DatabaseException>()));
       await db.execute(sqlUpsertConversation, [adaId.value, 'Ada']);
-      await db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 2, 0, null, null, null]);
-      await expectLater(db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 3, 0, null, null, null]), throwsA(isA<DatabaseException>()));
-      await db.rawInsert(sqlInsertOutgoing, [adaId.value, 'hej', 1, 2, 'sent', 1, 1]);
-      await db.rawInsert(sqlInsertOutgoing, [adaId.value, 'hej', 1, 2, 'sent', 1, 2]);
-      await expectLater(db.rawInsert(sqlInsertOutgoing, [adaId.value, 'hej', 1, 2, 'sent', 1, 2]), throwsA(isA<DatabaseException>()));
+      await db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 2, 0, null, null, null, null]);
+      await expectLater(db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 3, 0, null, null, null, null]), throwsA(isA<DatabaseException>()));
+      await db.rawInsert(sqlInsertOutgoing, [adaId.value, 'hej', 1, 2, 'sent', 1, '', 1, null]);
+      await db.rawInsert(sqlInsertOutgoing, [adaId.value, 'hej', 1, 2, 'sent', 1, '', 2, null]);
+      await expectLater(db.rawInsert(sqlInsertOutgoing, [adaId.value, 'hej', 1, 2, 'sent', 1, '', 2, null]), throwsA(isA<DatabaseException>()));
       await db.close();
     });
 
@@ -414,6 +414,44 @@ void main() {
       final again = await open();
       final after = (await again.messages(pratId)).last;
       expect((after.snr, after.rssi), (-3.5, -116), reason: 'kept across a restart');
+      await again.close();
+    });
+
+    test('a file from version 7 is taken to this version: every message kept with no radio known, the unfinished ones settled', () async {
+      final old = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: 7,
+          singleInstance: false,
+          onCreate: (db, _) async {
+            for (final statement in migration(0, 7)) {
+              await db.execute(statement);
+            }
+          },
+        ),
+      );
+      await old.execute('INSERT INTO conversations (id, title, last_message_at, unread) VALUES (?, ?, ?, ?)', [adaId.value, 'Ada', 5000, 1]);
+      await old.execute("INSERT INTO messages (conversation, outgoing, text, sender_time, local_time) VALUES (?, 0, 'in', 1, 5000)", [adaId.value]);
+      for (final (id, state) in [(1, 'delivered'), (2, 'sending')]) {
+        await old.execute(
+          'INSERT INTO messages (conversation, outgoing, text, sender_time, local_time, state, attempts, outbox_id) VALUES (?, 1, ?, 2, 5000, ?, 1, ?)',
+          [adaId.value, 'ut $id', state, id],
+        );
+      }
+      await old.close();
+
+      final store = await open();
+      expect((await store.messages(adaId)).map((m) => (m.text, m.state, m.radio)), [
+        ('in', null, null),
+        ('ut 1', DeliveryState.delivered, null),
+        ('ut 2', DeliveryState.notConfirmed, null),
+      ]);
+      final radio = hex(bo.publicKey);
+      await store.addOutgoing(adaId, out(1, 'en'), title: 'Ada', outbox: 'one', radio: radio);
+      await store.addOutgoing(adaId, out(1, 'två'), title: 'Ada', outbox: 'two');
+      await store.close();
+      final again = await open();
+      expect((await again.messages(adaId)).skip(3).map((m) => (m.text, m.radio)), [('en', radio), ('två', null)], reason: 'kept across a restart');
       await again.close();
     });
 
