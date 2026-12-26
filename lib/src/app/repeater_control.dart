@@ -5,6 +5,7 @@ import '../../connector/meshcore_protocol.dart';
 import '../link/link.dart';
 import '../radio/contact.dart';
 import '../radio/inbox.dart';
+import '../radio/outbox.dart';
 import '../radio/radio_exception.dart';
 import '../radio/radio_session.dart';
 
@@ -23,6 +24,9 @@ enum LoginResult {
   /// The phone's own radio could not be reached: no link, a link that went off during the wait, or
   /// a radio that did not take the request (NEWCOMER-APP-33). Not the repeater's fault.
   outOfReach,
+
+  /// Only another of the owner's radios holds the repeater, and the one in use has no room for it.
+  radioFull,
 }
 
 /// Remote control of a repeater over the mesh, through the companion radio, as upstream's companion
@@ -57,6 +61,14 @@ class RepeaterControl {
 
   bool _unreachable = false;
 
+  /// Sees to it that the phone's radio holds the repeater, before every request, as [Outbox.holds].
+  Future<void> Function(Contact repeater) holds = (_) async {};
+
+  Future<Uint8List> _ask(Contact repeater, Uint8List command) async {
+    await holds(repeater);
+    return session.request(command, expect: const {respCodeSent});
+  }
+
   /// The time the repeater stamped its last answer to [command] with: its own clock, so it is known
   /// without asking (simple_repeater/MyMesh.cpp, onPeerDataRecv). Null before the first answer; read it only after an
   /// answer, since the next line in the queue may be on its way already.
@@ -78,12 +90,13 @@ class RepeaterControl {
       (frame) => (frame[0] == pushCodeLoginSuccess || frame[0] == pushCodeLoginFail) && _hasPrefix(frame, 2, prefix),
     );
     try {
-      final sent = await session.request(buildSendLoginFrame(Uint8List.fromList(repeater.publicKey), password), expect: {respCodeSent});
+      final sent = await _ask(repeater, buildSendLoginFrame(Uint8List.fromList(repeater.publicKey), password));
       _unreachable = false;
       push.start(_estimate(sent) + slack);
     } on RadioException catch (error) {
       push.cancel();
       _unreachable = _unreached(error);
+      if (error is RadioNoRoom) return LoginResult.radioFull;
       return _unreachable ? LoginResult.outOfReach : LoginResult.noAnswer;
     }
     final frame = await push.future;
@@ -98,7 +111,7 @@ class RepeaterControl {
     final prefix = repeater.publicKey.sublist(0, 6);
     final push = _awaitPush((frame) => frame[0] == pushCodeStatusResponse && _hasPrefix(frame, 2, prefix));
     try {
-      final sent = await session.request(buildSendStatusRequestFrame(Uint8List.fromList(repeater.publicKey)), expect: {respCodeSent});
+      final sent = await _ask(repeater, buildSendStatusRequestFrame(Uint8List.fromList(repeater.publicKey)));
       _unreachable = false;
       push.start(_estimate(sent) + slack);
     } on RadioException catch (error) {
@@ -140,11 +153,11 @@ class RepeaterControl {
       done.complete(null);
     });
     try {
-      final sent = await session.request(
+      final sent = await _ask(
+        repeater,
         // The phone's clock, never 0: a time of 0 is the serial console's privilege on a repeater.
         // A newer companion radio puts its own clock there anyway.
         buildSendCliCommandFrame(Uint8List.fromList(repeater.publicKey), line),
-        expect: {respCodeSent},
       );
       _unreachable = false;
       if (!done.isCompleted) {

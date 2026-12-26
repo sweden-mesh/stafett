@@ -43,6 +43,9 @@ class ContactBook {
   Uint8List? get readFrom => _readFrom;
   Uint8List? _readFrom;
 
+  /// The [RadioSession.startCount] that the list was last read in: another phone can change it between two.
+  int? _readIn;
+
   /// Every contact, in the radio's order, new ones last. Cannot be changed.
   List<Contact> get contacts => _contacts;
 
@@ -59,6 +62,13 @@ class ContactBook {
   /// the radio can hold.
   bool get isFull => _full;
 
+  /// Whether one more contact fits, by the list as it is now. [isFull] is what the radio said last.
+  bool get hasRoom => !_full && !_noRoomFor(_contacts.length);
+
+  /// The radio dropped somebody to make room, or a contact it told of could not be read: it can hold more
+  /// than the list says, until the list is read again.
+  bool _mayHoldMore = false;
+
   /// The newest "last modified" among the contacts at the last [refresh], by the radio's clock.
   int get lastModified => _lastModified;
 
@@ -71,8 +81,10 @@ class ContactBook {
   /// Reads the whole list from the radio (command 4): a start frame with the count, one frame per
   /// contact, an end frame with the newest "last modified". Throws a [RadioException] and leaves
   /// the list as it was when the radio fails or a frame is too short.
-  Future<void> refresh() => _inTurn(() async {
-    final from = session.selfInfo?.publicKey;
+  Future<void> refresh() => _inTurn(_refresh);
+
+  Future<void> _refresh() async {
+    final from = session.selfInfo?.publicKey, start = session.startCount;
     final frames = await session.requestMany(
       buildGetContactsFrame(),
       collect: const {respCodeContactsStart, respCodeContact},
@@ -86,11 +98,52 @@ class ContactBook {
     ];
     _contacts = List.unmodifiable(read);
     _readFrom = from;
+    _readIn = start;
+    _mayHoldMore = false;
     _lastModified = ByteData.sublistView(end).getUint32(1, Endian.little);
+    _full = _noRoomFor(read.length);
+    _tell();
+  }
+
+  bool _noRoomFor(int count) {
     final room = session.deviceInfo?.maxContacts ?? 0;
-    _full = room > 0 && read.length >= room;
-    _changed.add(null);
+    return room > 0 && count >= room;
+  }
+
+  /// Sees to it that the radio holds [contact]. One it has stays as it is, with its way and its marks. Else
+  /// the radio is given the contact's words, with no way and no marks: those are another radio's. The
+  /// list is read first when it was not since the radio's last start.
+  ///
+  /// Throws [RadioNoRoom] when the radio is full, and gives it nothing then: some radios make room by
+  /// dropping somebody else. Throws another [RadioException] when the radio fails.
+  Future<void> give(Contact contact) => _inTurn(() async {
+    if (_readIn != session.startCount) await _refresh();
+    bool held() => _contacts.any((c) => c.hasKey(contact.publicKey));
+    if (held()) return;
+    if (_mayHoldMore) {
+      await _refresh();
+      if (held()) return;
+    }
+    if (_noRoomFor(_contacts.length)) throw const RadioNoRoom();
+    final command = _frame(contact, flags: 0, path: Uint8List(0), pathLength: Contact.pathUnknown);
+    await session.request(command, expect: const {respCodeOk});
+    _full = _noRoomFor(_contacts.length + 1);
+    _put(Contact.parse(command));
   });
+
+  static Uint8List _frame(Contact contact, {required int flags, required Uint8List path, required int pathLength}) =>
+      buildUpdateContactPathFrame(
+        contact.publicKey,
+        path,
+        pathLength,
+        type: contact.typeCode,
+        flags: flags,
+        name: contact.name,
+        lat: contact.latitude,
+        lon: contact.longitude,
+        lastAdvert: DateTime.fromMillisecondsSinceEpoch(contact.lastAdvert * 1000),
+        lastModified: DateTime.fromMillisecondsSinceEpoch(contact.lastModified * 1000),
+      );
 
   /// Takes [contact] off the radio (command 15: the code, then the 32 bytes of the key; MyMesh.cpp,
   /// CMD_REMOVE_CONTACT) and, when the radio says OK, out of the list. The radio then has room
@@ -107,21 +160,20 @@ class ContactBook {
   /// the radio never overwrites when its list is full (BaseChatMesh.cpp). Throws a
   /// [RadioException] and leaves the list as it was when the radio refuses or does not answer.
   Future<void> setFavourite(Contact contact, {required bool on}) => _inTurn(() async {
-    final command = buildUpdateContactPathFrame(
-      contact.publicKey,
-      contact.outPath,
-      contact.outPathLength,
-      type: contact.typeCode,
+    final command = _frame(
+      contact,
       flags: on ? contact.flags | 0x01 : contact.flags & ~0x01,
-      name: contact.name,
-      lat: contact.latitude,
-      lon: contact.longitude,
-      lastAdvert: DateTime.fromMillisecondsSinceEpoch(contact.lastAdvert * 1000),
-      lastModified: DateTime.fromMillisecondsSinceEpoch(contact.lastModified * 1000),
+      path: contact.outPath,
+      pathLength: contact.outPathLength,
     );
     await session.request(command, expect: const {respCodeOk});
     _put(Contact.parse(command));
   });
+
+  /// What the radio answers in the moment the book is disposed of is told to nobody.
+  void _tell() {
+    if (!_changed.isClosed) _changed.add(null);
+  }
 
   /// Stops listening to the session.
   Future<void> dispose() async {
@@ -137,12 +189,18 @@ class ContactBook {
         _quietly(() => _readOne(frame.sublist(1, 33)));
       case pushCodeContactDeleted:
         if (frame.length < 33) return;
-        _quietly(() async => _remove(frame.sublist(1, 33), noLongerFull: true));
+        _mayHoldMore = true;
+        _quietly(() async {
+          // Again: a reading under way when the radio told of it has cleared the mark, and can have the one
+          // that went in it.
+          _mayHoldMore = true;
+          _remove(frame.sublist(1, 33), noLongerFull: true);
+        });
       case pushCodeContactsFull:
         _quietly(() async {
           if (_full) return;
           _full = true;
-          _changed.add(null);
+          _tell();
         });
       case pushCodeNewAdvert:
         if (frame.length < Contact.frameLength) return;
@@ -168,6 +226,9 @@ class ContactBook {
     } on RadioRefused {
       _remove(key);
       return;
+    } on RadioException {
+      _mayHoldMore = true;
+      rethrow;
     }
     _put(fresh);
   }
@@ -181,7 +242,7 @@ class ContactBook {
       next[at] = fresh;
     }
     _contacts = List.unmodifiable(next);
-    _changed.add(null);
+    _tell();
   }
 
   void _remove(Uint8List key, {bool noLongerFull = false}) {
@@ -193,7 +254,7 @@ class ContactBook {
     if (noLongerFull) _full = false;
     if (next.length == _contacts.length && _full == wasFull) return;
     _contacts = List.unmodifiable(next);
-    _changed.add(null);
+    _tell();
   }
 
   /// Work set off by a push: nobody waits for it, so a radio that fails is not an error here. The

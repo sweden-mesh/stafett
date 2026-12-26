@@ -51,7 +51,7 @@ class RadioBadFrame extends RadioException {
   String toString() => 'RadioBadFrame($what: $length bytes, needs $needed)';
 }
 
-/// The radio has no empty channel slot for a new channel.
+/// The radio has no empty channel slot for a new channel, or no room for one more contact.
 class RadioNoRoom extends RadioException {
   const RadioNoRoom();
 

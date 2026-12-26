@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/app/app_state.dart';
 import 'package:stafett/src/app/chat.dart';
 import 'package:stafett/src/app/secrets.dart';
+import 'package:stafett/src/app/repeater_control.dart';
 import 'package:stafett/src/firstrun/start_connect.dart';
 import 'package:stafett/src/link/link.dart';
 import 'package:stafett/src/link/scripted_link.dart';
@@ -2316,13 +2317,190 @@ void main() {
         await listening.cancel();
       });
 
-      test('one the radio in use does not hold has a name and a page, and cannot be written to', () async {
+      /// The first bytes of the keys of the contacts [link]'s radio was given, in order.
+      List<int> given(ScriptedLink link) => [for (final f in link.sent) if (f[0] == cmdAddUpdateContact) f[1]];
+
+      test('one only the other radio holds is given to the one in use, and then written to', () async {
         final b = await bench();
+        final theirs = contactFrame(seed: 9, name: 'Bo', flags: 0x03, pathLength: 1, path: [0x4C], lastAdvert: 1700000100, lastModified: 1700000200);
+        await second(b, like: knows([theirs]));
+        expect(given(b.link), isEmpty, reason: 'nobody has written to them');
+        expect(Chat(b.app, boId).send('hej'), isNull);
+        await b.settle();
+        expect([for (final f in b.link.sent) if (f[0] == cmdAddUpdateContact || f[0] == cmdSendDirect) f[0]], [cmdAddUpdateContact, cmdSendDirect]);
+        final got = Contact.parse(Uint8List.fromList(b.radio.contacts.last));
+        expect((got.name, got.flags, got.hasPath, got.lastAdvert, got.lastModified), ('Bo', 0, false, 1700000100, 1700000200));
+        expect(await b.texts(boId), ['hej']);
+        expect(Chat(b.app, boId).send('igen'), isNull);
+        await b.settle();
+        expect(given(b.link), [bo.publicKey[0]], reason: 'once');
+      });
+
+      test('a full radio is given nobody, and the chat says so', () async {
+        // Both have a chat, so that the tidier makes no room.
+        final store = MemoryChatStore();
+        for (final id in [adaId, ConversationId.contactKey(key(2))]) {
+          await store.keepConversation(id, title: 'Någon');
+        }
+        final b = await bench(store: store, radio: Radio(room: 2)..contacts = [contactFrame(seed: 1, name: 'Ada'), contactFrame(seed: 2, name: 'Cia')]);
         await second(b, like: knows([contactFrame(seed: 9, name: 'Bo')]));
-        final chat = Chat(b.app, boId);
-        expect((chat.person?.name, chat.contact), ('Bo', null));
-        expect(chat.refusal('hej'), SendRefusal.personGone);
-        expect(Chat(b.app, adaId).person, Chat(b.app, adaId).contact);
+        await b.app.store.keepConversation(boId, title: 'Bo');
+        expect(Chat(b.app, boId).send('hej'), SendRefusal.radioFull);
+        expect(Chat(b.app, adaId).refusal('hej'), isNull);
+        b.app.sendDirect(b.app.known.last, 'hej');
+        await b.settle();
+        expect(given(b.link), isEmpty);
+        expect(b.count(cmdSendDirect), 0);
+        expect((await b.store.messages(boId)).single.state, DeliveryState.failed);
+      });
+
+      test('everyone with a chat is given to a radio that comes, the latest chat first, and no one else', () async {
+        final b = await bench(radio: Radio()
+          ..contacts = [
+            contactFrame(seed: 1, name: 'Ada'),
+            contactFrame(seed: 2, name: 'Cia'),
+            contactFrame(seed: 3, name: 'Hill', type: 2),
+            contactFrame(seed: 9, name: 'Bo'),
+          ]);
+        await b.receive(directFrame(seed: 9, text: 'först', time: 1));
+        await b.pass(const Duration(minutes: 1));
+        await b.receive(directFrame(seed: 1, text: 'sen', time: 2));
+        expect(given(b.link), isEmpty, reason: 'one radio');
+        final (link, radio) = await second(b, like: knows([]));
+        await b.settle();
+        expect(given(link), [ada.publicKey[0], bo.publicKey[0]]);
+        expect(radio.contacts, hasLength(2));
+        expect(given(b.link), isEmpty);
+      });
+
+      test('a chat that begins on one radio gives the person to the other', () async {
+        final b = await bench();
+        final (link, radio) = await second(b, like: knows([contactFrame(seed: 9, name: 'Bo')]));
+        await hand(b, link, radio, directFrame(seed: 9, text: 'hej', time: 1));
+        await b.settle();
+        expect(given(b.link), [bo.publicKey[0]]);
+        b.app.sendDirect(b.app.contacts.contacts.first, 'hej Ada');
+        await b.settle();
+        expect(given(link), [ada.publicKey[0]]);
+      });
+
+      test('one that does not answer is tried again when something changed, and holds up nobody', () async {
+        final b = await bench();
+        final (link, radio) = await second(b, like: knows([]));
+        radio.before = (f) => f[0] == cmdAddUpdateContact ? const [] : null;
+        await b.receive(directFrame(seed: 1, text: 'ett', time: 1));
+        expect(await b.texts(adaId), ['ett']);
+        await b.pass(const Duration(seconds: 30));
+        expect(radio.contacts, isEmpty);
+        radio.before = null;
+        await b.receive(directFrame(seed: 1, text: 'två', time: 2));
+        await b.pass(const Duration(seconds: 10));
+        expect(radio.contacts, hasLength(1));
+        expect(b.errors, isEmpty);
+        expect(link.state, LinkState.connected);
+      });
+
+      test('one that comes back in the middle is given the rest', () async {
+        final b = await bench(radio: Radio()..contacts = [contactFrame(seed: 1, name: 'Ada'), contactFrame(seed: 9, name: 'Bo')]);
+        await b.receive(directFrame(seed: 9, text: 'ett', time: 1));
+        await b.receive(directFrame(seed: 1, text: 'två', time: 2));
+        final (link, radio) = await second(b, open: false, like: knows([]));
+        var asked = 0;
+        radio.before = (f) {
+          if (f[0] != cmdAddUpdateContact || ++asked != 2) return null;
+          link.drop();
+          return const [];
+        };
+        await link.open();
+        await b.settle();
+        expect(radio.contacts, hasLength(1));
+        await link.open();
+        await b.settle();
+        expect(radio.contacts, hasLength(2));
+        expect(b.errors, isEmpty);
+      });
+
+      test('one with a chat that a radio begins to know is given to the other', () async {
+        final b = await bench();
+        await b.app.store.keepConversation(boId, title: 'Bo');
+        final (link, radio) = await second(b);
+        radio.contacts.add(contactFrame(seed: 9, name: 'Bo'));
+        link.fromRadio([0x80, ...bo.publicKey]);
+        await b.settle();
+        await b.settle();
+        expect(given(b.link), [bo.publicKey[0]]);
+      });
+
+      test('a repeater there is no room for is said to be that, and not to be silent', () async {
+        final store = MemoryChatStore();
+        await store.keepConversation(adaId, title: 'Ada');
+        final b = await bench(store: store, radio: Radio(room: 2)..contacts = [contactFrame(seed: 1, name: 'Ada')]);
+        await second(b, like: knows([contactFrame(seed: 3, name: 'Hill', type: 2)]));
+        final hill = b.app.known.last;
+        await b.app.contacts.give(bo);
+        expect(b.app.contacts.hasRoom, isFalse);
+        expect(await b.app.remote.login(hill, 'x'), LoginResult.radioFull);
+      });
+
+      test('a list that has filled since it was read is full in the chat too', () async {
+        final store = MemoryChatStore();
+        await store.keepConversation(adaId, title: 'Ada');
+        final b = await bench(store: store, radio: Radio(room: 2)..contacts = [contactFrame(seed: 1, name: 'Ada')]);
+        await second(b, like: knows([contactFrame(seed: 9, name: 'Bo')]));
+        expect(Chat(b.app, boId).refusal('hej'), isNull);
+        b.radio.contacts.add(contactFrame(seed: 2, name: 'Cia'));
+        await b.hear([0x80, ...key(2)]);
+        expect(Chat(b.app, boId).refusal('hej'), SendRefusal.radioFull);
+      });
+
+      test('with one radio its own key in its list is a contact like any other', () async {
+        final self = selfInfoFrame();
+        final own = [3, ...self.sublist(4, 36), 1, 0, 0xFF, ...contactFrame(seed: 1, name: 'Jag').sublist(36)];
+        final b = await bench(radio: Radio()..contacts = [own]);
+        expect(Chat(b.app, ConversationId.contact(b.app.contacts.contacts.single)).refusal('hej'), isNull);
+      });
+
+      test('a radio is not given itself, and is nobody to write to while it is in use', () async {
+        final self = selfInfoFrame();
+        self[4] = 0xB0;
+        final theirs = [3, ...self.sublist(4, 36), 1, 0, 0xFF, ...contactFrame(seed: 1, name: 'Min andra').sublist(36)];
+        final b = await bench(radio: Radio()..contacts = [theirs]);
+        final id = ConversationId.contact(b.app.contacts.contacts.single);
+        await b.app.store.keepConversation(id, title: 'Min andra');
+        final (link, _) = await second(b, like: knows([]));
+        await b.settle();
+        expect(given(link), isEmpty);
+        expect(Chat(b.app, id).refusal('hej'), isNull);
+        b.link.drop();
+        await b.settle();
+        expect(Chat(b.app, id).refusal('hej'), SendRefusal.personGone);
+      });
+
+      test('with one radio nobody is given to it, also when a message is sent to one it does not list', () async {
+        final b = await bench();
+        b.app.sendDirect(bo, 'hej');
+        await b.settle();
+        expect(given(b.link), isEmpty);
+        expect(b.count(cmdSendDirect), 1);
+      });
+
+      test('a radio whose contacts could not be read is given none', () async {
+        final b = await bench();
+        await b.receive(directFrame(seed: 1, text: 'ett', time: 1));
+        final (link, _) = await second(b, like: knows([])..contactsAnswer = [[1, 2]]);
+        await b.settle();
+        expect(given(link), isEmpty);
+      });
+
+      // 26 is the login.
+      test('a repeater only the other radio holds is given to the one in use before the login', () async {
+        final b = await bench();
+        await second(b, like: knows([contactFrame(seed: 3, name: 'Hill', type: 2)]));
+        final login = b.app.remote.login(b.app.known.last, 'x');
+        await b.settle();
+        expect([for (final f in b.link.sent) if (f[0] == cmdAddUpdateContact || f[0] == 26) f[0]], [cmdAddUpdateContact, 26]);
+        await b.pass(const Duration(minutes: 2));
+        await login;
       });
 
       test('a chat\'s title follows a rename that only the other radio heard', () async {

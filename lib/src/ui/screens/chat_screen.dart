@@ -1229,6 +1229,7 @@ class _Input extends StatelessWidget {
     final why = switch (refusal) {
       SendRefusal.noRadio => strings.notSentNoRadio,
       SendRefusal.personGone => strings.notSentPersonGone,
+      SendRefusal.radioFull => strings.notSentRadioFull,
       SendRefusal.channelGone => strings.notSentChannelGone,
       SendRefusal.channelsUnread => strings.notSentChannelsUnread,
       SendRefusal.tooLong => strings.notSentTooLong,

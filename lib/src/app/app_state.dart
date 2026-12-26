@@ -147,7 +147,8 @@ class Arrival {
 /// - whenever the contacts or the channels change, every conversation whose contact or channel has
 ///   another name than its title gets that name as its title. A name that is empty changes nothing;
 /// - the contacts of every radio are kept on the phone ([KeptContacts]), and the lists and names on the
-///   screens are of all of them ([known]);
+///   screens are of all of them ([known]). With several, those the owner has a chat with are given to each
+///   radio, and anyone else when they are written to;
 /// - whenever the contacts change, [names] keeps each name a contact's key has not had before;
 /// - while [autoAddChannels] is on, as it is at first, every channel the radio has in a slot is kept
 ///   as a conversation: when it is switched on and whenever the channels are read, at every connect
@@ -353,6 +354,7 @@ class AppState {
   /// Everything the app does when [radio] says something. What is about the one radio the screens speak
   /// of is done for [_main] alone.
   List<StreamSubscription<Object?>> _follows(RadioParts radio) {
+    radio.outbox.holds = _holds(radio);
     void Function(Object?) ifMain(void Function() then) => (_) {
       if (identical(radio, _main)) then();
     };
@@ -407,8 +409,52 @@ class AppState {
     if (await _kept.follow(radio, held) && _radios.length > 1) _knownChanged();
   }
 
+  /// What gives [radio] a contact only another one holds, just before it is needed. With one radio nothing
+  /// is given: it holds everyone the app knows.
+  Future<void> Function(Contact) _holds(RadioParts radio) =>
+      (contact) async => _radios.length == 1 ? null : await radio.contacts.give(contact);
+
+  /// Everyone the owner has a chat with is given to every radio that lacks them, the latest chat first: a
+  /// radio reads only messages from those it holds. The others, and repeaters, are given when they are
+  /// written to ([_holds]): a radio's own list is not filled with another's. It ends at a radio that is
+  /// full or does not answer, and is tried again when something changed.
+  void _share() {
+    if (_radios.length == 1) return;
+    for (final radio in _radios) {
+      if (radio.shareAsked || !radio.session.isStarted) continue;
+      radio.shareAsked = true;
+      radio.sharing = radio.sharing.then((_) => _shareWith(radio)).catchError((Object error) {
+        if (error is! RadioException && !_errors.isClosed) _errors.add(error);
+      });
+    }
+  }
+
+  Future<void> _shareWith(RadioParts radio) async {
+    await radio.lists;
+    radio.shareAsked = false;
+    if (_disposed) return;
+    final chats = await store.conversations();
+    final everyone = {for (final contact in known) ConversationId.contact(contact): contact};
+    final has = {for (final contact in radio.contacts.contacts) ConversationId.contact(contact)};
+    for (final chat in chats) {
+      final contact = everyone[chat.id];
+      if (contact == null || has.contains(chat.id) || _isRadio(radio, chat.id)) continue;
+      if (_disposed) return;
+      await radio.contacts.give(contact);
+    }
+  }
+
+  /// Whether [id] is the radio in use itself: another of the owner's radios can have it as a contact.
+  bool isOwnRadio(ConversationId id) => _radios.length > 1 && _isRadio(_main, id);
+
+  static bool _isRadio(RadioParts radio, ConversationId id) {
+    final key = radio.session.selfInfo?.publicKey;
+    return key != null && ConversationId.contactKey(key) == id;
+  }
+
   void _knownChanged() {
     _known = null;
+    _share();
     _inTurn(_retitle);
     _inTurn(_followNames);
     if (!_contactsChanged.isClosed) _contactsChanged.add(null);
@@ -476,7 +522,8 @@ class AppState {
 
   /// Login, status and commands to a repeater over the mesh (NEWCOMER-APP-27),
   /// through the radio in use: a repeater logged in to through another one has to be logged in to again.
-  RepeaterControl get remote => _remotes[_main] ??= RepeaterControl(session, inbox, newTimer: _newTimer);
+  RepeaterControl get remote =>
+      _remotes[_main] ??= RepeaterControl(session, inbox, newTimer: _newTimer)..holds = _holds(_main);
   final Map<RadioParts, RepeaterControl> _remotes = {};
   final RepeatersHeard _repeaters;
   final Timer Function(Duration, void Function()) _newTimer;
@@ -944,6 +991,7 @@ class AppState {
     radio.outbox.radioResends = false;
     radio.lists = _readLists(radio);
     if (!_choose() && identical(radio, _main)) _takeOver();
+    _share();
     // One more is here, whichever sends.
     _tell();
   }
@@ -1173,6 +1221,7 @@ class AppState {
     // frame has no RSSI.
     final snr = way?.snr ?? message.snr;
     if (!await store.addIncoming(id, message, title: title, hops: way?.path, snr: snr, rssi: way?.rssi, radio: radio)) return;
+    if (!id.isChannel) _share();
     if (!_arrivals.isClosed) _arrivals.add(Arrival(id, title, senderNameOf(message), message.text));
   }
 
@@ -1268,6 +1317,7 @@ class AppState {
     if (where == null) return;
     if (radio.stored.add(message.id)) {
       await store.addOutgoing(where.$1, message, title: where.$2, outbox: radio.name, radio: key);
+      if (!where.$1.isChannel) _share();
     } else {
       await store.updateOutgoing(message, outbox: radio.name, radio: key);
     }

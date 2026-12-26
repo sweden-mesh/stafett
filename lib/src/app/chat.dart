@@ -20,8 +20,11 @@ enum SendRefusal {
   /// The radio is not connected, or has not answered the start.
   noRadio,
 
-  /// The conversation's person is not among the radio's contacts.
+  /// The conversation's person is among no radio's contacts.
   personGone,
+
+  /// Only another radio holds the person, and the one in use has no room for one more.
+  radioFull,
 
   /// The conversation's channel is in none of the radio's slots.
   channelGone,
@@ -101,11 +104,9 @@ class Chat {
     return null;
   }
 
-  /// The contact this conversation is with. Null for a channel, and when the radio does not hold
-  /// the contact: one the radio dropped, or a sender known only by the start of a key.
-  Contact? get contact => _among(app.contacts.contacts);
-
-  /// The same, also when only another of the owner's radios holds them ([AppState.known]).
+  /// The contact this conversation is with, among those of all the owner's radios ([AppState.known]). Null
+  /// for a channel, and when no radio holds the contact: one the radio dropped, or a sender known only by
+  /// the start of a key.
   Contact? get person => _among(app.known);
 
   Contact? _among(List<Contact> contacts) {
@@ -120,9 +121,11 @@ class Chat {
   SendRefusal? refusal(String text) {
     if (text.trim().isEmpty) return SendRefusal.empty;
     if (!app.session.isStarted) return SendRefusal.noRadio;
-    if (id.isChannel ? channel == null : contact == null) {
-      if (!id.isChannel) return SendRefusal.personGone;
-      return app.groupsKnown ? SendRefusal.channelGone : SendRefusal.channelsUnread;
+    if (id.isChannel) {
+      if (channel == null) return app.groupsKnown ? SendRefusal.channelGone : SendRefusal.channelsUnread;
+    } else {
+      if (person == null || app.isOwnRadio(id)) return SendRefusal.personGone;
+      if (!app.contacts.hasRoom && _among(app.contacts.contacts) == null) return SendRefusal.radioFull;
     }
     if (remaining(text) < 0) return SendRefusal.tooLong;
     return null;
@@ -135,7 +138,7 @@ class Chat {
     if (id.isChannel) {
       app.sendChannel(channel!, text);
     } else {
-      app.sendDirect(contact!, text);
+      app.sendDirect(person!, text);
     }
     return null;
   }

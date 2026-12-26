@@ -447,6 +447,23 @@ void main() {
       expect(b.link.sent, isEmpty);
     });
 
+    test('to a person who is given to the radio first is not sent when another radio took over meanwhile', () async {
+      final b = await bench(okToAll);
+      b.outbox.holds = (_) async {
+        b.link.drop();
+        b.link.onSend = radio({cmdAppStart: [selfInfoFrame()..[4] = 0xB0]});
+        await b.link.open();
+        await b.session.start();
+        b.link
+          ..sent.clear()
+          ..onSend = okToAll;
+      };
+      b.outbox.sendDirect(ada, 'hej');
+      await pumpEventQueue();
+      expect(b.states, [DeliveryState.sending, DeliveryState.failed]);
+      expect(b.link.sent, isEmpty);
+    });
+
     test('whose channel the radio no longer has is not sent: the first send has failed, a retry is not confirmed', () async {
       final b = await bench(okToAll);
       int? now;

@@ -244,6 +244,104 @@ void main() {
 
     List<String> names(List<Contact> list) => list.map((c) => c.name).toList();
 
+    group('given a contact of another radio', () {
+      Contact of(List<int> frame) => Contact.parse(Uint8List.fromList(frame));
+      Iterable<Uint8List> given(ScriptedLink link) => link.sent.where((f) => f[0] == 9);
+
+      test('keeps the one it has, with its way and marks', () async {
+        final own = contactFrame(seed: 1, name: 'Ada', flags: 0x01, pathLength: 1, path: [0x4C]);
+        final (link, book, _) = await bookWith([own]);
+        await book.give(of(contactFrame(seed: 1, name: 'Ada-2', lastAdvert: 1900000000)));
+        expect(given(link), isEmpty);
+        expect((book.contacts.single.name, book.contacts.single.flags, book.contacts.single.hops), ('Ada', 1, 1));
+      });
+
+      test('takes a new one without way or marks, and is full with the last it has room for', () async {
+        final (link, book, _) = await bookWith([ada, berg, cesar], halfContacts: 2);
+        link.onSend = (_) => [[0]];
+        await book.give(of(contactFrame(seed: 9, name: 'Bo', flags: 0x01, pathLength: 1, path: [0x4C])));
+        expect((given(link).single[34], given(link).single[35]), (0, 0xFF));
+        expect((book.contacts.last.name, book.contacts.last.flags, book.contacts.last.hasPath), ('Bo', 0, false));
+        expect(book.isFull, isTrue);
+        await expectLater(book.give(of(contactFrame(seed: 8, name: 'Eva'))), throwsA(isA<RadioNoRoom>()));
+        expect(given(link), hasLength(1), reason: 'a full radio is not asked');
+        await book.give(of(contactFrame(seed: 9, name: 'Bo')));
+      });
+
+      test('reads its list first, once, when the radio made room by dropping somebody', () async {
+        final (link, book, _) = await bookWith([ada, cesar], halfContacts: 2);
+        // It dropped Ada for Eva, and has not told of Eva yet.
+        link.onSend = (f) => f[0] == cmdGetContacts ? contactList([cesar, contactFrame(seed: 8, name: 'Eva')]) : [[0]];
+        link.fromRadio([0x8F, ...key(1)]);
+        await pumpEventQueue();
+        link.sent.clear();
+        await book.give(of(contactFrame(seed: 9, name: 'Bo')));
+        await book.give(of(contactFrame(seed: 7, name: 'Moa')));
+        expect(link.sent.map((f) => f[0]), [cmdGetContacts, 9, 9]);
+        expect(names(book.contacts), ['Cesar', 'Eva', 'Bo', 'Moa']);
+      });
+
+      test('and when it told of the one that went while the list was being read', () async {
+        final (link, book, _) = await bookWith([ada, cesar], halfContacts: 1);
+        link.onSend = (_) => const [];
+        final reading = book.refresh();
+        await pumpEventQueue();
+        link.fromRadio([0x8F, ...key(1)]);
+        // Ada was in the list already when she went, for Eva.
+        for (final frame in contactList([ada, cesar])) {
+          link.fromRadio(frame);
+        }
+        await reading;
+        await pumpEventQueue();
+        expect(names(book.contacts), ['Cesar']);
+        link.onSend = (f) => f[0] == cmdGetContacts ? contactList([cesar, contactFrame(seed: 8, name: 'Eva')]) : [[0]];
+        await expectLater(book.give(of(contactFrame(seed: 9, name: 'Bo'))), throwsA(isA<RadioNoRoom>()));
+        expect(given(link), isEmpty);
+      });
+
+      test('and when it told of one that could not be read: it can be full by now', () async {
+        final (link, book, _) = await bookWith([ada], halfContacts: 1);
+        link.onSend = (f) => f[0] == cmdGetContacts ? contactList([ada, contactFrame(seed: 8, name: 'Eva')]) : [[3, 1]];
+        link.fromRadio([0x80, ...key(8)]);
+        await pumpEventQueue();
+        expect(book.hasRoom, isTrue, reason: 'as far as is known');
+        await expectLater(book.give(of(contactFrame(seed: 9, name: 'Bo'))), throwsA(isA<RadioNoRoom>()));
+        expect(given(link), isEmpty);
+        expect(names(book.contacts), ['Ada', 'Eva']);
+      });
+
+      test('says nothing when it is answered after the end', () async {
+        final (link, book, _) = await bookWith([ada]);
+        link.onSend = (_) => const [];
+        final giving = book.give(of(cesar));
+        await pumpEventQueue();
+        await book.dispose();
+        link.fromRadio([0]);
+        await giving;
+      });
+
+      test('that it refuses is not in the list', () async {
+        final (link, book, _) = await bookWith([ada]);
+        link.onSend = (_) => [[1, 3]];
+        await expectLater(book.give(of(cesar)), throwsA(isA<RadioRefused>()));
+        expect(names(book.contacts), ['Ada']);
+      });
+
+      test('reads its list first when it was started again: another phone can have added them', () async {
+        final (link, book, _) = await bookWith([ada]);
+        final theirs = contactFrame(seed: 3, name: 'Cesar', pathLength: 1, path: [0x4C]);
+        link.onSend = radio({
+          cmdDeviceQuery: [deviceInfoFrame()],
+          cmdGetContacts: contactList([ada, theirs]),
+        });
+        await book.session.start();
+        link.sent.clear();
+        await book.give(of(cesar));
+        expect(link.sent.map((f) => f[0]), [cmdGetContacts]);
+        expect(book.contacts.last.hops, 1);
+      });
+    });
+
     test('reads the whole list in the radio\'s order, and shows people apart from repeaters and the rest', () async {
       final (link, book, changes) = await bookWith([ada, berg, cesar, rum, givare]);
       expect(link.sent.last, [cmdGetContacts]);

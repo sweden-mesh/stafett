@@ -244,6 +244,10 @@ class Outbox {
   /// written.
   Future<void> Function(ChannelSlot channel, Future<void> Function(int? slot) send) atSlot = (channel, send) => send(channel.index);
 
+  /// Sees to it that the radio holds a direct message's receiver, before every send ([ContactBook.give]). Not
+  /// set: it does. When it fails the message is not sent.
+  Future<void> Function(Contact to) holds = (_) async {};
+
   /// Sends and their scope commands, one after the other.
   Future<void> _turn = Future<void>.value();
 
@@ -402,6 +406,9 @@ class Outbox {
     final key = message.to!.publicKey;
     final Uint8List answer;
     try {
+      await holds(message.to!);
+      // That can have taken until another radio was there.
+      if (!_sameRadio(message)) return _notSent(message);
       // A retry is a flood: the radio floods to a contact it knows no path to.
       if (message.attempts > 0 && !message.flooded) {
         await session.request(buildResetPathFrame(key), expect: const {respCodeOk});

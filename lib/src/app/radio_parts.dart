@@ -68,6 +68,10 @@ class RadioParts {
   /// The start under way, null when there is none.
   Future<bool>? starting;
 
+  /// The giving of contacts to this radio, one pass at a time, and whether one is asked for that has not begun.
+  Future<void> sharing = Future<void>.value();
+  bool shareAsked = false;
+
   /// This radio's work with the store, one piece at a time. A queue for each radio: one that does not
   /// answer holds up nothing that came through another.
   Future<void> work = Future<void>.value();

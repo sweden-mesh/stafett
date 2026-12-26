@@ -102,6 +102,7 @@ class _RepeaterScreenState extends State<RepeaterScreen> {
       _note = switch (result) {
         LoginResult.noAnswer => strings.loginNoAnswer,
         LoginResult.outOfReach => strings.remoteOutOfReach,
+        LoginResult.radioFull => strings.loginRadioFull,
         _ => null,
       };
     });
@@ -365,6 +366,7 @@ class _LoginSheetState extends State<LoginSheet> {
       _problem = switch (result) {
         LoginResult.noAnswer => strings.loginNoAnswer,
         LoginResult.outOfReach => strings.remoteOutOfReach,
+        LoginResult.radioFull => strings.loginRadioFull,
         _ => null,
       };
       if (result == LoginResult.refused && !_keptRefused) _problem = strings.loginWrongTyped;
