@@ -1118,19 +1118,6 @@ void main() {
       expect(rig.count(cmdSetChannel), 0, reason: 'the radio had the group; nothing was joined');
     });
 
-    testWidgets('left while the phone starts the search, no search is left running', (tester) async {
-      final rig = await openRig(tester);
-      final gate = rig.ble.scanGate = Completer<void>();
-      await startPairing(tester, rig);
-      expect(rig.ble.calls, contains('startScan'));
-      await tester.pageBack();
-      await closed(tester);
-      expect(find.byType(FirstRunScreen), findsNothing);
-      gate.complete();
-      await settle(tester);
-      expect(rig.ble.scanning, isFalse);
-    });
-
     testWidgets('setup can be left by the back arrow, with the radio still paired', (tester) async {
       final rig = await openRig(tester);
       rig.permissions.notifications = false;
@@ -1319,24 +1306,6 @@ void main() {
         expect(set.sublist(34, 50), keyBytes);
         expect(find.byKey(const Key('join-group')), findsNothing);
         expect(find.descendant(of: find.byType(AppBar), matching: find.text('Family')), findsOneWidget);
-      });
-
-      testWidgets('closed before the radio answered, the group it then has is kept', (tester) async {
-        final rig = await openRig(tester, kept: kept);
-        // Else the app keeps every group of the radio by itself.
-        await rig.app.setAutoAddChannels(false);
-        final links = GroupLinks();
-        await showShell(tester, rig, links: links);
-        links.offer(groupLink);
-        await settle(tester);
-        await tester.tap(find.widgetWithText(FilledButton, 'Join'));
-        Navigator.of(tester.element(find.byKey(const Key('join-group')))).pop();
-        for (var i = 0; i < 4; i++) {
-          await settle(tester);
-        }
-        await tester.pumpAndSettle();
-        expect(rig.count(cmdSetChannel), 1);
-        expect((await rig.app.store.conversations()).map((c) => c.title), contains('Family'));
       });
 
       testWidgets('"Not now" joins nothing', (tester) async {

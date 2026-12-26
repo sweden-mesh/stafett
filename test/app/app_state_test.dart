@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/app/app_state.dart';
-import 'package:stafett/src/app/chat.dart';
 import 'package:stafett/src/app/secrets.dart';
 import 'package:stafett/src/link/link.dart';
 import 'package:stafett/src/link/scripted_link.dart';
@@ -18,7 +17,6 @@ import 'package:stafett/src/scope/scope_engine.dart';
 import 'package:stafett/src/store/chat_store.dart';
 import 'package:stafett/src/store/memory_chat_store.dart';
 
-import '../background/support.dart' show FakeLifecycle;
 import '../radio/support.dart';
 import '../scope/scope_controller_test.dart' show announcement, cmdGetScope, cmdSetScope, setScope;
 
@@ -27,7 +25,6 @@ const cmdRemoveContact = 15;
 
 final secret = List<int>.generate(16, (i) => 0xC0 + i);
 final otherSecret = List<int>.generate(16, (i) => 0x30 + i);
-List<int> hashtagSecret(String name) => sha256.convert(utf8.encode(name)).bytes.sublist(0, 16);
 final prat = ChannelSlot.parse(Uint8List.fromList(channelFrame(2, '#prat', secret: secret)));
 final ada = Contact.parse(Uint8List.fromList(contactFrame(seed: 1, name: 'Ada')));
 final bo = Contact.parse(Uint8List.fromList(contactFrame(seed: 9, name: 'Bo')));
@@ -181,12 +178,11 @@ Future<Bench> bench({
   String? country,
   bool connect = true,
   Radio? radio,
-  ScriptedLink? link,
   bool autoGroups = true,
   Secrets? secrets,
 }) async {
   final timers = FakeTimers();
-  link ??= ScriptedLink();
+  final link = ScriptedLink();
   radio ??= Radio();
   link.onSend = radio.answer;
   store ??= MemoryChatStore(now: () => phoneTime.add(timers.time));
@@ -207,23 +203,12 @@ Future<Bench> bench({
   return b;
 }
 
-/// A link whose writes end only when [hold] does, when it is set: the answer can come before that.
-class HeldLink extends ScriptedLink {
-  Completer<void>? hold;
-
-  @override
-  Future<void> send(Uint8List frame) async {
-    await super.send(frame);
-    await hold?.future;
-  }
-}
-
 /// A store whose next [failures] calls to store an incoming message fail.
 class FailingStore extends MemoryChatStore {
   int failures = 0;
 
   @override
-  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title, Uint8List? hops, double? snr, int? rssi, String? radio}) {
+  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title, Uint8List? hops, double? snr, int? rssi}) {
     if (failures > 0) {
       failures--;
       throw StateError('the disk is full');
@@ -243,31 +228,12 @@ class FullStore extends MemoryChatStore {
   }
 }
 
-/// A store that waits for [gate] before it stores an incoming message, when that is set.
-class GatedStore extends MemoryChatStore {
-  Completer<void>? gate;
-
-  @override
-  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title, Uint8List? hops, double? snr, int? rssi, String? radio}) async {
-    await gate?.future;
-    return super.addIncoming(id, message, title: title, radio: radio);
-  }
-}
-
 /// A store that takes its time to store an incoming message.
 class SlowStore extends MemoryChatStore {
   @override
-  Future<bool> addIncoming(
-    ConversationId id,
-    IncomingMessage message, {
-    required String title,
-    Uint8List? hops,
-    double? snr,
-    int? rssi,
-    String? radio,
-  }) async {
+  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title, Uint8List? hops, double? snr, int? rssi}) async {
     await pumpEventQueue();
-    return super.addIncoming(id, message, title: title, radio: radio);
+    return super.addIncoming(id, message, title: title);
   }
 }
 
@@ -597,6 +563,7 @@ void main() {
   });
 
   group('the phone keeps the groups and copies them to every radio it connects to (NEWCOMER-APP-55)', () {
+    List<int> hashtagSecret(String name) => sha256.convert(utf8.encode(name)).bytes.sublist(0, 16);
     List<int> hashtag(int index, String name) => channelFrame(index, name, secret: hashtagSecret(name));
     ConversationId idOf(List<int> frame) => ConversationId.channel(ChannelSlot.parse(Uint8List.fromList(frame)));
     final publicFrame = channelFrame(0, 'Public', secret: otherSecret);
@@ -724,73 +691,6 @@ void main() {
       await b.store.setArchived(testId, archived: false);
       await b.app.copyGroups();
       expect(names(radio2), ['Public', '#test']);
-    });
-
-    test('a group deleted while the groups are being copied stays deleted', () async {
-      final radio = Radio()..slots = {0: publicFrame, 1: hashtag(1, '#test'), 2: hashtag(2, '#gammal')};
-      final b = await bench(radio: radio);
-      expect(await kept(b), contains(testId));
-      for (final name in ['#ny', '#sist']) {
-        await b.store.keepConversation(idOf(hashtag(2, name)), title: name);
-      }
-      Future<void>? forgotten;
-      radio.before = (f) {
-        // The copy takes #gammal off the radio: that is when the owner deletes #test too. The groups
-        // copied after it make the app look at the radio's groups again.
-        if (f[0] == cmdSetChannel && forgotten == null) {
-          forgotten = b.store.deleteConversation(testId).then((_) => b.app.forgetGroup(testId));
-        }
-        return null;
-      };
-      await b.store.deleteConversation(idOf(hashtag(2, '#gammal')));
-      await b.app.forgetGroup(idOf(hashtag(2, '#gammal')));
-      await forgotten;
-      await b.settle();
-      expect(names(radio), unorderedEquals(['Public', '#ny', '#sist']));
-      expect(await kept(b), isNot(contains(testId)));
-      expect(await b.store.setting(AppState.deletedGroupsKey), contains(testId.value));
-    });
-
-    test('a private group added again while another deleted one is taken off stays on the radio', () async {
-      final first = channelFrame(1, 'Ett', secret: List.filled(16, 1)), second = channelFrame(2, 'Två', secret: List.filled(16, 2));
-      final radio = Radio()..slots = {0: publicFrame, 1: first, 2: second};
-      final b = await bench(radio: radio);
-      await b.store.deleteConversation(idOf(first));
-      await b.store.deleteConversation(idOf(second));
-      Future<void>? added;
-      radio.before = (f) {
-        if (f[0] == cmdSetChannel) added ??= b.store.keepConversation(idOf(second), title: 'Två');
-        return null;
-      };
-      await Future.wait([b.app.forgetGroup(idOf(first)), b.app.forgetGroup(idOf(second))]);
-      await added;
-      await b.settle();
-      expect(names(radio), ['Public', 'Två']);
-      expect(await kept(b), contains(idOf(second)));
-      expect(await b.store.setting(AppState.deletedGroupsKey), idOf(first).value, reason: 'the other one is still to leave the owner\'s other radios');
-    });
-
-    test('a group deleted before its turn to be copied is not put on the radio', () async {
-      final radio = Radio()..slots = {0: publicFrame};
-      final b = await bench(radio: radio);
-      const groups = ['#ny', '#sist'];
-      for (final name in groups) {
-        await b.store.keepConversation(idOf(hashtag(2, name)), title: name);
-      }
-      final written = <String>[];
-      Future<void>? forgotten;
-      radio.before = (f) {
-        if (f[0] != cmdSetChannel) return null;
-        written.add(utf8.decode(f.sublist(2, 34).takeWhile((byte) => byte != 0).toList()));
-        final other = idOf(hashtag(2, groups.firstWhere((name) => name != written.first)));
-        forgotten ??= b.store.deleteConversation(other).then((_) => b.app.forgetGroup(other));
-        return null;
-      };
-      await b.app.copyGroups();
-      await forgotten;
-      await b.settle();
-      expect(written, hasLength(1));
-      expect(names(radio), ['Public', written.single]);
     });
 
     test('a group deleted in Stafett leaves the radio connected at once, the next radio at its connect, and comes back only when added again', () async {
@@ -1119,440 +1019,6 @@ void main() {
       await b.receive(directFrame(text: 'hej'));
       expect(await b.texts(adaId), ['hej']);
       expect((await b.store.conversation(adaId))!.unread, 1);
-    });
-
-    test('a message keeps the key of the radio it came through or was sent with', () async {
-      final b = await bench();
-      await b.receive(directFrame(text: 'hej'));
-      await b.receive(channelMessageFrame(channel: 2, text: 'Ada: hallå'));
-      b.app.sendDirect(ada, 'svar');
-      await b.settle();
-      final own = ConversationId.contactKey(b.app.session.selfInfo!.publicKey).value.substring(2);
-      expect((await b.store.messages(adaId)).map((m) => (m.text, m.radio)), [('hej', own), ('svar', own)]);
-      expect((await b.store.messages(pratId)).single.radio, own);
-    });
-
-    test('a message whose turn at the store comes after the link is gone still has its radio', () async {
-      final b = await bench(store: SlowStore());
-      final own = ConversationId.contactKey(b.app.session.selfInfo!.publicKey).value.substring(2);
-      b.app.inbox.messages.listen((_) => b.link.drop());
-      await b.receive(directFrame(text: 'ett'));
-      await b.settle();
-      expect(b.app.session.selfInfo, isNull, reason: 'the radio is gone');
-      expect((await b.store.messages(adaId)).map((m) => (m.text, m.radio)), [('ett', own)]);
-    });
-
-    test('a message the radio took but never answered for keeps that radio when the link goes', () async {
-      final b = await bench();
-      final own = ConversationId.contactKey(b.app.session.selfInfo!.publicKey).value.substring(2);
-      b.radio.silent = true;
-      b.app.sendDirect(ada, 'hej');
-      await b.settle();
-      b.link.drop();
-      await b.settle();
-      expect((await b.store.messages(adaId)).single.radio, own);
-    });
-
-    test('a message from someone who is not a contact keeps its radio too', () async {
-      final b = await bench();
-      final own = ConversationId.contactKey(b.app.session.selfInfo!.publicKey).value.substring(2);
-      await b.receive(directFrame(seed: 9, text: 'från nio'));
-      expect((await b.store.messages(boUnknown)).single.radio, own);
-    });
-
-    test('a group message is refused, not sent to another group, until a new radio\'s groups are read', () async {
-      final b = await bench();
-      final chat = Chat(b.app, pratId);
-      expect(chat.refusal('hej'), isNull);
-      b.link.drop();
-      await b.settle();
-      final self = selfInfoFrame();
-      self[4] = 0xB0;
-      b.radio.before = (f) => switch (f[0]) {
-        cmdAppStart => [self],
-        cmdGetChannel => [[1, 4]],
-        _ => null,
-      };
-      await b.app.connect();
-      await b.settle();
-      expect(b.app.session.isStarted, isTrue);
-      expect(b.app.groupsKnown, isFalse);
-      expect(chat.send('hemligt'), SendRefusal.channelsUnread);
-      await b.settle();
-      expect(b.count(cmdSendChannel), 0);
-      // The groups are read after all: the new radio has no such group, and then it has.
-      b.radio
-        ..slots = {}
-        ..before = (f) => f[0] == cmdAppStart ? [self] : null;
-      await b.app.channels.read();
-      expect(b.app.groupsKnown, isTrue);
-      expect(chat.send('hemligt'), SendRefusal.channelGone);
-      b.radio.slots = {3: channelFrame(3, '#prat', secret: secret)};
-      await b.app.channels.read();
-      expect(chat.send('hej'), isNull);
-      await b.settle();
-      expect(b.count(cmdSendChannel), 1);
-    });
-
-    test('the groups are not known before the first reading, nor with no radio there, nor when the same radio is back, until they are read again', () async {
-      final b = await bench(connect: false);
-      expect(b.app.groupsKnown, isFalse);
-      await b.app.connect();
-      await b.settle();
-      expect(b.app.groupsKnown, isTrue);
-      b.link.drop();
-      await b.settle();
-      expect(b.app.groupsKnown, isFalse);
-      b.radio.before = (f) => f[0] == cmdGetChannel ? [[1, 4]] : null;
-      await b.app.connect();
-      await b.settle();
-      expect(b.app.groupsKnown, isFalse, reason: 'another phone can have changed them');
-      expect(Chat(b.app, pratId).refusal('hej'), isNull, reason: 'the ones it had are used until then');
-      b.radio.before = null;
-      await b.app.channels.read();
-      expect(b.app.groupsKnown, isTrue);
-    });
-
-    /// The link goes and comes back with a radio whose key starts with 0xB0. [slotTwo] is its slot 2.
-    Future<void> another(Bench b, List<int> slotTwo) async {
-      b.link.drop();
-      await pumpEventQueue();
-      final self = selfInfoFrame();
-      self[4] = 0xB0;
-      b.radio
-        ..slots = {2: slotTwo}
-        ..before = (f) => f[0] == cmdAppStart ? [self] : null;
-      await b.app.connect();
-    }
-
-    test('a group message whose radio goes before its frame is handed on is kept, in its own group', () async {
-      final link = HeldLink();
-      final b = await bench(link: link);
-      b.radio.waiting.add(channelMessageFrame(channel: 2, text: 'Ada: sista'));
-      link.hold = Completer<void>();
-      b.link.fromRadio([0x83]);
-      await pumpEventQueue();
-      expect(b.radio.waiting, isEmpty, reason: 'the radio has handed it over');
-      b.link.drop();
-      link.hold!.complete();
-      await b.settle();
-      expect(await b.texts(pratId), ['sista']);
-      expect(b.app.unplaced, 0);
-    });
-
-    test('a group message still waiting for its turn when another radio comes is not put in that radio\'s group', () async {
-      final radio = Radio()..waiting.add(channelMessageFrame(channel: 2, text: 'Ada: till prat'));
-      // The first radio never gives its contacts, so the message waits for the lists.
-      radio.before = (f) => f[0] == cmdGetContacts ? const [] : null;
-      final b = await bench(radio: radio, connect: false);
-      unawaited(b.app.connect());
-      await pumpEventQueue();
-      expect(radio.waiting, isEmpty, reason: 'the radio has handed it over');
-      await another(b, channelFrame(2, 'Hemlig', secret: otherSecret));
-      await b.settle();
-      expect(b.app.channels.inUse.single.name, 'Hemlig');
-      for (final conversation in await b.store.conversations()) {
-        expect(await b.store.messages(conversation.id), isEmpty, reason: conversation.title);
-      }
-      expect(b.app.unplaced, 1);
-      // The first radio is back, with its own group in that slot.
-      b.link.drop();
-      await b.settle();
-      b.radio
-        ..slots = {2: channelFrame(2, '#prat', secret: secret)}
-        ..before = null;
-      await b.app.connect();
-      await b.settle();
-      expect(await b.texts(pratId), ['till prat']);
-      expect((await b.store.messages(pratId)).single.radio, isNot(startsWith('b0')));
-      expect(b.app.unplaced, 0);
-    });
-
-    /// A radio that hands [texts] over, as group messages in slot 2, one each time it is there, and goes
-    /// each time before its groups are read.
-    Future<Bench> goneTooSoon(List<String> texts, {ChatStore? store}) async {
-      final radio = Radio()..before = (f) => f[0] == cmdGetContacts ? const [] : null;
-      final b = await bench(radio: radio, store: store, connect: false);
-      for (final text in texts) {
-        radio.waiting.add(channelMessageFrame(channel: 2, text: text, pathLength: 1));
-        unawaited(b.app.connect());
-        await pumpEventQueue();
-        expect(radio.waiting, isEmpty, reason: 'the radio has handed it over');
-        b.link.drop();
-        await b.settle();
-      }
-      expect(b.app.unplaced, texts.length);
-      return b;
-    }
-
-    test('group messages of a radio that went too soon are in their group when it is back, before the ones it brings then', () async {
-      final b = await goneTooSoon(['Ada: ett', 'Ada: två']);
-      b.radio
-        ..before = null
-        ..waiting.add(channelMessageFrame(channel: 2, text: 'Ada: tre'));
-      await b.app.connect();
-      await b.settle();
-      expect(await b.texts(pratId), ['ett', 'två', 'tre']);
-      expect(b.app.unplaced, 0);
-    });
-
-    test('they go on waiting while the radio does not say which groups it has', () async {
-      final b = await goneTooSoon(['Ada: ett']);
-      b.radio.before = (f) => f[0] == cmdGetChannel ? [[1, 4]] : null;
-      await b.app.connect();
-      await b.settle();
-      expect(b.app.unplaced, 1);
-      b.radio.before = null;
-      await b.app.channels.read();
-      await b.settle();
-      expect(await b.texts(pratId), ['ett']);
-      expect(b.app.unplaced, 0);
-    });
-
-    test('those of a group deleted since are dropped, and are not put in the group that gets its slot', () async {
-      final b = await goneTooSoon(['Ada: ett']);
-      final fresh = ConversationId.channel(ChannelSlot.parse(Uint8List.fromList(channelFrame(2, '#ny', secret: hashtagSecret('#ny')))));
-      await b.store.keepConversation(fresh, title: '#ny');
-      await b.app.forgetGroup(pratId);
-      b.radio
-        ..slots = {
-          0: channelFrame(0, 'Public', secret: otherSecret),
-          1: channelFrame(1, 'Ett', secret: List.filled(16, 1)),
-          2: channelFrame(2, '#prat', secret: secret),
-          3: channelFrame(3, 'Tre', secret: List.filled(16, 3)),
-        }
-        ..before = null
-        ..waiting.add(channelMessageFrame(channel: 2, text: 'Ada: två'));
-      await b.app.connect();
-      await b.settle();
-      expect(b.app.channels.slots[2].name, '#ny', reason: 'the slot was given to the other group');
-      expect(await b.texts(fresh), isEmpty);
-      expect((await b.store.conversations()).map((c) => c.id), isNot(contains(pratId)), reason: 'it was deleted');
-      expect(b.app.unplaced, 0);
-    });
-
-    test('no slot is given to another group while a message from the radio is still being stored', () async {
-      final b = await bench(store: SlowStore(), connect: false);
-      final fresh = ConversationId.channel(ChannelSlot.parse(Uint8List.fromList(channelFrame(2, '#ny', secret: hashtagSecret('#ny')))));
-      await b.store.keepConversation(fresh, title: '#ny');
-      await b.app.forgetGroup(pratId);
-      b.radio
-        ..slots = {
-          0: channelFrame(0, 'Public', secret: otherSecret),
-          1: channelFrame(1, 'Ett', secret: List.filled(16, 1)),
-          2: channelFrame(2, '#prat', secret: secret),
-          3: channelFrame(3, 'Tre', secret: List.filled(16, 3)),
-        }
-        ..waiting.addAll([
-          for (var i = 0; i < 5; i++) channelMessageFrame(channel: 1, text: 'Ada: $i', time: 100 + i),
-          channelMessageFrame(channel: 2, text: 'Ada: privat'),
-        ]);
-      await b.app.connect();
-      await b.settle();
-      expect(b.app.channels.slots[2].name, '#ny');
-      expect(await b.texts(fresh), isEmpty);
-      expect(await b.texts(ConversationId.channel(b.app.channels.slots[1])), hasLength(5));
-    });
-
-    test('one whose turn comes when another radio\'s groups are read waits for its own radio', () async {
-      final store = GatedStore();
-      final b = await bench(store: store);
-      final gate = store.gate = Completer<void>();
-      b.radio.waiting.addAll([
-        channelMessageFrame(channel: 2, text: 'Ada: ett'),
-        channelMessageFrame(channel: 2, text: 'Ada: två', time: 1700000301),
-      ]);
-      b.link.fromRadio([0x83]);
-      await pumpEventQueue();
-      await another(b, channelFrame(2, 'Hemlig', secret: otherSecret));
-      await pumpEventQueue();
-      expect(b.app.groupsKnown, isTrue);
-      gate.complete();
-      await b.settle();
-      expect(await b.texts(pratId), ['ett']);
-      expect(b.app.unplaced, 1);
-      b.link.drop();
-      await b.settle();
-      b.radio
-        ..slots = {2: channelFrame(2, '#prat', secret: secret)}
-        ..before = null;
-      await b.app.connect();
-      await b.settle();
-      expect(await b.texts(pratId), ['ett', 'två']);
-    });
-
-    test('a slot that got another group while the app was away does not give its messages to the old one', () async {
-      final b = await bench();
-      b.link.drop();
-      await b.settle();
-      final fresh = channelFrame(2, 'Ny', secret: List.filled(16, 2));
-      b.radio
-        ..slots[2] = fresh
-        ..waiting.add(channelMessageFrame(channel: 2, text: 'Ada: hemligt'))
-        ..before = (f) => f[0] == cmdGetContacts ? const [] : null;
-      unawaited(b.app.connect());
-      await pumpEventQueue();
-      expect(b.radio.waiting, isEmpty);
-      b.link.drop();
-      await b.settle();
-      b.radio.before = null;
-      await b.app.connect();
-      await b.settle();
-      expect(await b.texts(pratId), isEmpty);
-      expect(await b.texts(ConversationId.channel(ChannelSlot.parse(Uint8List.fromList(fresh)))), ['hemligt']);
-    });
-
-    test('a message of the alarm group brings it back after it was deleted', () async {
-      final frame = channelFrame(4, '#sos', secret: hashtagSecret('#sos'));
-      final sosId = ConversationId.channel(ChannelSlot.parse(Uint8List.fromList(frame)));
-      final b = await bench();
-      b.radio.slots[4] = frame;
-      await b.app.channels.read();
-      await b.settle();
-      await b.store.deleteConversation(sosId);
-      b.radio.waiting.add(channelMessageFrame(channel: 4, text: 'Ada: !SOS'));
-      await b.app.forgetGroup(sosId);
-      await b.settle();
-      expect(await b.texts(sosId), ['!SOS']);
-    });
-
-    test('a group deleted and added again gets its messages', () async {
-      final b = await goneTooSoon(['Ada: ett']);
-      await b.app.forgetGroup(pratId);
-      await b.store.keepConversation(pratId, title: '#prat');
-      b.radio.before = null;
-      await b.app.connect();
-      await b.settle();
-      expect(await b.texts(pratId), ['ett']);
-    });
-
-    test('one that waited does not take the path of a packet heard later', () async {
-      final b = await goneTooSoon(['Ada: ett']);
-      b.radio.before = (f) => f[0] == cmdGetChannel ? [[1, 4]] : null;
-      await b.app.connect();
-      await b.settle();
-      await b.hear(heardFrame(snr: 24, rssi: 0xA6, type: 5, payload: [prat.hash, 1, 2, 3]));
-      b.radio.before = null;
-      await b.app.channels.read();
-      await b.settle();
-      expect((await b.store.messages(pratId)).single.rssi, isNull);
-      await b.receive(channelMessageFrame(channel: 2, text: 'Ada: två', time: 1235, pathLength: 1));
-      expect((await b.store.messages(pratId)).last.rssi, -90);
-    });
-
-    test('one that cannot be stored is told of and counted, and the others are kept', () async {
-      final store = FailingStore();
-      final b = await goneTooSoon(['Ada: ett', 'Ada: två'], store: store);
-      final errors = <Object>[];
-      b.app.errors.listen(errors.add);
-      store.failures = 1;
-      b.radio
-        ..before = null
-        ..waiting.add(channelMessageFrame(channel: 2, text: 'Ada: tre'));
-      await b.app.connect();
-      await b.settle();
-      expect(await b.texts(pratId), ['två', 'tre']);
-      expect(errors, hasLength(1));
-      expect(b.app.unplaced, 1);
-    });
-
-    test('the rest wait again when another radio is started while they are being placed', () async {
-      final store = GatedStore();
-      final b = await goneTooSoon(['Ada: ett', 'Ada: två'], store: store);
-      final gate = store.gate = Completer<void>();
-      b.radio.before = null;
-      await b.app.connect();
-      await pumpEventQueue();
-      await another(b, channelFrame(2, 'Hemlig', secret: otherSecret));
-      gate.complete();
-      await b.settle();
-      expect(await b.texts(pratId), ['ett']);
-      expect(b.app.unplaced, 1);
-      b.link.drop();
-      await b.settle();
-      b.radio
-        ..slots = {2: channelFrame(2, '#prat', secret: secret)}
-        ..before = null;
-      await b.app.connect();
-      await b.settle();
-      expect(await b.texts(pratId), ['ett', 'två']);
-      expect(b.app.unplaced, 0);
-    });
-
-    test('a message in a group added from another phone waits, though the radio\'s groups were read an hour ago', () async {
-      final b = await bench();
-      b.link.drop();
-      await b.settle();
-      b.radio
-        ..slots[3] = channelFrame(3, 'Ny', secret: List.filled(16, 3))
-        ..waiting.add(channelMessageFrame(channel: 3, text: 'Ada: hej'))
-        ..before = (f) => f[0] == cmdGetContacts ? const [] : null;
-      unawaited(b.app.connect());
-      await pumpEventQueue();
-      expect(b.radio.waiting, isEmpty);
-      b.link.drop();
-      await b.settle();
-      expect(b.app.unplaced, 1);
-      b.radio.before = null;
-      await b.app.connect();
-      await b.settle();
-      expect(await b.texts(ConversationId.channel(b.app.channels.slots[3])), ['hej']);
-      expect(b.app.unplaced, 0);
-    });
-
-    test('one whose slot turns out empty is counted as not kept, and does not wait again', () async {
-      final b = await goneTooSoon(['Ada: ett']);
-      b.radio
-        ..slots = {}
-        ..before = null;
-      await b.app.connect();
-      await b.settle();
-      expect(b.app.unplaced, 1);
-      b.radio.slots = {2: channelFrame(2, '#prat', secret: secret)};
-      await b.app.channels.read();
-      await b.settle();
-      expect(await b.texts(pratId), isEmpty);
-      expect(b.app.unplaced, 1);
-    });
-
-    test('a group message of a radio that goes before its groups are read is not put in the last radio\'s group', () async {
-      final b = await bench();
-      b.link.drop();
-      await b.settle();
-      final self = selfInfoFrame();
-      self[4] = 0xB0;
-      // The second radio hands a message over and never gives its contacts, so its groups are not read.
-      b.radio
-        ..waiting.add(channelMessageFrame(channel: 2, text: 'Bo: hos två'))
-        ..before = (f) => switch (f[0]) {
-          cmdAppStart => [self],
-          cmdGetContacts => const [],
-          _ => null,
-        };
-      unawaited(b.app.connect());
-      await pumpEventQueue();
-      expect(b.radio.waiting, isEmpty, reason: 'the radio has handed it over');
-      b.link.drop();
-      await b.settle();
-      expect(await b.texts(pratId), isEmpty);
-      expect(b.app.unplaced, 1);
-    });
-
-    test('a group message of the new radio is put in its own group, not in the one the old radio had in that slot', () async {
-      final b = await bench();
-      await another(b, channelFrame(2, 'Hemlig', secret: otherSecret));
-      await b.receive(channelMessageFrame(channel: 2, text: 'Bo: hos två'));
-      expect(await b.texts(pratId), isEmpty);
-      expect(await b.texts(ConversationId.channel(b.app.channels.inUse.single)), ['hos två']);
-    });
-
-    test('a message written with no radio there has none', () async {
-      final b = await bench();
-      b.link.drop();
-      await b.settle();
-      b.app.sendDirect(ada, 'hej');
-      await b.settle();
-      expect((await b.store.messages(adaId)).single.radio, isNull);
     });
 
     test('messages that waited on the radio are placed after the lists of that start are read', () async {
@@ -1900,246 +1366,6 @@ void main() {
     expect(b.statuses.last.scope, const ScopeChoice('se-jkp', ScopeSource.chosen));
   });
 
-  group('a second radio', () {
-    /// A second radio on its own link, held by the app of [b]: its own key, contacts and groups.
-    Future<(ScriptedLink, Radio)> second(Bench b, {Map<int, List<int>>? slots, bool open = true}) async {
-      final link = ScriptedLink();
-      final radio = Radio()
-        ..slots = slots ?? {0: channelFrame(0, 'Public', secret: otherSecret), 1: channelFrame(1, '#prat', secret: secret)};
-      final self = selfInfoFrame();
-      self[4] = 0xB0;
-      link.onSend = (f) => f[0] == cmdAppStart ? [self] : radio.answer(f);
-      b.app.addRadio(link);
-      if (open) {
-        await link.open();
-        await b.settle();
-      }
-      return (link, radio);
-    }
-
-    Future<void> hand(Bench b, ScriptedLink link, Radio radio, List<int> frame) async {
-      radio.waiting.add(frame);
-      link.fromRadio([0x83]);
-      await b.settle();
-    }
-
-    test('a message both radios hear is kept once, in the same group, though it has another slot in each', () async {
-      final b = await bench();
-      final (link, radio) = await second(b);
-      final heard = <Arrival>[];
-      b.app.arrivals.listen(heard.add);
-      await b.receive(channelMessageFrame(channel: 2, text: 'Bo: hej', time: 1234));
-      await hand(b, link, radio, channelMessageFrame(channel: 1, text: 'Bo: hej', time: 1234));
-      expect(await b.texts(pratId), ['hej']);
-      expect(heard, hasLength(1), reason: 'and told of once');
-    });
-
-    test('what only one hears comes from both, each message with the radio it came through', () async {
-      final b = await bench();
-      final (link, radio) = await second(b);
-      await b.receive(channelMessageFrame(channel: 2, text: 'Bo: ett', time: 1));
-      await hand(b, link, radio, channelMessageFrame(channel: 1, text: 'Bo: två', time: 2));
-      expect(await b.texts(pratId), ['ett', 'två']);
-      final [first, last] = await b.store.messages(pratId);
-      expect(first.radio, isNotNull);
-      expect(last.radio, isNotNull);
-      expect(last.radio, isNot(first.radio));
-    });
-
-    test('its messages come while the first is off', () async {
-      final b = await bench();
-      final (link, radio) = await second(b);
-      b.link.drop();
-      await b.settle();
-      await hand(b, link, radio, channelMessageFrame(channel: 1, text: 'Bo: två', time: 2));
-      await hand(b, link, radio, directFrame(seed: 1, text: 'bara till dig', time: 3));
-      expect(await b.texts(pratId), ['två']);
-      expect(await b.texts(adaId), ['bara till dig']);
-      expect(b.app.session.isStarted, isFalse);
-    });
-
-    test('a first radio that never answers holds up nothing that comes through the second', () async {
-      final b = await bench(connect: false);
-      b.radio
-        ..waiting.add(channelMessageFrame(channel: 2, text: 'Bo: väntar', time: 1))
-        ..before = (f) => f[0] == cmdGetContacts ? const [] : null;
-      unawaited(b.app.connect());
-      await pumpEventQueue();
-      expect(b.radio.waiting, isEmpty, reason: 'its message is handed over, and waits for its groups');
-      final (link, radio) = await second(b, open: false);
-      await link.open();
-      radio.waiting.add(channelMessageFrame(channel: 1, text: 'Bo: två', time: 2));
-      link.fromRadio([0x83]);
-      await pumpEventQueue();
-      await pumpEventQueue();
-      expect(await b.texts(pratId), ['två']);
-    });
-
-    test('its message waits for its own groups, not for the first radio\'s', () async {
-      final b = await bench();
-      final (link, radio) = await second(b, open: false);
-      radio
-        ..waiting.add(channelMessageFrame(channel: 1, text: 'Bo: tidigt', time: 2))
-        ..before = (f) => f[0] == cmdGetContacts ? const [] : null;
-      await link.open();
-      await pumpEventQueue();
-      expect(radio.waiting, isEmpty);
-      link.drop();
-      await b.settle();
-      expect(b.app.unplaced, 1);
-      await b.app.channels.read();
-      await b.settle();
-      expect(b.app.unplaced, 1, reason: 'the first radio\'s groups say nothing of the second\'s slots');
-      radio.before = null;
-      await link.open();
-      await b.settle();
-      expect(await b.texts(pratId), ['tidigt']);
-      expect(b.app.unplaced, 0);
-    });
-
-    test('a message keeps the path its own radio heard, not the other\'s', () async {
-      final b = await bench();
-      final (link, radio) = await second(b);
-      final prat = b.app.channels.slots.firstWhere((s) => s.index == 2);
-      await b.hear(heardFrame(rssi: 0xA6, path: [0x4C], payload: [prat.hash, 1, 2, 3]));
-      await hand(b, link, radio, channelMessageFrame(channel: 1, text: 'Bo: två', time: 2, pathLength: 1));
-      expect((await b.store.messages(pratId)).single.hops, isNull);
-      await b.receive(channelMessageFrame(channel: 2, text: 'Bo: ett', time: 3, pathLength: 1));
-      expect((await b.store.messages(pratId)).last.hops, [0x4C]);
-      link.fromRadio(heardFrame(rssi: 0xA6, path: [0x5A], payload: [prat.hash, 1, 2, 3]));
-      await hand(b, link, radio, channelMessageFrame(channel: 1, text: 'Bo: tre', time: 4, pathLength: 1));
-      expect((await b.store.messages(pratId)).last.hops, [0x5A]);
-    });
-
-    test('a sender it does not know yet is found when it lists them', () async {
-      final b = await bench();
-      final (link, radio) = await second(b);
-      await hand(b, link, radio, directFrame(seed: 9, text: 'vem?', time: 3));
-      radio.contacts.add(contactFrame(seed: 9, name: 'Eva'));
-      await hand(b, link, radio, directFrame(seed: 9, text: 'jag', time: 4));
-      final eva = (await b.store.conversations()).singleWhere((c) => c.title == 'Eva');
-      expect(await b.texts(eva.id), ['vem?', 'jag']);
-    });
-
-    test('a sender only the first radio knows is found by its contacts', () async {
-      final b = await bench();
-      final (link, radio) = await second(b);
-      radio.contacts = [];
-      link.drop();
-      await link.open();
-      await b.settle();
-      await hand(b, link, radio, directFrame(seed: 1, text: 'hej', time: 3));
-      expect(await b.texts(adaId), ['hej']);
-    });
-
-    test('a sender without a name in the first radio gets the one the second has', () async {
-      final b = await bench(radio: Radio()..contacts = [contactFrame(seed: 1, name: '')]);
-      final (link, radio) = await second(b);
-      await hand(b, link, radio, directFrame(seed: 1, text: 'hej', time: 3));
-      expect((await b.store.conversations()).singleWhere((c) => c.id == adaId).title, 'Ada');
-    });
-
-    test('a sender without a name in any radio still gets a chat of their own', () async {
-      final b = await bench(radio: Radio()..contacts = [contactFrame(seed: 1, name: '')]);
-      await b.receive(directFrame(seed: 1, text: 'hej', time: 3));
-      expect(await b.texts(adaId), ['hej']);
-    });
-
-    test('the first radio\'s names are the titles, whatever the second still calls them', () async {
-      final b = await bench();
-      final (link, radio) = await second(b);
-      radio.contacts = [contactFrame(seed: 1, name: 'Ada gammal'), contactFrame(seed: 9, name: 'Eva')];
-      radio.slots[1] = channelFrame(1, 'Prat gammal', secret: secret);
-      link.drop();
-      await link.open();
-      await b.settle();
-      final told = <String>[];
-      b.app.arrivals.listen((arrival) => told.add(arrival.title));
-      await hand(b, link, radio, directFrame(seed: 1, text: 'hej', time: 3));
-      await hand(b, link, radio, channelMessageFrame(channel: 1, text: 'Bo: hej', time: 4));
-      await hand(b, link, radio, directFrame(seed: 9, text: 'hej', time: 5));
-      expect(told, ['Ada', '#prat', 'Eva']);
-      final titles = [for (final conversation in await b.store.conversations()) conversation.title];
-      expect(titles, containsAll(['Ada', '#prat', 'Eva']));
-      expect(titles, isNot(anyElement(contains('gammal'))));
-    });
-
-    test('nothing is sent or changed by holding it: no message, no group, no contact', () async {
-      final b = await bench();
-      await b.store.keepConversation(ConversationId.channel(ChannelSlot.parse(Uint8List.fromList(channelFrame(3, '#ny', secret: hashtagSecret('#ny'))))), title: '#ny');
-      final (link, _) = await second(b);
-      const quiet = {cmdSendChannel, cmdSendDirect, cmdSetChannel, cmdAddUpdateContact, cmdRemoveContact};
-      expect(link.sent.map((f) => f[0]).where(quiet.contains), isEmpty);
-      final id = b.app.sendChannel(b.app.channels.slots.firstWhere((s) => s.index == 2), 'hej');
-      await b.settle();
-      expect(id, isNotNull);
-      expect(link.sent.map((f) => f[0]).where(quiet.contains), isEmpty, reason: 'the first radio sends');
-      expect(b.count(cmdSendChannel), 1);
-    });
-
-    test('added when its link is up already, it is started at once', () async {
-      final b = await bench();
-      final link = ScriptedLink(), radio = Radio();
-      link.onSend = radio.answer;
-      await link.open();
-      final parts = b.app.addRadio(link);
-      await b.settle();
-      expect(parts.session.isStarted, isTrue);
-      expect(parts.channels.isCurrent, isTrue);
-    });
-
-    test('the same number from two outboxes is two messages in the store', () async {
-      final b = await bench();
-      final link = ScriptedLink(), radio = Radio();
-      link.onSend = radio.answer;
-      await link.open();
-      final parts = b.app.addRadio(link);
-      await b.settle();
-      final prat = b.app.channels.slots.firstWhere((s) => s.index == 2);
-      final first = b.app.sendChannel(prat, 'från ett');
-      final second = parts.outbox.sendChannel(prat, 'från två');
-      parts.sent[second] = (pratId, prat.name);
-      await b.settle();
-      expect(second, first, reason: 'each outbox counts from 1');
-      expect(await b.texts(pratId), ['från ett', 'från två']);
-    });
-
-    test('it too knows whether the app is in front', () async {
-      final front = FakeLifecycle()..toBack();
-      final app = await AppState.open(ScriptedLink(), MemoryChatStore(), lifecycle: front);
-      final parts = app.addRadio(ScriptedLink());
-      expect(parts.scope.inFront, isFalse);
-      front.toFront();
-      await pumpEventQueue();
-      expect([app.scope.inFront, parts.scope.inFront], [true, true]);
-      await app.dispose();
-    });
-
-    test('a store that fails on its message is told of, and the next is kept', () async {
-      final store = FailingStore();
-      final b = await bench(store: store);
-      final (link, radio) = await second(b);
-      store.failures = 1;
-      await hand(b, link, radio, channelMessageFrame(channel: 1, text: 'Bo: ett', time: 1));
-      await hand(b, link, radio, channelMessageFrame(channel: 1, text: 'Bo: två', time: 2));
-      expect(await b.texts(pratId), ['två']);
-      expect(b.errors, hasLength(1));
-    });
-
-    test('put away with the first: no timer is left and nothing more is stored', () async {
-      final b = await bench();
-      final (link, radio) = await second(b);
-      await b.app.dispose();
-      radio.waiting.add(channelMessageFrame(channel: 1, text: 'Bo: sent', time: 9));
-      final asked = link.sent.length;
-      link.fromRadio([0x83]);
-      await pumpEventQueue();
-      expect(link.sent, hasLength(asked));
-      expect(b.timers.pending, 0);
-      expect(link.state, LinkState.connected);
-    });
-  });
-
   test('put away, it stops every timer, stores nothing more and closes the store', () async {
     final b = await bench();
     var closed = false;
@@ -2151,7 +1377,7 @@ void main() {
     b.radio.waiting.add(directFrame(text: 'för sent'));
     b.link.fromRadio([0x83]);
     await pumpEventQueue();
-    expect(b.count(cmdNextMessage), 3, reason: 'only those at the start: the inbox\'s, one before the groups are copied, one before the tidying');
+    expect(b.count(cmdNextMessage), 2, reason: 'only those at the start: the inbox\'s, and one more before the tidying');
     expect(b.link.state, LinkState.connected, reason: 'the link is not the app state\'s to close');
   });
 }

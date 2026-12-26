@@ -749,41 +749,6 @@ void main() {
       expect((await scene.store.messages(trailId)).single.text, 'Trail is clear');
     });
 
-    testWidgets('right after a change of radio it asks to wait for the groups, and stops asking when they are read', (tester) async {
-      final scene = await really(tester, () => Scene.open());
-      await scene.store.keepConversation(trailId, title: '#vandring');
-      await openChat(tester, scene, '#vandring');
-      final self = selfInfoFrame()..[4] = 0xB0;
-      await really(tester, () async {
-        scene.bench.link.drop();
-        await scene.bench.settle();
-        scene.bench.radio.before = (f) => switch (f[0]) {
-          cmdAppStart => [self],
-          cmdGetChannel => [[1, 4]],
-          _ => null,
-        };
-        await scene.bench.app.connect();
-        await scene.bench.settle();
-      });
-      await tester.pumpAndSettle();
-      await write(tester, 'Trail is clear');
-      await pressSend(tester);
-      final said = find.textContaining('still asking the radio which groups it has');
-      expect(said, findsOneWidget);
-      expect(find.textContaining('Join it again'), findsNothing);
-      expect(scene.bench.count(cmdSendChannel), 0);
-      await really(tester, () async {
-        scene.bench.radio.before = (f) => f[0] == cmdAppStart ? [self] : null;
-        await scene.bench.app.channels.read();
-        await scene.bench.settle();
-      });
-      await tester.pumpAndSettle();
-      expect(said, findsNothing);
-      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Trail is clear');
-      await pressSend(tester);
-      expect(scene.bench.count(cmdSendChannel), 1);
-    });
-
     testWidgets('with nothing written, or only spaces, the button does nothing', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await scene.store.keepConversation(hillId, title: hill);

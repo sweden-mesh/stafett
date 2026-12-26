@@ -72,9 +72,9 @@ test/app/chat_test.dart
 ====
 lib/src/app/chat.dart
 ----
-return app.groupsKnown ? SendRefusal.channelGone : SendRefusal.channelsUnread;
+return id.isChannel ? SendRefusal.channelGone : SendRefusal.personGone;
 ----
-return app.groupsKnown ? SendRefusal.channelsUnread : SendRefusal.channelGone;
+return id.isChannel ? SendRefusal.personGone : SendRefusal.channelGone;
 ----
 test/app/chat_test.dart
 ====

@@ -36,9 +36,6 @@ DirectMessage direct(String text, {Contact? from, int time = 1000}) => DirectMes
 OutgoingMessage out(int id, String text, {int? channel, DeliveryState state = DeliveryState.sending, int attempts = 0, int time = 2000}) =>
     OutgoingMessage(id: id, channelIndex: channel, text: text, senderTime: time, state: state, attempts: attempts);
 
-/// The public keys of two radios of the owner, as the store keeps them.
-final one = 'a1' * 32, two = 'b2' * 32;
-
 /// A clock that the test moves.
 class Clock {
   DateTime at = DateTime.fromMillisecondsSinceEpoch(1800000000000);
@@ -300,72 +297,6 @@ void storeRules(String name, Future<ChatStore> Function(DateTime Function() now)
       expect(messages.last.id, fresh);
     });
 
-    test('two outboxes that both count from 1 keep their messages apart', () async {
-      final a = await store.addOutgoing(adaId, out(1, 'från en'), title: 'Ada', outbox: 'one');
-      final b = await store.addOutgoing(adaId, out(1, 'från två'), title: 'Ada', outbox: 'two');
-      expect(b, isNot(a));
-      expect(await store.addOutgoing(adaId, out(1, 'från en'), title: 'Ada', outbox: 'one'), a, reason: 'the same outbox and id: the same message');
-      expect(await store.updateOutgoing(out(1, 'från två', state: DeliveryState.delivered, attempts: 2), outbox: 'two'), isTrue);
-      expect((await store.messages(adaId)).map((m) => (m.text, m.state, m.attempts)), [
-        ('från en', DeliveryState.sending, 0),
-        ('från två', DeliveryState.delivered, 2),
-      ]);
-      expect(await store.updateOutgoing(out(1, 'från en', state: DeliveryState.failed)), isFalse, reason: 'the outbox without a name is a third one');
-    });
-
-    test('settling one outbox leaves the other radio\'s messages on their way', () async {
-      await store.addOutgoing(adaId, out(1, 'en'), title: 'Ada', outbox: 'one');
-      await store.addOutgoing(adaId, out(1, 'två', state: DeliveryState.sent, attempts: 1), title: 'Ada', outbox: 'two');
-      expect(await store.settleOutgoing(outbox: 'one'), 1);
-      expect((await store.messages(adaId)).map((m) => m.state), [DeliveryState.notConfirmed, DeliveryState.sent]);
-      expect(await store.updateOutgoing(out(1, 'en', state: DeliveryState.delivered), outbox: 'one'), isFalse, reason: 'its ids are let go');
-      expect(await store.updateOutgoing(out(1, 'två', state: DeliveryState.delivered, attempts: 1), outbox: 'two'), isTrue);
-      await store.addOutgoing(adaId, out(1, 'en igen'), title: 'Ada', outbox: 'one');
-      expect((await store.messages(adaId)).map((m) => m.text), ['en', 'två', 'en igen']);
-      expect(await store.settleOutgoing(outbox: 'three'), 0, reason: 'no such outbox');
-    });
-
-    test('settling without a name ends every outbox, and the same id in two of them is no clash', () async {
-      await store.addOutgoing(adaId, out(1, 'en'), title: 'Ada', outbox: 'one');
-      await store.addOutgoing(adaId, out(1, 'två'), title: 'Ada', outbox: 'two');
-      await store.addOutgoing(adaId, out(1, 'tre'), title: 'Ada');
-      expect(await store.settleOutgoing(), 3);
-      expect((await store.messages(adaId)).map((m) => m.state).toSet(), {DeliveryState.notConfirmed});
-      for (final outbox in ['one', 'two', '']) {
-        expect(await store.updateOutgoing(out(1, 'x'), outbox: outbox), isFalse);
-      }
-    });
-
-    test('a message keeps the radio it went through, and one without is known to have none', () async {
-      await store.addIncoming(pratId, onChannel('hej'), title: '#prat', radio: one);
-      expect(await store.addIncoming(pratId, onChannel('hej'), title: '#prat', radio: two), isFalse, reason: 'both radios heard it');
-      await store.addIncoming(pratId, onChannel('utan', time: 1001), title: '#prat');
-      await store.addOutgoing(pratId, out(1, 'svar', channel: 2), title: '#prat', radio: two);
-      expect((await store.messages(pratId)).map((m) => m.radio), [one, null, two]);
-    });
-
-    test('a message written before a radio was there gets the one that is told of it first, and keeps it', () async {
-      await store.addOutgoing(adaId, out(1, 'hej'), title: 'Ada');
-      await store.updateOutgoing(out(1, 'hej'));
-      expect((await store.messages(adaId)).single.radio, isNull);
-      await store.updateOutgoing(out(1, 'hej', state: DeliveryState.sent, attempts: 1), radio: one);
-      await store.updateOutgoing(out(1, 'hej', state: DeliveryState.delivered, attempts: 1), radio: two);
-      expect((await store.messages(adaId)).single.radio, one);
-      await store.updateOutgoing(out(1, 'hej', state: DeliveryState.delivered, attempts: 1));
-      expect((await store.messages(adaId)).single.radio, one);
-    });
-
-    test('what is not a public key is refused as a radio, and nothing is kept', () async {
-      await store.addOutgoing(adaId, out(1, 'hej'), title: 'Ada');
-      for (final wrong in ['', 'a1', 'A1' * 32, 'g1' * 32, '${'a1' * 32}a']) {
-        await expectLater(() => store.addIncoming(adaId, direct('x'), title: 'Ada', radio: wrong), throwsArgumentError);
-        await expectLater(() => store.addOutgoing(adaId, out(2, 'x'), title: 'Ada', radio: wrong), throwsArgumentError);
-        await expectLater(() => store.updateOutgoing(out(1, 'x', state: DeliveryState.failed), radio: wrong), throwsArgumentError);
-      }
-      final kept = (await store.messages(adaId)).single;
-      expect((kept.text, kept.state, kept.radio), ('hej', DeliveryState.sending, null));
-    });
-
     test('a message of the other kind is refused and nothing is kept', () async {
       expect(() => store.addIncoming(adaId, onChannel('hallå'), title: 'Ada'), throwsArgumentError);
       expect(() => store.addIncoming(pratId, direct('hej'), title: '#prat'), throwsArgumentError);
@@ -497,12 +428,6 @@ void storeRules(String name, Future<ChatStore> Function(DateTime Function() now)
         ]);
         // The moved messages are known there now: the radio handing one over again adds nothing.
         expect(await store.addIncoming(adaId, direct('mer', time: 8), title: 'Ada'), isFalse);
-      });
-
-      test('a moved message keeps its radio', () async {
-        await store.addIncoming(adaId, direct('hej'), title: 'Ada', radio: one);
-        await store.mergeConversation(adaId, boId, title: 'Bo');
-        expect((await store.messages(boId)).single.radio, one);
       });
 
       test('a report still finds an outgoing message that was moved', () async {

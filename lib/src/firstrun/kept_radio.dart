@@ -2,8 +2,8 @@ import '../store/chat_store.dart';
 
 enum RadioKind { bluetooth, usb }
 
-/// A radio the owner chose, kept among the settings so that the next start opens it without a
-/// search. [id] is what the phone calls it: a Bluetooth address, or a USB port. [name] is what the
+/// The radio the owner chose, kept among the settings so that the next start opens it without the
+/// list. [id] is what the phone calls it: a Bluetooth address, or a USB port. [name] is what the
 /// list showed.
 class KeptRadio {
   const KeptRadio(this.kind, this.id, {this.name = ''});
@@ -30,26 +30,6 @@ class KeptRadio {
     return kind == null ? null : KeptRadio(kind, lines[1], name: lines[2]);
   }
 
-  /// Several radios in the owner's order: what each [written] gives, one after the other. One alone is
-  /// written as it was before there could be several. A radio that comes twice is written the first time.
-  static String? writeAll(List<KeptRadio> radios) {
-    final seen = <(RadioKind, String)>{};
-    final written = [
-      for (final radio in radios)
-        if (seen.add((radio.kind, radio.id))) radio.written,
-    ];
-    return written.isEmpty ? null : written.join('\n');
-  }
-
-  /// What [writeAll] was given. A radio that cannot be read is left out; empty for anything else.
-  static List<KeptRadio> readAll(String? written) {
-    final lines = written?.split('\n') ?? const [];
-    if (lines.length % 3 != 0) return const [];
-    return [
-      for (var i = 0; i < lines.length; i += 3) ?read(lines.sublist(i, i + 3).join('\n')),
-    ];
-  }
-
   @override
   bool operator ==(Object other) => other is KeptRadio && other.kind == kind && other.id == id && other.name == name;
 
@@ -64,16 +44,9 @@ String _hex(List<int> key) => key.map((b) => b.toRadixString(16).padLeft(2, '0')
 
 /// What the first run remembers, among the store's settings.
 extension FirstRunSettings on ChatStore {
-  /// The remembered radios, in the owner's order.
-  Future<List<KeptRadio>> loadKeptRadios() async => KeptRadio.readAll(await setting(KeptRadio.settingKey));
+  Future<KeptRadio?> loadKeptRadio() async => KeptRadio.read(await setting(KeptRadio.settingKey));
 
-  Future<void> saveKeptRadios(List<KeptRadio> radios) => putSetting(KeptRadio.settingKey, KeptRadio.writeAll(radios));
-
-  /// The first of them, null for none.
-  Future<KeptRadio?> loadKeptRadio() async => (await loadKeptRadios()).firstOrNull;
-
-  /// Makes [radio] the only one remembered; null forgets all.
-  Future<void> saveKeptRadio(KeptRadio? radio) => saveKeptRadios([?radio]);
+  Future<void> saveKeptRadio(KeptRadio? radio) => putSetting(KeptRadio.settingKey, radio?.written);
 
   /// The name the chosen radio gave for itself when it last answered: the person's name. [KeptRadio]
   /// holds what the list of radios showed, which is the radio's Bluetooth name and not this one.

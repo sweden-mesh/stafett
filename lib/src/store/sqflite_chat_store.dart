@@ -72,35 +72,15 @@ class SqfliteChatStore implements ChatStore {
   }
 
   @override
-  Future<bool> addIncoming(
-    ConversationId id,
-    IncomingMessage message, {
-    required String title,
-    Uint8List? hops,
-    double? snr,
-    int? rssi,
-    String? radio,
-  }) async {
+  Future<bool> addIncoming(ConversationId id, IncomingMessage message, {required String title, Uint8List? hops, double? snr, int? rssi}) async {
     checkKind(id, channelMessage: message is ChannelMessage);
-    checkRadio(radio);
     final name = senderNameOf(message) ?? '';
     final added = await _db.transaction((txn) async {
       await txn.execute(sqlUpsertConversation, [id.value, title]);
       final kept = await txn.rawQuery(sqlFindIncoming, [id.value, name, message.senderTime, message.text]);
       if (kept.isNotEmpty) return false;
       final at = _now().millisecondsSinceEpoch;
-      await txn.rawInsert(sqlInsertIncoming, [
-        id.value,
-        message.text,
-        name,
-        message.senderTime,
-        at,
-        message.pathLength,
-        hops,
-        snr,
-        rssi,
-        radio,
-      ]);
+      await txn.rawInsert(sqlInsertIncoming, [id.value, message.text, name, message.senderTime, at, message.pathLength, hops, snr, rssi]);
       await txn.rawUpdate(sqlTouchConversation, [at, id.value]);
       await txn.rawUpdate(sqlAddUnread, [id.value]);
       return true;
@@ -110,11 +90,10 @@ class SqfliteChatStore implements ChatStore {
   }
 
   @override
-  Future<int> addOutgoing(ConversationId id, OutgoingMessage message, {required String title, String outbox = '', String? radio}) async {
+  Future<int> addOutgoing(ConversationId id, OutgoingMessage message, {required String title}) async {
     checkKind(id, channelMessage: message.isChannel);
-    checkRadio(radio);
     return _db.transaction((txn) async {
-      final kept = await txn.rawQuery(sqlFindOutgoing, [outbox, message.id]);
+      final kept = await txn.rawQuery(sqlFindOutgoing, [message.id]);
       if (kept.isNotEmpty) return kept.first['id']! as int;
       await txn.execute(sqlUpsertConversation, [id.value, title]);
       final at = _now().millisecondsSinceEpoch;
@@ -125,9 +104,7 @@ class SqfliteChatStore implements ChatStore {
         at,
         message.state.name,
         message.attempts,
-        outbox,
         message.id,
-        radio,
       ]);
       await txn.rawUpdate(sqlTouchConversation, [at, id.value]);
       _changed();
@@ -136,22 +113,20 @@ class SqfliteChatStore implements ChatStore {
   }
 
   @override
-  Future<bool> updateOutgoing(OutgoingMessage message, {String outbox = '', String? radio}) async {
-    checkRadio(radio);
-    final rows = await _db.rawUpdate(sqlUpdateOutgoing, [message.state.name, message.attempts, radio, outbox, message.id]);
+  Future<bool> updateOutgoing(OutgoingMessage message) async {
+    final rows = await _db.rawUpdate(sqlUpdateOutgoing, [message.state.name, message.attempts, message.id]);
     if (rows > 0) _changed();
     return rows > 0;
   }
 
   @override
-  Future<int> settleOutgoing({String? outbox}) async {
+  Future<int> settleOutgoing() async {
     final settled = await _db.transaction((txn) async {
       final rows = await txn.rawUpdate(sqlSettleOutgoing, [
         DeliveryState.notConfirmed.name,
-        outbox,
         for (final state in unsettledStates) state.name,
       ]);
-      await txn.rawUpdate(sqlForgetOutboxIds, [outbox]);
+      await txn.rawUpdate(sqlForgetOutboxIds);
       return rows;
     });
     if (settled > 0) _changed();
@@ -298,7 +273,6 @@ class SqfliteChatStore implements ChatStore {
       hops: row['hops'] as Uint8List?,
       snr: (row['snr'] as num?)?.toDouble(),
       rssi: row['rssi'] as int?,
-      radio: row['radio'] as String?,
     );
   }
 }

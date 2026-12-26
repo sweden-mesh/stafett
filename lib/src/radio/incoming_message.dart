@@ -36,11 +36,7 @@ sealed class IncomingMessage {
     required this.senderTime,
     required this.text,
     required this.snr,
-    this.radio,
   });
-
-  /// The public key of the owner's radio that handed the message over. Null when it is not known.
-  final Uint8List? radio;
 
   /// As the frame has it. See [hops].
   final int pathLength;
@@ -60,9 +56,8 @@ sealed class IncomingMessage {
   /// The number of repeaters the message was flooded over. Null when it came by a direct route.
   int? get hops => pathLength == 0xFF ? null : pathLength & 63;
 
-  /// Reads a frame that [radio] handed over. Throws [RadioBadFrame] when [frame] is too short for its
-  /// code, or is not a message.
-  static IncomingMessage parse(Uint8List frame, {Uint8List? radio}) {
+  /// Throws [RadioBadFrame] when [frame] is too short for its code, or is not a message.
+  static IncomingMessage parse(Uint8List frame) {
     final code = frame.isEmpty ? -1 : frame[0];
     final v3 = code == respCodeContactMsgRecvV3 || code == respCodeChannelMsgRecvV3;
     final at = v3 ? 4 : 1;
@@ -72,7 +67,6 @@ sealed class IncomingMessage {
       final textAt = at + 12 + (type == txtTypeSigned ? 4 : 0);
       if (frame.length < textAt) throw RadioBadFrame('direct message', frame.length, textAt);
       return DirectMessage(
-        radio: radio,
         senderKeyPrefix: frame.sublist(at, at + 6),
         pathLength: frame[at + 6],
         textType: type,
@@ -91,7 +85,6 @@ sealed class IncomingMessage {
       final end = tail.indexOf(0);
       final (name, words) = splitSender(utf8.decode(end < 0 ? tail : tail.sublist(0, end), allowMalformed: true));
       return ChannelMessage(
-        radio: radio,
         channelIndex: frame[at],
         senderName: name,
         pathLength: pathLength,
@@ -126,7 +119,6 @@ class DirectMessage extends IncomingMessage {
     required super.senderTime,
     required super.text,
     required super.snr,
-    super.radio,
   }) : senderKeyPrefix = Uint8List.fromList(senderKeyPrefix).asUnmodifiableView();
 
   /// The first 6 bytes of the sender's public key.
@@ -146,7 +138,6 @@ class ChannelMessage extends IncomingMessage {
     required super.senderTime,
     required super.text,
     required super.snr,
-    super.radio,
   });
 
   final int channelIndex;

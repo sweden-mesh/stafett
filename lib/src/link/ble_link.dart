@@ -4,13 +4,11 @@ import 'dart:typed_data';
 import '../../connector/meshcore_protocol.dart' show buildDeviceQueryFrame;
 import 'ble_faults.dart';
 import 'ble_radio.dart';
-import 'connect_turns.dart';
 import 'link.dart';
 
 typedef TimerFactory = Timer Function(Duration delay, void Function() run);
 
-/// Finds radios. A scan ends by itself after [timeout], and at [stop]. Who connects to a radio that was
-/// found stops it first; a link that connects again by itself leaves it running.
+/// Finds radios. A scan ends by itself after [timeout], and when a [BleLink] starts to connect.
 class BleScanner {
   BleScanner(this._radio, {this.timeout = const Duration(seconds: 10)});
 
@@ -43,9 +41,6 @@ void _requireOn(BleAdapter adapter) {
 ///
 /// After a drop it connects again by itself, waiting [reconnectDelays] between tries: see there
 /// for when the tries end and when they start again.
-///
-/// Links that share a [ConnectTurns] connect one at a time. One that waits for its turn is `connecting`;
-/// the pause before a second try is not part of a turn.
 class BleLink extends LinkBase {
   BleLink(
     this.radioId, {
@@ -53,12 +48,10 @@ class BleLink extends LinkBase {
     TimerFactory timer = Timer.new,
     Future<void> Function(Duration)? pause,
     TimerFactory pairingTimer = Timer.new,
-    ConnectTurns? turns,
   }) : _radio = radio,
        _newTimer = timer,
        _pause = pause ?? Future<void>.delayed,
-       _newPairingTimer = pairingTimer,
-       _turns = turns ?? ConnectTurns();
+       _newPairingTimer = pairingTimer;
 
   /// The waits between tries to connect: 1, 2, 5, 10 and 30 seconds, and then 30 seconds again
   /// for as long as it takes. There is no last try. This is the one schedule of the app, and the
@@ -116,10 +109,8 @@ class BleLink extends LinkBase {
   final TimerFactory _newTimer;
   final Future<void> Function(Duration) _pause;
   final TimerFactory _newPairingTimer;
-  final ConnectTurns _turns;
   final StreamController<bool> _pairingChanges = StreamController<bool>.broadcast();
 
-  ConnectTurn? _turn;
   BleDevice? _device;
   StreamSubscription<BleAdapter>? _adapterSubscription;
   StreamSubscription<BleConnection>? _connectionSubscription;
@@ -183,10 +174,8 @@ class BleLink extends LinkBase {
     _askingByWrite = false;
     _dropCode = null;
     _bonded = false;
-    final turn = _turn = _turns.ask();
     try {
-      await turn.come;
-      _stillWanted(run);
+      await _radio.stopScan();
       _adapterSubscription ??= _radio.adapterChanges.listen(_onAdapter);
       _requireOn(await _radio.adapter());
       _stillWanted(run);
@@ -213,15 +202,12 @@ class BleLink extends LinkBase {
       await _letGo();
       if (run != _run) return _closed;
       if (retry && _retried(cause)) {
-        turn.end();
         await _pause(openRetryDelay);
         if (run != _run) return _closed;
         return _attempt();
       }
       _fail(fault);
       return fault;
-    } finally {
-      turn.end();
     }
   }
 
@@ -273,8 +259,7 @@ class BleLink extends LinkBase {
   }
 
   /// [_setUp] while the phone pairs: it may take [pairingTimeout]. A pairing the phone reports as failed,
-  /// or one not made by then, ends the try as a refused pairing. A link that is lost meanwhile ends it as
-  /// what it was, a refused pairing or a radio out of reach ([_whyNotPaired]).
+  /// or one not made by then, ends the try as a refused pairing, not as a radio out of reach.
   Future<void> _whilePairing(BleDevice device, int run) async {
     final end = _pairingEnd = Completer<void>();
     var over = false;
@@ -362,7 +347,7 @@ class BleLink extends LinkBase {
     _run++;
     _stopPairing();
     _cancelTimer();
-    unawaited(_stopTry());
+    unawaited(_letGo());
     _fail(const BleFault(LinkFault.bluetoothOff, bluetoothOffWords));
   }
 
@@ -436,17 +421,6 @@ class BleLink extends LinkBase {
     _adapterSubscription = null;
     setState(LinkState.off);
     await adapter?.cancel();
-    await _stopTry();
-  }
-
-  /// [_letGo] for a try stopped from outside, which also gives its turn to the next: a phone may take
-  /// long to end the call the try is in.
-  Future<void> _stopTry() async {
-    final turn = _turn;
-    try {
-      await _letGo();
-    } finally {
-      turn?.end();
-    }
+    await _letGo();
   }
 }

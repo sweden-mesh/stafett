@@ -7,9 +7,6 @@ import 'package:stafett/src/link/ble_radio.dart';
 class FakeBleRadio implements BleRadio {
   BleAdapter adapterNow = BleAdapter.on;
   bool scanning = false;
-
-  /// Holds the start of a search until it completes, when set.
-  Completer<void>? scanGate;
   Object? scanError;
   Duration? scanTimeout;
 
@@ -45,7 +42,6 @@ class FakeBleRadio implements BleRadio {
   @override
   Future<void> startScan(Duration timeout) async {
     calls.add('startScan');
-    await scanGate?.future;
     if (scanError != null) throw scanError!;
     scanTimeout = timeout;
     scanning = true;

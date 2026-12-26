@@ -106,51 +106,6 @@ void main() {
       expect(KeptRadio.read(radio.written), const KeptRadio(RadioKind.bluetooth, 'id', name: 'Ida L'));
     });
 
-    const box = KeptRadio(RadioKind.bluetooth, 'C4:5B:BE:00:1A:2B', name: 'MeshCore-1A2B');
-    const cable = KeptRadio(RadioKind.usb, '/dev/bus/usb/001/004');
-    const pocket = KeptRadio(RadioKind.bluetooth, 'C4:5B:BE:00:1A:2C', name: 'Fickan');
-
-    test('several come back in the order of the owner', () {
-      for (final radios in const [
-        [box, cable, pocket],
-        [pocket, box],
-        [cable],
-      ]) {
-        expect(KeptRadio.readAll(KeptRadio.writeAll(radios)), radios);
-      }
-      expect(KeptRadio.writeAll(const []), isNull);
-      expect(KeptRadio.readAll(null), isEmpty);
-    });
-
-    test('the one a phone has from before the list is the list', () {
-      expect(KeptRadio.readAll('ble\nC4:5B:BE:00:1A:2B\nMeshCore-1A2B'), [box]);
-      expect(KeptRadio.writeAll(const [box]), box.written);
-    });
-
-    test('one radio is in the list once, where it came first; a cable and a radio with the same id are two', () {
-      const renamed = KeptRadio(RadioKind.bluetooth, 'C4:5B:BE:00:1A:2B', name: 'Nytt');
-      const sameId = KeptRadio(RadioKind.usb, 'C4:5B:BE:00:1A:2B');
-      expect(KeptRadio.readAll(KeptRadio.writeAll(const [box, pocket, renamed, sameId])), [box, pocket, sameId]);
-    });
-
-    test('one that cannot be read is left out, and a broken list is empty', () {
-      expect(KeptRadio.readAll('tcp\nid\nname\n${box.written}\nble\n\nno id'), [box]);
-      expect(KeptRadio.readAll('${box.written}\nble'), isEmpty);
-      expect(KeptRadio.readAll(''), isEmpty);
-    });
-
-    test('the store keeps the list, and the one radio is its first', () async {
-      final store = MemoryChatStore();
-      expect(await store.loadKeptRadio(), isNull);
-      await store.saveKeptRadios(const [pocket, box]);
-      expect(await store.loadKeptRadios(), [pocket, box]);
-      expect(await store.loadKeptRadio(), pocket);
-      await store.saveKeptRadio(cable);
-      expect(await store.loadKeptRadios(), [cable]);
-      await store.saveKeptRadio(null);
-      expect(await store.loadKeptRadios(), isEmpty);
-    });
-
     test('nothing saved, and anything else, is no radio', () {
       expect(KeptRadio.read(null), isNull);
       expect(KeptRadio.read(''), isNull);

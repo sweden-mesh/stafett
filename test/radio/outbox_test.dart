@@ -16,7 +16,6 @@ import 'support.dart';
 Uint8List bytes(List<int> b) => Uint8List.fromList(b);
 
 const seconds = Duration(seconds: 1);
-const cmdSetScope = 54;
 final sendTime = u32(phoneTime.millisecondsSinceEpoch ~/ 1000);
 final secret = List<int>.generate(16, (i) => 0xC0 + i);
 final channelHash = sha256.convert(secret).bytes[0];
@@ -889,127 +888,6 @@ void main() {
     await pumpEventQueue();
     expect(states, [DeliveryState.sending, DeliveryState.failed]);
     expect(link.sent, isEmpty);
-  });
-
-  group('when another radio has taken over before the retry', () {
-    /// The link goes, and comes back with a radio whose key starts with [first]; 0xA0 is the same one.
-    Future<void> comesBack(Bench b, int first, Iterable<List<int>> Function(Uint8List) answer) async {
-      b.link.drop();
-      await pumpEventQueue();
-      final self = selfInfoFrame();
-      self[4] = first;
-      b.link.onSend = radio({cmdAppStart: [self]});
-      await b.link.open();
-      await b.session.start();
-      expect(b.session.selfInfo!.publicKey[0], first);
-      b.link.sent.clear();
-      b.link.onSend = answer;
-    }
-
-    test('a channel message does not go out through it: its slot can be another group there', () async {
-      final b = await bench(okToAll);
-      b.outbox.sendChannel(slot, 'hej');
-      await pumpEventQueue();
-      await comesBack(b, 0xB0, okToAll);
-      await b.pass(seconds * 60);
-      expect(b.link.sent, isEmpty);
-      expect(b.states, [DeliveryState.sending, DeliveryState.sent, DeliveryState.notConfirmed]);
-    });
-
-    test('a channel message with a group scope leaves the new radio\'s scope alone too', () async {
-      final b = await bench(okToAll);
-      b.outbox.channelScope = (_) => const SendScope.region('se-jkp');
-      b.outbox.sendChannel(slot, 'hej');
-      await pumpEventQueue();
-      await comesBack(b, 0xB0, okToAll);
-      await b.pass(seconds * 60);
-      expect(b.link.sent, isEmpty);
-    });
-
-    test('a channel message that was heard nearby stays so', () async {
-      final b = await bench(okToAll);
-      b.outbox.sendChannel(slot, 'hej');
-      await pumpEventQueue();
-      b.outbox.heardNearby(slot.index);
-      await comesBack(b, 0xB0, okToAll);
-      await b.pass(seconds * 60);
-      expect(b.link.sent, isEmpty);
-      expect(b.states.last, DeliveryState.heardNearby);
-    });
-
-    test('a direct message does not go out under its key, and no path is forgotten there', () async {
-      Iterable<List<int>> answer(Uint8List frame) => [frame[0] == cmdSendDirect ? sentFrame(code: 7, wait: 9000) : ok];
-      final b = await bench(answer);
-      b.outbox.sendDirect(ada, 'hej');
-      await pumpEventQueue();
-      await comesBack(b, 0xB0, answer);
-      await b.pass(seconds * 60);
-      expect(b.link.sent, isEmpty);
-      expect(b.states, [DeliveryState.sending, DeliveryState.sent, DeliveryState.notConfirmed]);
-    });
-
-    test('the same radio, back in time, still makes the one retry', () async {
-      final b = await bench(okToAll);
-      b.outbox.sendChannel(slot, 'hej');
-      await pumpEventQueue();
-      await comesBack(b, 0xA0, okToAll);
-      await b.pass(seconds * 60);
-      expect(b.link.sent.map((f) => f[0]), [cmdSendChannel]);
-      expect(b.updates.last.attempts, 2);
-    });
-
-    test('an answer close by on the new radio says nothing about a message of the old one', () async {
-      final b = await bench(okToAll);
-      b.outbox.sendChannel(slot, 'hej');
-      await pumpEventQueue();
-      await comesBack(b, 0xB0, okToAll);
-      b.outbox.heardNearby(slot.index);
-      await pumpEventQueue();
-      expect(b.states.last, DeliveryState.sent);
-    });
-
-    test('a scope the old radio did not take back is not taken back on the new one, and is when the old one is there again', () async {
-      final b = await bench((f) => f[0] == cmdSendChannel ? const [] : [ok]);
-      b.outbox.channelScope = (_) => const SendScope.region('se-jkp');
-      b.outbox.sendChannel(slot, 'hej');
-      await pumpEventQueue();
-      expect(b.sentCodes, [cmdSetScope, cmdSendChannel], reason: 'the scope is set and the text not answered');
-      b.outbox.channelScope = null;
-      await comesBack(b, 0xB0, okToAll);
-      b.outbox.sendChannel(slot, 'hos två');
-      await pumpEventQueue();
-      expect(b.link.sent.map((f) => f[0]), [cmdSendChannel]);
-      await comesBack(b, 0xA0, okToAll);
-      b.outbox.sendChannel(slot, 'hos ett');
-      await pumpEventQueue();
-      expect(b.link.sent.map((f) => f[0]), [cmdSetScope, cmdSendChannel]);
-      b.outbox.sendChannel(slot, 'igen');
-      await pumpEventQueue();
-      expect(b.link.sent.map((f) => f[0]), [cmdSetScope, cmdSendChannel, cmdSendChannel], reason: 'taken back once');
-    });
-
-    test('that no repeat was heard is not said about a message whose radio is gone, with another one there or none', () async {
-      final b = await bench(okToAll);
-      b.outbox.sendChannel(slot, 'hej');
-      await pumpEventQueue();
-      await comesBack(b, 0xB0, okToAll);
-      await b.pass(seconds * 60);
-      expect(b.outcomes, isEmpty);
-      b.outbox.sendChannel(slot, 'hej');
-      await pumpEventQueue();
-      b.link.drop();
-      await b.pass(seconds * 60);
-      expect(b.outcomes, isEmpty);
-    });
-
-    test('a new message goes out through the new radio', () async {
-      final b = await bench(okToAll);
-      await comesBack(b, 0xB0, okToAll);
-      b.outbox.sendChannel(slot, 'hej');
-      await pumpEventQueue();
-      expect(b.link.sent.map((f) => f[0]), [cmdSendChannel]);
-      expect(b.states, [DeliveryState.sending, DeliveryState.sent]);
-    });
   });
 
   test('an outbox that is put away sends nothing more and stops its timers', () async {

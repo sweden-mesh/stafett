@@ -83,13 +83,11 @@ class Inbox {
     do {
       _again = false;
       while (true) {
-        // Read before the answer: the link can be gone when that is handed on.
-        final radio = session.selfInfo?.publicKey;
         final frame = await session.request(buildSyncNextMessageFrame(), expect: _answers);
         if (frame[0] == respCodeNoMoreMessages) break;
         final IncomingMessage message;
         try {
-          message = IncomingMessage.parse(frame, radio: radio);
+          message = IncomingMessage.parse(frame);
         } on RadioBadFrame {
           _malformed++;
           continue;

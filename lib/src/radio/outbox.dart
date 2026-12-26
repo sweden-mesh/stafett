@@ -2,8 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show listEquals;
-
 import '../../connector/meshcore_protocol.dart';
 import 'channel_list.dart';
 import 'contact.dart';
@@ -116,7 +114,7 @@ class SendScope {
 }
 
 class _Sending {
-  _Sending(this.id, this.text, this.time, this.channel, this.to, this.packetLength, this.radio);
+  _Sending(this.id, this.text, this.time, this.channel, this.to, this.packetLength);
 
   final int id;
   final String text;
@@ -126,9 +124,6 @@ class _Sending {
 
   /// The payload length a repeat of this message has on the air.
   final int packetLength;
-
-  /// The public key of the radio the message was written for. Null when none was started.
-  final Uint8List? radio;
   DeliveryState state = DeliveryState.sending;
   int attempts = 0;
   bool flooded = false;
@@ -176,9 +171,6 @@ class _Window {
 ///   repeats, and the retry cannot bring them back: it is the same packet, which a repeater that
 ///   has it does not send on again (Mesh::hasSeen);
 /// - never more than one retry, and a message that was given up is not sent again;
-/// - a message goes out only through the radio it was written for. When another one has taken over
-///   before a send, that send is not made: a slot can be another group there, and a direct message
-///   would come from another sender;
 /// - with [radioResends] (a lou radio whose `resend` this app has set) a direct message is sent
 ///   ONCE from here, and the radio tries it again by itself. The radio says so for each attempt
 ///   (push 0xC8, kind 1, with the new time to wait), says when it gives up (kind 2), and says when
@@ -188,14 +180,14 @@ class _Window {
 /// - the radio remembers only its last 8 confirmation codes (EXPECTED_ACK_TABLE_SIZE), so only
 ///   those are kept here. A late confirmation still makes a given-up message `delivered`;
 /// - every flood send, first or retry, direct or channel, gives one [FloodOutcome] when its window
-///   closes, unless its radio is gone by then: that no repeat was heard proves nothing then;
+///   closes;
 /// - a channel message for which [channelScope] gives a [SendScope] goes out with that scope, on its
 ///   retry too: the scope is set for the next sends just before (command 54, kept in the radio's
 ///   memory only, so its default and its own learning stay as they are), and the default is back
 ///   right after (command 54 with no key). A radio that refuses the scope gets the message all the
 ///   same, with its default scope, and nothing more is said. Sends go to the radio one at a time,
 ///   with their scope commands, so no other message goes out under a group's scope. A scope that
-///   could not be taken back is taken back before the next send through the same radio.
+///   could not be taken back is taken back before the next send.
 ///
 /// The firmware does not say "this is a repeat of your message": the app sees every packet the radio
 /// hears (push 0x88) and has to know its own. Without the keys the packet cannot be read, so it is
@@ -239,13 +231,8 @@ class Outbox {
   /// Sends and their scope commands, one after the other.
   Future<void> _turn = Future<void>.value();
 
-  /// The public keys of the radios that did not take back a scope set for a send yet.
-  final Set<String> _scopeLeftOn = {};
-
-  /// The radio that is started now, as [_scopeLeftOn] has it.
-  String get _radio => '${session.selfInfo?.publicKey}';
-
-  bool get _scopeLeft => _scopeLeftOn.contains(_radio);
+  /// A scope set for a send that the radio did not take back yet.
+  bool _scopeLeft = false;
 
   final StreamController<OutgoingMessage> _updates = StreamController<OutgoingMessage>.broadcast();
   final StreamController<FloodOutcome> _outcomes = StreamController<FloodOutcome>.broadcast();
@@ -278,7 +265,7 @@ class Outbox {
     final name = session.selfInfo?.name ?? '';
     final length = _checked(text, mostChannelBytes);
     // On the air: the channel's hash, 2 bytes of MAC, then time, type and "name: text" in blocks of 16.
-    final message = _Sending(++_lastId, text, _seconds(), channel, null, 3 + _blocks(5 + utf8.encode(name).length + 2 + length), session.selfInfo?.publicKey);
+    final message = _Sending(++_lastId, text, _seconds(), channel, null, 3 + _blocks(5 + utf8.encode(name).length + 2 + length));
     _tell(message);
     _sendChannel(message);
     return message.id;
@@ -289,7 +276,7 @@ class Outbox {
   int sendDirect(Contact to, String text) {
     final length = _checked(text, mostDirectBytes);
     // On the air: the two hash bytes, 2 bytes of MAC, then time, type and text in blocks of 16.
-    final message = _Sending(++_lastId, text, _seconds(), null, to, 4 + _blocks(5 + length), session.selfInfo?.publicKey);
+    final message = _Sending(++_lastId, text, _seconds(), null, to, 4 + _blocks(5 + length));
     message.byRadio = radioResends;
     _tell(message);
     _sendDirect(message);
@@ -329,10 +316,9 @@ class Outbox {
   /// Sets [scope] for the next sends. False when the radio does not take it.
   Future<bool> _setScope(SendScope scope) async {
     final name = scope.name;
-    final radio = _radio;
     try {
       await session.request(name == null ? buildSetFloodScopeUnscopedFrame() : buildSetFloodScopeFrame(name), expect: const {respCodeOk});
-      _scopeLeftOn.add(radio);
+      _scopeLeft = true;
       return true;
     } on RadioException {
       return false;
@@ -341,23 +327,15 @@ class Outbox {
 
   /// Gives the radio its default scope back after a send with another.
   Future<void> _scopeBack() async {
-    final radio = _radio;
     try {
       await session.request(buildSetFloodScopeFrame(''), expect: const {respCodeOk});
-      _scopeLeftOn.remove(radio);
+      _scopeLeft = false;
     } on RadioException {
       // Tried again before the next send.
     }
   }
 
-  /// Whether the radio that is started now is the one [message] was written for.
-  bool _sameRadio(_Sending message) {
-    final now = session.selfInfo?.publicKey, then = message.radio;
-    return now != null && then != null && listEquals(now, then);
-  }
-
   Future<void> _sendChannel(_Sending message) => _inTurn(() async {
-    if (!_sameRadio(message)) return _notSent(message);
     final scope = channelScope?.call(message.channel!);
     if (scope != null) await _setScope(scope);
     if (scope == null && _scopeLeft) await _scopeBack();
@@ -381,7 +359,6 @@ class Outbox {
   Future<void> _sendDirect(_Sending message) => _inTurn(() => _sendDirectNow(message));
 
   Future<void> _sendDirectNow(_Sending message) async {
-    if (!_sameRadio(message)) return _notSent(message);
     if (_scopeLeft) await _scopeBack();
     final key = message.to!.publicKey;
     final Uint8List answer;
@@ -449,9 +426,7 @@ class Outbox {
     window.timer = _after(repeatWindow, () {
       _windows.remove(window);
       final confirmed = message.state == DeliveryState.delivered;
-      if (_sameRadio(message)) {
-        _outcomes.add(FloodOutcome(messageId: message.id, attempt: window.attempt, repeated: window.repeated || confirmed, ownScope: message.ownScope, nearby: message.nearby));
-      }
+      _outcomes.add(FloodOutcome(messageId: message.id, attempt: window.attempt, repeated: window.repeated || confirmed, ownScope: message.ownScope, nearby: message.nearby));
       if (message.channel != null) _notConfirmed(message);
     });
   }
@@ -488,7 +463,7 @@ class Outbox {
   void heardNearby(int index) {
     for (final window in _windows) {
       final message = window.message;
-      if (message.channel?.index != index || message.state != DeliveryState.sent || !_sameRadio(message)) continue;
+      if (message.channel?.index != index || message.state != DeliveryState.sent) continue;
       message.nearby = true;
       _set(message, DeliveryState.heardNearby);
     }
