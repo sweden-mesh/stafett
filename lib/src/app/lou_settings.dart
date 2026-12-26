@@ -284,16 +284,22 @@ class LouSettings {
   /// went out. This transmits: it is only ever called from the hold-to-send control.
   Future<String> sendSos({double? latitude, double? longitude}) async {
     final where = latitude == null || longitude == null ? '' : ' ${latitude.toStringAsFixed(5)},${longitude.toStringAsFixed(5)}';
-    return _sent(await _ask('sos$where'), 'sos$where');
+    return _transmit('sos$where', '!SOS');
   }
 
   /// Sends the all-clear on #sos. This transmits.
-  Future<String> sendAllClear() async => _sent(await _ask('sos clear'), 'sos clear');
+  Future<String> sendAllClear() => _transmit('sos clear', '!ALLCLEAR');
 
   Future<void> dispose() => _changed.close();
 
-  static String _sent(String value, String line) {
-    if (!value.startsWith('sent: ')) throw LouRefused(line, value);
+  /// The radio answers with the text it sent, or with why it did not, or that it has no such
+  /// command. Anything else is the late answer to another one: it says nothing about this one,
+  /// so this one has no answer.
+  Future<String> _transmit(String line, String mark) async {
+    final answer = await _console(line);
+    if (answer.startsWith('Error') || answer == 'Unknown command') throw LouRefused(line, answer);
+    final value = consoleValue(answer) ?? '';
+    if (!value.startsWith('sent: $mark')) throw LouRefused(line, null);
     return value.substring(6);
   }
 

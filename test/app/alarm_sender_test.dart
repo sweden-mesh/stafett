@@ -36,13 +36,18 @@ void main() {
   late Alarm alarm;
   LouSettings? radio;
 
+  /// How far the phone's clock was set forwards or back since the test began.
+  var shift = Duration.zero;
+  DateTime phoneNow(WidgetTester tester) => tester.binding.clock.now().add(shift);
+
   /// The alarm over a scripted radio. The time is the test's own: a pump moves it.
   Future<void> open(WidgetTester tester, {(double, double)? at, bool on = true, bool allows = true}) async {
     await tester.runAsync(() async => (console, radio) = await settings());
     console.lines.clear();
     place = FakePlace(here: at, allows: allows);
     store = SometimesFull();
-    alarm = Alarm(store, place: place, radio: () => radio, now: tester.binding.clock.now);
+    shift = Duration.zero;
+    alarm = Alarm(store, place: place, radio: () => radio, now: () => phoneNow(tester));
     if (on) await alarm.setWithPlace(true);
     place.asked = 0;
   }
@@ -601,6 +606,88 @@ void main() {
     expect(alarm.state, AlarmState.sending, reason: 'the radio has it, so it can still go');
   }
 
+  group('the ten minutes', () {
+    testWidgets('are not stretched by a clock that is set back', (tester) async {
+      await open(tester, on: false);
+      final there = radio;
+      radio = null;
+      await send(tester);
+      await next(tester, const Duration(minutes: 1));
+      shift = const Duration(hours: -1);
+      for (var i = 0; i < 10; i++) {
+        await next(tester, const Duration(minutes: 1));
+      }
+      expect(alarm.state, AlarmState.gaveUp);
+      radio = there;
+      await finish(tester);
+      expect(console.lines, isEmpty);
+    });
+
+    testWidgets('are over when the phone slept through them: its clock went on, its timers did not', (tester) async {
+      await open(tester, on: false);
+      final there = radio;
+      radio = null;
+      await send(tester);
+      shift = const Duration(hours: 1);
+      radio = there;
+      await next(tester, Alarm.again);
+      expect([alarm.state, console.lines], [AlarmState.gaveUp, isEmpty]);
+      await finish(tester);
+    });
+
+    testWidgets('are the same for the place that follows', (tester) async {
+      await open(tester);
+      await send(tester);
+      expect(alarm.follow, AlarmFollow.looking);
+      shift = const Duration(hours: -1);
+      for (var i = 0; i < 13; i++) {
+        await next(tester, const Duration(minutes: 1));
+      }
+      expect(alarm.follow, AlarmFollow.notFound);
+      await finish(tester);
+    });
+
+    testWidgets('are over also for a place that is found just after them', (tester) async {
+      await open(tester);
+      await send(tester);
+      for (var i = 0; i < 121; i++) {
+        await next(tester, const Duration(seconds: 5));
+      }
+      expect([place.searching, alarm.follow], [true, AlarmFollow.looking], reason: 'the last search began in time');
+      place.arrive(here);
+      await settle(tester);
+      expect([alarm.follow, console.lines], [AlarmFollow.notFound, ['sos']]);
+      await finish(tester);
+    });
+  });
+
+  group('the late answer to another command is no answer:', () {
+    testWidgets('an alarm\'s does not clear it', (tester) async {
+      await open(tester, on: false);
+      await send(tester);
+      console.silent = true;
+      unawaited(alarm.allClear());
+      await settle(tester);
+      (radio!.session.link as ScriptedLink).fromRadio([29, ...'> sent: !SOS no GPS bat78%'.codeUnits]);
+      await settle(tester);
+      expect([alarm.state, alarm.out], [AlarmState.clearedUnsure, true]);
+      console.silent = false;
+      expect(await outcome(tester, alarm.allClear), AlarmState.cleared);
+      await finish(tester);
+    });
+
+    testWidgets('an all-clear\'s does not say that an alarm went', (tester) async {
+      await open(tester, on: false);
+      console.instead['sos'] = '> sent: !ALLCLEAR bat78%';
+      await send(tester);
+      expect(alarm.state, AlarmState.waitingUnsure);
+      console.instead.clear();
+      await next(tester, Alarm.again);
+      expect([alarm.state, console.lines], [AlarmState.sent, ['sos', 'sos']]);
+      await finish(tester);
+    });
+  });
+
   group('what the radio answers late still counts:', () {
     testWidgets('an alarm stopped in that moment that goes all the same is said to be out', (tester) async {
       await stopped(tester);
@@ -902,13 +989,14 @@ void main() {
       final gone = radio;
       radio = null; // what the old one still does reaches no radio
       final old = alarm;
-      alarm = Alarm(await tester.runAsync(() async {
-        final next = MemoryChatStore();
+      store = await tester.runAsync(() async {
+        final next = SometimesFull();
         for (final key in [Alarm.placeKey, Alarm.noteKey]) {
           await next.putSetting(key, await store.setting(key));
         }
         return next;
-      }) as MemoryChatStore, place: place, radio: () => radio, now: tester.binding.clock.now);
+      }) as SometimesFull;
+      alarm = Alarm(store, place: place, radio: () => radio, now: () => phoneNow(tester));
       unawaited(old.dispose());
       await tester.pump(after);
       if (radioThere) radio = gone;
@@ -1246,6 +1334,126 @@ void main() {
       expect([alarm.state, alarm.out], [AlarmState.none, false]);
       await finish(tester);
       expect(console.lines, isEmpty);
+    });
+
+    /// An alarm that is tried for its ten minutes with no radio there.
+    Future<LouSettings?> neverWent(WidgetTester tester) async {
+      await open(tester, on: false);
+      final there = radio;
+      radio = null;
+      await send(tester);
+      for (var i = 0; i < 11; i++) {
+        await next(tester, const Duration(minutes: 1));
+      }
+      expect([alarm.state, alarm.out], [AlarmState.gaveUp, false]);
+      return there;
+    }
+
+    testWidgets('one that never went is said at each start for a day, and never goes by itself', (tester) async {
+      radio = await neverWent(tester);
+      final there = radio;
+      for (final after in const [Duration(hours: 1), Duration(hours: 22)]) {
+        await startAgain(tester, after: after);
+        radio = there;
+        expect([alarm.state, alarm.out], [AlarmState.gaveUp, false], reason: 'after $after');
+      }
+      await startAgain(tester, after: const Duration(hours: 1));
+      expect(alarm.state, AlarmState.none, reason: 'a day has passed');
+      await finish(tester);
+      expect(console.lines, isEmpty);
+    });
+
+    testWidgets('one found too old at a start is still said at the start after it', (tester) async {
+      await open(tester, on: false);
+      radio = null;
+      await send(tester);
+      await startAgain(tester, after: const Duration(minutes: 30));
+      expect(alarm.state, AlarmState.gaveUp);
+      await startAgain(tester);
+      expect(alarm.state, AlarmState.gaveUp);
+      await finish(tester);
+      expect(console.lines, isEmpty);
+    });
+
+    testWidgets('a new alarm that goes is all that is known after one that never went', (tester) async {
+      radio = await neverWent(tester);
+      await send(tester);
+      expect(await store.setting(Alarm.noteKey), 'out');
+      await startAgain(tester);
+      expect([alarm.state, alarm.out], [AlarmState.sent, true]);
+      await finish(tester);
+    });
+
+    testWidgets('while the all-clear was on its way: "too soon" for a new alarm is not taken for its going', (tester) async {
+      await open(tester, on: false);
+      await send(tester);
+      console.silent = true;
+      unawaited(alarm.allClear());
+      await settle(tester);
+      expect(await store.setting(Alarm.noteKey), startsWith('out cleared='));
+      await startAgain(tester, radioThere: false);
+      expect([alarm.state, alarm.out], [AlarmState.sent, true], reason: 'nobody knows that it was cleared');
+      await tester.runAsync(() async => (console, radio) = await settings());
+      console.lines.clear();
+      console.instead['sos'] = tooSoon;
+      await send(tester);
+      expect(alarm.state, AlarmState.waiting);
+      console.instead.clear();
+      await next(tester, Alarm.again);
+      expect([alarm.state, console.lines], [AlarmState.sent, ['sos', 'sos']]);
+      await finish(tester);
+    });
+
+    testWidgets('an all-clear the radio refused is not noted as one', (tester) async {
+      await open(tester, on: false);
+      await send(tester);
+      console.instead['sos clear'] = 'Error, not sent';
+      expect(await outcome(tester, alarm.allClear), AlarmState.notCleared);
+      expect(await store.setting(Alarm.noteKey), 'out');
+      await finish(tester);
+    });
+
+    testWidgets('a refused all-clear takes nothing from the one after it', (tester) async {
+      await open(tester, on: false);
+      await send(tester);
+      console.silent = true;
+      unawaited(alarm.allClear());
+      await settle(tester);
+      unawaited(alarm.send());
+      await settle(tester);
+      unawaited(alarm.allClear());
+      await settle(tester);
+      (radio!.session.link as ScriptedLink).fromRadio([29, ...'Error, not sent'.codeUnits]);
+      await settle(tester);
+      expect(await store.setting(Alarm.noteKey), contains('cleared='), reason: 'the second is still on its way');
+      await noAnswer(tester);
+      await finish(tester);
+    });
+
+    testWidgets('one that never went is not said for ever when the clock was set back', (tester) async {
+      await open(tester, on: false);
+      for (final (days, state) in [(300, AlarmState.none), (-300, AlarmState.none), (0, AlarmState.gaveUp)]) {
+        final at = phoneNow(tester).add(Duration(days: days, minutes: 5)).millisecondsSinceEpoch;
+        await store.putSetting(Alarm.noteKey, 'lost=$at');
+        await startAgain(tester);
+        expect(alarm.state, state, reason: '$days days');
+      }
+      await finish(tester);
+      expect(console.lines, isEmpty);
+    });
+
+    testWidgets('a clock corrected a little backwards does not end the tries', (tester) async {
+      await open(tester, on: false);
+      final there = radio;
+      radio = null;
+      await send(tester);
+      shift = const Duration(seconds: -30);
+      await startAgain(tester, radioThere: false);
+      expect(alarm.state, AlarmState.waiting);
+      radio = there;
+      await next(tester, Alarm.again);
+      expect([alarm.state, console.lines], [AlarmState.sent, ['sos']]);
+      await finish(tester);
     });
 
     testWidgets('a second reading of the switch changes nothing about the alarm', (tester) async {

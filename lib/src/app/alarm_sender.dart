@@ -79,12 +79,16 @@ class Alarm {
 
   /// What the next start takes up again, since Android can end the app at any time: `try=` when the
   /// alarm that is being tried was asked for, `out` when one is out that no all-clear has followed
-  /// or `maybe` when nobody knows whether it went, and `cleared=` when an all-clear last went.
+  /// or `maybe` when nobody knows whether it went, `lost=` when one that never went was asked for,
+  /// and `cleared=` when an all-clear last went, or may have.
   static const String noteKey = 'alarm.note';
 
   /// How long an alarm is tried and its place looked for, and the radio's own rest between two alarms.
   static const Duration limit = Duration(minutes: 10);
   static const Duration rest = Duration(seconds: 61);
+
+  /// How long a start still says that an alarm never went. It is never sent for that.
+  static const Duration told = Duration(days: 1);
 
   /// Between two tries of an alarm that did not go out, and between two searches that found
   /// nothing because the phone's location is switched off.
@@ -152,6 +156,12 @@ class Alarm {
   /// When an all-clear, and an alarm, last went out, or may have.
   DateTime? _clearedAt, _alarmAt;
 
+  /// When each all-clear was given to the radio that has not answered it: a new alarm lets a
+  /// second one start before the first is answered.
+  final List<DateTime> _clearing = [];
+
+  DateTime? get _lastClear => _clearing.isEmpty ? _clearedAt : _clearing.last;
+
   /// When the last alarm went, if it said where the phone was.
   DateTime? _placeAt;
 
@@ -174,10 +184,17 @@ class Alarm {
     final asked = _askedAt = _time(said['try']);
     if (asked == null) {
       if (_out) _state = _gone ? AlarmState.sent : AlarmState.gaveUp;
+      final lost = _time(said['lost']);
+      if (!_out && lost != null && now().difference(lost).abs() < told) {
+        _askedAt = lost;
+        _state = AlarmState.gaveUp;
+      }
       return;
     }
+    // A phone that corrects its clock can be a little before the asking. Further back, nobody knows
+    // how old the alarm is.
     final age = now().difference(asked);
-    if (age.isNegative || age >= limit) return _set(AlarmState.gaveUp);
+    if (age < -rest || age >= limit) return _set(AlarmState.gaveUp);
     _set(_out ? AlarmState.waitingUnsure : AlarmState.waiting);
     unawaited(_again(++_turn));
   }
@@ -192,10 +209,11 @@ class Alarm {
   /// out until the radio has answered.
   void _remember() {
     final trying = !_gone && (waiting || (_state == AlarmState.sending && _stopped == null));
-    final cleared = _clearedAt;
+    final cleared = _lastClear;
     final note = [
       if (trying) 'try=${_askedAt!.millisecondsSinceEpoch}',
       if (_out || _asked > 0) _out && _gone ? 'out' : 'maybe',
+      if (_state == AlarmState.gaveUp && !_out && _asked == 0) 'lost=${_askedAt!.millisecondsSinceEpoch}',
       if (cleared != null) 'cleared=${cleared.millisecondsSinceEpoch}',
     ].join(' ');
     if (note == (_keptNote ?? '')) return;
@@ -320,32 +338,46 @@ class Alarm {
     if (look) unawaited(_sendPlace(turn));
   }
 
-  /// Tries an alarm that did not go out, until it does or [limit] has passed. The phone looks for
-  /// the place all the while.
-  Future<void> _again(int turn) async {
-    final end = (_askedAt ?? now()).add(limit);
-    while (true) {
-      if (withPlace && _finding == 0 && _young == null) unawaited(_find(rest));
-      await Future<void>.delayed(again);
-      if (turn != _turn) return;
-      if (now().isAfter(end)) {
-        _endSearch();
-        return _set(AlarmState.gaveUp);
-      }
-      if (!_ready) continue;
-      final at = withPlace ? _young : null;
-      final went = await _try(at);
-      if (turn != _turn) return;
-      switch (went) {
-        case _Went.out:
-          return _wentOut(turn, at != null);
-        case _Went.tooSoon:
-          // An alarm is out: the try before this one, whose answer was lost.
-          return _wentOut(turn, false);
-        case _Went.no || _Went.unsure:
-          _notOut(went);
-      }
+  /// Does [work], which asks whether [time] is over. The phone's clock and a timer both count it:
+  /// a clock that is set back must not stretch it, and a timer stands still while the phone sleeps.
+  Future<void> _within(Duration time, Future<void> Function(bool Function() over) work) async {
+    final end = now().add(time);
+    final timer = Timer(time, () {});
+    try {
+      await work(() => !timer.isActive || now().isAfter(end));
+    } finally {
+      timer.cancel();
     }
+  }
+
+  /// Tries an alarm that did not go out, until it does or [limit] has passed since it was asked
+  /// for. The phone looks for the place all the while.
+  Future<void> _again(int turn) {
+    final age = now().difference(_askedAt ?? now());
+    return _within(age.isNegative ? limit : limit - age, (over) async {
+      while (true) {
+        if (withPlace && _finding == 0 && _young == null) unawaited(_find(rest));
+        await Future<void>.delayed(again);
+        if (turn != _turn) return;
+        if (over()) {
+          _endSearch();
+          return _set(AlarmState.gaveUp);
+        }
+        if (!_ready) continue;
+        final at = withPlace ? _young : null;
+        final went = await _try(at);
+        if (turn != _turn) return;
+        switch (went) {
+          case _Went.out:
+            return _wentOut(turn, at != null);
+          case _Went.tooSoon:
+            // An alarm is out: the try before this one, whose answer was lost.
+            return _wentOut(turn, false);
+          case _Went.no || _Went.unsure:
+            _notOut(went);
+        }
+      }
+    });
   }
 
   /// The radio is there to be asked. Its settings are still known for a while after it went.
@@ -389,22 +421,22 @@ class Alarm {
   /// An all-clear went out within the radio's rest. "Less than a minute ago" can then mean an alarm
   /// from before it, which nobody acts on any more: the new one must be tried again.
   bool get _justCleared {
-    final at = _clearedAt;
+    final at = _lastClear;
     return at != null && now().difference(at) < rest;
   }
 
   /// The second alarm, with the place. It is read anew just before it goes, since the person may
   /// have moved, and tried again until it went out or [limit] has passed.
-  Future<void> _sendPlace(int turn) async {
+  Future<void> _sendPlace(int turn) => _within(limit, (over) async {
     final places = _places;
     bool mine() => turn == _turn && places == _places;
-    final end = now().add(limit);
     var unsure = false;
     final last = _alarmAt, gone = last == null ? rest : now().difference(last);
     await Future<void>.delayed(gone.isNegative || gone >= rest ? rest : rest - gone);
-    while (mine() && now().isBefore(end)) {
+    while (mine() && !over()) {
       final at = await _find(_young == null ? rest : fresh) ?? _young;
       if (!mine()) return;
+      if (over()) break; // the search itself can take a minute
       final there = _ready;
       final went = at == null || !there ? null : await _try(at);
       if (!mine()) return;
@@ -424,7 +456,7 @@ class Alarm {
     _endSearch();
     _follow = AlarmFollow.notFound;
     _tell();
-  }
+  });
 
   /// Stops trying to send an alarm that did not go out. One the radio was just given can still go:
   /// its answer is waited for and said.
@@ -453,6 +485,11 @@ class Alarm {
     if (!_ready) {
       said = AlarmState.notCleared;
     } else {
+      // Noted first: the app can be ended before the answer, and the next start must not take the
+      // radio's rest after this all-clear for a new alarm that went.
+      final given = now();
+      _clearing.add(given);
+      _remember();
       try {
         await radio()!.sendAllClear();
         said = AlarmState.cleared;
@@ -461,6 +498,7 @@ class Alarm {
       } on Object {
         // As for an alarm: nobody knows whether it went.
       }
+      _clearing.remove(given);
     }
     if (said == AlarmState.cleared) _out = false;
     if (said != AlarmState.notCleared) _clearedAt = now();

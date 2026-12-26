@@ -360,10 +360,20 @@ void main() {
     });
   });
 
-  test('an alarm the radio answers for without saying "sent" did not go out', () async {
+  test('an alarm to a radio without the command did not go', () async {
     final (console, lou) = await settings();
-    console.instead['sos'] = '> queued';
-    await expectLater(lou.sendSos(), throwsA(isA<LouRefused>().having((e) => e.answer, 'answer', 'queued')));
+    console.instead['sos'] = 'Unknown command';
+    await expectLater(lou.sendSos(), throwsA(isA<LouRefused>().having((e) => e.answer, 'answer', 'Unknown command')));
+  });
+
+  test('the late answer to another command says neither that an alarm went nor that it did not', () async {
+    final (console, lou) = await settings();
+    for (final other in ['> queued', 'OK', '> 3300', '> sent: !ALLCLEAR bat78%']) {
+      console.instead['sos'] = other;
+      await expectLater(lou.sendSos(), throwsA(isA<LouRefused>().having((e) => e.answer, 'answer to $other', isNull)));
+    }
+    console.instead['sos clear'] = '> sent: !SOS bat78%';
+    await expectLater(lou.sendAllClear(), throwsA(isA<LouRefused>().having((e) => e.answer, 'answer', isNull)));
   });
 
   test('a radio that does not answer is a refusal with no answer, not a crash', () async {
