@@ -77,7 +77,13 @@ Future<void> _start() async {
   final store = await SqfliteChatStore.open(databaseFactory, '${await getDatabasesPath()}/stafett.db');
   AppState? app;
   final outside = PhoneOutside();
-  final reports = _reports = await Reports.start(store, outside, radio: () => app?.session.deviceInfo, email: reportEmail);
+  final reports = _reports = await Reports.start(
+    store,
+    outside,
+    radio: () => app?.session.deviceInfo,
+    others: () => app?.otherDevices ?? const [],
+    email: reportEmail,
+  );
   final radios = Radios.phone();
   final link = ChosenLink();
   final kept = await store.loadKeptRadio();

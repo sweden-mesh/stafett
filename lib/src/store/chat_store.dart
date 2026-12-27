@@ -129,6 +129,7 @@ class StoredMessage {
     this.snr,
     this.rssi,
     this.radio,
+    this.sentFrom,
   });
 
   /// Counts up in the order the messages were stored.
@@ -173,6 +174,10 @@ class StoredMessage {
   /// The public key, in 64 hex digits, of the owner's radio that an outgoing message was given to
   /// (also one it refused), or that handed an incoming one over first. Null when not known, and for one kept before this was kept.
   final String? radio;
+
+  /// The name of the owner's radio that an outgoing message went through, as others then saw it, when it was
+  /// not the first of the radios. Null for one sent through the first, or the only one.
+  final String? sentFrom;
 
   /// How many bytes of its key each of [hops] is.
   int get bytesPerHop => ((pathLength ?? 0) >> 6) + 1;
@@ -386,7 +391,7 @@ abstract interface class ChatStore {
 
   /// Stores a message given to the outbox, with the state it has, and gives the stored message's id.
   /// A message of this outbox id that is kept already is left as it is.
-  Future<int> addOutgoing(ConversationId id, OutgoingMessage message, {required String title, String outbox = '', String? radio});
+  Future<int> addOutgoing(ConversationId id, OutgoingMessage message, {required String title, String outbox = '', String? radio, String? sentFrom});
 
   /// Takes a later report of the outbox for a message stored with [addOutgoing]. False when no
   /// message of that outbox id is kept: nothing is stored then. [radio] is kept when none was yet.

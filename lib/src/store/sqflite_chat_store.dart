@@ -114,7 +114,7 @@ class SqfliteChatStore implements ChatStore {
   }
 
   @override
-  Future<int> addOutgoing(ConversationId id, OutgoingMessage message, {required String title, String outbox = '', String? radio}) async {
+  Future<int> addOutgoing(ConversationId id, OutgoingMessage message, {required String title, String outbox = '', String? radio, String? sentFrom}) async {
     checkKind(id, channelMessage: message.isChannel);
     checkRadio(radio);
     return _db.transaction((txn) async {
@@ -132,6 +132,7 @@ class SqfliteChatStore implements ChatStore {
         outbox,
         message.id,
         radio,
+        sentFrom,
       ]);
       await txn.rawUpdate(sqlTouchConversation, [at, id.value]);
       _changed();
@@ -344,6 +345,7 @@ class SqfliteChatStore implements ChatStore {
       snr: (row['snr'] as num?)?.toDouble(),
       rssi: row['rssi'] as int?,
       radio: row['radio'] as String?,
+      sentFrom: row['sent_from'] as String?,
     );
   }
 }

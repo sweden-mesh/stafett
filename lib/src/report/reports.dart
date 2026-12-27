@@ -19,18 +19,20 @@ import 'outside.dart';
 /// - a report that cannot be written is dropped without a word: the keeping must never be the
 ///   next thing that goes wrong.
 class Reports {
-  Reports._(this.store, this.outside, this._radio, this.email, this._now);
+  Reports._(this.store, this.outside, this._radio, this._others, this.email, this._now);
 
-  /// [radio] gives what the connected radio said about itself, or null. [email] is where a report
+  /// [radio] gives what the radio in use said about itself, or null, and [others] the same for each of the
+  /// owner's other radios. [email] is where a report
   /// goes when the build names an address; empty, the person picks where.
   static Future<Reports> start(
     ChatStore store,
     Outside outside, {
     required DeviceInfo? Function() radio,
+    List<DeviceInfo?> Function() others = _none,
     String email = '',
     DateTime Function() now = DateTime.now,
   }) async {
-    final reports = Reports._(store, outside, radio, email, now);
+    final reports = Reports._(store, outside, radio, others, email, now);
     reports._waiting = await store.setting(settingKey);
     reports._phone = await outside.about();
     return reports;
@@ -43,6 +45,7 @@ class Reports {
   final Outside outside;
   final String email;
   final DeviceInfo? Function() _radio;
+  final List<DeviceInfo?> Function() _others;
   final DateTime Function() _now;
   PhoneFacts _phone = const PhoneFacts();
   DeviceInfo? _lastRadio;
@@ -66,9 +69,14 @@ class Reports {
       android: _phone.android,
       phoneModel: _phone.model,
       radioModel: radio?.model ?? '',
-      radioFirmware: radio == null ? '' : '${radio.version} (${radio.buildDate})',
+      radioFirmware: radio == null ? '' : _firmware(radio),
+      otherRadios: [for (final other in _others()) other == null ? '' : '${other.model}, ${_firmware(other)}'],
     );
   }
+
+  static List<DeviceInfo?> _none() => const [];
+
+  static String _firmware(DeviceInfo radio) => '${radio.version} (${radio.buildDate})';
 
   /// The report a person sends by hand, with the two lines they wrote.
   String written({String did = '', String happened = ''}) => reportText(facts, at: _now(), did: did, happened: happened);

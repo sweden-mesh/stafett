@@ -596,6 +596,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 time: time,
                 first: first,
                 last: last,
+                sentFrom: last || _messages[i + 1].sentFrom != message.sentFrom ? message.sentFrom : null,
                 channel: widget.id.isChannel,
                 explained: _explained.contains(message.id),
                 onExplain: () => setState(() {
@@ -1065,6 +1066,7 @@ class _Own extends StatelessWidget {
     required this.time,
     required this.first,
     required this.last,
+    required this.sentFrom,
     required this.channel,
     required this.explained,
     required this.onExplain,
@@ -1076,6 +1078,9 @@ class _Own extends StatelessWidget {
   final String time;
   final bool first;
   final bool last;
+
+  /// The radio's name to say under the bubble. Null to say nothing.
+  final String? sentFrom;
   final bool channel;
 
   /// Whether the reason is open.
@@ -1130,6 +1135,16 @@ class _Own extends StatelessWidget {
             onLongPress: onHold,
             child: _Bubble(text: message.text, own: true, tail: last, meta: meta),
           ),
+          if (sentFrom != null)
+            Padding(
+              padding: const EdgeInsets.only(top: Space.xs, right: Space.s),
+              child: Text(
+                strings.sentFrom(sentFrom!),
+                key: Key('sent-from-${message.id}'),
+                textAlign: TextAlign.right,
+                style: StafettType.meta.copyWith(color: colors.inkMuted),
+              ),
+            ),
           if (isProblem)
             // One line, or two when the phone's text is large.
             Wrap(

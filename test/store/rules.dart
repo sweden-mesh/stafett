@@ -355,6 +355,14 @@ void storeRules(String name, Future<ChatStore> Function(DateTime Function() now)
       expect((await store.messages(pratId)).map((m) => m.radio), [one, null, two]);
     });
 
+    test('a message keeps the name of the radio it was sent from when that is said, through every later report', () async {
+      await store.addOutgoing(adaId, out(1, 'från första'), title: 'Ada', radio: one);
+      await store.addOutgoing(adaId, out(2, 'från andra'), title: 'Ada', radio: two, sentFrom: 'Reserv');
+      await store.updateOutgoing(out(2, 'från andra', state: DeliveryState.delivered, attempts: 1), radio: two);
+      await store.settleOutgoing();
+      expect((await store.messages(adaId)).map((m) => (m.sentFrom, m.radio)), [(null, one), ('Reserv', two)]);
+    });
+
     test('a message written before a radio was there gets the one that is told of it first, and keeps it', () async {
       await store.addOutgoing(adaId, out(1, 'hej'), title: 'Ada');
       await store.updateOutgoing(out(1, 'hej'));

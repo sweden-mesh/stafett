@@ -150,7 +150,7 @@ class MemoryChatStore implements ChatStore {
   }
 
   @override
-  Future<int> addOutgoing(ConversationId id, OutgoingMessage message, {required String title, String outbox = '', String? radio}) async {
+  Future<int> addOutgoing(ConversationId id, OutgoingMessage message, {required String title, String outbox = '', String? radio, String? sentFrom}) async {
     checkKind(id, channelMessage: message.isChannel);
     checkRadio(radio);
     final known = _byOutboxId[(outbox, message.id)];
@@ -168,6 +168,7 @@ class MemoryChatStore implements ChatStore {
       state: message.state,
       attempts: message.attempts,
       radio: radio,
+      sentFrom: sentFrom,
     );
     _messages[stored.id] = stored;
     _byOutboxId[(outbox, message.id)] = stored.id;
@@ -191,6 +192,7 @@ class MemoryChatStore implements ChatStore {
     snr: old.snr,
     rssi: old.rssi,
     radio: old.radio ?? radio,
+    sentFrom: old.sentFrom,
   );
 
   void _restate(int id, DeliveryState state, int attempts, {String? radio}) {

@@ -215,11 +215,11 @@ Future<Bench> bench({
 }
 
 /// A second radio on its own link, held by the app of [b]: its own key, contacts and groups.
-Future<(ScriptedLink, Radio)> second(Bench b, {Map<int, List<int>>? slots, bool open = true, Radio? like, ScriptedLink? on}) async {
+Future<(ScriptedLink, Radio)> second(Bench b, {Map<int, List<int>>? slots, bool open = true, Radio? like, ScriptedLink? on, String name = 'Räven'}) async {
   final link = on ?? ScriptedLink();
   final radio = (like ?? Radio())
     ..slots = slots ?? {0: channelFrame(0, 'Public', secret: otherSecret), 1: channelFrame(1, '#prat', secret: secret)};
-  final self = selfInfoFrame();
+  final self = selfInfoFrame(name: name);
   self[4] = 0xB0;
   link.onSend = (f) => f[0] == cmdAppStart ? [self] : radio.answer(f);
   await b.app.addRadio(link);
@@ -3671,7 +3671,7 @@ void main() {
       final prat = b.app.channels.slots.firstWhere((s) => s.index == 2);
       final first = b.app.sendChannel(prat, 'från ett');
       final second = parts.outbox.sendChannel(prat, 'från två');
-      parts.sent[second] = (pratId, prat.name);
+      parts.sent[second] = (pratId, prat.name, null);
       await b.settle();
       expect(second, first, reason: 'each outbox counts from 1');
       expect(await b.texts(pratId), ['från ett', 'från två']);

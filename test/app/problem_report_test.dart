@@ -59,6 +59,17 @@ void main() {
     expect(reportText(facts, at: DateTime.utc(2027, 1, 2, 3, 4)).split('\n')[1], 'Time: 2027-01-02 03:04 UTC');
   });
 
+  test('each of the other radios has a line of its own, also one that has not said what it is', () {
+    const several = ReportFacts(radioModel: 'Heltec V3', radioFirmware: 'v1', otherRadios: ['RAK 4631, v2 (1 Jan 2026)', '']);
+    expect(reportText(several, at: at).split('\n').sublist(5, 10), [
+      'Radio: Heltec V3',
+      'Radio firmware: v1',
+      'Radio 2: RAK 4631, v2 (1 Jan 2026)',
+      'Radio 3: not known',
+      '',
+    ]);
+  });
+
   test('what is not known is said so, and a value is one line of 80 letters at most', () {
     final text = reportText(
       ReportFacts(radioModel: 'A  board\nwith a second line', radioFirmware: 'v' * 200),

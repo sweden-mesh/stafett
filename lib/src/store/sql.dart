@@ -101,6 +101,9 @@ CREATE TABLE names (
     //   given to, or that handed an incoming one over first. Null when not known, and for a message kept
     //   before this version.
     'ALTER TABLE messages ADD COLUMN radio TEXT',
+    // sent_from: for an outgoing message, the name of the owner's radio it went through when that was not
+    //   the first of them. Null otherwise.
+    'ALTER TABLE messages ADD COLUMN sent_from TEXT',
     // outbox: which running outbox outbox_id counts in, since every radio has one and each counts
     //   from 1. '' for the only one, and once that outbox is gone (NULLs would not count as equal in
     //   the index below).
@@ -183,7 +186,7 @@ const String sqlDeleteConversation = 'DELETE FROM conversations WHERE id = ?';
 
 // Messages.
 
-const String _messageColumns = 'id, conversation, outgoing, text, sender_name, sender_time, local_time, state, attempts, path, hops, snr, rssi, radio';
+const String _messageColumns = 'id, conversation, outgoing, text, sender_name, sender_time, local_time, state, attempts, path, hops, snr, rssi, radio, sent_from';
 
 /// Args: conversation, sender name, sender time, text. A row when the incoming message is already kept.
 const String sqlFindIncoming =
@@ -198,10 +201,10 @@ const String sqlInsertIncoming =
 /// Args: outbox, outbox id.
 const String sqlFindOutgoing = 'SELECT id FROM messages WHERE outbox = ? AND outbox_id = ?';
 
-/// Args: conversation, text, sender time, local time, state, attempts, outbox, outbox id, radio.
+/// Args: conversation, text, sender time, local time, state, attempts, outbox, outbox id, radio, sent from.
 const String sqlInsertOutgoing =
-    'INSERT INTO messages (conversation, outgoing, text, sender_time, local_time, state, attempts, outbox, outbox_id, radio) '
-    'VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?)';
+    'INSERT INTO messages (conversation, outgoing, text, sender_time, local_time, state, attempts, outbox, outbox_id, radio, sent_from) '
+    'VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
 
 /// Args: state, attempts, radio, outbox, outbox id. A radio that is known already stays.
 const String sqlUpdateOutgoing =

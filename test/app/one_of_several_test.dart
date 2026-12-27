@@ -65,7 +65,7 @@ void main() {
     final log = <String>[];
     final first = LoggedLink('first', log), other = on?.call(log) ?? LoggedLink('second', log);
     final b = await bench(link: first, radio: mine, store: store);
-    final (_, radio) = await second(b, on: other, like: theirs);
+    final (_, radio) = await second(b, on: other, like: theirs, name: 'Reserv');
     await b.settle();
     log.clear();
     return (b: b, first: first, other: other, radio: radio, log: log);
@@ -79,6 +79,63 @@ void main() {
     t.b.app.radios.forEach(t.b.app.reconnect);
     await t.b.settle();
     expect(t.log, isEmpty);
+  });
+
+  group('what a message was sent from', () {
+    Future<List<String?>> from(Bench b, ConversationId id) async => [for (final message in await b.store.messages(id)) message.sentFrom];
+
+    test('is kept when it was not the first, in a group and to a person, and not when it was', () async {
+      final t = await two();
+      expect(Chat(t.b.app, adaId).send('ett'), isNull);
+      expect(Chat(t.b.app, pratId).send('ett'), isNull);
+      await t.b.settle();
+      t.first.drop();
+      await t.b.settle();
+      expect(t.b.app.radioInUse, t.b.app.radios.last);
+      expect(Chat(t.b.app, adaId).send('två'), isNull);
+      expect(Chat(t.b.app, pratId).send('två'), isNull);
+      await t.b.settle();
+      expect((await from(t.b, adaId), await from(t.b, pratId)).toString(), '([null, Reserv], [null, Reserv])');
+      // The one it went through made the first of them changes nothing in what was sent.
+      t.b.app.orderRadios(t.b.app.radios.reversed.toList());
+      expect(Chat(t.b.app, adaId).send('tre'), isNull);
+      await t.b.settle();
+      expect(await from(t.b, adaId), [null, 'Reserv', null]);
+      expect(t.b.errors, isEmpty);
+    });
+
+    test('is what it was when it was given to the radio, also when that became the first before it was stored', () async {
+      final t = await two();
+      t.first.drop();
+      await t.b.settle();
+      expect(Chat(t.b.app, adaId).send('hej'), isNull);
+      t.b.app.orderRadios(t.b.app.radios.reversed.toList());
+      await t.b.settle();
+      expect(await from(t.b, adaId), ['Reserv']);
+    });
+
+    test('is nothing with one radio, also after the first was let go of', () async {
+      final t = await two();
+      await t.b.app.removeRadio(t.b.app.radios.first);
+      await t.b.settle();
+      expect(Chat(t.b.app, adaId).send('hej'), isNull);
+      await t.b.settle();
+      expect(await from(t.b, adaId), [null]);
+    });
+
+    test('"Send again" goes through the radio in use, and nothing is sent again by itself', () async {
+      final t = await two();
+      final before = count(t.other, cmdSendDirect);
+      await t.b.store.addOutgoing(adaId, const OutgoingMessage(id: 900, channelIndex: null, text: 'hej', senderTime: 1, state: DeliveryState.notConfirmed, attempts: 1), title: 'Ada');
+      t.first.drop();
+      await t.b.settle();
+      await t.b.pass(const Duration(hours: 1));
+      expect(count(t.other, cmdSendDirect), before);
+      expect(Chat(t.b.app, adaId).sendAgain((await t.b.store.messages(adaId)).single), isNull);
+      await t.b.settle();
+      expect((count(t.other, cmdSendDirect), count(t.first, cmdSendDirect)), (before + 1, 0));
+      expect(await from(t.b, adaId), [null, 'Reserv']);
+    });
   });
 
   group('letting go of one', () {

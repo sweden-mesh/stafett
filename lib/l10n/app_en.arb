@@ -220,6 +220,15 @@
   "messageNoRadio": "Your radio is not connected",
   "send": "Send",
   "sendAgain": "Send again",
+  "sentFrom": "Sent from {radio}",
+  "@sentFrom": {
+    "description": "Under the person's own message, when it went through another of their radios than the first. {radio} is that radio's name, which others see.",
+    "placeholders": {
+      "radio": {
+        "type": "String"
+      }
+    }
+  },
   "today": "Today",
   "yesterday": "Yesterday",
   "lastHeardNow": "Last heard just now",

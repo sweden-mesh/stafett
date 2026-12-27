@@ -9,6 +9,7 @@ class ReportFacts {
     this.phoneModel = '',
     this.radioModel = '',
     this.radioFirmware = '',
+    this.otherRadios = const [],
   });
 
   /// The app's version and build number, as "0.1.0 (1)".
@@ -25,6 +26,9 @@ class ReportFacts {
 
   /// The radio's firmware version, as it says it itself.
   final String radioFirmware;
+
+  /// The board and firmware of each of the owner's other radios. An empty one has not said.
+  final List<String> otherRadios;
 }
 
 /// The first line of every report, and the subject of the mail it may become.
@@ -65,7 +69,7 @@ String _two(int n) => n.toString().padLeft(2, '0');
 /// every language: it is written for whoever mends the app.
 ///
 /// What is in it: the time in UTC (the phone's own time zone would say where the phone is), the
-/// app's version, the Android version and the phone's model, the radio's model and firmware, and
+/// app's version, the Android version and the phone's model, each radio's model and firmware, and
 /// for an error its kind ([errorKind]), where Flutter caught it, and the places in the code it
 /// went through ([stackLines]).
 ///
@@ -93,6 +97,7 @@ String reportText(
     'Phone: ${_oneLine(facts.phoneModel)}',
     'Radio: ${_oneLine(facts.radioModel)}',
     'Radio firmware: ${_oneLine(facts.radioFirmware)}',
+    for (final (at, radio) in facts.otherRadios.indexed) 'Radio ${at + 2}: ${_oneLine(radio)}',
     '',
   ];
   if (error == null) {

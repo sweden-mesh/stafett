@@ -8,7 +8,7 @@ import 'package:stafett/src/report/catch_errors.dart';
 import 'package:stafett/src/report/reports.dart';
 import 'package:stafett/src/store/memory_chat_store.dart';
 
-import '../app/app_state_test.dart' show bench;
+import '../app/app_state_test.dart' show bench, second;
 import 'support.dart';
 
 final noon = DateTime.utc(2026, 12, 3, 12);
@@ -143,6 +143,19 @@ void main() {
     reports.keep(const FormatException('y'), null);
     await reports.settled;
     expect(await broken.setting(Reports.settingKey), contains('Error: FormatException'));
+  });
+
+  test('the owner\'s other radios are in it by model and firmware, without name or key', () async {
+    final b = await bench();
+    final (link, _) = await second(b, name: 'Reserv');
+    final reports = await Reports.start(b.store, outside, radio: () => b.app.session.deviceInfo, others: () => b.app.otherDevices, now: () => noon);
+    final lines = reports.written().split('\n');
+    final key = b.app.radios.last.key!;
+    expect(lines.singleWhere((line) => line.startsWith('Radio 2: ')), matches(RegExp(r'^Radio 2: Heltec V3, .+ \(.+\)$')));
+    expect([for (final secret in ['Reserv', key, key.substring(0, 8)]) reports.written().contains(secret)], [false, false, false]);
+    link.drop();
+    await b.settle();
+    expect(reports.written(), contains('\nRadio 2: not known\n'));
   });
 
   test('with the app\'s own state: its messages, names, keys and position are not in what is kept', () async {

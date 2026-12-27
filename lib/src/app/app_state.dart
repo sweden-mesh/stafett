@@ -13,6 +13,7 @@ import '../link/main_radio.dart';
 import '../radio/channel_list.dart';
 import '../radio/contact.dart';
 import '../radio/contact_book.dart';
+import '../radio/device_info.dart';
 import '../radio/inbox.dart';
 import '../radio/incoming_message.dart';
 import '../radio/lou_radio.dart';
@@ -1269,7 +1270,7 @@ class AppState {
   int sendChannel(ChannelSlot channel, String text) {
     final conversation = ConversationId.channel(channel);
     final id = outbox.sendChannel(channel, text);
-    _main.sent[id] = (conversation, channel.name);
+    _main.sent[id] = (conversation, channel.name, _sentFrom);
     return id;
   }
 
@@ -1277,9 +1278,18 @@ class AppState {
   /// [ArgumentError] as [Outbox.sendDirect] does.
   int sendDirect(Contact to, String text) {
     final id = outbox.sendDirect(to, text), conversation = ConversationId.contact(to);
-    _main.sent[id] = (conversation, _titleOf(conversation, to.name));
+    _main.sent[id] = (conversation, _titleOf(conversation, to.name), _sentFrom);
     return id;
   }
+
+  /// What each radio but the one in use says of itself: null for one that is away.
+  List<DeviceInfo?> get otherDevices => [
+    for (final radio in _radios)
+      if (!identical(radio, _main)) radio.session.deviceInfo,
+  ];
+
+  /// The name of the radio in use when it is not the first one, for a message it is given.
+  String? get _sentFrom => identical(_main, _radios.first) ? null : _main.session.selfInfo?.name;
 
   /// Gives the radio a new name, as [RadioSession.setName] does, and says the new status.
   /// [on]: that radio, whichever is in use.
@@ -1693,7 +1703,7 @@ class AppState {
     final where = radio.sent[message.id];
     if (where == null) return;
     if (radio.stored.add(message.id)) {
-      await store.addOutgoing(where.$1, message, title: where.$2, outbox: radio.name, radio: key);
+      await store.addOutgoing(where.$1, message, title: where.$2, outbox: radio.name, radio: key, sentFrom: where.$3);
       if (!where.$1.isChannel) _share();
     } else {
       await store.updateOutgoing(message, outbox: radio.name, radio: key);

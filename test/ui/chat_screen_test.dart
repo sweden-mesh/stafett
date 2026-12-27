@@ -677,6 +677,68 @@ void main() {
     });
   });
 
+  group('sent from another radio than the first', () {
+    Future<Scene> mixed(WidgetTester tester) async {
+      final scene = await really(tester, () => Scene.open());
+      var id = 0;
+      for (final (text, from, state) in [
+        ('From the first', null, DeliveryState.delivered),
+        ('One', 'Spare', DeliveryState.delivered),
+        ('Two', 'Spare', DeliveryState.notConfirmed),
+        ('Three', 'Hut', DeliveryState.delivered),
+        ('First again', null, DeliveryState.delivered),
+      ]) {
+        id++;
+        await scene.store.addOutgoing(
+          hillId,
+          OutgoingMessage(id: id, channelIndex: null, text: text, senderTime: id, state: state, attempts: 1),
+          title: hill,
+          sentFrom: from,
+        );
+      }
+      return scene;
+    }
+
+    testWidgets('is said under the last of those sent from it in a row, and nowhere else', (tester) async {
+      await openChat(tester, await mixed(tester), hill);
+      expect([for (final text in tester.widgetList<Text>(find.textContaining('Sent from'))) text.data], unorderedEquals(['Sent from Spare', 'Sent from Hut']));
+      final spare = tester.getRect(find.text('Sent from Spare'));
+      expect(spare.top, greaterThanOrEqualTo(tester.getRect(blockOf('Two')).bottom));
+      expect(spare.bottom, lessThanOrEqualTo(tester.getRect(find.widgetWithText(TextButton, 'Send again')).top));
+      expect(tester.getRect(find.text('Sent from Hut')).bottom, lessThanOrEqualTo(tester.getRect(blockOf('First again')).top));
+    });
+
+    testWidgets('is said again after a pause, where a new run of bubbles begins', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      for (final (id, text) in [(1, 'Before'), (2, 'After')]) {
+        await scene.store.addOutgoing(
+          hillId,
+          OutgoingMessage(id: id, channelIndex: null, text: text, senderTime: id, state: DeliveryState.delivered, attempts: 1),
+          title: hill,
+          sentFrom: 'Spare',
+        );
+        scene.time = noon.add(ChatScreen.together * 2);
+      }
+      await openChat(tester, scene, hill);
+      expect(find.text('Sent from Spare'), findsNWidgets(2));
+    });
+
+    testWidgets('is not said when every message went through the first', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      await everyState(scene);
+      await openChat(tester, scene, hill);
+      expect(find.textContaining('Sent from'), findsNothing);
+    });
+
+    for (final (name, mode, scale) in [('light', ThemeMode.light, 1.0), ('dark', ThemeMode.dark, 1.0), ('large', ThemeMode.light, 2.0)]) {
+      testWidgets('how it looks, $name', (tester) async {
+        await openChat(tester, await mixed(tester), hill, mode: mode, textScale: scale);
+        expect(tester.takeException(), isNull);
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_sent_from_$name.png'));
+      });
+    }
+  });
+
   group('send again', () {
     testWidgets('is offered by every message that was not sent or not confirmed, and by no other', (tester) async {
       final scene = await really(tester, () => Scene.open());

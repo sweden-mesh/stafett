@@ -219,9 +219,9 @@ void main() {
       await db.execute(sqlUpsertConversation, [adaId.value, 'Ada']);
       await db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 2, 0, null, null, null, null]);
       await expectLater(db.rawInsert(sqlInsertIncoming, [adaId.value, 'hej', '', 1, 3, 0, null, null, null, null]), throwsA(isA<DatabaseException>()));
-      await db.rawInsert(sqlInsertOutgoing, [adaId.value, 'hej', 1, 2, 'sent', 1, '', 1, null]);
-      await db.rawInsert(sqlInsertOutgoing, [adaId.value, 'hej', 1, 2, 'sent', 1, '', 2, null]);
-      await expectLater(db.rawInsert(sqlInsertOutgoing, [adaId.value, 'hej', 1, 2, 'sent', 1, '', 2, null]), throwsA(isA<DatabaseException>()));
+      await db.rawInsert(sqlInsertOutgoing, [adaId.value, 'hej', 1, 2, 'sent', 1, '', 1, null, null]);
+      await db.rawInsert(sqlInsertOutgoing, [adaId.value, 'hej', 1, 2, 'sent', 1, '', 2, null, null]);
+      await expectLater(db.rawInsert(sqlInsertOutgoing, [adaId.value, 'hej', 1, 2, 'sent', 1, '', 2, null, null]), throwsA(isA<DatabaseException>()));
       await db.close();
     });
 
@@ -449,11 +449,11 @@ void main() {
         ('ut 2', DeliveryState.notConfirmed, null),
       ]);
       final radio = hex(bo.publicKey);
-      await store.addOutgoing(adaId, out(1, 'en'), title: 'Ada', outbox: 'one', radio: radio);
+      await store.addOutgoing(adaId, out(1, 'en'), title: 'Ada', outbox: 'one', radio: radio, sentFrom: 'Reserv');
       await store.addOutgoing(adaId, out(1, 'två'), title: 'Ada', outbox: 'two');
       await store.close();
       final again = await open();
-      expect((await again.messages(adaId)).skip(3).map((m) => (m.text, m.radio)), [('en', radio), ('två', null)], reason: 'kept across a restart');
+      expect((await again.messages(adaId)).skip(3).map((m) => (m.text, m.radio, m.sentFrom)), [('en', radio, 'Reserv'), ('två', null, null)], reason: 'kept across a restart');
       await again.close();
     });
 

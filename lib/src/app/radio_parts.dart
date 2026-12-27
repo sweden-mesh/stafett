@@ -57,9 +57,10 @@ class RadioParts {
   /// The paths of the text packets this radio heard lately, for the messages they carried.
   final HeardWays ways;
 
-  /// The conversation and its title, by the outbox's id, of every message sent through this radio, and
+  /// The conversation, its title and what the message says it was sent from ([StoredMessage.sentFrom]), by the
+  /// outbox's id, of every message sent through this radio, and
   /// the ids of those that are in the store.
-  final Map<int, (ConversationId, String)> sent = {};
+  final Map<int, (ConversationId, String, String?)> sent = {};
   final Set<int> stored = {};
 
   /// The reading of the contacts and the groups at the last start. True when the contacts were read.
