@@ -6,6 +6,8 @@ import '../../app/app_state.dart';
 import '../../firstrun/kept_radio.dart';
 import '../../firstrun/own_radios.dart';
 import '../../link/link.dart';
+import '../../radio/preset.dart';
+import '../../scope/scope_engine.dart';
 import '../status_line.dart';
 import '../strings.dart';
 import '../theme/stafett_theme.dart';
@@ -36,6 +38,33 @@ String ownRadioName(OwnRadio radio) {
     hasRadio: true,
   );
   return (words: off.words, isFault: off.isFault, inUse: false);
+}
+
+/// How [radio] is set otherwise than [firstRadio], the first of the owner's radios: what differs, written for each of the two, and
+/// whether they may then not hear the same radios. Null when they agree, and while one of them has not
+/// answered.
+///
+/// The coding rate alone keeps nobody from hearing: it is written in every message's header. A region is compared
+/// only where [radio] learned its own, or was left to: what the owner chose is set on all, and any other radio
+/// takes the region over with the turn to send.
+({List<String> here, List<String> there, bool apart})? ownRadioDiffers(OwnRadio firstRadio, OwnRadio radio) {
+  final first = firstRadio.parts, own = radio.parts;
+  final a = first.session.selfInfo, b = own.session.selfInfo;
+  if (a == null || b == null) return null;
+  final there = RadioParameters.of(a), here = RadioParameters.of(b);
+  final settings = here.differsFrom(there);
+  final regions = (here: own.scope.choice, there: first.scope.choice);
+  final region =
+      own.scope.radioWasRead &&
+      first.scope.radioWasRead &&
+      (regions.here.source == ScopeSource.radio || own.scope.radioOwnScope != null && own.scope.radioOwnScope == regions.here.scope) &&
+      regions.here.scope != regions.there.scope;
+  if (settings.isEmpty && !region) return null;
+  return (
+    here: [for (final setting in settings) strings.radioSetting(setting, here), if (region) regions.here.scope ?? strings.radioNoRegion],
+    there: [for (final setting in settings) strings.radioSetting(setting, there), if (region) regions.there.scope ?? strings.radioNoRegion],
+    apart: region || settings.any((setting) => setting != RadioSetting.codingRate),
+  );
 }
 
 /// Whether [radio] waits for the person to ask for it. One that is only out of reach is tried again by the
@@ -219,6 +248,7 @@ class _OwnRadiosListState extends State<OwnRadiosList> {
         key: ObjectKey(radios[at]),
         app: widget.app,
         radio: radios[at],
+        first: radios.first,
         at: at,
         onTap: () => _open(radios[at]),
         onConnect: () => _connect(radios[at]),
@@ -252,20 +282,24 @@ class _OwnRadiosListState extends State<OwnRadiosList> {
 }
 
 class _RadioRow extends StatelessWidget {
-  const _RadioRow({super.key, required this.app, required this.radio, required this.at, required this.onTap, required this.onConnect});
+  const _RadioRow({super.key, required this.app, required this.radio, required this.first, required this.at, required this.onTap, required this.onConnect});
 
   final AppState app;
   final OwnRadio radio;
+
+  /// The one its radio settings are compared with.
+  final OwnRadio first;
   final int at;
   final VoidCallback onTap;
   final VoidCallback onConnect;
 
   @override
   Widget build(BuildContext context) => RebuildOn(
-    streams: [radio.link.states],
+    streams: [radio.link.states, radio.parts.scope.choices],
     builder: (context) {
       final colors = StafettColors.of(context);
       final state = ownRadioState(app, radio);
+      final differs = ownRadioDiffers(first, radio);
       return Material(
         color: state.inUse ? colors.headerConnected : Colors.transparent,
         child: DecoratedBox(
@@ -310,6 +344,25 @@ class _RadioRow extends StatelessWidget {
                                             ? StafettType.metaBold.copyWith(color: colors.warning)
                                             : StafettType.meta.copyWith(color: colors.inkMuted),
                                       ),
+                                      if (differs != null) ...[
+                                        const SizedBox(height: Space.xs),
+                                        Text(
+                                          strings.radioDiffers(ownRadioName(first)),
+                                          key: Key('own-radio-differs-$at'),
+                                          style: StafettType.metaBold.copyWith(color: colors.warning),
+                                        ),
+                                        Text(
+                                          strings.radioDiffersHow(differs.here.join(', '), ownRadioName(first), differs.there.join(', ')),
+                                          key: Key('own-radio-how-$at'),
+                                          style: StafettType.meta.copyWith(color: colors.inkMuted),
+                                        ),
+                                        if (differs.apart)
+                                          Text(
+                                            strings.radioDiffersReach,
+                                            key: Key('own-radio-apart-$at'),
+                                            style: StafettType.meta.copyWith(color: colors.inkMuted),
+                                          ),
+                                      ],
                                     ],
                                   ),
                                 ),

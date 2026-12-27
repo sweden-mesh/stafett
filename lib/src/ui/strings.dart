@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../link/link.dart';
 import '../radio/battery.dart';
 import '../radio/outbox.dart';
+import '../radio/preset.dart';
 import '../scope/scope_engine.dart';
 import 'l10n/app_localizations.dart';
 
@@ -101,6 +102,14 @@ extension Said on AppLocalizations {
     required int spreadingFactor,
     required int codingRate,
   }) => radioSettingsWritten('${frequencyKhz / 1000}', '${bandwidthHz / 1000}', spreadingFactor, codingRate);
+
+  /// One of them alone.
+  String radioSetting(RadioSetting setting, RadioParameters of) => switch (setting) {
+    RadioSetting.frequency => '${of.frequencyKhz / 1000} MHz',
+    RadioSetting.bandwidth => '${of.bandwidthHz / 1000} kHz',
+    RadioSetting.spreadingFactor => 'SF${of.spreadingFactor}',
+    RadioSetting.codingRate => 'CR${of.codingRate}',
+  };
 
   /// The region in use and why, in one or two sentences.
   String regionInUse(ScopeChoice choice) {

@@ -26,6 +26,14 @@ class RadioParameters {
   /// 5 to 8, for 4/5 to 4/8.
   final int codingRate;
 
+  /// The settings that are not as [other] has them.
+  Set<RadioSetting> differsFrom(RadioParameters other) => {
+    if (frequencyKhz != other.frequencyKhz) RadioSetting.frequency,
+    if (bandwidthHz != other.bandwidthHz) RadioSetting.bandwidth,
+    if (spreadingFactor != other.spreadingFactor) RadioSetting.spreadingFactor,
+    if (codingRate != other.codingRate) RadioSetting.codingRate,
+  };
+
   @override
   bool operator ==(Object other) =>
       other is RadioParameters &&
@@ -116,12 +124,7 @@ PresetCheck checkPreset(SelfInfo info, String? countryCode, {required int repeat
   final usual = record!.national;
   if (usual == null) return PresetSeveral(options);
   final current = RadioParameters.of(info);
-  final differs = {
-    if (current.frequencyKhz != usual.frequencyKhz) RadioSetting.frequency,
-    if (current.bandwidthHz != usual.bandwidthHz) RadioSetting.bandwidth,
-    if (current.spreadingFactor != usual.spreadingFactor) RadioSetting.spreadingFactor,
-    if (current.codingRate != usual.codingRate) RadioSetting.codingRate,
-  };
+  final differs = current.differsFrom(usual);
   if (differs.isEmpty) return const PresetFine();
   return PresetMismatch(current: current, suggested: usual, differs: differs);
 }

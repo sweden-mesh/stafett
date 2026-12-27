@@ -985,6 +985,32 @@
   "radioInUse": "In use",
   "radioInUseAlarm": "In use until the alarm is cleared",
   "radioReady": "Connected",
+  "radioDiffers": "Not set like {first}",
+  "@radioDiffers": {
+    "description": "Under a radio in the list whose radio settings are not those of the first radio.",
+    "placeholders": {
+      "first": {
+        "type": "String"
+      }
+    }
+  },
+  "radioDiffersHow": "This one: {here}. {first}: {there}.",
+  "@radioDiffersHow": {
+    "description": "{here} and {there} are the settings that differ, as SF7 and SF8.",
+    "placeholders": {
+      "here": {
+        "type": "String"
+      },
+      "first": {
+        "type": "String"
+      },
+      "there": {
+        "type": "String"
+      }
+    }
+  },
+  "radioDiffersReach": "The two may not reach the same people.",
+  "radioNoRegion": "none",
   "radioDrag": "Drag to change the order",
   "radioFirst": "Put it first",
   "radioRemove": "Remove this radio",

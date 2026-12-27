@@ -221,6 +221,9 @@ class ScopeController {
   /// radio's scope was read at a start.
   bool get radioCanDecide => _canLearn;
 
+  /// The radio of this start has said which scope it holds, and whether it learns.
+  bool get radioWasRead => session.isStarted && !_unread;
+
   /// The owner chose "let the radio decide", whether this radio can or not.
   bool get radioDecides => _radioDecides;
 

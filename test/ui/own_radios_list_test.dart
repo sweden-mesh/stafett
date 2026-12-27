@@ -75,12 +75,15 @@ void main() {
     WidgetTester tester, {
     MemoryChatStore? store,
     void Function(SetupRadio radio)? setUp,
+    void Function(SetupRadio radio)? second,
+    String? country = 'SE',
     ThemeMode mode = ThemeMode.light,
     double textScale = 1,
   }) async {
-    final rig = (await tester.runAsync(() => Rig.open(kept: kept, store: store, setUp: setUp)))!;
+    final rig = (await tester.runAsync(() => Rig.open(country: country, kept: kept, store: store, setUp: setUp)))!;
     final other = device(rig).radio;
     setUp?.call(other);
+    second?.call(other);
     await showShell(tester, rig, mode: mode, textScale: textScale);
     await add(tester, rig, spare);
     return rig;
@@ -818,6 +821,134 @@ void main() {
       expect(rows(tester), ['Spare|In use|*', 'Ida Lund|Connected']);
       await tester.pump(const Duration(seconds: 10));
     });
+  });
+
+  group('radio settings that are not those of the first', () {
+    testWidgets('each setting is named, with what the two have', (tester) async {
+      for (final (change, here, there, apart) in <(void Function(SetupRadio), String, String, bool)>[
+        ((radio) => radio.spreadingFactor = 7, 'SF7', 'SF8', true),
+        ((radio) => radio.frequencyKhz = 869525, '869.525 MHz', '869.618 MHz', true),
+        ((radio) => radio.bandwidthHz = 250000, '250.0 kHz', '62.5 kHz', true),
+        // It is written in every message's header: they hear each other.
+        ((radio) => radio.codingRate = 5, 'CR5', 'CR8', false),
+        (
+          (radio) => radio
+            ..frequencyKhz = 868000
+            ..codingRate = 5,
+          '868.0 MHz, CR5',
+          '869.618 MHz, CR8',
+          true,
+        ),
+      ]) {
+        final rig = await withTwo(tester, second: change);
+        await tapHeader(tester);
+        expect(rows(tester), [
+          'Ida Lund|In use|*',
+          ['Spare', 'Connected', 'Not set like Ida Lund', 'This one: $here. Ida Lund: $there.', if (apart) 'The two may not reach the same people.'].join('|'),
+        ]);
+        expect(rig.own.all, hasLength(2));
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('nothing is said of one that is away, nor while the first is, and it is said again when it is back', (tester) async {
+      final rig = await withTwo(tester, second: (radio) => radio.spreadingFactor = 7);
+      await tapHeader(tester);
+      expect(rows(tester).last, contains('Not set like Ida Lund'));
+      await lose(tester, rig, rig.box, away);
+      expect(rows(tester).join(), isNot(contains('Not set like')));
+      rig.box.connectError = null;
+      await tester.runAsync(() async => rig.timers.elapse(const Duration(seconds: 3)));
+      await until(tester, () => rig.app.radios.first.session.isStarted);
+      await settle(tester);
+      expect(rows(tester).last, contains('Not set like Ida Lund'));
+      await lose(tester, rig, device(rig), away);
+      expect(rows(tester).join(), isNot(contains('Not set like')));
+    });
+
+    testWidgets('another first turns the comparison round, and three are each compared with the first', (tester) async {
+      final rig = await withTwo(tester, second: (radio) => radio.spreadingFactor = 7);
+      device(rig, third, 0xC0, 'Hut').radio.spreadingFactor = 7;
+      await add(tester, rig, third);
+      await tapHeader(tester);
+      expect([for (final row in rows(tester)) row.contains('|Not set like Ida Lund|This one: SF7. Ida Lund: SF8.|')], [false, true, true]);
+      await tapKey(tester, 'own-radio-1');
+      await tapKey(tester, 'radio-first');
+      expect(rows(tester)[0], 'Spare|In use|*');
+      expect(rows(tester)[1], contains('|Not set like Spare|This one: SF8. Spare: SF7.|'));
+      expect(rows(tester)[2], 'Hut|Connected');
+    });
+
+    /// What the second row says when the first radio has learned [there] and the second [here], both by themselves,
+    /// or when the second is one that [learns] nothing.
+    Future<String> regions(WidgetTester tester, {String? there = 'se-jkp', required String? here, bool learns = true, bool decides = true, String? country = 'SE'}) async {
+      final rig = await withTwo(tester, country: country, setUp: (radio) => radio
+        ..learns = true
+        ..scope = 'se', second: (radio) => radio.learns = learns);
+      if (decides) await tester.runAsync(() async => rig.app.scope.letRadioDecide());
+      await settle(tester);
+      await tapHeader(tester);
+      final before = rows(tester).last;
+      expect(before, 'Spare|Connected', reason: 'as the app set them');
+      rig.radio.scope = there;
+      if (learns) device(rig).radio.scope = here;
+      // The app asks each radio again every minute.
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(() async => rig.timers.elapse(const Duration(seconds: 30)));
+        await settle(tester);
+      }
+      expect(rig.app.scope.choice.scope, there);
+      final row = rows(tester).last;
+      await tester.pumpWidget(const SizedBox());
+      return row;
+    }
+
+    testWidgets('regions the radios learned themselves are compared, others not', (tester) async {
+      const differs = 'Spare|Connected|Not set like Ida Lund|This one: se-ost. Ida Lund: se-jkp.|The two may not reach the same people.';
+      expect(await regions(tester, here: 'se-ost'), differs);
+      expect(await regions(tester, here: null), contains('|This one: none. Ida Lund: se-jkp.|'));
+      expect(await regions(tester, here: 'se-jkp'), 'Spare|Connected');
+      expect(await regions(tester, here: null, learns: false), 'Spare|Connected', reason: 'it takes over that of the first with the turn');
+      expect(await regions(tester, there: 'se', here: 'se-ost'), contains('|This one: se-ost. Ida Lund: se.|'), reason: 'only the second one changed');
+      // "Decide for me": what a radio learned itself is used too.
+      expect(await regions(tester, here: 'se-ost', decides: false), differs);
+      expect(await regions(tester, here: 'se', decides: false), 'Spare|Connected', reason: 'it learned nothing: it takes over that of the first');
+      expect(await regions(tester, here: null, learns: false, decides: false, country: null), 'Spare|Connected', reason: 'nor has it any to compare');
+    });
+
+    testWidgets('a radio that came back is not compared before it has said its region again', (tester) async {
+      for (final first in [false, true]) {
+        final rig = await withTwo(tester, setUp: (radio) => radio
+          ..learns = true
+          ..scope = 'se');
+        await tester.runAsync(() async => rig.app.scope.letRadioDecide());
+        await settle(tester);
+        device(rig).radio.scope = 'se-ost';
+        for (var i = 0; i < 5; i++) {
+          await tester.runAsync(() async => rig.timers.elapse(const Duration(seconds: 30)));
+          await settle(tester);
+        }
+        await tapHeader(tester);
+        expect(rows(tester).last, contains('This one: se-ost. Ida Lund: se.'));
+        final back = first ? rig.box : device(rig);
+        back.radio.silentGetScope = true;
+        await lose(tester, rig, back, away);
+        back.connectError = null;
+        await tester.runAsync(() async => rig.timers.elapse(const Duration(seconds: 3)));
+        await until(tester, () => rig.app.radios.every((radio) => radio.session.isStarted));
+        await settle(tester);
+        expect(rows(tester).join(), isNot(contains('Not set like')), reason: first ? 'the first' : 'the second');
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    for (final (name, mode, scale) in [('light', ThemeMode.light, 1.0), ('dark', ThemeMode.dark, 1.0), ('large', ThemeMode.light, 2.0)]) {
+      testWidgets('how it looks, $name', (tester) async {
+        await withTwo(tester, second: (radio) => radio..spreadingFactor = 7..bandwidthHz = 250000, mode: mode, textScale: scale);
+        await tapHeader(tester);
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/own_radios_differ_$name.png'));
+      });
+    }
   });
 
   testWidgets('with no radio remembered there is nothing to add to', (tester) async {

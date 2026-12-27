@@ -664,10 +664,10 @@ void main() {
 
     test('a radio whose answer has the state byte can: it is told <auto>, asked, and the choice is the radio\'s', () async {
       final b = bench(country: 'SE');
-      expect(b.controller.radioCanDecide, isFalse, reason: 'not known before the radio was asked');
+      expect((b.controller.radioCanDecide, b.controller.radioWasRead), (false, false), reason: 'not known before the radio was asked');
       b.onGet = [pinned('se')];
       await b.start();
-      expect(b.controller.radioCanDecide, isTrue);
+      expect((b.controller.radioCanDecide, b.controller.radioWasRead), (true, true));
       // "Decide for me" leaves it learning, from the country's scope it already holds.
       expect(b.scopeCommands, [[cmdGetScope], auto, [cmdGetScope]]);
       b.onGet = [learning('se-xxx')];
