@@ -214,6 +214,22 @@ Future<Bench> bench({
   return b;
 }
 
+/// A second radio on its own link, held by the app of [b]: its own key, contacts and groups.
+Future<(ScriptedLink, Radio)> second(Bench b, {Map<int, List<int>>? slots, bool open = true, Radio? like, ScriptedLink? on}) async {
+  final link = on ?? ScriptedLink();
+  final radio = (like ?? Radio())
+    ..slots = slots ?? {0: channelFrame(0, 'Public', secret: otherSecret), 1: channelFrame(1, '#prat', secret: secret)};
+  final self = selfInfoFrame();
+  self[4] = 0xB0;
+  link.onSend = (f) => f[0] == cmdAppStart ? [self] : radio.answer(f);
+  await b.app.addRadio(link);
+  if (open) {
+    await link.open();
+    await b.settle();
+  }
+  return (link, radio);
+}
+
 /// A link whose writes end only when [hold] does, when it is set: the answer can come before that.
 class HeldLink extends ScriptedLink {
   Completer<void>? hold;
@@ -731,7 +747,7 @@ void main() {
       expect(b.app.groupsWithoutRoom, isEmpty);
     });
 
-    test('a private group stays on its radio: it is not written to another, and is listed only with it', () async {
+    test('a private group goes to another radio too; a # name whose key is not its name stays, and is listed only with its radio', () async {
       final hemlig = channelFrame(1, 'Hemlig', secret: otherSecret.reversed.toList());
       final hemligId = idOf(hemlig);
       final radio1 = Radio()..slots = {0: publicFrame, 1: hemlig, 2: channelFrame(2, '#prat', secret: secret)};
@@ -740,9 +756,9 @@ void main() {
       final radio2 = Radio()..slots = {0: publicFrame};
       final sentBefore = b.count(cmdSetChannel);
       await switchTo(b, radio2);
-      expect(b.count(cmdSetChannel), sentBefore, reason: 'a private group, and a # name whose key is not its name');
-      expect(names(radio2), ['Public']);
-      expect(b.app.lists(hemligId, 'Hemlig'), isFalse);
+      expect(b.count(cmdSetChannel), sentBefore + 1);
+      expect(names(radio2), ['Public', 'Hemlig']);
+      expect(b.app.lists(hemligId, 'Hemlig'), isTrue);
       expect(b.app.lists(pratId, '#prat'), isFalse);
       expect(AppState.copiesGroup(testId, '#test'), isTrue);
       expect(AppState.copiesGroup(testId, '#TEST'), isTrue, reason: 'a name the radio wrote in capitals is the same group');
@@ -2045,22 +2061,6 @@ void main() {
   });
 
   group('a second radio', () {
-    /// A second radio on its own link, held by the app of [b]: its own key, contacts and groups.
-    Future<(ScriptedLink, Radio)> second(Bench b, {Map<int, List<int>>? slots, bool open = true, Radio? like, ScriptedLink? on}) async {
-      final link = on ?? ScriptedLink();
-      final radio = (like ?? Radio())
-        ..slots = slots ?? {0: channelFrame(0, 'Public', secret: otherSecret), 1: channelFrame(1, '#prat', secret: secret)};
-      final self = selfInfoFrame();
-      self[4] = 0xB0;
-      link.onSend = (f) => f[0] == cmdAppStart ? [self] : radio.answer(f);
-      await b.app.addRadio(link);
-      if (open) {
-        await link.open();
-        await b.settle();
-      }
-      return (link, radio);
-    }
-
     Future<void> hand(Bench b, ScriptedLink link, Radio radio, List<int> frame) async {
       radio.waiting.add(frame);
       link.fromRadio([0x83]);
@@ -2715,11 +2715,11 @@ void main() {
 
       test('a full one keeps what it has, and is named while it is there', () async {
         final b = await bench(radio: holding(['#ett']));
-        final full = Radio()..slots = {0: public, for (final at in [1, 2, 3]) at: channelFrame(at, 'Hemlig $at', secret: List.filled(16, at))};
+        final full = Radio()..slots = {0: public, for (final at in [1, 2, 3]) at: channelFrame(at, '#hemlig-$at', secret: List.filled(16, at))};
         final (link, radio) = await other(b, full);
         await b.settle();
         await b.settle();
-        expect(names(radio), ['Public', 'Hemlig 1', 'Hemlig 2', 'Hemlig 3']);
+        expect(names(radio), ['Public', '#hemlig-1', '#hemlig-2', '#hemlig-3']);
         expect(b.app.groupsWithoutRoom, ['#ett']);
         expect(b.app.noRoomOn, isNotNull);
         expect(b.statuses.last.noRoomOn, b.app.noRoomOn);
@@ -3122,7 +3122,7 @@ void main() {
 
       test('the groups of both are listed, whichever sends', () async {
         final b = await bench();
-        await second(b, slots: {0: channelFrame(0, 'Bara här', secret: List.filled(16, 0x77))});
+        await second(b, slots: {0: channelFrame(0, '#bara-har', secret: List.filled(16, 0x77))});
         final both = b.app.radioGroups!;
         expect(both, contains(pratId));
         expect(both.length, b.app.channels.inUse.length + 1);

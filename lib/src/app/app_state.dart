@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show listEquals;
 
 
+import '../background/message_notices.dart';
 import '../../connector/meshcore_protocol.dart';
 import '../background/app_lifecycle.dart';
 import '../link/ble_link.dart' show BleLink;
@@ -38,6 +39,7 @@ import 'repeaters_heard.dart';
 import 'map_tiles.dart';
 import 'national_guidelines.dart';
 import 'own_messages.dart';
+import 'group_keys.dart';
 import 'secrets.dart';
 
 /// What the status line shows, at one moment.
@@ -244,6 +246,9 @@ class AppState {
     app._radioGroups = groups == null ? null : {for (final id in groups.split(' ')) if (id.isNotEmpty) ConversationId.parse(id)};
     final deleted = await store.setting(deletedGroupsKey);
     app._deletedGroups = {for (final id in (deleted ?? '').split(' ')) if (id.isNotEmpty) ConversationId.parse(id)};
+    app._groupKeys = await GroupKeys.load(store, app.secrets);
+    // Those of chats whose deletion was cut off.
+    unawaited(app._tidyKeys());
     app._last = app.status;
     app._subscriptions = [
       ...app._follows(main),
@@ -665,6 +670,7 @@ class AppState {
   /// The setting that keeps [radioGroups] across a restart: their ids, a space between two.
   static const String radioGroupsKey = 'chats.radio-groups';
   Set<ConversationId>? _radioGroups;
+  late final GroupKeys _groupKeys;
 
   /// The groups of the radios whose channels were read last: the connected radio's once they are
   /// read, and while no radio is connected the last one's. With several radios, those of all of them, and
@@ -675,8 +681,12 @@ class AppState {
   /// channels were read. A group of another radio stays kept, with its messages, and is listed again
   /// when that radio is (NEWCOMER-APP-44).
   /// A group the phone copies to every radio ([copiesGroup]) is listed whatever radio is connected
-  /// (NEWCOMER-APP-55). [title] is the conversation's.
-  bool lists(ConversationId id, String title) => !id.isChannel || (_radioGroups?.contains(id) ?? true) || copiesGroup(id, title);
+  /// (NEWCOMER-APP-55), and so is a private one whose key the phone has. [title] is the conversation's.
+  bool lists(ConversationId id, String title) =>
+      !id.isChannel || (_radioGroups?.contains(id) ?? true) || copiesGroup(id, title) || _groupKeys.has(id);
+
+  /// Whether the phone has the key of the private group of [id], to give to other radios.
+  bool keepsKeyOf(ConversationId id) => _groupKeys.has(id);
 
   /// Whether the group of [id], called [title], is one anyone can join by its name: its id is the one
   /// its name gives ([ChannelList.hashtagId]), so it can be put on any radio from its name alone.
@@ -708,8 +718,10 @@ class AppState {
   }
 
   /// [copyGroups] with several radios, when a group can have come to one of them: joined there, or brought
-  /// by it. Nothing with one radio, which is given groups at its start only.
+  /// by it. With one radio, which is given groups at its start only, just the keys of the private ones are
+  /// kept ([GroupKeys]).
   void shareGroups() {
+    unawaited(_keepKeys());
     if (_radios.length == 1 || _groupsAsked) return;
     _groupsAsked = true;
     _copyToOthers();
@@ -717,6 +729,35 @@ class AppState {
   }
 
   bool _groupsAsked = false;
+
+  Future<void> _keepKeys() async {
+    try {
+      if (_deletedGroups.isNotEmpty) await _keepAgain({for (final chat in await store.conversations()) chat.id});
+    } catch (error) {
+      if (!_errors.isClosed) _errors.add(error);
+    }
+    for (final radio in [..._radios]) {
+      await _keepKeysOf(radio);
+    }
+  }
+
+  /// A key that cannot be kept stops nothing: it is tried again at the radio's next start.
+  Future<void> _keepKeysOf(RadioParts radio) async {
+    try {
+      await _groupKeys.keep(radio.channels.inUse);
+    } catch (error) {
+      if (!_errors.isClosed) _errors.add(error);
+    }
+    await _tidyKeys();
+  }
+
+  Future<void> _tidyKeys() async {
+    try {
+      await _groupKeys.tidy();
+    } catch (error) {
+      if (!_errors.isClosed) _errors.add(error);
+    }
+  }
 
   /// [shareGroups] when [radio] has other groups than it had. Not at every reading: a radio that refuses a
   /// group, or does not keep it, is read again after each try, and would be tried for ever.
@@ -748,6 +789,32 @@ class AppState {
     await _copyGroups(radio);
   });
 
+  /// "Delete chat": the chat and its messages go from this phone, and a group from the radios too
+  /// ([forgetGroup]). That a group is deleted is noted before its chat goes: cut off after that, no radio
+  /// brings it back. False when the chat was gone already.
+  Future<bool> deleteChat(ConversationId id) async {
+    if (!id.isChannel) return store.deleteChat(id);
+    _deleting.add(id);
+    final bool deleted;
+    try {
+      await _keepDeleted({..._deletedGroups, id});
+      deleted = await store.deleteChat(id);
+    } finally {
+      _deleting.remove(id);
+    }
+    unawaited(forgetGroup(id));
+    return deleted;
+  }
+
+  /// The groups whose chats are being deleted now: noted already, and still kept.
+  final Set<ConversationId> _deleting = {};
+
+  /// A deleted group the phone keeps again ([kept]) was added again: radios keep it from now on.
+  Future<void> _keepAgain(Set<ConversationId> kept) async {
+    final again = _deletedGroups.intersection(kept).difference(_deleting);
+    if (again.isNotEmpty) await _keepDeleted(_deletedGroups.difference(again));
+  }
+
   /// "Delete chat" for a group, after the store took it: the group leaves the radio connected and,
   /// at their next start, every other radio ([copyGroups]). Nothing for a person. The chat need not
   /// wait for it.
@@ -756,7 +823,14 @@ class AppState {
     // At once, not in its turn: a copy that runs now must not keep the group again.
     _deletedGroups = {..._deletedGroups, id};
     _copyToOthers();
-    await _inCopy(() => _keepDeleted({..._deletedGroups, id}));
+    final left = _inCopy(() => _keepDeleted({..._deletedGroups, id}));
+    // Its key at the same time: neither waits for the other.
+    try {
+      await _groupKeys.forget(id);
+    } catch (error) {
+      if (!_errors.isClosed) _errors.add(error);
+    }
+    await left;
   }
 
   /// [first], then a copy to the radio when one is started: one at a time, in the order asked. The
@@ -786,22 +860,25 @@ class AppState {
     for (final slot in channels.inUse) {
       if (await _isDeleted(ConversationId.channel(slot))) await channels.leave(slot);
     }
-    // A deleted group the phone keeps again was added again: radios keep it from now on.
     final kept = await store.conversations();
-    final keptIds = {for (final conversation in kept) conversation.id};
-    if (_deletedGroups.any(keptIds.contains)) await _keepDeleted(_deletedGroups.difference(keptIds));
+    await _keepAgain({for (final conversation in kept) conversation.id});
     final withoutRoom = <String>[];
     for (final group in kept) {
-      if (group.archived || _deletedGroups.contains(group.id) || !copiesGroup(group.id, group.title)) continue;
+      if (group.archived || _deletedGroups.contains(group.id)) continue;
       // One the radio has already is given back as it is, and nothing is sent.
       try {
-        await channels.joinHashtag(group.title);
+        if (copiesGroup(group.id, group.title)) {
+          await channels.joinHashtag(group.title);
+        } else if (await _groupKeys.read(group.id) case final private? when !_deletedGroups.contains(group.id)) {
+          await channels.joinPrivate(private);
+        }
       } on RadioNoRoom {
-        withoutRoom.add(ChannelList.hashtagName(group.title)!);
+        withoutRoom.add(copiesGroup(group.id, group.title) ? ChannelList.hashtagName(group.title)! : group.title);
       }
     }
     radio.withoutRoom = List.unmodifiable(withoutRoom);
     _tell();
+    unawaited(_keepKeysOf(radio));
   }
 
   /// The setting that keeps the favourites the radio does not hold, and with several radios all of them:
@@ -1325,7 +1402,8 @@ class AppState {
   /// The group was deleted in Stafett and not added again: its messages do not bring it back, while a
   /// radio still has it.
   Future<bool> _isDeleted(ConversationId id) async =>
-      _deletedGroups.contains(id) && !(await store.conversations()).any((conversation) => conversation.id == id);
+      _deletedGroups.contains(id) &&
+      (_deleting.contains(id) || !(await store.conversations()).any((conversation) => conversation.id == id));
 
   /// Puts the messages that waited for the slots read last in their groups, in the order they came. How
   /// they were heard is not looked for: the packets noted now are newer than they are. One that cannot

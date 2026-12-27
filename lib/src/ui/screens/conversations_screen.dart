@@ -7,7 +7,6 @@ import '../../app/app_state.dart';
 import '../../app/app_update.dart';
 import '../../app/name_history.dart';
 import '../../app/nothing_heard.dart';
-import '../../background/message_notices.dart';
 import '../../firstrun/nearby_hello.dart';
 import '../../radio/channel_list.dart';
 import '../../radio/contact.dart';
@@ -612,8 +611,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
               onPressed: () async {
                 Navigator.of(sheet).pop();
                 if (!await askDeleteChat(context, group: id.isChannel)) return;
-                await widget.app.store.deleteChat(id);
-                unawaited(widget.app.forgetGroup(id));
+                await widget.app.deleteChat(id);
               },
               child: Text(strings.deleteChat),
             ),
@@ -651,6 +649,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     final id = ConversationId.channel(slot);
     await widget.app.store.keepConversation(id, title: slot.name);
     await widget.app.store.setArchived(id, archived: false);
+    widget.app.shareGroups();
     if (!mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(

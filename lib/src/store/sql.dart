@@ -1,6 +1,6 @@
 /// Every SQL statement of the store, and the schema's versions. Nothing else in the app writes SQL.
 ///
-/// What is kept: conversations, messages and a few settings. What is never kept: a channel's secret,
+/// What is kept: conversations, messages and a few settings. What is never kept: a channel's secret (`GroupKeys` has those, in the phone's keystore),
 /// a private key, or any key but the public key of a contact or of one of the owner's radios. A channel is known by `ChannelSlot.id`, a
 /// digest the secret cannot be worked out from.
 library;

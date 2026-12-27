@@ -33,7 +33,8 @@ void main() {
     expect(
       text(tester, 'about-privacy'),
       'No ads and no account, and Stafett never sends messages over the internet. It uses the internet for map pictures, updates, '
-      "and Sweden's advice on settings.",
+      "and Sweden's advice on settings. The keys to your private groups are kept on this phone, encrypted. "
+      'They go only to the radios you connect, and to people you invite.',
     );
     expect(text(tester, 'about-version'), stafettVersion);
     expect(find.text('Version'), findsOneWidget);

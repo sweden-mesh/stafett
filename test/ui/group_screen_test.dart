@@ -214,7 +214,7 @@ void main() {
       expect(wordsOf(tester, 'group-share-name'), 'Tell them the group\'s name: #vandring');
       expect(find.byKey(const Key('group-page-code')), findsNothing);
       expect(find.byKey(const Key('group-link-copy')), findsNothing);
-      expect(find.byKey(const Key('group-one-radio')), findsNothing, reason: 'a group by name goes to every radio');
+      expect(find.byKey(const Key('group-key-kept')), findsNothing, reason: 'its key is its name');
     });
 
     testWidgets('a private group: its QR code, and its link to copy', (tester) async {
@@ -237,12 +237,12 @@ void main() {
       expect(tester.getRect(find.byKey(const Key('group-link-copy'))).right, lessThanOrEqualTo(390));
     });
 
-    testWidgets('a private group says it stays on this radio (NEWCOMER-APP-55)', (tester) async {
+    testWidgets('a private group says that the phone keeps its key and gives it to every radio', (tester) async {
       final scene = await withFamily(tester);
       await openPage(tester, scene, 'Family');
       expect(
-        wordsOf(tester, 'group-one-radio'),
-        'A private group stays on this radio only. Groups anyone can join by name are added to every radio you connect.',
+        wordsOf(tester, 'group-key-kept'),
+        'Your phone keeps this group\'s key, encrypted, and adds the group to every radio you connect.',
       );
     });
   });

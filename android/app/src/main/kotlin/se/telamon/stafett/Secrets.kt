@@ -6,6 +6,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.StandardMethodCodec
 import java.io.File
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -16,7 +17,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 /**
  * A few values kept encrypted on this phone only (a repeater's admin password, when its owner asks
- * for it to be remembered). Each is sealed with AES-GCM under a key that Android's keystore makes
+ * for it to be remembered, and the keys of private groups). Each is sealed with AES-GCM under a key that Android's keystore makes
  * and never hands out, and written to the app's no-backup folder, one file per name. Nothing here
  * needs a library beyond Android itself.
  */
@@ -28,7 +29,9 @@ class Secrets(private val context: Context, messenger: BinaryMessenger) {
     }
 
     init {
-        MethodChannel(messenger, "stafett/secrets").setMethodCallHandler { call, result ->
+        // Off the main thread, one at a time in the order asked: a slow keystore holds up nothing else.
+        val queue = messenger.makeBackgroundTaskQueue()
+        MethodChannel(messenger, "stafett/secrets", StandardMethodCodec.INSTANCE, queue).setMethodCallHandler { call, result ->
             val name = call.argument<String>("name").orEmpty()
             try {
                 when (call.method) {
@@ -37,10 +40,7 @@ class Secrets(private val context: Context, messenger: BinaryMessenger) {
                         write(name, call.argument<String>("value").orEmpty())
                         result.success(null)
                     }
-                    "delete" -> {
-                        file(name).delete()
-                        result.success(null)
-                    }
+                    "delete" -> result.success(delete(name))
                     else -> result.notImplemented()
                 }
             } catch (e: Exception) {
@@ -55,6 +55,15 @@ class Secrets(private val context: Context, messenger: BinaryMessenger) {
     private fun file(name: String): File {
         val digest = MessageDigest.getInstance("SHA-256").digest(name.toByteArray(Charsets.UTF_8))
         return File(folder(), digest.joinToString("") { "%02x".format(it) })
+    }
+
+    private fun part(name: String): File = File(folder(), file(name).name + ".part")
+
+    /** True when nothing of [name] is left. */
+    private fun delete(name: String): Boolean {
+        val files = listOf(file(name), part(name))
+        files.forEach { it.delete() }
+        return files.none { it.exists() }
     }
 
     private fun key(): SecretKey {
@@ -75,7 +84,11 @@ class Secrets(private val context: Context, messenger: BinaryMessenger) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val sealed = cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-        file(name).writeText(Base64.encodeToString(sealed, Base64.NO_WRAP))
+        // Written beside it first: cut off half way, the value kept before is still whole.
+        val whole = file(name)
+        val part = part(name)
+        part.writeText(Base64.encodeToString(sealed, Base64.NO_WRAP))
+        if (!part.renameTo(whole)) throw java.io.IOException("not renamed")
     }
 
     private fun read(name: String): String? {

@@ -1,16 +1,24 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 
 import '../secrets.dart';
 
 /// Android's keystore, through the app's own few lines of Android code (`Secrets.kt`): each value is
 /// encrypted with a key that never leaves the keystore, and kept in the app's folder that is never
-/// backed up. A phone where that fails keeps nothing: [read] gives null.
+/// backed up. A phone where that fails, or that does not answer in [patience], keeps nothing: [read] gives null.
 class PhoneSecrets implements Secrets {
   static const MethodChannel _phone = MethodChannel('stafett/secrets');
 
-  static Future<T?> _ask<T>(String method, Map<String, Object?> arguments) async {
+  PhoneSecrets({this.patience = const Duration(seconds: 5)});
+
+  final Duration patience;
+
+  Future<T?> _ask<T>(String method, Map<String, Object?> arguments) async {
     try {
-      return await _phone.invokeMethod<T>(method, arguments);
+      return await _phone.invokeMethod<T>(method, arguments).timeout(patience);
+    } on TimeoutException {
+      return null;
     } on PlatformException {
       return null;
     } on MissingPluginException {
@@ -25,5 +33,5 @@ class PhoneSecrets implements Secrets {
   Future<void> write(String name, String value) => _ask<void>('write', {'name': name, 'value': value});
 
   @override
-  Future<void> delete(String name) => _ask<void>('delete', {'name': name});
+  Future<bool> delete(String name) async => await _ask<bool>('delete', {'name': name}) ?? false;
 }

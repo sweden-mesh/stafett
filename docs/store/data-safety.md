@@ -35,6 +35,21 @@ transmitted off the device by the app.
   for Location > Approximate location if the user shares a position (see below). It does not change
   anything in the app.
 
+## Keys of private groups (goes out with several radios)
+
+Since the version that holds several radios, the app keeps the keys of the user's private groups, so that a new or reset
+radio gets its groups back. They are encrypted with a key in Android's keystore, in the app's folder that is never backed
+up, and go only to the user's own radios and to people the user shares a group with. A group that is deleted takes its key
+along. Nothing is collected or shared in the sense of the form, so no answer below changes. The public privacy page gets
+these lines on the day of that release, not before:
+
+- English: "Stafett keeps the keys to your private groups on your phone, encrypted, so that a new radio can get your groups.
+  They go only to the radios you connect and to people you invite. They are in no backup and no problem report. When you
+  delete a group, its key is deleted too."
+- Swedish: "Stafett sparar nycklarna till dina privata grupper i telefonen, krypterade, så att en ny radio kan få dina
+  grupper. De går bara till radior du ansluter och till dem du bjuder in. De finns inte i någon säkerhetskopia eller
+  felrapport. När du raderar en grupp raderas också dess nyckel."
+
 ## Overview questions
 
 | Question | Answer | Justification |

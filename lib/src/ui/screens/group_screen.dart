@@ -36,7 +36,7 @@ enum GroupLeft { archived, deleted }
 ///   chat" asks first ([askDeleteChat]). Either closes the page with a [GroupLeft], and the chat does
 ///   the rest: an archived group stays on the radio and is not put on other radios, a deleted one
 ///   leaves the radios too (`AppState.forgetGroup`);
-/// - a private group says that it stays on this radio only (NEWCOMER-APP-55).
+/// - a private group says that this phone keeps its key, and gives it to every radio (NEWCOMER-APP-9r).
 class GroupScreen extends StatefulWidget {
   const GroupScreen({super.key, required this.app, required this.id, required this.name, this.invitation, this.now = DateTime.now});
 
@@ -150,9 +150,7 @@ class _GroupScreenState extends State<GroupScreen> {
                         child: Text(widget.name, key: const Key('group-name'), style: StafettType.title.copyWith(color: colors.ink)),
                       ),
                       if (invitation == null) Text(strings.groupOpenWhat, key: const Key('group-open'), style: muted),
-                      // The phone copies a group to its other radios from its name; a private
-                      // group's secret is never kept, so it cannot be (NEWCOMER-APP-55).
-                      if (invitation != null) Text(strings.groupOneRadio, key: const Key('group-one-radio'), style: muted),
+                      if (widget.app.keepsKeyOf(widget.id)) Text(strings.groupKeyKept, key: const Key('group-key-kept'), style: muted),
                     ],
                   ),
                 ),

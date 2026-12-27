@@ -1,7 +1,7 @@
 import '../radio/contact.dart';
 
 /// Words kept encrypted on this phone only: a repeater's admin password that its owner asked
-/// Stafett to remember (NEWCOMER-APP-27, answer 6). Never in the app's database, so never in a
+/// Stafett to remember (NEWCOMER-APP-27, answer 6), and the keys of private groups (`GroupKeys`). Never in the app's database, so never in a
 /// problem report, and never in a backup: the app allows none, and the phone's keystore keeps its
 /// key to itself. The phone's own is `PhoneSecrets`; the tests have [MemorySecrets].
 abstract interface class Secrets {
@@ -9,7 +9,8 @@ abstract interface class Secrets {
 
   Future<void> write(String name, String value);
 
-  Future<void> delete(String name);
+  /// True only when it is known to be gone.
+  Future<bool> delete(String name);
 }
 
 /// The name a repeater's admin password is kept under: its whole public key.
@@ -27,5 +28,8 @@ class MemorySecrets implements Secrets {
   Future<void> write(String name, String value) async => kept[name] = value;
 
   @override
-  Future<void> delete(String name) async => kept.remove(name);
+  Future<bool> delete(String name) async {
+    kept.remove(name);
+    return true;
+  }
 }

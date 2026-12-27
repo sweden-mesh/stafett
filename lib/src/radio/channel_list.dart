@@ -181,8 +181,11 @@ class ChannelList {
   /// alone, as [joinHashtag] works out its secret. Null when [typed] is no hashtag name.
   static String? hashtagId(String typed) {
     final name = hashtagName(typed);
-    return name == null ? null : sha256.convert(_hashtagSecret(name)).toString().substring(0, 16);
+    return name == null ? null : idOf(_hashtagSecret(name));
   }
+
+  /// The [ChannelSlot.id] of the channel whose key is [secret].
+  static String idOf(List<int> secret) => sha256.convert(secret).toString().substring(0, 16);
 
   static Uint8List _hashtagSecret(String name) => Uint8List.fromList(sha256.convert(utf8.encode(name)).bytes.sublist(0, 16));
 
@@ -208,7 +211,7 @@ class ChannelList {
     // Asked for before the radio's groups were read (a link opened right after connecting): an
     // unread list is not a full radio, and an old one can call a slot free that is not.
     if (!isCurrent) await _read();
-    final id = sha256.convert(secret).toString().substring(0, 16);
+    final id = idOf(secret);
     for (final slot in _slots) {
       if (!slot.isEmpty && slot.id == id) return slot;
     }

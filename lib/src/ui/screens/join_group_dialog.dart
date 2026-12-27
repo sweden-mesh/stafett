@@ -38,6 +38,7 @@ class _JoinGroupDialogState extends State<JoinGroupDialog> {
       final slot = await widget.app.channels.joinPrivate(widget.group);
       // Also when the dialog was closed meanwhile: the radio has the group now.
       await widget.app.store.keepConversation(ConversationId.channel(slot), title: slot.name);
+      widget.app.shareGroups();
       if (mounted) Navigator.of(context).pop<ChannelSlot>(slot);
       return;
     } on RadioNoRoom {

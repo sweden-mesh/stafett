@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/app/app_state.dart';
+import 'package:stafett/src/app/secrets.dart';
 import 'package:stafett/src/firstrun/nearby_hello.dart';
 import 'package:stafett/src/link/link.dart';
 import 'package:stafett/src/link/no_link.dart';
@@ -14,6 +15,7 @@ import 'package:stafett/src/link/scripted_link.dart';
 import 'package:stafett/src/radio/channel_list.dart';
 import 'package:stafett/src/radio/contact.dart';
 import 'package:stafett/src/radio/outbox.dart';
+import 'package:stafett/src/radio/group_link.dart';
 import 'package:stafett/src/store/chat_store.dart';
 import 'package:stafett/src/store/memory_chat_store.dart';
 import 'package:stafett/src/ui/screens/chat_screen.dart';
@@ -21,6 +23,7 @@ import 'package:stafett/src/ui/screens/conversations_screen.dart';
 import 'package:stafett/src/ui/screens/new_chat_screen.dart';
 import 'package:stafett/src/ui/screens/person_screen.dart';
 import 'package:stafett/src/ui/screens/ticks_screen.dart';
+import 'package:stafett/src/ui/screens/join_group_dialog.dart';
 import 'package:stafett/src/ui/stafett_app.dart';
 import 'package:stafett/src/ui/status_line.dart';
 import 'package:stafett/src/ui/theme/stafett_theme.dart';
@@ -603,6 +606,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(ChatScreen), findsOneWidget);
       expect((await really(tester, () => scene.store.conversations())).single.title, 'Public');
+      // Its key is not the one everybody has here, so it counts as a private group.
+      expect((scene.bench.app.secrets as MemorySecrets).kept, hasLength(1));
     });
 
     testWidgets('the rows are in the order of the latest message, newest first', (tester) async {
@@ -1354,6 +1359,33 @@ void main() {
       expect([for (final slot in slots.values) utf8.decode(slot, allowMalformed: true)], contains(contains('#fiske')));
     });
 
+    testWidgets('a private group joined from a link has its key kept, once the phone keeps the group', (tester) async {
+      final store = _GatedStore();
+      final scene = await really(tester, () => Scene.open(own: store, autoGroups: false));
+      await show(tester, scene.bench.app, people: false);
+      final kept = (scene.bench.app.secrets as MemorySecrets).kept;
+      final group = GroupLink.fromParts('Club', '000102030405060708090a0b0c0d0e0f')!;
+      unawaited(showDialog<ChannelSlot>(
+        context: tester.element(find.byType(ConversationsScreen)),
+        builder: (_) => JoinGroupDialog(app: scene.bench.app, group: group),
+      ));
+      await tester.pumpAndSettle();
+      Future<void> turns() async {
+        for (var i = 0; i < 6; i++) {
+          await really(tester, pumpEventQueue);
+          await tester.pump();
+        }
+      }
+
+      store.gate = Completer<void>();
+      await tester.tap(find.widgetWithText(FilledButton, 'Join'));
+      await turns();
+      expect(kept, isEmpty, reason: 'the phone does not keep it yet');
+      store.gate!.complete();
+      await turns();
+      expect(kept.values.single, group.link);
+    });
+
     group('a private group', () {
       // An invented key: no real group's.
       const hexKey = '000102030405060708090a0b0c0d0e0f';
@@ -1676,8 +1708,8 @@ void main() {
 
     testWidgets('the band names the radio when it is not the one in use', (tester) async {
       final scene = await really(tester, () async {
-        final scene = await Scene.open(radio: meshRadio()..slots = {0: channelFrame(0, 'Public', secret: publicSecret), 1: hashtag(1, '#fika')});
-        await holdAnother(scene, (meshRadio()..slots = {for (var at = 0; at < 4; at++) at: channelFrame(at, 'Hidden $at', secret: List.filled(16, at + 1))}).answer);
+        final scene = await Scene.open(radio: meshRadio()..slots = {0: hashtag(0, '#fika')});
+        await holdAnother(scene, (meshRadio()..slots = {for (var at = 0; at < 4; at++) at: channelFrame(at, '#hidden-$at', secret: List.filled(16, at + 1))}).answer);
         await scene.bench.settle();
         return scene;
       });
@@ -1692,7 +1724,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('no-room')), findsNothing);
       await really(tester, () async {
-        await holdAnother(scene, (meshRadio()..slots = {for (var at = 0; at < 4; at++) at: channelFrame(at, 'Hidden $at', secret: List.filled(16, at + 1))}).answer);
+        await holdAnother(scene, (meshRadio()..slots = {for (var at = 0; at < 4; at++) at: channelFrame(at, '#hidden-$at', secret: List.filled(16, at + 1))}).answer);
         scene.bench.radio.slots = {0: channelFrame(0, 'Public', secret: publicSecret), 1: hashtag(1, '#fika')};
         await scene.store.setArchived(idOf('#test'), archived: true);
         for (final name in ['#a', '#b']) {
