@@ -30,6 +30,8 @@ class RadioParts {
     final session = RadioSession(link, now: now, timeout: timeout, newTimer: newTimer);
     final inbox = Inbox(session);
     final channels = ChannelList(session)..takeWaiting = inbox.drain;
+    // A group's message says only its place on the radio: until the groups were read once, the radio keeps it.
+    inbox.waitAtStart = () => channels.slots.isEmpty;
     final outbox = Outbox(session)..atSlot = channels.atSlot;
     return RadioParts._(
       link,

@@ -1513,8 +1513,10 @@ class AppState {
   }
 
   static Future<bool> _readLists(RadioParts radio) async {
-    final read = await _quietly(radio.contacts.refresh);
-    await _quietly(radio.channels.read);
+    final channels = radio.channels, read = await _quietly(radio.contacts.refresh);
+    // An answer can be lost on the way. Twice, and the messages wait no longer.
+    if (!await _quietly(channels.read) && channels.slots.isEmpty) await _quietly(channels.read);
+    radio.inbox.release();
     return read;
   }
 
@@ -1603,7 +1605,8 @@ class AppState {
 
   /// One pass of the tidier, once the waiting messages are in the store.
   Future<void> _tidy(RadioParts radio) async {
-    if (!await _quietly(radio.inbox.drain)) return;
+    // The start tidies when the messages are let go.
+    if (radio.inbox.isHeld || !await _quietly(radio.inbox.drain)) return;
     _inTurn((_tidiers[radio] ??= ContactTidier(radio.contacts, store)).pass, radio);
   }
 
