@@ -11,6 +11,7 @@ import 'package:stafett/src/radio/device_info.dart' show wholeName;
 import 'package:stafett/src/radio/inbox.dart';
 import 'package:stafett/src/radio/incoming_message.dart';
 import 'package:stafett/src/radio/radio_exception.dart';
+import 'package:stafett/src/radio/radio_session.dart';
 
 import 'support.dart';
 
@@ -774,6 +775,79 @@ void main() {
       final (end, link) = await waitedThrough(null);
       expect(end, isA<RadioNotStarted>());
       expect(written(link), isEmpty);
+    });
+  });
+
+  group('a channel list that could not be read', () {
+    /// A started radio with one slot, and the clock its session keeps. [broken]: it refuses to say what it has.
+    Future<({ScriptedLink link, RadioSession session, ChannelList list, FakeTimers timers, List<bool> broken})> refusing() async {
+      final timers = FakeTimers(), broken = [true];
+      final answers = radio({
+        cmdDeviceQuery: [deviceInfoFrame(channels: 1)],
+      });
+      final link = ScriptedLink();
+      link.onSend = (f) => switch (f[0]) {
+        cmdGetChannel => [broken[0] ? [1, 4] : channelFrame(0, '')],
+        cmdSetChannel => [ok],
+        _ => answers(f),
+      };
+      await link.open();
+      final session = RadioSession(link, now: () => phoneTime, newTimer: timers.call);
+      await session.start();
+      return (link: link, session: session, list: ChannelList(session), timers: timers, broken: broken);
+    }
+
+    int asked(ScriptedLink link) => link.sent.where((f) => f[0] == cmdGetChannel).length;
+
+    Future<void> pass(FakeTimers timers, Duration span) async {
+      timers.elapse(span);
+      await pumpEventQueue();
+    }
+
+    test('is read again by itself after 10 seconds, then after twice as long each time, five minutes at most', () async {
+      final t = await refusing();
+      await expectLater(t.list.read(), throwsA(isA<RadioRefused>()));
+      var count = 1;
+      for (final wait in [10, 20, 40, 80, 160, 300, 300]) {
+        await pass(t.timers, Duration(seconds: wait - 1));
+        expect(asked(t.link), count, reason: 'not before $wait s');
+        await pass(t.timers, const Duration(seconds: 1));
+        expect(asked(t.link), ++count, reason: 'after $wait s');
+      }
+      t.broken[0] = false;
+      await pass(t.timers, const Duration(minutes: 5));
+      expect((t.list.isCurrent, asked(t.link), t.timers.pending), (true, count + 1, 0));
+      // The next fault starts from 10 seconds again.
+      t.broken[0] = true;
+      await expectLater(t.list.joinHashtag('#ny'), throwsA(isA<RadioRefused>()));
+      expect(t.list.isCurrent, isFalse, reason: 'written, and not read back');
+      t.broken[0] = false;
+      await pass(t.timers, const Duration(seconds: 10));
+      expect(t.list.isCurrent, isTrue);
+    });
+
+    test('is not read twice when somebody else read it first, nor while no radio is started, nor after the list is closed', () async {
+      final t = await refusing();
+      await expectLater(t.list.read(), throwsA(isA<RadioRefused>()));
+      t.broken[0] = false;
+      await t.list.read();
+      expect((asked(t.link), t.timers.pending), (2, 0));
+
+      final gone = await refusing();
+      await expectLater(gone.list.read(), throwsA(isA<RadioRefused>()));
+      gone.link.drop();
+      await pumpEventQueue();
+      await pass(gone.timers, const Duration(hours: 1));
+      expect((asked(gone.link), gone.timers.pending), (1, 0));
+      await expectLater(gone.list.read(), throwsA(isA<RadioNotStarted>()));
+      expect(gone.timers.pending, 0);
+
+      final closed = await refusing();
+      await expectLater(closed.list.read(), throwsA(isA<RadioRefused>()));
+      await closed.list.dispose();
+      expect(closed.timers.pending, 0);
+      await expectLater(closed.list.read(), throwsA(isA<RadioRefused>()));
+      expect(closed.timers.pending, 0);
     });
   });
 

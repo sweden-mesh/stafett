@@ -84,6 +84,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// A new advert changes when a person was last heard; the minutes in the top bar move on.
   late final StreamSubscription<void> _contacts;
+  late final StreamSubscription<void> _groups;
   Timer? _minute;
   final TextEditingController _text = TextEditingController();
   final ScrollController _scroll = ScrollController();
@@ -113,6 +114,10 @@ class _ChatScreenState extends State<ChatScreen> {
         if (_refusal == SendRefusal.noRadio && widget.app.session.isStarted) _refusal = null;
       });
     });
+    _groups = widget.app.channels.changed.listen((_) {
+      // The groups are read: what was said about waiting for them is no longer true.
+      if (mounted && _refusal == SendRefusal.channelsUnread) setState(() => _refusal = null);
+    });
     _contacts = widget.app.contacts.changed.listen((_) {
       if (mounted) setState(() {});
     });
@@ -139,6 +144,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _changes.cancel();
     _statuses.cancel();
     _contacts.cancel();
+    _groups.cancel();
     _minute?.cancel();
     _text.dispose();
     _scroll.dispose();
@@ -1224,6 +1230,7 @@ class _Input extends StatelessWidget {
       SendRefusal.noRadio => strings.notSentNoRadio,
       SendRefusal.personGone => strings.notSentPersonGone,
       SendRefusal.channelGone => strings.notSentChannelGone,
+      SendRefusal.channelsUnread => strings.notSentChannelsUnread,
       SendRefusal.tooLong => strings.notSentTooLong,
       SendRefusal.empty || null => null,
     };
