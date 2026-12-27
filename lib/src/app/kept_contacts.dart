@@ -74,6 +74,15 @@ class KeptContacts {
     return said.isNewerThan(had) || alone && said.lastAdvert == had.lastAdvert;
   }
 
+  /// The keys of those that no other radio than [radio] holds.
+  Set<String> onlyOn(String radio) => {
+    for (final kept in _byKey.values)
+      if (kept.radios.length == 1 && kept.radios.single == radio) kept.key,
+  };
+
+  /// What is kept of [key]. Null for one that is not.
+  Contact? of(String key) => _byKey[key]?.contact;
+
   /// [own], the contacts of the radio in use in its order, with the newest words about each, and then
   /// everyone another radio holds, by key.
   List<Contact> withThoseOf(List<Contact> own) {

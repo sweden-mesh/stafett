@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/app/app_state.dart';
 import 'package:stafett/src/firstrun/kept_radio.dart';
@@ -6,11 +9,12 @@ import 'package:stafett/src/firstrun/start_connect.dart';
 import 'package:stafett/src/link/chosen_link.dart';
 import 'package:stafett/src/link/link.dart';
 import 'package:stafett/src/link/scripted_link.dart';
+import 'package:stafett/src/radio/contact.dart';
 import 'package:stafett/src/radio/radio_session.dart';
 import 'package:stafett/src/store/chat_store.dart';
 import 'package:stafett/src/store/memory_chat_store.dart';
 
-import '../app/app_state_test.dart' show Radio, pratId;
+import '../app/app_state_test.dart' show Radio, pratId, cmdAddUpdateContact;
 import '../radio/support.dart';
 
 const pocket = KeptRadio(RadioKind.bluetooth, 'AA:01', name: 'Fickan');
@@ -56,6 +60,17 @@ class FullSettings extends MemoryChatStore {
   @override
   Future<void> putSetting(String key, String? value) async {
     if (full) throw StateError('full');
+    await super.putSetting(key, value);
+  }
+}
+
+/// A phone that takes its time to note a second one who was left behind.
+class SlowNote extends MemoryChatStore {
+  Completer<void>? adding;
+
+  @override
+  Future<void> putSetting(String key, String? value) async {
+    if (key == AppState.leftBehindKey && (value?.contains(' ') ?? false)) await adding?.future;
     await super.putSetting(key, value);
   }
 }
@@ -747,6 +762,205 @@ void main() {
       }
       expect(opened() - before, 4);
       starter.stop();
+    });
+  });
+
+  group('somebody only a radio that was let go of knew, and the owner has a chat with', () {
+    final ada = ConversationId.contactKey(key(1));
+
+    /// The first radio knows Ada, whom the owner has a chat with, and Eva, whom they have none with.
+    Future<(Map<String, Device>, Phone)> open({List<KeptRadio> kept = const [pocket, box]}) async {
+      final all = devices()..[pocket.id] = Device(0xA0, {1: 'Ada', 3: 'Eva'});
+      final phone = await Phone.open(all, kept: kept);
+      await phone.store.keepConversation(ada, title: 'Ada');
+      return (all, phone);
+    }
+
+    String on(Phone phone) => [for (final contact in phone.app.contacts.contacts) contact.name].join(', ');
+
+    /// The box goes, and the other one is let go of meanwhile.
+    Future<void> leave(Map<String, Device> all, Phone phone) async {
+      all[box.id]!.link
+        ..refuseOpen = LinkFault.outOfRange
+        ..drop();
+      await phone.settle();
+      // Nothing of the box's own giving is left to do.
+      all[box.id]!.radio.contacts.removeWhere((frame) => frame[1] != 9);
+      await phone.own.letGo(phone.own.all.first);
+      await phone.settle();
+      expect((phone.names, phone.states()), ('Lådan', 'off'));
+      // Not Eva: she is not kept at all.
+      expect('d:${await phone.store.setting(AppState.leftBehindKey)}', ada.value);
+    }
+
+    test('is on the one that is left as soon as that is back', () async {
+      final (all, phone) = await open();
+      await leave(all, phone);
+      all[box.id]!.link.refuseOpen = null;
+      await phone.app.connect();
+      await phone.settle();
+      expect(on(phone), 'Bo, Ada');
+      expect(await phone.store.setting(AppState.leftBehindKey), isNull);
+    });
+
+    test('also when the app was closed meanwhile', () async {
+      final (all, phone) = await open();
+      await leave(all, phone);
+      await phone.app.dispose();
+      all[box.id]!.link.refuseOpen = null;
+      final again = await Phone.open(all, store: phone.store);
+      await again.settle();
+      expect(on(again), 'Bo, Ada');
+    });
+
+    test('is on the one that took the only one\'s place', () async {
+      final (_, phone) = await open(kept: const [pocket]);
+      await phone.add(box, instead: phone.own.all.single);
+      await phone.settle();
+      expect((phone.names, on(phone)), ('Lådan', 'Bo, Ada'));
+    });
+
+    test('is given once more at the next start when the radio did not take them', () async {
+      final (all, phone) = await open(kept: const [pocket]);
+      all[box.id]!.radio.before = (f) => f[0] == cmdAddUpdateContact ? [[1, 3]] : null;
+      await phone.add(box, instead: phone.own.all.single);
+      await phone.settle();
+      expect(on(phone), 'Bo');
+      all[box.id]!.radio.before = null;
+      all[box.id]!.link.drop();
+      await phone.settle();
+      await phone.app.connect();
+      await phone.settle();
+      expect(on(phone), 'Bo, Ada');
+    });
+
+    test('and is then taken off the radio by the owner stays off it', () async {
+      final (all, phone) = await open(kept: const [pocket]);
+      await phone.add(box, instead: phone.own.all.single);
+      await phone.settle();
+      await phone.app.contacts.remove(phone.app.contacts.contacts.last);
+      await phone.settle();
+      all[box.id]!.link.drop();
+      await phone.settle();
+      await phone.app.connect();
+      await phone.settle();
+      expect(on(phone), 'Bo');
+    });
+
+    test('is not given back when the chat was deleted first', () async {
+      final (all, phone) = await open();
+      await leave(all, phone);
+      await phone.store.deleteConversation(ada);
+      all[box.id]!.link.refuseOpen = null;
+      await phone.app.connect();
+      await phone.settle();
+      expect((on(phone), await phone.store.setting(AppState.leftBehindKey)), ('Bo', null));
+    });
+
+    test('is off the note when the radio has them, also when it then takes nobody else', () async {
+      final all = devices()..[pocket.id] = Device(0xA0, {1: 'Ada', 3: 'Eva'});
+      final phone = await Phone.open(all, kept: const [pocket]);
+      await phone.store.keepConversation(ConversationId.contactKey(key(3)), title: 'Eva');
+      await phone.store.keepConversation(ada, title: 'Ada');
+      final first = (await phone.store.conversations()).firstWhere((chat) => !chat.id.isChannel).id;
+      final box1 = all[box.id]!;
+      box1.radio.before = (f) => f[0] == cmdAddUpdateContact && ConversationId.contactKey(f.sublist(1, 33)) != first ? [[1, 3]] : null;
+      await phone.add(box, instead: phone.own.all.single);
+      await phone.settle();
+      expect(phone.app.contacts.contacts, hasLength(2));
+      expect((await phone.store.setting(AppState.leftBehindKey))!.split(' '), hasLength(1));
+      // The owner takes that one off with another app, and the next start does not give them back.
+      box1.radio.contacts.removeLast();
+      box1.link.drop();
+      await phone.settle();
+      await phone.app.connect();
+      await phone.settle();
+      expect(on(phone), 'Bo');
+    });
+
+    test('is not given when the chat is deleted while another is given', () async {
+      final all = devices()..[pocket.id] = Device(0xA0, {1: 'Ada', 3: 'Eva'});
+      final phone = await Phone.open(all, kept: const [pocket]);
+      for (final (seed, name) in [(3, 'Eva'), (1, 'Ada')]) {
+        await phone.store.keepConversation(ConversationId.contactKey(key(seed)), title: name);
+      }
+      final [first, next] = [for (final chat in await phone.store.conversations()) if (!chat.id.isChannel) chat.id];
+      all[box.id]!.radio.before = (f) {
+        if (f[0] == cmdAddUpdateContact && ConversationId.contactKey(f.sublist(1, 33)) == first) phone.store.deleteConversation(next).ignore();
+        return null;
+      };
+      await phone.add(box, instead: phone.own.all.single);
+      await phone.settle();
+      expect(phone.app.contacts.contacts, hasLength(2));
+      expect(await phone.store.setting(AppState.leftBehindKey), isNull);
+    });
+
+    test('and somebody who is noted while the radio takes the first are both given', () async {
+      final store = SlowNote();
+      final all = devices()..[pocket.id] = Device(0xA0, {1: 'Ada'});
+      // A third radio of the owner's, away since long, knew Cia.
+      for (final (seed, name) in [(1, 'Ada'), (2, 'Cia')]) {
+        await store.keepConversation(ConversationId.contactKey(key(seed)), title: name);
+      }
+      await store.keepContacts('c0' * 32, put: [KeptContact.of(Contact.parse(Uint8List.fromList(contactFrame(seed: 2, name: 'Cia'))), key: ConversationId.contactKey(key(2)).value.substring(2), radios: const {})], gone: const []);
+      final again = await Phone.open(all, store: store, kept: const [pocket]);
+      final box1 = all[box.id]!;
+      box1.radio.before = (f) => f[0] == cmdAddUpdateContact ? [[1, 3]] : null;
+      await again.add(box, instead: again.own.all.single);
+      expect(await store.setting(AppState.leftBehindKey), hasLength(64));
+      // Cia is being noted as well when the box is back and takes Ada.
+      store.adding = Completer<void>();
+      final forgetting = again.app.forgetContactsOf('c0' * 32);
+      await pumpEventQueue();
+      box1.radio.before = null;
+      box1.link.drop();
+      await pumpEventQueue();
+      await again.app.connect();
+      await pumpEventQueue();
+      store.adding!.complete();
+      await forgetting;
+      await again.settle();
+      await again.settle();
+      expect({for (final contact in again.app.contacts.contacts) contact.name}, {'Bo', 'Ada', 'Cia'});
+      expect(await store.setting(AppState.leftBehindKey), isNull);
+    });
+
+    test('is given also when the phone cannot take the one before off the note', () async {
+      final store = FullSettings();
+      final all = devices()..[pocket.id] = Device(0xA0, {1: 'Ada', 3: 'Eva'});
+      final phone = await Phone.open(all, store: store, kept: const [pocket]);
+      for (final (seed, name) in [(3, 'Eva'), (1, 'Ada')]) {
+        await store.keepConversation(ConversationId.contactKey(key(seed)), title: name);
+      }
+      all[box.id]!.radio.before = (f) {
+        store.full = store.full || f[0] == cmdAddUpdateContact;
+        return null;
+      };
+      final said = <Object>[];
+      phone.app.errors.listen(said.add);
+      await phone.add(box, instead: phone.own.all.single);
+      await phone.settle();
+      expect(phone.app.contacts.contacts, hasLength(3));
+      expect(said, isNotEmpty);
+    });
+
+    test('and is the radio that is left itself stays noted, for the next radio', () async {
+      final all = devices()..[pocket.id] = Device(0xA0, {5: 'Lådan'});
+      // The box's own public key is the contact's.
+      final phone = await Phone.open(all, kept: const [pocket]);
+      await phone.app.connect();
+      final self = [...selfInfoFrame()]..[4] = 0xB0;
+      final me = ConversationId.contactKey(self.sublist(4, 36));
+      all[pocket.id]!.radio.contacts = [contactFrame(seed: 5, name: 'Lådan')..setRange(1, 33, self.sublist(4, 36))];
+      all[pocket.id]!.link.drop();
+      await phone.settle();
+      await phone.app.connect();
+      await phone.store.keepConversation(me, title: 'Lådan');
+      await phone.settle();
+      await phone.add(box, instead: phone.own.all.single);
+      await phone.settle();
+      expect(on(phone), 'Bo');
+      expect('d:${await phone.store.setting(AppState.leftBehindKey)}', me.value);
     });
   });
 }

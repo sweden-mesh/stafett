@@ -241,6 +241,7 @@ class AppState {
     final favourites = await store.setting(favouritesKey);
     app._favourites = {for (final id in (favourites ?? '').split(' ')) if (id.isNotEmpty) ConversationId.parse(id)};
     app._markedFrom = {...((await store.setting(markedFromKey)) ?? '').split(' ').where((key) => key.isNotEmpty)};
+    app._leftBehind = {...((await store.setting(leftBehindKey)) ?? '').split(' ').where((key) => key.isNotEmpty)};
     app._peopleView = await store.setting(peopleViewKey);
     app._repeatersTab = await store.setting(repeatersTabKey);
     final groups = await store.setting(radioGroupsKey);
@@ -442,11 +443,40 @@ class AppState {
   }
 
   /// The radio with the public key [key] is no longer one of the owner's: it holds nobody. Those the owner has a
-  /// chat with stay kept. Throws when the phone cannot save it.
+  /// chat with stay kept, and are given to the next radio that is there ([_leftBehind]). Throws when the phone
+  /// cannot save it.
   Future<void> forgetContactsOf(String key) {
     final done = Completer<void>();
-    _inTurn(() => _keepContacts(key, const []).then(done.complete, onError: done.completeError));
+    _inTurn(() => _forgetContactsOf(key).then(done.complete, onError: done.completeError));
     return done.future;
+  }
+
+  Future<void> _forgetContactsOf(String key) async {
+    final chats = {for (final chat in await store.conversations()) chat.id.value};
+    final left = {for (final one in _kept.onlyOn(key)) if (chats.contains('d:$one')) one};
+    // First, so that nobody is lost when the app is closed between the two.
+    await _leaveBehind((now) => {...now, ...left});
+    await _keepContacts(key, const []);
+    _share();
+  }
+
+  /// The setting with those only a radio that was let go of knew, by public key: the owner has a chat with them, and
+  /// no other radio was given them yet. Not everyone no radio holds: the owner can have taken one off the radio.
+  static const String leftBehindKey = 'people.left';
+  Set<String> _leftBehind = {};
+
+  Future<void> _leaving = Future<void>.value();
+
+  /// Sets [_leftBehind] to what [change] makes of it. One at a time: a radio is given some while another is let go of.
+  Future<void> _leaveBehind(Set<String> Function(Set<String> now) change) {
+    final done = _leaving.then((_) async {
+      final keys = change(_leftBehind);
+      if (keys.length == _leftBehind.length && keys.containsAll(_leftBehind)) return;
+      await store.putSetting(leftBehindKey, keys.isEmpty ? null : keys.join(' '));
+      _leftBehind = keys;
+    });
+    _leaving = done.then((_) {}, onError: (Object _) {});
+    return done;
   }
 
   /// Gives the radios the owner's order: every one of [radios], the first choice first. It counts at once,
@@ -541,7 +571,7 @@ class AppState {
   /// written to ([_holds]): a radio's own list is not filled with another's. It ends at a radio that is
   /// full or does not answer, and is tried again when something changed.
   void _share() {
-    if (_radios.length == 1) return;
+    if (_radios.length == 1 && _leftBehind.isEmpty) return;
     for (final radio in _radios) {
       if (radio.shareAsked || !radio.session.isStarted) continue;
       radio.shareAsked = true;
@@ -558,14 +588,36 @@ class AppState {
     // Before the giving, which ends at a full radio.
     if (radio.contacts.isCurrent) await _markFavourites(radio);
     final chats = await store.conversations();
-    final everyone = {for (final contact in known) ConversationId.contact(contact): contact};
+    final everyone = {
+      for (final key in _leftBehind) ConversationId.parse('d:$key'): ?_kept.of(key),
+      for (final contact in known) ConversationId.contact(contact): contact,
+    };
     final has = {for (final contact in radio.contacts.contacts) ConversationId.contact(contact)};
+    // Off the note one by one, when this radio holds them: the pass can end halfway, and the owner may then take
+    // somebody off the radio.
+    Future<void> isHeld(ConversationId id) async {
+      final key = id.value.substring(2), book = radio.contacts;
+      // By its list now: another radio can have come behind the link since the pass began.
+      if (!_leftBehind.contains(key) || !book.isCurrent || !book.contacts.any((held) => ConversationId.contact(held) == id)) return;
+      // A full phone does not keep the others from being given.
+      await _butSay(() => _leaveBehind((now) => {...now}..remove(key)));
+    }
+
+    Future<bool> isChat(ConversationId id) async => (await store.conversations()).any((chat) => chat.id == id);
     for (final chat in chats) {
       final contact = everyone[chat.id];
-      if (contact == null || has.contains(chat.id) || _isRadio(radio, chat.id)) continue;
-      if (_disposed) return;
-      await _give(radio, contact);
+      if (contact == null) continue;
+      if (!has.contains(chat.id) && !_isRadio(radio, chat.id)) {
+        // Deleted while another one was given.
+        if (!await isChat(chat.id)) continue;
+        if (_disposed) return;
+        await _give(radio, contact);
+      }
+      await isHeld(chat.id);
     }
+    if (_leftBehind.isEmpty) return;
+    final now = {for (final chat in await store.conversations()) chat.id.value};
+    await _leaveBehind((left) => {for (final key in left) if (now.contains('d:$key')) key});
   }
 
   /// Whether [id] is the radio in use itself: another of the owner's radios can have it as a contact.
