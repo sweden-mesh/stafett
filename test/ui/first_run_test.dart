@@ -19,6 +19,7 @@ import 'package:stafett/src/ui/stafett_app.dart';
 import 'package:stafett/src/ui/strings.dart';
 import 'package:stafett/src/ui/theme/stafett_theme.dart';
 
+import '../link/slow_link.dart';
 import '../radio/support.dart';
 import '../scope/scope_controller_test.dart' show setScope;
 import 'first_run_support.dart';
@@ -1128,6 +1129,141 @@ void main() {
       expect(find.byType(FirstRunScreen), findsNothing);
       expect(statusLine(tester), 'Connected');
       expect(find.byKey(const Key('new-chat')), findsOneWidget);
+    });
+  });
+
+  group('a setup that is left while it connects', () {
+    Future<Rig> connecting(WidgetTester tester) async {
+      final rig = await openRig(tester);
+      rig.box.connectGate = Completer<void>();
+      await startPairing(tester, rig);
+      seeTwo(rig);
+      await settle(tester);
+      await press(tester, boxName);
+      return rig;
+    }
+
+    testWidgets('and answers while the screen slides away: the list of chats is there', (tester) async {
+      final rig = await connecting(tester);
+      await tester.pageBack();
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(find.byType(FirstRunScreen), findsOneWidget);
+      rig.box.connectGate!.complete();
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(pumpEventQueue);
+        await tester.pump(const Duration(milliseconds: 5));
+      }
+      await closed(tester);
+      await closed(tester);
+      expect((find.byType(FirstRunScreen).evaluate().length, find.byKey(const Key('new-chat')).evaluate().length), (0, 1));
+      expect((await rig.store.loadKeptRadio())?.name, boxName);
+    });
+
+    testWidgets('and has something over it when it ends: it closes itself, not that', (tester) async {
+      final rig = await connecting(tester);
+      tester.state<NavigatorState>(find.byType(Navigator).first).push(
+        MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('over it'))),
+      ).ignore();
+      await closed(tester);
+      rig.box.connectGate!.complete();
+      await settle(tester);
+      await closed(tester);
+      expect((find.text('over it').evaluate().length, find.byType(FirstRunScreen, skipOffstage: false).evaluate().length), (1, 0));
+    });
+
+    testWidgets('while the old link still closes: its radio is asked to connect once, and kept', (tester) async {
+      final rig = await openRig(tester);
+      final slow = SlowToClose();
+      await startPairing(tester, rig);
+      await tester.runAsync(() => rig.link.choose(slow));
+      seeTwo(rig);
+      await settle(tester);
+      await press(tester, boxName);
+      await tester.pageBack();
+      await closed(tester);
+      expect(find.byType(FirstRunScreen), findsNothing);
+      slow.gone.complete();
+      await settle(tester);
+      await settle(tester);
+      expect(rig.box.connectCalls, 1);
+      expect(((await rig.store.loadKeptRadio())?.name, statusLine(tester)), (boxName, 'Connected'));
+    });
+
+    testWidgets('while the old link still closes, and another radio is picked: that one is asked once, and kept', (tester) async {
+      final rig = await openRig(tester);
+      final other = rig.ble.devices[otherId] = AnsweringDevice(rig.ble.calls, rig.radio)..connectGate = Completer<void>();
+      final slow = SlowToClose();
+      await startPairing(tester, rig);
+      await tester.runAsync(() => rig.link.choose(slow));
+      seeTwo(rig);
+      await settle(tester);
+      await press(tester, boxName);
+      await tester.pageBack();
+      await closed(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Connect your radio'));
+      await closed(tester);
+      seeTwo(rig);
+      await settle(tester);
+      await press(tester, otherName);
+      slow.gone.complete();
+      await settle(tester);
+      other.connectGate!.complete();
+      await settle(tester);
+      await settle(tester);
+      expect((rig.box.connectCalls, other.connectCalls), (0, 1));
+      expect((await rig.store.loadKeptRadio())?.name, otherName);
+    });
+
+    testWidgets('and fails: the radio from before is connected again', (tester) async {
+      final rig = await openRig(tester, kept: const KeptRadio(RadioKind.bluetooth, otherId, name: otherName));
+      final old = rig.ble.devices[otherId] = AnsweringDevice(rig.ble.calls, rig.radio);
+      await showShell(tester, rig);
+      await settle(tester);
+      expect(statusLine(tester), 'Connected');
+      old.drop();
+      await settle(tester);
+      rig.box.connectGate = Completer<void>();
+      await searchFromStatus(tester);
+      seeTwo(rig);
+      await settle(tester);
+      await press(tester, boxName);
+      await tester.pageBack();
+      await closed(tester);
+      rig.box.connectGate!.completeError(const BleFailure(BleFailureKind.pairing));
+      await settle(tester);
+      await settle(tester);
+      expect((statusLine(tester), old.connected), ('Connected', true));
+    });
+
+    testWidgets('and forgotten: the radio from before does not come back in its place', (tester) async {
+      final rig = await openRig(tester, kept: const KeptRadio(RadioKind.bluetooth, otherId, name: otherName));
+      rig.ble.devices[otherId] = AnsweringDevice(rig.ble.calls, rig.radio)..connectError = const BleFailure(BleFailureKind.pairing);
+      await showShell(tester, rig);
+      await settle(tester);
+      rig.box.connectGate = Completer<void>();
+      await searchFromStatus(tester);
+      seeTwo(rig);
+      await settle(tester);
+      await press(tester, boxName);
+      await tester.pageBack();
+      await closed(tester);
+      // While a radio connects, the way to another setup is to forget it.
+      await tester.tap(find.byKey(const Key('status-line')));
+      await closed(tester);
+      for (final step in ['Radio', 'Use another radio', 'Forget this radio']) {
+        await tester.ensureVisible(find.text(step));
+        await tester.tap(find.text(step));
+        await closed(tester);
+      }
+      expect((rig.link.hasRadio, (await rig.store.loadKeptRadio())), (false, null));
+      // And the next setup is not ended by the one that was left.
+      rig.box.connectGate = null;
+      seeTwo(rig);
+      await settle(tester);
+      await press(tester, boxName);
+      await settle(tester);
+      expect(find.byKey(const Key('fault-happened')), findsNothing);
+      expect((await rig.store.loadKeptRadio())?.name, boxName);
     });
   });
 

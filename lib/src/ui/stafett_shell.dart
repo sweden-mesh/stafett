@@ -180,13 +180,18 @@ class _StafettShellState extends State<StafettShell> {
     );
   }
 
+  /// A setup put the radio from before back. When it was left meanwhile, nobody else opens that one.
+  void _putBack() {
+    if (mounted && !_pairing && widget.link.hasRadio && !widget.app.heldByYou) _starter.start();
+  }
+
   Future<void> _pair() async {
     if (_pairing) return;
     _pairing = true;
     _starter.stop();
     await _navigator.currentState?.push(
       MaterialPageRoute<void>(
-        builder: (_) => FirstRunScreen(app: widget.app, link: widget.link, firstRun: widget.firstRun),
+        builder: (_) => FirstRunScreen(app: widget.app, link: widget.link, firstRun: widget.firstRun, onPutBack: _putBack),
       ),
     );
     _pairing = false;

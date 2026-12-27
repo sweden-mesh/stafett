@@ -70,11 +70,14 @@ enum _Settings { app, bluetooth }
 /// At its end the setup advert is sent, if it is switched on and this radio's has not gone out.
 /// The screen closes itself when it is done.
 class FirstRunScreen extends StatefulWidget {
-  const FirstRunScreen({super.key, required this.app, required this.link, required this.firstRun});
+  const FirstRunScreen({super.key, required this.app, required this.link, required this.firstRun, this.onPutBack});
 
   final AppState app;
   final ChosenLink link;
   final FirstRun firstRun;
+
+  /// Told when the radio did not answer and the one from before, or none, is the app's again.
+  final VoidCallback? onPutBack;
 
   /// How long a search may find nothing before one line says what to do with the radio.
   static const Duration sayHoldCloseAfter = Duration(seconds: 4);
@@ -259,8 +262,8 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
     _target = radio.name;
     _targetUsb = radio.kind == RadioKind.usb;
     _show(_Stage.connecting);
-    await widget.link.choose(widget.firstRun.radios.linkFor(radio));
-    final chosen = widget.link.chosen;
+    final chosen = widget.firstRun.radios.linkFor(radio);
+    await widget.link.choose(chosen);
     if (chosen is BleLink) {
       _pairingSubscription = chosen.pairingChanges.listen((now) {
         if (mounted) setState(() => _pairing = now);
@@ -276,6 +279,8 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
     await _pairingSubscription?.cancel();
     _pairingSubscription = null;
     _pairing = false;
+    // Left meanwhile, and a radio was chosen again, or none: that is not this setup's to keep or to put away.
+    if (!identical(widget.link.chosen, chosen)) return;
     if (answered) {
       await _app.store.saveKeptRadio(radio);
       await _afterConnect();
@@ -283,6 +288,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
     }
     // Not this radio: the one chosen before, if there was one, is the app's radio again.
     await widget.link.choose(before == null ? null : widget.firstRun.radios.linkFor(before));
+    widget.onPutBack?.call();
     if (failed == null) {
       _fault = _Fault(strings.faultSilentTitle, _targetUsb ? strings.faultRestart : strings.faultSilent);
       _show(_Stage.fault);
@@ -416,7 +422,11 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
   /// Setup is over: the advert goes out, and the list of chats shows, which says what to do first.
   void _finish() {
     unawaited(widget.firstRun.advert.send(_app, countryCode: widget.firstRun.countryCode));
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    final route = ModalRoute.of(context);
+    if (route == null) return;
+    // Something can lie over it by now, and somebody can have gone back: only this screen is closed.
+    route.isCurrent ? Navigator.of(context).pop() : Navigator.of(context).removeRoute(route);
   }
 
   // What each part looks like.

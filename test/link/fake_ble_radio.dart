@@ -76,6 +76,9 @@ class FakeBleDevice implements BleDevice {
   /// When set, connect waits for it.
   Completer<void>? connectGate;
 
+  /// How many times the app asked to connect.
+  int connectCalls = 0;
+
   /// When set, a write waits for it: an ESP32 radio, whose first write waits for the PIN.
   Completer<void>? writeGate;
 
@@ -123,6 +126,7 @@ class FakeBleDevice implements BleDevice {
       await Future<void>.delayed(takes < timeout ? takes : timeout);
       if (takes >= timeout) throw const BleFailure(BleFailureKind.timeout);
     }
+    connectCalls++;
     await connectGate?.future;
     if (connectError != null) throw connectError!;
     connected = true;

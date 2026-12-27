@@ -19,6 +19,8 @@ class ChosenLink implements Link {
   /// A radio was chosen.
   bool get hasRadio => _link != null;
 
+  int _choice = 0;
+
   /// The chosen radio's own link.
   Link? get chosen => _link;
 
@@ -26,8 +28,10 @@ class ChosenLink implements Link {
   Stream<void> get choices => _choices.stream;
 
   /// Closes the link in use and puts [link] in its place; null for no radio. The new link is not
-  /// opened here.
+  /// opened here. When another is chosen before the old one has closed, that choice stands and [link] is
+  /// left out.
   Future<void> choose(Link? link) async {
+    final choice = ++_choice;
     final old = _link;
     final wasOff = state == LinkState.off;
     await _stateSubscription?.cancel();
@@ -37,6 +41,7 @@ class ChosenLink implements Link {
     _link = null;
     if (!wasOff) _states.add(LinkState.off);
     await old?.close();
+    if (choice != _choice) return;
     _link = link;
     _choices.add(null);
     if (link == null) return;
