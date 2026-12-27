@@ -180,8 +180,8 @@ class _StafettShellState extends State<StafettShell> {
     );
   }
 
-  /// A setup put the radio from before back. When it was left meanwhile, nobody else opens that one.
-  void _putBack() {
+  /// A setup is done with the choice of radio. When it was left meanwhile, nobody else opens or watches that one.
+  void _settled() {
     if (mounted && !_pairing && widget.link.hasRadio && !widget.app.heldByYou) _starter.start();
   }
 
@@ -191,7 +191,7 @@ class _StafettShellState extends State<StafettShell> {
     _starter.stop();
     await _navigator.currentState?.push(
       MaterialPageRoute<void>(
-        builder: (_) => FirstRunScreen(app: widget.app, link: widget.link, firstRun: widget.firstRun, onPutBack: _putBack),
+        builder: (_) => FirstRunScreen(app: widget.app, link: widget.link, firstRun: widget.firstRun, onSettled: _settled),
       ),
     );
     _pairing = false;
@@ -226,9 +226,11 @@ class _StafettShellState extends State<StafettShell> {
     );
   }
 
-  /// "Settings" closes and the pairing opens in its place.
+  /// "Settings" closes and the pairing opens in its place. The person can have left Settings while the radio was
+  /// let go of: the list stays, and so does a setup begun from there.
   void _searchFromRadio() {
-    _navigator.currentState?.pop();
+    if (_pairing) return;
+    _navigator.currentState?.popUntil((route) => route.isFirst);
     _pair();
   }
 
@@ -245,6 +247,7 @@ class _StafettShellState extends State<StafettShell> {
 
   Future<void> _useAnother() async {
     _starter.stop();
+    await widget.app.inbox.finish();
     await widget.link.choose(null);
     await widget.app.store.saveKeptRadio(null);
     _keptName = null;

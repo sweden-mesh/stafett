@@ -556,6 +556,7 @@ class AppState {
     try {
       await store.putSetting(heldKey, 'on');
     } finally {
+      await inbox.finish();
       await link.close();
       _tell();
     }

@@ -70,14 +70,15 @@ enum _Settings { app, bluetooth }
 /// At its end the setup advert is sent, if it is switched on and this radio's has not gone out.
 /// The screen closes itself when it is done.
 class FirstRunScreen extends StatefulWidget {
-  const FirstRunScreen({super.key, required this.app, required this.link, required this.firstRun, this.onPutBack});
+  const FirstRunScreen({super.key, required this.app, required this.link, required this.firstRun, this.onSettled});
 
   final AppState app;
   final ChosenLink link;
   final FirstRun firstRun;
 
-  /// Told when the radio did not answer and the one from before, or none, is the app's again.
-  final VoidCallback? onPutBack;
+  /// Told when it is settled which radio is the app's: the one set up, or the one from before when that did not
+  /// answer.
+  final VoidCallback? onSettled;
 
   /// How long a search may find nothing before one line says what to do with the radio.
   static const Duration sayHoldCloseAfter = Duration(seconds: 4);
@@ -263,6 +264,8 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
     _targetUsb = radio.kind == RadioKind.usb;
     _show(_Stage.connecting);
     final chosen = widget.firstRun.radios.linkFor(radio);
+    // The radio in use until now hands over what it has begun to.
+    await _app.inbox.finish();
     await widget.link.choose(chosen);
     if (chosen is BleLink) {
       _pairingSubscription = chosen.pairingChanges.listen((now) {
@@ -283,12 +286,13 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
     if (!identical(widget.link.chosen, chosen)) return;
     if (answered) {
       await _app.store.saveKeptRadio(radio);
+      widget.onSettled?.call();
       await _afterConnect();
       return;
     }
     // Not this radio: the one chosen before, if there was one, is the app's radio again.
     await widget.link.choose(before == null ? null : widget.firstRun.radios.linkFor(before));
-    widget.onPutBack?.call();
+    widget.onSettled?.call();
     if (failed == null) {
       _fault = _Fault(strings.faultSilentTitle, _targetUsb ? strings.faultRestart : strings.faultSilent);
       _show(_Stage.fault);

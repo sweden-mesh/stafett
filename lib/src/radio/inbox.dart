@@ -25,7 +25,10 @@ class Inbox {
     _pushes = session.pushes.listen((frame) {
       if (frame[0] == pushCodeMsgWaiting) _quietly();
     });
-    _starts = session.starts.listen((_) => _quietly());
+    _starts = session.starts.listen((_) {
+      _ending = false;
+      _quietly();
+    });
   }
 
   static const Set<int> _answers = {
@@ -44,6 +47,7 @@ class Inbox {
   late final StreamSubscription<void> _starts;
   Future<void>? _draining;
   bool _again = false;
+  bool _ending = false;
   int _dropped = 0;
   int _malformed = 0;
 
@@ -71,6 +75,24 @@ class Inbox {
     return _draining = _drain().whenComplete(() => _draining = null);
   }
 
+  /// Before the link is closed: takes no more from the radio, and ends when the answer to what is asked already is
+  /// handed on. A message the radio has let go of is then not lost with the link. The rest stay in the radio
+  /// until the session's next start. The wait is one question's time at most, also when other commands are ahead.
+  Future<void> finish() async {
+    _ending = true;
+    final draining = _draining;
+    if (draining == null) return;
+    final enough = Completer<void>();
+    final timer = session.newTimer(session.timeout, enough.complete);
+    try {
+      await Future.any([draining, enough.future]);
+    } on RadioException {
+      // It has nothing more to say.
+    } finally {
+      timer.cancel();
+    }
+  }
+
   /// Stops listening to the session.
   Future<void> dispose() async {
     await _pushes.cancel();
@@ -82,7 +104,7 @@ class Inbox {
   Future<void> _drain() async {
     do {
       _again = false;
-      while (true) {
+      while (!_ending) {
         final frame = await session.request(buildSyncNextMessageFrame(), expect: _answers);
         if (frame[0] == respCodeNoMoreMessages) break;
         final IncomingMessage message;
@@ -100,7 +122,9 @@ class Inbox {
           _messages.add(message);
         }
       }
-    } while (_again);
+    } while (_again && !_ending);
+    // The radio may hold more: nobody who waited for an empty queue goes on as if it were.
+    if (_ending) throw const RadioLinkLost();
   }
 
   /// A drain nobody waits for: a radio that fails is not an error here, the next push or start

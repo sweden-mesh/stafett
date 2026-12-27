@@ -1211,6 +1211,70 @@ void main() {
       expect((await b.app.channels.joinHashtag('#ny')).index, 2);
     });
 
+    test('a message the radio has let go of is stored before "Disconnect" closes the link, and the rest come later', () async {
+      final b = await bench();
+      b.radio.before = (f) => f[0] == cmdNextMessage ? const [] : null;
+      b.link.fromRadio([0x83]);
+      await pumpEventQueue();
+      final asked = b.count(cmdNextMessage);
+      final closing = b.app.disconnect();
+      await pumpEventQueue();
+      expect(b.link.state, LinkState.connected, reason: 'the answer is on its way');
+      b.link.fromRadio(channelMessageFrame(channel: 2, text: 'Bo: ett', time: 1700000300));
+      await closing;
+      await b.settle();
+      expect((b.link.state, b.count(cmdNextMessage)), (LinkState.off, asked));
+      expect(await b.texts(pratId), ['ett']);
+      b.radio
+        ..before = null
+        ..waiting.add(channelMessageFrame(channel: 2, text: 'Bo: två', time: 1700000301));
+      await b.app.connect();
+      await b.settle();
+      expect(await b.texts(pratId), ['ett', 'två']);
+      expect(b.errors, isEmpty);
+    });
+
+    test('a radio that does not answer holds "Disconnect" up no longer than a question may take', () async {
+      final b = await bench();
+      b.radio.before = (f) => f[0] == cmdNextMessage ? const [] : null;
+      b.link.fromRadio([0x83]);
+      await pumpEventQueue();
+      final closing = b.app.disconnect();
+      await b.pass(RadioSession.defaultTimeout);
+      await closing;
+      expect(b.link.state, LinkState.off);
+    });
+
+    test('commands ahead of the question do not make "Disconnect" wait longer either', () async {
+      final b = await bench();
+      b.radio.before = (_) => const [];
+      final ahead = expectLater(b.app.channels.read(), throwsA(isA<RadioException>()));
+      b.link.fromRadio([0x83]);
+      await pumpEventQueue();
+      final closing = b.app.disconnect();
+      await pumpEventQueue();
+      await b.pass(RadioSession.defaultTimeout);
+      await closing;
+      expect(b.link.state, LinkState.off);
+      await ahead;
+    });
+
+    test('a group is not written to a free slot while the radio is let go of: messages may wait there', () async {
+      final b = await bench();
+      b.radio.before = (f) => f[0] == cmdNextMessage ? const [] : null;
+      final writes = b.count(cmdSetChannel);
+      final join = expectLater(b.app.channels.joinHashtag('#ny'), throwsA(isA<RadioLinkLost>()));
+      await pumpEventQueue();
+      final closing = b.app.disconnect();
+      await pumpEventQueue();
+      b.link.fromRadio(channelMessageFrame(channel: 2, text: 'Bo: ett', time: 1700000300));
+      await closing;
+      await join;
+      await b.settle();
+      expect(b.count(cmdSetChannel), writes);
+      expect(await b.texts(pratId), ['ett']);
+    });
+
     test('a channel message whose slot is still empty or missing is counted and not kept', () async {
       final b = await bench(autoGroups: false);
       await b.receive(channelMessageFrame(channel: 3, text: 'Ada: tom plats'));

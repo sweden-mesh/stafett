@@ -1132,6 +1132,33 @@ void main() {
     });
   });
 
+  testWidgets('a message the radio before was just handing over is stored when another is picked', (tester) async {
+    final rig = await openRig(tester);
+    rig.radio.rest.slots = {0: channelFrame(0, 'Public', secret: publicSecret)};
+    rig.ble.devices[otherId] = AnsweringDevice(rig.ble.calls, rig.radio);
+    await startPairing(tester, rig);
+    // The one from before came back while the search ran.
+    await tester.runAsync(() async {
+      await rig.link.choose(rig.radios.linkFor(kept));
+      await rig.app.connect();
+    });
+    await settle(tester);
+    rig.radio.rest.before = (f) => f[0] == cmdNextMessage ? const [] : null;
+    rig.box.notify([0x83]);
+    await settle(tester);
+    seeTwo(rig);
+    await settle(tester);
+    await press(tester, otherName);
+    expect(rig.box.connected, isTrue, reason: 'the answer is on its way');
+    rig.radio.rest.before = null;
+    rig.box.notify(channelMessageFrame(channel: 0, text: 'Bo: sist', time: 1700000300));
+    await settle(tester);
+    await settle(tester);
+    expect((rig.box.connected, rig.ble.devices[otherId]!.connected), (false, true));
+    final chat = (await tester.runAsync(() => rig.store.conversations()))!.single;
+    expect([for (final m in (await tester.runAsync(() => rig.store.messages(chat.id)))!) m.text], ['sist']);
+  });
+
   group('a setup that is left while it connects', () {
     Future<Rig> connecting(WidgetTester tester) async {
       final rig = await openRig(tester);
@@ -1187,6 +1214,32 @@ void main() {
       await settle(tester);
       expect(rig.box.connectCalls, 1);
       expect(((await rig.store.loadKeptRadio())?.name, statusLine(tester)), (boxName, 'Connected'));
+    });
+
+    testWidgets('while the old link still closes, with a radio on a cable: it is opened again when the cable has been out', (tester) async {
+      final rig = await openRig(tester);
+      rig.usbPorts = [usbPort];
+      final slow = SlowToClose();
+      await startPairing(tester, rig);
+      await tester.runAsync(() => rig.link.choose(slow));
+      await settle(tester);
+      await press(tester, 'Radio on the USB cable');
+      await tester.pageBack();
+      await closed(tester);
+      slow.gone.complete();
+      await settle(tester);
+      await settle(tester);
+      expect(statusLine(tester), 'Connected');
+      rig.usbLinks.single.drop(LinkFault.radioGone);
+      await settle(tester);
+      for (var i = 0; i < 3; i++) {
+        await tester.runAsync(() async {
+          rig.timers.elapse(const Duration(seconds: 5));
+          await pumpEventQueue();
+        });
+        await settle(tester);
+      }
+      expect(statusLine(tester), 'Connected');
     });
 
     testWidgets('while the old link still closes, and another radio is picked: that one is asked once, and kept', (tester) async {

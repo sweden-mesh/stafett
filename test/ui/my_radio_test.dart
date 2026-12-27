@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/connector/meshcore_protocol.dart' show respCodeNoMoreMessages;
 import 'package:stafett/src/app/alarm_sender.dart';
 import 'package:stafett/src/app/app_state.dart';
 import 'package:stafett/src/app/version.dart';
@@ -22,6 +23,7 @@ import 'package:stafett/src/ui/strings.dart';
 import 'package:stafett/src/ui/theme/stafett_theme.dart';
 import 'package:stafett/src/ui/widgets/sender_picture.dart';
 
+import '../link/slow_link.dart';
 import '../radio/support.dart';
 import '../scope/scope_controller_test.dart' show announcement, setScope;
 import 'first_run_support.dart';
@@ -885,6 +887,8 @@ void main() {
         },
       );
       await openRadio(tester);
+      // The start is over: the tap has a zone of its own, and what it waits for must not end in another.
+      await settle(tester);
       expect(await tapWithErrors(tester, find.byKey(const Key('disconnect'))), [isStateError]);
       expect(rig.link.state, LinkState.off);
       expect(tester.widget<FilledButton>(find.byKey(const Key('connect'))).enabled, isTrue);
@@ -917,6 +921,69 @@ void main() {
       expect(find.byKey(const Key('page-radio')), findsNothing, reason: 'not left under the pairing either');
       expect(statusLine(tester), 'Connected');
       expect(await rig.store.loadKeptRadio(), kept);
+    });
+
+    testWidgets('a message the radio was just handing over is stored when it is forgotten', (tester) async {
+      final rig = await openRig(tester, kept: kept);
+      rig.radio.rest.slots = {0: channelFrame(0, 'Public', secret: publicSecret)};
+      await openMyRadio(tester, rig);
+      await openRadio(tester);
+      await press(tester, 'Use another radio');
+      rig.radio.rest.before = (f) => f[0] == cmdNextMessage ? const [] : null;
+      rig.box.notify([0x83]);
+      await settle(tester);
+      await press(tester, 'Forget this radio');
+      expect(rig.link.hasRadio, isTrue, reason: 'the answer is on its way');
+      rig.box.notify(channelMessageFrame(channel: 0, text: 'Bo: sist', time: 1700000300));
+      await settle(tester);
+      expect(rig.link.hasRadio, isFalse);
+      final chat = (await tester.runAsync(() => rig.store.conversations()))!.single;
+      expect([for (final m in (await tester.runAsync(() => rig.store.messages(chat.id)))!) m.text], ['sist']);
+    });
+
+    testWidgets('Settings left while the radio is being forgotten: the list stays under the pairing', (tester) async {
+      final rig = await openRig(tester, kept: kept);
+      await openMyRadio(tester, rig);
+      await openRadio(tester);
+      await press(tester, 'Use another radio');
+      rig.radio.rest.before = (f) => f[0] == cmdNextMessage ? const [] : null;
+      rig.box.notify([0x83]);
+      await settle(tester);
+      await press(tester, 'Forget this radio');
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
+      navigator.popUntil((route) => route.isFirst);
+      await closed(tester);
+      rig.box.notify([respCodeNoMoreMessages]);
+      await settle(tester);
+      await closed(tester);
+      expect(find.byType(FirstRunScreen), findsOneWidget);
+      expect(navigator.canPop(), isTrue, reason: 'the list is under it');
+      await tester.pageBack();
+      await closed(tester);
+      expect(find.text('Connect your radio'), findsOneWidget);
+    });
+
+    testWidgets('a setup begun from the list while the forgotten radio still closes is not closed', (tester) async {
+      final rig = await openRig(tester, kept: kept);
+      final slow = SlowToClose();
+      await openMyRadio(tester, rig);
+      await openRadio(tester);
+      await press(tester, 'Use another radio');
+      await tester.runAsync(() async {
+        await rig.link.choose(slow);
+        await slow.open();
+      });
+      await settle(tester);
+      await press(tester, 'Forget this radio');
+      tester.state<NavigatorState>(find.byType(Navigator).first).popUntil((route) => route.isFirst);
+      await closed(tester);
+      await press(tester, 'Connect your radio');
+      await closed(tester);
+      expect(find.byType(FirstRunScreen), findsOneWidget);
+      slow.gone.complete();
+      await settle(tester);
+      await closed(tester);
+      expect(find.byType(FirstRunScreen), findsOneWidget);
     });
 
     testWidgets('the pairing left without a radio: there is none, and nothing is tried', (tester) async {
