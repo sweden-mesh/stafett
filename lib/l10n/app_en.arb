@@ -970,6 +970,8 @@
   "doPairAgain": "Search for radios and connect it again.",
   "doAllowAgain": "Search for radios, and allow it when the phone asks.",
   "useAnotherRadio": "Use another radio",
+  "useAnotherInsteadOf": "Use another radio instead of {name}",
+  "@useAnotherInsteadOf": {"placeholders": {"name": {"type": "String"}}},
   "disconnectRadio": "Disconnect",
   "connectRadio": "Connect",
   "disconnectForOtherApp": "To use the radio in another app, tap Disconnect first.",

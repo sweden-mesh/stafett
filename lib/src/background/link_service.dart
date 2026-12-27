@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import '../app/app_state.dart';
-import '../link/chosen_link.dart';
+import '../firstrun/own_radios.dart';
 import '../link/link.dart';
 import '../store/chat_store.dart';
 import '../ui/status_line.dart';
@@ -57,12 +57,12 @@ extension ServiceSetting on ChatStore {
 /// - the app is never started by this: after the phone restarts, nothing runs until the owner
 ///   opens Stafett.
 class LinkService {
-  LinkService._(this.app, this.link, this.notifier, this._on);
+  LinkService._(this.app, this.own, this.notifier, this._on);
 
-  static Future<LinkService> start(AppState app, ChosenLink link, Notifier notifier) async {
-    final service = LinkService._(app, link, notifier, await app.store.loadServiceOn());
+  static Future<LinkService> start(AppState app, OwnRadios own, Notifier notifier) async {
+    final service = LinkService._(app, own, notifier, await app.store.loadServiceOn());
     service._subscriptions = [
-      link.choices.listen((_) => service._look()),
+      own.choices.listen((_) => service._look()),
       app.statuses.listen((_) => service._look()),
       notifier.disconnects.listen((_) => app.disconnect()),
     ];
@@ -71,7 +71,7 @@ class LinkService {
   }
 
   final AppState app;
-  final ChosenLink link;
+  final OwnRadios own;
   final Notifier notifier;
   late final List<StreamSubscription<Object?>> _subscriptions;
   bool _on;
@@ -96,7 +96,7 @@ class LinkService {
   Future<void> _look() => _work = _work.then((_) => _apply());
 
   Future<void> _apply() async {
-    if (!serviceWanted(hasRadio: link.hasRadio, switchedOn: _on, heldByYou: app.status.heldByYou)) {
+    if (!serviceWanted(hasRadio: own.hasRadio, switchedOn: _on, heldByYou: app.status.heldByYou)) {
       _shown = null;
       if (!_running) return;
       _running = false;

@@ -250,8 +250,8 @@ class AppState {
     // Those of chats whose deletion was cut off.
     unawaited(app._tidyKeys());
     app._last = app.status;
+    app._listening[main] = app._follows(main);
     app._subscriptions = [
-      ...app._follows(main),
       lifecycle.changes.listen((inFront) {
         for (final radio in app._radios) {
           radio.scope.inFront = inFront;
@@ -263,7 +263,7 @@ class AppState {
     await KeptScopeDebts.attach(store, main.scope);
     app.groupRegions = await KeptGroupRegions.load(store);
     await app._keepScope(main);
-    app._subscriptions.add(link.states.listen((state) => app._onLink(main, state)));
+    app._listening[main]!.add(link.states.listen((state) => app._onLink(main, state)));
     app._tell();
     if (link.state == LinkState.connected) await app._startSession(main);
     return app;
@@ -271,8 +271,9 @@ class AppState {
 
   final ChatStore store;
 
-  /// The first radio in the owner's order. "Connect" and "Disconnect" are about this one.
-  final RadioParts _first;
+  /// The radio whose link `StartConnect` opens: the one the app was opened on, wherever it is in the
+  /// owner's order, so that a new order touches no link. When it is let go of, the first of those left.
+  RadioParts _first;
 
   /// The radio that sends, and the one the screens speak of ([mainRadio]). While none is connected it is
   /// the one that was it last.
@@ -280,6 +281,18 @@ class AppState {
 
   /// Every radio the app holds, in the owner's order.
   late final List<RadioParts> _radios = [_first];
+
+  /// The same, for whoever shows them.
+  List<RadioParts> get radios => List.unmodifiable(_radios);
+
+  /// The one that sends now.
+  RadioParts get radioInUse => _main;
+
+  /// How many radios were ever added: no two get the same name while the app runs.
+  int _added = 0;
+
+  /// What the app listens to on each radio.
+  final Map<RadioParts, List<StreamSubscription<Object?>>> _listening = {};
 
   /// When each started radio did, by [_elapsed]: a clock nobody can set.
   final Map<String, Duration> _since = {};
@@ -299,14 +312,17 @@ class AppState {
     _chooseAgain?.cancel();
     _chooseAgain = null;
     final now = _elapsed();
-    final (:main, :askAgain) = mainRadio(
+    final (main: next, :askAgain) = mainRadio(
       order: [for (final radio in _radios) radio.name],
       connectedSince: _since,
       now: now,
       current: _main.name,
     );
     if (askAgain != null) _chooseAgain = _newTimer(askAgain - now, _choose);
-    if (main == null || main == _main.name || _alarmStays || _lettingGo) return false;
+    // One that was let go of is replaced whatever else goes on, also by a radio that is away.
+    final gone = !_radios.contains(_main);
+    final main = next ?? (gone ? _radios.first.name : null);
+    if (main == null || main == _main.name || !gone && (_alarmStays || _lettingGo)) return false;
     final (region, at) = _main.scope.learnedRegion;
     _main = _radios.firstWhere((radio) => radio.name == main);
     if (region != null && at != null) _main.scope.learnedByAnother(region, at);
@@ -343,23 +359,100 @@ class AppState {
   /// Holds one more radio, on [link]: what it hands over comes into the same store, each message once,
   /// whether the main radio is there or not. It comes last in the order: it sends while none before it
   /// is there ([mainRadio]), and is then given the groups the phone copies. It has the owner's region from
-  /// the start. The link is opened and closed by whoever gave it, before [dispose].
-  Future<RadioParts> addRadio(Link link) async {
-    final radio = _build(link, 'radio-${_radios.length + 1}');
+  /// the start. The link is opened by whoever gave it, or with [waits] by the next "Connect", which is also
+  /// what the app's start asks for. It is closed by them, before [dispose], or by [removeRadio].
+  Future<RadioParts> addRadio(Link link, {bool waits = false}) async {
+    final radio = _build(link, 'radio-${++_added + 1}');
     _radios.add(radio);
-    _subscriptions.addAll(_follows(radio));
+    _onlyOne = false;
+    if (waits) _closed.add(radio);
+    _listening[radio] = _follows(radio);
     // Before the start, so that the first region it is given is the owner's.
-    if (_radios.length == 2) _subscriptions.add(alarm.changed.listen((_) => _choose()));
+    if (_added == 1) _subscriptions.add(alarm.changed.listen((_) => _choose()));
     // From now on those another radio is kept to hold are among them.
     _knownChanged();
     _ownerScope.follow(radio.scope);
     radio.scope.sharesDebtsWith(_first.scope);
     await _keepScope(radio);
     if (_disposed) return radio;
-    _subscriptions.add(link.states.listen((state) => _onLink(radio, state)));
+    _listening[radio]!.add(link.states.listen((state) => _onLink(radio, state)));
     if (link.state == LinkState.connected) _startSession(radio);
     return radio;
   }
+
+  /// Lets go of [radio], one of several. The others keep their links and what they are doing. When it was the
+  /// one in use, the next takes over at once, also one that is away. What it has handed over is put in the store
+  /// first, while it can still say who and which group it is from; then its link is closed and it is forgotten.
+  /// A message it had not heard back about is not confirmed. What it knew stays kept until
+  /// [forgetContactsOf]. Nothing that goes wrong with it is thrown: it is gone all the same.
+  Future<void> removeRadio(RadioParts radio) async {
+    if (_radios.length == 1 || !_radios.remove(radio)) throw StateError('not one of several radios');
+    _since.remove(radio.name);
+    final wasFirst = identical(radio, _first);
+    if (wasFirst) _first = _radios.first;
+    _choose();
+    // Now, not when the old one is gone: its link can take seconds to close, and the next one has no tries.
+    if (wasFirst) _firstChanged.add(null);
+    if (radio.link.state == LinkState.connected) {
+      await radio.inbox.finish();
+      await radio.work;
+    }
+    await _butSay(radio.link.close);
+    // What it was doing for the store ends now that nothing answers.
+    Future<void> before;
+    do {
+      before = radio.work;
+      await Future.wait([before, radio.sharing, radio.grouping]);
+    } while (!identical(before, radio.work));
+    for (final subscription in _listening.remove(radio) ?? const <StreamSubscription<Object?>>[]) {
+      await subscription.cancel();
+    }
+    _tidiers.remove(radio);
+    _remotes.remove(radio);
+    await _ownerScope.leave(radio.scope);
+    await _regions.remove(radio)?.dispose();
+    await _votes.remove(radio)?.dispose();
+    await radio.dispose();
+    // Closed meanwhile, the app settles its messages at its next start.
+    if (_disposed) return;
+    await _butSay(() => store.settleOutgoing(outbox: radio.name));
+    if (_disposed) return;
+    _knownChanged();
+    _tell();
+    if (_radios.length == 1) onlyOneLeft();
+  }
+
+  /// Does [work], and says what goes wrong on [errors].
+  Future<void> _butSay(Future<void> Function() work) async {
+    try {
+      await work();
+    } catch (error) {
+      if (!_errors.isClosed) _errors.add(error);
+    }
+  }
+
+  /// The radio with the public key [key] is no longer one of the owner's: it holds nobody. Those the owner has a
+  /// chat with stay kept. Throws when the phone cannot save it.
+  Future<void> forgetContactsOf(String key) {
+    final done = Completer<void>();
+    _inTurn(() => _keepContacts(key, const []).then(done.complete, onError: done.completeError));
+    return done.future;
+  }
+
+  /// Gives the radios the owner's order: every one of [radios], the first choice first. It counts at once,
+  /// and no link is touched.
+  void orderRadios(List<RadioParts> order) {
+    if (order.length != _radios.length || !order.toSet().containsAll(_radios)) {
+      throw ArgumentError.value(order, 'order', 'not every radio once');
+    }
+    _radios.setAll(0, [...order]);
+    _choose();
+    _tell();
+  }
+
+  /// [link] became another radio's, or that radio's tries are to be made by whoever makes those of [link].
+  Stream<void> get firstChanged => _firstChanged.stream;
+  final StreamController<void> _firstChanged = StreamController<void>.broadcast();
 
   late final OwnMessages _own;
   late final KeptContacts _kept;
@@ -485,10 +578,12 @@ class AppState {
     bool saves() => identical(radio, _main);
     final region = await KeptRegion.attach(store, radio.scope, saves: saves);
     if (_disposed) return region.dispose();
+    if (!_radios.contains(radio)) return region.dispose();
     _regions[radio] = region;
     final votes = await KeptVotes.attach(store, radio.scope, saves: saves);
     if (_disposed) return votes.dispose();
-    _votes.add(votes);
+    if (!_radios.contains(radio)) return votes.dispose();
+    _votes[radio] = votes;
     radio.scope.regionsOfGroups((channel) => groupRegions.of(ConversationId.channel(channel)).inUse(channel.name));
   }
 
@@ -507,7 +602,9 @@ class AppState {
     radio.channels.changed.listen((_) => _inTurn(() => _placeWaiting(radio), radio)),
     radio.session.pushes.listen(radio.ways.take),
   ];
-  /// The first radio's link, whichever radio is in use: what "Connect" and "Disconnect" are about.
+
+  /// The link of the one radio whose tries are made from outside the app (`StartConnect`), whichever is in
+  /// use. The app itself makes those of the others.
   Link get link => _first.link;
   RadioSession get session => _main.session;
   ContactBook get contacts => _main.contacts;
@@ -557,7 +654,7 @@ class AppState {
   final StreamController<Arrival> _arrivals = StreamController<Arrival>.broadcast();
   late final List<StreamSubscription<Object?>> _subscriptions;
   late final KeptOwnerScope _ownerScope;
-  final List<KeptVotes> _votes = [];
+  final Map<RadioParts, KeptVotes> _votes = {};
   final Map<RadioParts, KeptRegion> _regions = {};
   bool _disposed = false;
 
@@ -579,16 +676,7 @@ class AppState {
   /// person has to do something about, then of one that is out of reach. The one in use last comes first
   /// among equals.
   AppStatus get status {
-    int rank(RadioParts radio) => switch ((radio.link.state, radio.link.fault)) {
-      (LinkState.connected, _) => 0,
-      (LinkState.connecting, _) => 1,
-      (_, final fault?) => fault.needsPerson ? 2 : 3,
-      _ => 4,
-    };
-    var radio = _main;
-    for (final other in _radios) {
-      if (rank(other) < rank(radio)) radio = other;
-    }
+    final radio = radioShown;
     return AppStatus(
       link: radio.link.state,
       fault: radio.link.fault,
@@ -600,6 +688,21 @@ class AppState {
       noRoomOn: noRoomOn,
       radiosHere: _since.length > 1 ? _since.length : 1,
     );
+  }
+
+  /// The radio whose link [status] speaks of.
+  RadioParts get radioShown {
+    int rank(RadioParts radio) => switch ((radio.link.state, radio.link.fault)) {
+      (LinkState.connected, _) => 0,
+      (LinkState.connecting, _) => 1,
+      (_, final fault?) => fault.needsPerson ? 2 : 3,
+      _ => 4,
+    };
+    var radio = _main;
+    for (final other in _radios) {
+      if (rank(other) < rank(radio)) radio = other;
+    }
+    return radio;
   }
 
   /// Every change of [status].
@@ -627,7 +730,7 @@ class AppState {
       await Future.wait(now);
     } while (!listEquals(now, work()));
     await _ownerScope.saved;
-    for (final kept in [..._votes]) {
+    for (final kept in [..._votes.values]) {
       await kept.saved;
     }
     for (final kept in [..._regions.values]) {
@@ -917,6 +1020,31 @@ class AppState {
       await _keepMarks();
     }
     _share();
+    unawaited(_marksToTheOnlyOne());
+  }
+
+  /// The owner has one radio, and none that is only not added yet: said by who knows, after a start and after
+  /// others were let go of.
+  void onlyOneLeft() {
+    _onlyOne = true;
+    unawaited(_marksToTheOnlyOne());
+  }
+
+  bool _onlyOne = false;
+
+  /// With one radio left the marks are the radio's own again, as with one from the start: it is set to the
+  /// phone's, and only then do its own count. One that is away or stops answering is set at its next start.
+  Future<void> _marksToTheOnlyOne() async {
+    final radio = _main;
+    bool isOnlyOne() => !_disposed && _onlyOne && identical(radio, _main) && _markedFrom.isNotEmpty;
+    if (!isOnlyOne() || !radio.contacts.isCurrent) return;
+    if (!await _quietly(() => _markFavourites(radio)) || !isOnlyOne() || !radio.contacts.isCurrent) return;
+    final set = radio.contacts.contacts.every(
+      (contact) => contact.type != ContactType.chat || contact.isFavourite == _favourites.contains(ConversationId.contact(contact)),
+    );
+    if (!set) return;
+    _markedFrom = {};
+    await _keepMarks();
   }
 
   Future<void> _saveFavourites() =>
@@ -929,7 +1057,7 @@ class AppState {
     _marksUnkept = true;
     try {
       await _saveFavourites();
-      await store.putSetting(markedFromKey, _markedFrom.join(' '));
+      await store.putSetting(markedFromKey, _markedFrom.isEmpty ? null : _markedFrom.join(' '));
       // Not when others were to be kept meanwhile: they say so themselves.
       if (keeping == _marksKeeping) _marksUnkept = false;
     } catch (error) {
@@ -1055,7 +1183,10 @@ class AppState {
   ///
   /// [again]: this is one more try for the first radio, not the person asking. One whose fault the person has to
   /// mend is then left alone, or the phone would ask for its PIN at every try.
-  Future<bool> connect({bool again = false}) async {
+  ///
+  /// [radio]: the one the person asks for, and the one the answer is about. Those that wait for the person are
+  /// then left alone.
+  Future<bool> connect({bool again = false, RadioParts? radio}) async {
     if (_held) {
       _held = false;
       try {
@@ -1065,15 +1196,41 @@ class AppState {
       }
       _tell();
     }
+    final asked = radio ?? _first;
+    // Let go of meanwhile.
+    if (!_radios.contains(asked)) return false;
     // Bluetooth links are made one at a time, in the order they are asked for.
-    final first = link.open();
-    final others = {..._closed, if (!again) ..._needPerson}..remove(_first);
+    _again.remove(asked)?.cancel();
+    final opened = asked.link.open();
+    final others = {..._closed, if (!again && radio == null) ..._needPerson}..remove(asked);
     _closed.clear();
-    _needPerson.removeAll(others);
+    _needPerson
+      ..remove(asked)
+      ..removeAll(others);
     others.forEach(_open);
-    await first;
-    return _startSession(_first);
+    await opened;
+    return _startSession(asked);
   }
+
+  /// "Connect" for [radio] alone: it is tried until it is there, and nobody waits for it. The others are left
+  /// as they are, also one that waits for the person. While the owner has disconnected ([heldByYou]) it is opened
+  /// with the next [connect].
+  void reconnect(RadioParts radio) {
+    if (_held) {
+      _closed.add(radio);
+      return;
+    }
+    if (radio.link.state != LinkState.off) return;
+    _needPerson.remove(radio);
+    if (identical(radio, _first)) {
+      _firstChanged.add(null);
+    } else {
+      _open(radio);
+    }
+  }
+
+  /// The person has to mend something before [link] is worth another try.
+  bool get firstNeedsPerson => _needPerson.contains(_first);
 
   /// The next try for each radio other than the first that could not be opened.
   final Map<RadioParts, Timer> _again = {};
@@ -1086,6 +1243,8 @@ class AppState {
   /// has to act on, or a link closed on purpose, ends the tries.
   void _open(RadioParts radio, [int tries = 0]) {
     _again.remove(radio)?.cancel();
+    // Let go of meanwhile.
+    if (!_radios.contains(radio)) return;
     radio.link.open().then<void>((_) {}, onError: (Object error, StackTrace trace) {
       if (error is! LinkException) Error.throwWithStackTrace(error, trace);
       final fault = radio.link.fault;
@@ -1094,6 +1253,8 @@ class AppState {
         _needPerson.add(radio);
         return;
       }
+      // It became the first meanwhile: its tries are made from outside.
+      if (identical(radio, _first)) return _firstChanged.add(null);
       _again[radio]?.cancel();
       const delays = BleLink.reconnectDelays;
       _again[radio] = _newTimer(delays[tries < delays.length ? tries : delays.length - 1], () {
@@ -1121,15 +1282,16 @@ class AppState {
   }
 
   /// Gives the radio a new name, as [RadioSession.setName] does, and says the new status.
-  Future<void> setRadioName(String name) async {
-    await session.setName(name);
+  /// [on]: that radio, whichever is in use.
+  Future<void> setRadioName(String name, {RadioParts? on}) async {
+    await (on ?? _main).session.setName(name);
     _tell();
   }
 
   /// Stops everything and closes the store. The link stays as it is.
   Future<void> dispose() async {
     _disposed = true;
-    for (final subscription in [..._subscriptions]) {
+    for (final subscription in [..._subscriptions, for (final radio in _listening.values) ...radio]) {
       await subscription.cancel();
     }
     _repeaterLeaves?.cancel();
@@ -1139,7 +1301,7 @@ class AppState {
       timer.cancel();
     }
     await _ownerScope.dispose();
-    for (final kept in [..._votes]) {
+    for (final kept in [..._votes.values]) {
       await kept.dispose();
     }
     for (final kept in [..._regions.values]) {
@@ -1156,6 +1318,7 @@ class AppState {
     await _statuses.close();
     await _contactsChanged.close();
     await _channelsChanged.close();
+    await _firstChanged.close();
     await _errors.close();
     await _arrivals.close();
     await store.close();
@@ -1193,6 +1356,7 @@ class AppState {
       radio.starting ??= _quietly(radio.session.start).whenComplete(() => radio.starting = null);
 
   void _onStart(RadioParts radio) {
+    if (!_radios.contains(radio)) return;
     _since.putIfAbsent(radio.name, _elapsed);
     radio.outbox.radioResends = false;
     radio.lists = _readLists(radio);
@@ -1231,6 +1395,7 @@ class AppState {
     await _quietly(() => _askLou(radio, asked));
     await copyGroups();
     if (read) _tidy(radio);
+    await _marksToTheOnlyOne();
   }
 
   /// The last asking of a radio for what it adds. An answer to an earlier one is another start's, or
@@ -1367,10 +1532,10 @@ class AppState {
       case DirectMessage():
         final way = radio.ways.claim(group: false, pathLength: message.pathLength, mark: message.senderKeyPrefix[0]);
         final unknown = ConversationId.unknownSender(message.senderKeyPrefix);
-        var sender = _sender(unknown);
+        var sender = _sender(unknown, radio);
         if (sender == null) {
           await _quietly(radio.contacts.refresh);
-          sender = _sender(unknown);
+          sender = _sender(unknown, radio);
         }
         if (sender == null) {
           await _keep(unknown, message, unknown.value.substring(2), way, key);
@@ -1448,10 +1613,13 @@ class AppState {
 
   /// The contact an unknown sender's bytes belong to. The main radio's come first, for its name,
   /// but one with a name goes before one without. With several radios also someone only a radio that is
-  /// away holds.
-  Contact? _sender(ConversationId unknown) {
+  /// away holds. [by]: the radio that handed the message over, also when it is just being let go of.
+  Contact? _sender(ConversationId unknown, [RadioParts? by]) {
     Contact? nameless;
-    for (final contacts in [for (final radio in _radios) radio.contacts.contacts, if (_radios.length > 1) known]) {
+    for (final contacts in [
+      for (final radio in {..._radios, ?by}) radio.contacts.contacts,
+      if (_radios.length > 1) known,
+    ]) {
       for (final contact in contacts) {
         if (!unknown.isPrefixOf(contact.publicKey)) continue;
         if (contact.name.isNotEmpty) return contact;

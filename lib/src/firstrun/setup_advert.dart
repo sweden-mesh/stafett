@@ -1,5 +1,6 @@
 import '../../connector/meshcore_protocol.dart';
 import '../app/app_state.dart';
+import '../app/radio_parts.dart';
 import '../radio/radio_exception.dart';
 import '../scope/country_scopes.dart';
 import 'kept_radio.dart';
@@ -40,10 +41,11 @@ class SetupAdvert {
   /// The scope the advert of a radio in [countryCode] goes out with. Null for none.
   static String? scopeFor(String? countryCode) => scopeForCountry(countryCode);
 
-  Future<AdvertOutcome> send(AppState app, {required String? countryCode}) async {
+  /// [radio]: the one that was set up. The one in use when none is given.
+  Future<AdvertOutcome> send(AppState app, {required String? countryCode, RadioParts? radio}) async {
     if (!enabled) return AdvertOutcome.switchedOff;
     // The radio of now, also when another takes over meanwhile.
-    final scope = app.scope, session = scope.session;
+    final scope = (radio ?? app.radioInUse).scope, session = scope.session;
     final key = session.selfInfo?.publicKey;
     if (key == null) return AdvertOutcome.failed;
     if (await app.store.advertSent(key)) return AdvertOutcome.sentBefore;

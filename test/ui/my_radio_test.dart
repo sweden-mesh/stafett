@@ -61,10 +61,9 @@ Future<void> showSettings(WidgetTester tester, Rig rig, {Future<void> Function()
       theme: StafettTheme.light,
       home: MyRadioScreen(
         app: rig.app,
-        link: rig.link,
         countryCode: 'SE',
         onSearch: () {},
-        onUseAnother: () async {},
+        onUseAnother: (_) async {},
         onDisconnect: onDisconnect,
         onConnect: () async {},
         hello: hello,

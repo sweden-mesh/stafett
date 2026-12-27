@@ -44,6 +44,7 @@ class Inbox {
   late final StreamSubscription<void> _starts;
   Future<void>? _draining;
   bool _again = false;
+  bool _ending = false;
   int _dropped = 0;
   int _malformed = 0;
 
@@ -71,6 +72,17 @@ class Inbox {
     return _draining = _drain().whenComplete(() => _draining = null);
   }
 
+  /// Takes no more from the radio, and ends when the answer to what is asked already is handed on: a message
+  /// the radio has let go of is not lost with the link. The rest stay in the radio.
+  Future<void> finish() async {
+    _ending = true;
+    try {
+      await _draining;
+    } on RadioException {
+      // It has nothing more to say.
+    }
+  }
+
   /// Stops listening to the session.
   Future<void> dispose() async {
     await _pushes.cancel();
@@ -82,7 +94,7 @@ class Inbox {
   Future<void> _drain() async {
     do {
       _again = false;
-      while (true) {
+      while (!_ending) {
         // Read before the answer: the link can be gone when that is handed on.
         final radio = session.selfInfo?.publicKey;
         final frame = await session.request(buildSyncNextMessageFrame(), expect: _answers);
@@ -102,7 +114,7 @@ class Inbox {
           _messages.add(message);
         }
       }
-    } while (_again);
+    } while (_again && !_ending);
   }
 
   /// A drain nobody waits for: a radio that fails is not an error here, the next push or start

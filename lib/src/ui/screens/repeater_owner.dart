@@ -88,13 +88,14 @@ class _OwnerStatusState extends State<OwnerStatus> {
 
   Future<void> _read() async {
     setState(() => _reading = true);
-    final status = await widget.app.remote.status(widget.contact);
+    final remote = widget.app.remote;
+    final status = await remote.status(widget.contact);
     if (!mounted) return;
     setState(() {
       _reading = false;
       if (status == null) {
         _noAnswerAt = widget.now();
-        _outOfReach = widget.app.remote.outOfReach;
+        _outOfReach = remote.outOfReach;
       } else {
         _status = status;
         _statusAt = widget.now();
@@ -254,12 +255,13 @@ class _NeighboursScreenState extends State<NeighboursScreen> {
 
   Future<void> _read() async {
     setState(() => _reading = true);
-    final all = await widget.app.remote.neighbours(widget.contact);
+    final remote = widget.app.remote;
+    final all = await remote.neighbours(widget.contact);
     if (!mounted) return;
     setState(() {
       _reading = false;
       _lost = all == null;
-      _outOfReach = _lost && widget.app.remote.outOfReach;
+      _outOfReach = _lost && remote.outOfReach;
       if (all != null) {
         _all = all;
         _at = widget.now();

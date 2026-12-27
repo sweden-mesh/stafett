@@ -20,6 +20,7 @@ import 'src/background/phone/phone_notifier.dart';
 import 'src/background/phone/widgets_lifecycle.dart';
 import 'src/firstrun/handler_permissions.dart';
 import 'src/firstrun/kept_radio.dart';
+import 'src/firstrun/own_radios.dart';
 import 'src/firstrun/phone_country.dart';
 import 'src/firstrun/phone_place.dart';
 import 'src/firstrun/radios.dart';
@@ -96,7 +97,8 @@ Future<void> _start() async {
   opened.alarm.place = const PhonePlaceNow();
   await opened.alarm.read();
   opened.mapTiles = MapTiles(HttpTileWeb(), store, '${(await getApplicationSupportDirectory()).path}/map-tiles');
-  final background = await Background.start(opened, link, PhoneNotifier());
+  final own = await OwnRadios.open(opened, link, linkFor: radios.linkFor);
+  final background = await Background.start(opened, own, PhoneNotifier());
   // The Play build may not install packages: Google Play updates it, and GitHub is never asked.
   final installer = PhoneInstaller();
   final play = PlayUpdate(PhonePlay(), store);
@@ -104,7 +106,7 @@ Future<void> _start() async {
   runApp(
     StafettShell(
       app: opened,
-      link: link,
+      own: own,
       background: background,
       reports: reports,
       outside: outside,

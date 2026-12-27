@@ -5,6 +5,7 @@ import 'package:stafett/src/app/app_state.dart';
 import 'package:stafett/src/background/app_lifecycle.dart';
 import 'package:stafett/src/background/background.dart';
 import 'package:stafett/src/background/notifier.dart';
+import 'package:stafett/src/firstrun/own_radios.dart';
 import 'package:stafett/src/link/chosen_link.dart';
 import 'package:stafett/src/link/scripted_link.dart';
 import 'package:stafett/src/store/chat_store.dart';
@@ -190,7 +191,8 @@ class Back {
     final app = await AppState.open(chosen, store, now: now, newTimer: timers.call, lifecycle: lifecycle);
     final b = Bench(link, answers, timers, store, app);
     final notifier = FakeNotifier();
-    final background = await Background.start(app, chosen, notifier, now: now, newTimer: timers.call);
+    final own = await OwnRadios.open(app, chosen, linkFor: (_) => link);
+    final background = await Background.start(app, own, notifier, now: now, newTimer: timers.call);
     final back = Back(b, chosen, notifier, lifecycle, background);
     if (connect) {
       expect(await app.connect(), isTrue);

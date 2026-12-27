@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import '../app/app_state.dart';
-import '../link/chosen_link.dart';
+import '../firstrun/own_radios.dart';
 import '../store/chat_store.dart';
 import 'alarm_given_up.dart';
 import 'link_service.dart';
@@ -18,15 +18,15 @@ class Background {
 
   static Future<Background> start(
     AppState app,
-    ChosenLink link,
+    OwnRadios own,
     Notifier notifier, {
     DateTime Function() now = DateTime.now,
     Timer Function(Duration, void Function()) newTimer = Timer.new,
   }) async {
     return Background._(
-      await LinkService.start(app, link, notifier),
+      await LinkService.start(app, own, notifier),
       MessageNotices(app, notifier, now: now),
-      RadioGone(app, notifier, choices: link.choices, newTimer: newTimer),
+      RadioGone(app, notifier, choices: own.choices, newTimer: newTimer),
       AlarmGivenUp(app.alarm, notifier),
       notifier,
     );

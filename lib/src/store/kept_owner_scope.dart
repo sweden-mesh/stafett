@@ -45,6 +45,14 @@ class KeptOwnerScope {
     _choices.add(controller.choices.listen((choice) => _onChoice(controller, choice)));
   }
 
+  /// Stops following [controller], whose radio was let go of.
+  Future<void> leave(ScopeController controller) async {
+    final at = _controllers.indexOf(controller);
+    if (at < 0) return;
+    _controllers.removeAt(at);
+    await _choices.removeAt(at).cancel();
+  }
+
   /// What the owner chose last, as it is, or is about to be, in the store.
   OwnerScope get ownerScope => _saved;
 

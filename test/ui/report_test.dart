@@ -389,7 +389,7 @@ void main() {
       final outside = FakeOutside();
       final reports = await really(tester, () => Reports.start(rig.app.store, outside, radio: () => null, now: () => noon));
       await tester.pumpWidget(
-        StafettShell(app: rig.app, link: rig.link, firstRun: rig.firstRun, reports: reports, outside: outside, now: () => noon),
+        StafettShell(app: rig.app, own: rig.own, firstRun: rig.firstRun, reports: reports, outside: outside, now: () => noon),
       );
       await tester.pump();
       final list = tester.widget<ConversationsScreen>(find.byType(ConversationsScreen));

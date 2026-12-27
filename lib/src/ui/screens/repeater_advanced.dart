@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app/app_state.dart';
+import '../../app/repeater_control.dart';
 import '../../app/repeater_commands.dart';
 import '../../radio/contact.dart';
 import '../../radio/preset.dart';
@@ -70,7 +71,8 @@ class _OwnerAdvancedState extends State<OwnerAdvanced> {
 
   TextEditingController _field(String key) => _fields.putIfAbsent(key, TextEditingController.new);
 
-  Future<String?> _ask(String line) => widget.app.remote.command(widget.contact, line);
+  /// [by]: through that radio, also when another has taken over: it is the one that knows why no answer came.
+  Future<String?> _ask(String line, [RepeaterControl? by]) => (by ?? widget.app.remote).command(widget.contact, line);
 
   Future<void> _toggle() async {
     setState(() => _open = !_open);
@@ -96,7 +98,8 @@ class _OwnerAdvancedState extends State<OwnerAdvanced> {
       _busy.add(key);
       _notes.remove(key);
     });
-    final reply = await _ask('set $key $value');
+    final remote = widget.app.remote;
+    final reply = await _ask('set $key $value', remote);
     if (!mounted) return;
     final r = reply?.trim().toLowerCase() ?? '';
     final ok = reply != null && !(r.startsWith('err') || r.startsWith('unknown'));
@@ -108,7 +111,7 @@ class _OwnerAdvancedState extends State<OwnerAdvanced> {
       } else {
         _field(key).text = _values[key] ?? '';
       }
-      _notes[key] = reply == null ? (widget.app.remote.outOfReach ? strings.remoteOutOfReach : strings.ctlNoAnswer) : (ok ? strings.ctlSaved : strings.ctlRefused(reply.trim()));
+      _notes[key] = reply == null ? (remote.outOfReach ? strings.remoteOutOfReach : strings.ctlNoAnswer) : (ok ? strings.ctlSaved : strings.ctlRefused(reply.trim()));
     });
   }
 
@@ -342,11 +345,12 @@ class _CommandLineScreenState extends State<CommandLineScreen> {
       return;
     }
     setState(() => _busy = true);
-    final answer = await widget.app.remote.command(widget.contact, line);
+    final remote = widget.app.remote;
+    final answer = await remote.command(widget.contact, line);
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _history.add(CommandLineEntry(line, answer?.trim() ?? (widget.app.remote.outOfReach ? strings.remoteOutOfReach : strings.cliNoAnswer)));
+      _history.add(CommandLineEntry(line, answer?.trim() ?? (remote.outOfReach ? strings.remoteOutOfReach : strings.cliNoAnswer)));
       _line.clear();
     });
   }

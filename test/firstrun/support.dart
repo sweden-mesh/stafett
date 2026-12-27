@@ -6,6 +6,7 @@ import 'package:stafett/src/radio/battery.dart';
 import 'package:stafett/src/app/app_state.dart';
 import 'package:stafett/src/background/app_lifecycle.dart';
 import 'package:stafett/src/firstrun/kept_radio.dart';
+import 'package:stafett/src/firstrun/own_radios.dart';
 import 'package:stafett/src/firstrun/phone_permissions.dart';
 import 'package:stafett/src/firstrun/radios.dart';
 import 'package:stafett/src/firstrun/setup_advert.dart';
@@ -270,6 +271,7 @@ class Rig {
     timer: timers.call,
   );
   late final AppState app;
+  late final OwnRadios own;
   late final FirstRun firstRun;
 
   /// [advert] turns the setup advert on. Nothing here reaches a radio: every link is a fake.
@@ -280,9 +282,10 @@ class Rig {
     bool heldByYou = false,
     AppLifecycle lifecycle = const AlwaysInFront(),
     void Function(SetupRadio radio)? setUp,
+    MemoryChatStore? store,
   }) async {
     final timers = FakeTimers();
-    final rig = Rig._(MemoryChatStore(now: () => phoneTime.add(timers.time)), timers);
+    final rig = Rig._(store ?? MemoryChatStore(now: () => phoneTime.add(timers.time)), timers);
     setUp?.call(rig.radio);
     rig.ble.devices[boxId] = rig.box;
     if (kept != null) {
@@ -298,6 +301,7 @@ class Rig {
       countryCode: country,
       lifecycle: lifecycle,
     );
+    rig.own = await OwnRadios.open(rig.app, rig.link, linkFor: rig.radios.linkFor);
     rig.firstRun = FirstRun(
       radios: rig.radios,
       permissions: rig.permissions,

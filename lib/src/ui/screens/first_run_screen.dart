@@ -5,12 +5,12 @@ import 'package:flutter/material.dart';
 import '../../app/app_state.dart';
 import '../../firstrun/factory_name.dart';
 import '../../firstrun/kept_radio.dart';
+import '../../firstrun/own_radios.dart';
 import '../../firstrun/phone_permissions.dart';
 import '../../firstrun/radios.dart';
 import '../../firstrun/setup_advert.dart';
 import '../../link/ble_link.dart';
 import '../../link/ble_radio.dart';
-import '../../link/chosen_link.dart';
 import '../../link/link.dart';
 import '../../radio/preset.dart';
 import '../../radio/preset_table.dart';
@@ -70,11 +70,14 @@ enum _Settings { app, bluetooth }
 /// At its end the setup advert is sent, if it is switched on and this radio's has not gone out.
 /// The screen closes itself when it is done.
 class FirstRunScreen extends StatefulWidget {
-  const FirstRunScreen({super.key, required this.app, required this.link, required this.firstRun});
+  const FirstRunScreen({super.key, required this.app, required this.own, required this.firstRun, this.instead});
 
   final AppState app;
-  final ChosenLink link;
+  final OwnRadios own;
   final FirstRun firstRun;
+
+  /// The radio the found one takes the place of. Null for one more, and for the first.
+  final OwnRadio? instead;
 
   /// How long a search may find nothing before one line says what to do with the radio.
   static const Duration sayHoldCloseAfter = Duration(seconds: 4);
@@ -116,7 +119,12 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
   bool _detailsOpen = false;
   final TextEditingController _name = TextEditingController();
 
+  /// The radio being set up, from its connection on: the steps after it are about this one, also when
+  /// another of the owner's is in use.
+  OwnRadio? _place;
+
   AppState get _app => widget.app;
+  RadioSession get _session => (_place?.parts ?? _app.radioInUse).session;
   PhonePermissions get _permissions => widget.firstRun.permissions;
 
   @override
@@ -185,6 +193,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
     } catch (_) {
       ports = const [];
     }
+    ports = [for (final port in ports) if (!widget.own.holds(Radios.onUsb(port), but: widget.instead)) port];
     if (!mounted || ports.join('\n') == _usb.join('\n')) return;
     setState(() => _usb = ports);
   }
@@ -245,7 +254,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
   }
 
   void _onFound(FoundRadio radio) {
-    if (!mounted) return;
+    if (!mounted || widget.own.holds(KeptRadio(RadioKind.bluetooth, radio.id), but: widget.instead)) return;
     setState(() {
       final at = _found.indexWhere((known) => known.id == radio.id);
       if (at < 0) {
@@ -259,13 +268,25 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
   // Connecting.
 
   Future<void> _pick(KeptRadio radio) async {
+    // A second tap while the search ends.
+    if (_picking) return;
+    _picking = true;
+    try {
+      await _connectTo(radio);
+    } finally {
+      _picking = false;
+    }
+  }
+
+  bool _picking = false;
+
+  Future<void> _connectTo(KeptRadio radio) async {
     await _endSearch();
-    final before = await _app.store.loadKeptRadio();
     _target = radio.name;
     _targetUsb = radio.kind == RadioKind.usb;
     _show(_Stage.connecting);
-    await widget.link.choose(widget.firstRun.radios.linkFor(radio));
-    final chosen = widget.link.chosen;
+    final place = _place = await widget.own.begin(radio, instead: widget.instead);
+    final chosen = place.link.chosen;
     if (chosen is BleLink) {
       _pairingSubscription = chosen.pairingChanges.listen((now) {
         if (mounted) setState(() => _pairing = now);
@@ -274,7 +295,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
     LinkException? failed;
     var answered = false;
     try {
-      answered = await _app.connect();
+      answered = await _app.connect(radio: place.parts);
     } on LinkException catch (error) {
       failed = error;
     }
@@ -282,12 +303,13 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
     _pairingSubscription = null;
     _pairing = false;
     if (answered) {
-      await _app.store.saveKeptRadio(radio);
+      await widget.own.keep(place);
       await _afterConnect();
       return;
     }
     // Not this radio: the one chosen before, if there was one, is the app's radio again.
-    await widget.link.choose(before == null ? null : widget.firstRun.radios.linkFor(before));
+    _place = null;
+    await widget.own.giveBack(place);
     if (failed == null) {
       _fault = _Fault(strings.faultSilentTitle, _targetUsb ? strings.faultRestart : strings.faultSilent);
       _show(_Stage.fault);
@@ -340,7 +362,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
   Future<void> _askNotifications() async {
     setState(() => _busy = true);
     final answer = await _permissions.askNotifications();
-    await _app.store.markNotificationsAsked();
+    await _note(_app.store.markNotificationsAsked);
     if (answer == Permit.granted) {
       await _toName();
     } else {
@@ -350,12 +372,12 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
   }
 
   Future<void> _skipNotifications() async {
-    await _app.store.markNotificationsAsked();
+    await _note(_app.store.markNotificationsAsked);
     await _toName();
   }
 
   Future<void> _toName() async {
-    final info = _app.session.selfInfo;
+    final info = _session.selfInfo;
     if (info != null && looksLikeFactoryName(info.name, info.publicKey) && !await _app.store.nameAsked(info.publicKey)) {
       _show(_Stage.name);
     } else {
@@ -364,14 +386,21 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
   }
 
   Future<void> _nameAsked() async {
-    final key = _app.session.selfInfo?.publicKey;
-    if (key != null) await _app.store.markNameAsked(key);
+    final key = _session.selfInfo?.publicKey;
+    if (key != null) await _note(() => _app.store.markNameAsked(key));
+  }
+
+  /// On a full phone the question is asked once more the next time, and the setup goes on.
+  Future<void> _note(Future<void> Function() asked) async {
+    try {
+      await asked();
+    } catch (_) {}
   }
 
   Future<void> _saveName() async {
     setState(() => _busy = true);
     try {
-      await _app.setRadioName(_name.text);
+      await _app.setRadioName(_name.text, on: _place?.parts);
     } on RadioException {
       if (mounted) {
         setState(() {
@@ -391,7 +420,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
   }
 
   Future<void> _toArea() async {
-    final info = _app.session.selfInfo;
+    final info = _session.selfInfo;
     final check = info == null ? null : checkPreset(info, widget.firstRun.countryCode, repeatersHeard: _app.status.repeatersHeard, table: presetTable);
     if (check is PresetMismatch) {
       _mismatch = check;
@@ -405,7 +434,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
   Future<void> _switchSettings() async {
     setState(() => _busy = true);
     try {
-      await _app.session.setRadioParameters(_mismatch!.suggested);
+      await _session.setRadioParameters(_mismatch!.suggested);
     } on RadioException {
       if (mounted) {
         setState(() {
@@ -420,7 +449,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
 
   /// Setup is over: the advert goes out, and the list of chats shows, which says what to do first.
   void _finish() {
-    unawaited(widget.firstRun.advert.send(_app, countryCode: widget.firstRun.countryCode));
+    unawaited(widget.firstRun.advert.send(_app, countryCode: widget.firstRun.countryCode, radio: _place?.parts));
     if (mounted) Navigator.of(context).pop();
   }
 

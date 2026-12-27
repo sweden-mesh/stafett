@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../app/app_state.dart';
+import '../../app/repeater_control.dart';
 import '../../app/secrets.dart';
 import '../../radio/contact.dart';
 import '../strings.dart';
@@ -161,7 +162,8 @@ class _OwnerControlsState extends State<OwnerControls> {
     super.dispose();
   }
 
-  Future<String?> _ask(String line) => widget.app.remote.command(widget.contact, line);
+  /// [by]: through that radio, also when another has taken over: it is the one that knows why no answer came.
+  Future<String?> _ask(String line, [RepeaterControl? by]) => (by ?? widget.app.remote).command(widget.contact, line);
 
   /// One line at a time, as the repeater answers one at a time.
   Future<void> _readAll() async {
@@ -219,16 +221,17 @@ class _OwnerControlsState extends State<OwnerControls> {
       _busy.add(part);
       _notes.remove(part);
     });
+    final remote = widget.app.remote;
     String? reply;
     for (final line in lines) {
-      reply = await _ask(line);
+      reply = await _ask(line, remote);
       if (reply == null || _refused(reply)) break;
     }
     if (!mounted) return false;
     final ok = reply != null && !_refused(reply);
     setState(() {
       _busy.remove(part);
-      _notes[part] = reply == null ? (widget.app.remote.outOfReach ? strings.remoteOutOfReach : strings.ctlNoAnswer) : (ok ? strings.ctlSaved : strings.ctlRefused(reply.trim()));
+      _notes[part] = reply == null ? (remote.outOfReach ? strings.remoteOutOfReach : strings.ctlNoAnswer) : (ok ? strings.ctlSaved : strings.ctlRefused(reply.trim()));
     });
     return ok;
   }
@@ -587,7 +590,8 @@ class _PasswordSheetState extends State<PasswordSheet> {
       _busy = true;
       _problem = null;
     });
-    final reply = await widget.app.remote.command(widget.contact, 'password $password');
+    final remote = widget.app.remote;
+    final reply = await remote.command(widget.contact, 'password $password');
     final took = reply != null && reply.trim().startsWith('password now:');
     if (took) {
       final name = adminPasswordName(widget.contact);
@@ -600,7 +604,7 @@ class _PasswordSheetState extends State<PasswordSheet> {
     }
     setState(() {
       _busy = false;
-      _problem = reply == null ? (widget.app.remote.outOfReach ? strings.remoteOutOfReach : strings.ctlNoAnswer) : strings.ctlRefused(reply.trim());
+      _problem = reply == null ? (remote.outOfReach ? strings.remoteOutOfReach : strings.ctlNoAnswer) : strings.ctlRefused(reply.trim());
     });
   }
 

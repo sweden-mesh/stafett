@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../app/app_state.dart';
+import '../../app/repeater_control.dart';
 import '../../app/national_guidelines.dart';
 import '../../radio/contact.dart';
 import '../../radio/preset.dart';
@@ -70,9 +71,11 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
   /// The latest answer's stamp against the phone's clock, in seconds; null before the first answer.
   int? _clockOff;
 
-  Future<String?> _ask(String line) async {
-    final answer = await widget.app.remote.command(widget.contact, line);
-    if (widget.app.remote.clock case final clock? when answer != null && mounted) _clockOff = clock.difference(widget.now()).inSeconds;
+  /// [by]: through that radio, also when another has taken over: it is the one that knows why no answer came.
+  Future<String?> _ask(String line, [RepeaterControl? by]) async {
+    final remote = by ?? widget.app.remote;
+    final answer = await remote.command(widget.contact, line);
+    if (remote.clock case final clock? when answer != null && mounted) _clockOff = clock.difference(widget.now()).inSeconds;
     return answer;
   }
 
@@ -415,6 +418,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
       _busy.addAll(findings.map((f) => f.setting));
       _problem = null;
     });
+    final remote = widget.app.remote;
     final taken = <Finding>[];
     String? reply;
     Finding? stopped;
@@ -422,7 +426,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     for (final finding in findings) {
       // The clock's line is made again here: the question may have stood on the screen for a while.
       for (final line in finding.setting == 'clock' ? [_timeLine()] : finding.fix) {
-        reply = await _ask(line);
+        reply = await _ask(line, remote);
         if (reply == null || _refused(reply)) break;
       }
       if (!mounted) return;
@@ -436,7 +440,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
     final back = <String, String?>{};
     for (final finding in taken) {
       if (finding.setting == 'clock') continue;
-      back[finding.setting] = await _ask(_readLine[finding.setting]!);
+      back[finding.setting] = await _ask(_readLine[finding.setting]!, remote);
       if (!mounted) return;
     }
     setState(() {
@@ -458,7 +462,7 @@ class _GuidelineCheckState extends State<GuidelineCheck> {
         }
       }
       if (stopped != null) {
-        final why = reply == null ? (widget.app.remote.outOfReach ? strings.remoteOutOfReach : strings.ctlNoAnswer) : strings.ctlRefused(reply.trim());
+        final why = reply == null ? (remote.outOfReach ? strings.remoteOutOfReach : strings.ctlNoAnswer) : strings.ctlRefused(reply.trim());
         _problem = findings.length == 1 ? why : strings.glFixAllStopped(_label(stopped.setting).toLowerCase(), why);
       }
     });

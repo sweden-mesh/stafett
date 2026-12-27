@@ -57,7 +57,7 @@ Future<Phone> openPhone(WidgetTester tester, {ThemeMode mode = ThemeMode.light, 
   rig.permissions.notifications = notifications;
   rig.radio.rest.contacts = [contactFrame(seed: 1, name: hill), contactFrame(seed: 40, name: lake)];
   final notifier = FakeNotifier();
-  final background = (await tester.runAsync(() => Background.start(rig.app, rig.link, notifier, newTimer: rig.timers.call)))!;
+  final background = (await tester.runAsync(() => Background.start(rig.app, rig.own, notifier, newTimer: rig.timers.call)))!;
   await showShell(tester, rig, mode: mode, background: background, links: links);
   return Phone(rig, notifier, lifecycle, background);
 }
@@ -153,7 +153,7 @@ void main() {
       final rig = (await tester.runAsync(() => Rig.open(kept: kept, lifecycle: lifecycle)))!;
       rig.box.connectError = const BleFailure(BleFailureKind.timeout);
       final notifier = FakeNotifier();
-      final background = (await tester.runAsync(() => Background.start(rig.app, rig.link, notifier, newTimer: rig.timers.call)))!;
+      final background = (await tester.runAsync(() => Background.start(rig.app, rig.own, notifier, newTimer: rig.timers.call)))!;
       await showShell(tester, rig, background: background);
       await openMyRadio(tester);
       await openSettingsPage(tester, 'radio');

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app/app_state.dart';
+import '../../app/repeater_control.dart';
 import '../../radio/contact.dart';
 import '../../radio/lou_radio.dart';
 import '../strings.dart';
@@ -102,7 +103,8 @@ class _LouSectionState extends State<LouSection> {
     _readAll();
   }
 
-  Future<String?> _ask(String line) => widget.app.remote.command(widget.contact, line);
+  /// [by]: through that radio, also when another has taken over: it is the one that knows why no answer came.
+  Future<String?> _ask(String line, [RepeaterControl? by]) => (by ?? widget.app.remote).command(widget.contact, line);
 
   Future<void> _readAll() async {
     Future<String?> read(String line) async {
@@ -146,13 +148,14 @@ class _LouSectionState extends State<LouSection> {
       _busy.add(part);
       _notes.remove(part);
     });
-    final reply = await _ask(line);
+    final remote = widget.app.remote;
+    final reply = await _ask(line, remote);
     if (!mounted) return false;
     final r = reply?.trim().toLowerCase() ?? '';
     final ok = reply != null && !(r.startsWith('err') || r.startsWith('unknown'));
     setState(() {
       _busy.remove(part);
-      _notes[part] = reply == null ? (widget.app.remote.outOfReach ? strings.remoteOutOfReach : strings.ctlNoAnswer) : (ok ? strings.ctlSaved : strings.ctlRefused(reply.trim()));
+      _notes[part] = reply == null ? (remote.outOfReach ? strings.remoteOutOfReach : strings.ctlNoAnswer) : (ok ? strings.ctlSaved : strings.ctlRefused(reply.trim()));
     });
     return ok;
   }

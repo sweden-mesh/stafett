@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../app/alarm_sender.dart';
 import '../../app/app_state.dart';
+import '../../app/radio_parts.dart';
 import '../../app/app_update.dart';
 import '../../app/lou_settings.dart';
 import '../../app/version.dart';
@@ -14,7 +15,6 @@ import '../../firstrun/factory_name.dart';
 import '../../firstrun/kept_radio.dart';
 import '../../firstrun/nearby_hello.dart';
 import '../../firstrun/phone_permissions.dart';
-import '../../link/chosen_link.dart';
 import '../../link/link.dart';
 import '../../radio/battery.dart';
 import '../../radio/contact_tidy.dart';
@@ -92,12 +92,12 @@ class MyRadioScreen extends StatefulWidget {
   const MyRadioScreen({
     super.key,
     required this.app,
-    required this.link,
     required this.countryCode,
     this.service,
     this.permissions,
     required this.onSearch,
     required this.onUseAnother,
+    this.kept,
     this.onDisconnect,
     this.onConnect,
     this.outside,
@@ -108,7 +108,6 @@ class MyRadioScreen extends StatefulWidget {
   });
 
   final AppState app;
-  final ChosenLink link;
 
   /// The phone's country, for the preset check. Null when it is not known.
   final String? countryCode;
@@ -122,8 +121,11 @@ class MyRadioScreen extends StatefulWidget {
   /// Opens the pairing with the remembered radio kept, for a radio that is away or has a fault.
   final VoidCallback onSearch;
 
-  /// Disconnects, forgets the remembered radio and opens the pairing.
-  final Future<void> Function() onUseAnother;
+  /// Disconnects and forgets the radio it is given, and opens the pairing.
+  final Future<void> Function(RadioParts radio) onUseAnother;
+
+  /// What is remembered of one of several radios. Null where only one is known of.
+  final KeptRadio? Function(RadioParts radio)? kept;
 
   /// "Disconnect": lets go of the radio and stops every try to reconnect, until [onConnect]. Null
   /// where there is none: no button is shown.
@@ -170,7 +172,11 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
   bool? _mayNotify;
   bool _naming = false;
   bool _busy = false;
-  bool _forgetting = false;
+
+  /// The radio the question "Use another radio" is about, its name and what is remembered of it: those it was
+  /// asked with, whatever radio the page speaks of when it is answered. Null while it is not asked.
+  (RadioParts, String, KeptRadio?)? _leaving;
+  bool get _forgetting => _leaving != null;
 
   /// Counts every change of this state: the pages opened from the top page are routes of their
   /// own, built from this state, and rebuild on it. Not disposed: a page still sliding away after
@@ -407,10 +413,17 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     widget.onSearch();
   }
 
-  Future<void> _forget() async {
+  Future<void> _forget(RadioParts radio, KeptRadio? asked) async {
+    // Another radio took its place meanwhile, from a setup that was left: that one was not asked about.
+    if (!identical(widget.kept?.call(radio), asked)) return setState(() => _leaving = null);
     setState(() => _busy = true);
     _toTop();
-    await widget.onUseAnother();
+    try {
+      await widget.onUseAnother(radio);
+    } catch (_) {
+      if (mounted) setState(() => _busy = false);
+      rethrow;
+    }
   }
 
   void _useRegion() {
@@ -451,7 +464,7 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
     if (mounted) setState(() => _copied = true);
   }
 
-  List<Stream<Object?>> get _streams => [_app.statuses, widget.link.states, _app.contactsChanged, _app.louChanged];
+  List<Stream<Object?>> get _streams => [_app.statuses, _app.link.states, _app.contactsChanged, _app.louChanged];
 
   @override
   Widget build(BuildContext context) {
@@ -490,8 +503,11 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
   }
 
   /// The radio's own name; while it is away, the one it last gave; failing that, what the list of
-  /// radios called it.
-  String get _known => (_app.session.selfInfo?.name ?? _ownName ?? _kept?.name ?? '').trim();
+  /// radios called it. With several radios it is the one the link's state is about.
+  String get _known =>
+      _app.radios.length > 1 ? _nameOf(_app.radioShown) : (_app.session.selfInfo?.name ?? _ownName ?? _kept?.name ?? '').trim();
+
+  String _nameOf(RadioParts radio) => (radio.session.selfInfo?.name ?? widget.kept?.call(radio)?.name ?? '').trim();
 
   /// The link's state, with the radio's model when it is connected and says it.
   StatusWords _linkState(AppStatus status) {
@@ -870,8 +886,9 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
   /// "Use another radio", and after its press the one sentence and the two answers: "Forget this
   /// radio" in the warning colour, and "Keep this radio".
   List<Widget> _forgetParts(StafettColors colors, TextStyle body) {
-    if (!_forgetting) {
-      return [_Button(strings.useAnotherRadio, key: const Key('use-another'), onTap: () => setState(() => _forgetting = true))];
+    final leaving = _leaving;
+    if (leaving == null) {
+      return [_Button(strings.useAnotherRadio, key: const Key('use-another'), onTap: () => setState(() => _leaving = (_app.radioShown, _nameOf(_app.radioShown), widget.kept?.call(_app.radioShown))))];
     }
     // Under a line and its own name, so that the sentence is not read as what the button over it
     // does.
@@ -879,11 +896,15 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
       const SizedBox(height: Space.m),
       const Divider(),
       const SizedBox(height: Space.m),
-      _Words(strings.useAnotherRadio, key: const Key('forget-head'), style: StafettType.bodyBold.copyWith(color: body.color)),
+      _Words(
+        _app.radios.length > 1 ? strings.useAnotherInsteadOf(leaving.$2) : strings.useAnotherRadio,
+        key: const Key('forget-head'),
+        style: StafettType.bodyBold.copyWith(color: body.color),
+      ),
       const SizedBox(height: Space.xs),
       _Words(strings.forgetWhy, key: const Key('forget-why'), style: body),
-      _Button(strings.forgetRadio, key: const Key('forget'), warning: true, onTap: _busy ? null : _forget),
-      _Button(strings.keepRadio, onTap: _busy ? null : () => setState(() => _forgetting = false)),
+      _Button(strings.forgetRadio, key: const Key('forget'), warning: true, onTap: _busy ? null : () => _forget(leaving.$1, leaving.$3)),
+      _Button(strings.keepRadio, onTap: _busy ? null : () => setState(() => _leaving = null)),
     ];
   }
 

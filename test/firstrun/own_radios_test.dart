@@ -1,0 +1,420 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/src/app/app_state.dart';
+import 'package:stafett/src/firstrun/kept_radio.dart';
+import 'package:stafett/src/firstrun/own_radios.dart';
+import 'package:stafett/src/firstrun/start_connect.dart';
+import 'package:stafett/src/link/chosen_link.dart';
+import 'package:stafett/src/link/link.dart';
+import 'package:stafett/src/link/scripted_link.dart';
+import 'package:stafett/src/store/chat_store.dart';
+import 'package:stafett/src/store/memory_chat_store.dart';
+
+import '../app/app_state_test.dart' show Radio;
+import '../radio/support.dart';
+
+const pocket = KeptRadio(RadioKind.bluetooth, 'AA:01', name: 'Fickan');
+const box = KeptRadio(RadioKind.bluetooth, 'AA:02', name: 'Lådan');
+const cable = KeptRadio(RadioKind.usb, 'usb-1', name: 'Kabeln');
+
+/// A radio that says it has a public key beginning with [first] and knows [people] (seed and name).
+class Device {
+  Device(this.first, Map<int, String> people) {
+    radio.contacts = [for (final MapEntry(:key, :value) in people.entries) contactFrame(seed: key, name: value)];
+    link.onSend = (f) => f[0] == cmdAppStart ? [selfInfoFrame()..[4] = first] : radio.answer(f);
+  }
+
+  int first;
+  final Radio radio = Radio();
+  final ScriptedLink link = ScriptedLink();
+}
+
+/// A phone whose settings cannot be written while [full].
+class FullSettings extends MemoryChatStore {
+  bool full = false;
+
+  /// Only the contacts cannot be written.
+  bool noContacts = false;
+
+  @override
+  Future<void> keepContacts(String radio, {required List<KeptContact> put, required List<String> gone}) async {
+    if (noContacts) throw StateError('full');
+    await super.keepContacts(radio, put: put, gone: gone);
+  }
+
+  @override
+  Future<void> putSetting(String key, String? value) async {
+    if (full) throw StateError('full');
+    await super.putSetting(key, value);
+  }
+}
+
+/// The app with the owner's radios as main.dart opens them, on scripted links.
+class Phone {
+  Phone(this.devices, this.store);
+
+  final Map<String, Device> devices;
+  final MemoryChatStore store;
+  final FakeTimers timers = FakeTimers();
+  late final AppState app;
+  late final OwnRadios own;
+
+  Link linkFor(KeptRadio radio) => devices[radio.id]!.link;
+
+  static Future<Phone> open(Map<String, Device> devices, {MemoryChatStore? store, List<KeptRadio>? kept, bool connect = true}) async {
+    final phone = Phone(devices, store ?? MemoryChatStore());
+    if (kept != null) await phone.store.saveKeptRadios(kept);
+    final link = ChosenLink();
+    final first = await phone.store.loadKeptRadio();
+    if (first != null) await link.choose(phone.linkFor(first));
+    phone.app = await AppState.open(
+      link,
+      phone.store,
+      now: () => phoneTime.add(phone.timers.time),
+      elapsed: () => phone.timers.time,
+      newTimer: phone.timers.call,
+    );
+    phone.own = await OwnRadios.open(phone.app, link, linkFor: phone.linkFor);
+    if (connect && first != null) await phone.app.connect();
+    await phone.settle();
+    return phone;
+  }
+
+  Future<void> settle() async {
+    await pumpEventQueue();
+    await app.settled;
+    await pumpEventQueue();
+  }
+
+  /// As the first run does it.
+  Future<OwnRadio> add(KeptRadio radio, {OwnRadio? instead}) async {
+    final place = await own.begin(radio, instead: instead);
+    if (await app.connect(radio: place.parts)) await own.keep(place);
+    await settle();
+    return place;
+  }
+
+  String get names => [for (final radio in own.all) radio.kept?.name ?? '-'].join(', ');
+  Future<String> get remembered async => [for (final radio in await store.loadKeptRadios()) radio.name].join(', ');
+  String get known => [for (final contact in app.known) contact.name].join(', ');
+
+  /// Everyone some radio is kept to hold, whoever is in use.
+  Future<String> get held async => [for (final contact in await store.keptContacts()) if (contact.radios.isNotEmpty) contact.name].join(', ');
+  String states() => [for (final radio in own.all) radio.link.state.name].join(', ');
+}
+
+void main() {
+  Map<String, Device> devices() => {
+    pocket.id: Device(0xA0, {1: 'Ada'}),
+    box.id: Device(0xB0, {9: 'Bo'}),
+    cable.id: Device(0xC0, {2: 'Cia'}),
+  };
+
+  group('the app as it starts', () {
+    test('without a radio has one empty place, and the first radio takes it', () async {
+      final phone = await Phone.open(devices());
+      expect((phone.own.all.length, phone.own.hasRadio, phone.names), (1, false, '-'));
+      final place = await phone.add(pocket);
+      expect((identical(place, phone.own.all.single), phone.own.hasRadio, await phone.remembered), (true, true, 'Fickan'));
+      expect(phone.app.status.isStarted, isTrue);
+    });
+
+    test('has every remembered radio in the owner\'s order, and opens them all', () async {
+      final phone = await Phone.open(devices(), kept: [box, pocket, cable]);
+      expect((phone.names, phone.states()), ('Lådan, Fickan, Kabeln', 'connected, connected, connected'));
+      expect(identical(phone.own.inUse, phone.own.all.first), isTrue);
+    });
+
+    test('opens none while the owner has disconnected, and then all with "Connect"', () async {
+      final store = MemoryChatStore();
+      await store.putSetting(AppState.heldKey, 'on');
+      final phone = await Phone.open(devices(), store: store, kept: [box, pocket], connect: false);
+      expect(phone.states(), 'off, off');
+      await phone.app.connect();
+      await phone.settle();
+      expect(phone.states(), 'connected, connected');
+    });
+  });
+
+  group('one more', () {
+    test('comes last, is remembered when it has answered, and the first notices nothing', () async {
+      final phone = await Phone.open(devices(), kept: [pocket]);
+      final sent = phone.devices[pocket.id]!.link.sent.where((f) => f[0] == cmdAppStart).length;
+      await phone.add(box);
+      expect((phone.names, await phone.remembered, phone.states()), ('Fickan, Lådan', 'Fickan, Lådan', 'connected, connected'));
+      expect(phone.devices[pocket.id]!.link.sent.where((f) => f[0] == cmdAppStart).length, sent);
+      expect(phone.known, 'Ada, Bo');
+    });
+
+    test('that does not answer leaves everything as it was', () async {
+      final phone = await Phone.open(devices(), kept: [pocket]);
+      var said = 0;
+      phone.own.choices.listen((_) => said++);
+      final place = await phone.own.begin(box);
+      expect((phone.own.holds(box), phone.own.holds(box, but: place), await phone.remembered), (true, false, 'Fickan'));
+      await phone.own.giveBack(place);
+      await phone.settle();
+      expect((phone.names, phone.own.holds(box), phone.app.radios.length, phone.states()), ('Fickan', false, 1, 'connected'));
+      expect(said, greaterThan(1));
+      await phone.own.giveBack(place);
+      await phone.own.keep(place);
+      expect(await phone.remembered, 'Fickan', reason: 'it is over');
+    });
+
+    test('the first of all that does not answer leaves the empty place', () async {
+      final phone = await Phone.open(devices());
+      final place = await phone.own.begin(box);
+      await phone.own.giveBack(place);
+      expect((phone.own.hasRadio, phone.own.all.length, await phone.remembered), (false, 1, ''));
+    });
+  });
+
+  group('in the place of another', () {
+    test('that one is not remembered any more, nor who only it knew; the rest stays', () async {
+      final phone = await Phone.open(devices(), kept: [pocket, box]);
+      await phone.add(cable, instead: phone.own.all.first);
+      expect((phone.names, await phone.remembered), ('Kabeln, Lådan', 'Kabeln, Lådan'));
+      expect((await phone.held, phone.states()), ('Cia, Bo', 'connected, connected'));
+      expect(phone.devices[pocket.id]!.link.state, LinkState.off);
+      expect(await phone.store.setting(OwnRadios.keysSetting), isNot(contains(pocket.id)));
+    });
+
+    test('one that does not answer gives the place back, and the one before is connected again', () async {
+      final phone = await Phone.open(devices(), kept: [pocket, box]);
+      final place = await phone.own.begin(cable, instead: phone.own.all.last);
+      expect((phone.own.holds(cable), phone.own.holds(box)), (true, true));
+      await phone.own.giveBack(place);
+      await phone.settle();
+      expect((phone.names, phone.states(), await phone.remembered), ('Fickan, Lådan', 'connected, connected', 'Fickan, Lådan'));
+      expect(await phone.held, 'Ada, Bo');
+    });
+
+    test('the same one again changes nothing', () async {
+      final phone = await Phone.open(devices(), kept: [pocket]);
+      await phone.add(pocket, instead: phone.own.all.single);
+      expect((phone.names, await phone.held, phone.states()), ('Fickan', 'Ada', 'connected'));
+    });
+
+    test('a radio that is let go of meanwhile is one more instead', () async {
+      final phone = await Phone.open(devices(), kept: [pocket, box]);
+      final gone = phone.own.all.last;
+      await phone.own.letGo(gone);
+      await phone.add(cable, instead: gone);
+      expect(phone.names, 'Fickan, Kabeln');
+    });
+  });
+
+  group('letting go', () {
+    test('of one: it is closed and forgotten with those only it knew, also after a restart', () async {
+      final phone = await Phone.open(devices(), kept: [pocket, box]);
+      await phone.own.letGo(phone.own.all.last);
+      expect((phone.names, await phone.remembered, phone.known, phone.states()), ('Fickan', 'Fickan', 'Ada', 'connected'));
+      expect((await phone.held, phone.devices[box.id]!.link.state), ('Ada', LinkState.off));
+      final again = await Phone.open(devices(), store: phone.store);
+      expect((again.names, again.known), ('Fickan', 'Ada'));
+    });
+
+    test('of the first: the other is first, also after a restart', () async {
+      final phone = await Phone.open(devices(), kept: [pocket, box]);
+      await phone.own.letGo(phone.own.all.first);
+      expect((phone.names, await phone.remembered, phone.known, phone.states()), ('Lådan', 'Lådan', 'Bo', 'connected'));
+      expect(identical(phone.app.link, phone.own.all.single.link), isTrue);
+      await phone.add(pocket);
+      expect(phone.names, 'Lådan, Fickan');
+    });
+
+    test('of one that has not been there since the app started forgets who it knew too', () async {
+      final before = await Phone.open(devices(), kept: [pocket]);
+      await before.add(box);
+      final all = devices();
+      all[box.id]!.link.refuseOpen = LinkFault.outOfRange;
+      final phone = await Phone.open(all, store: before.store);
+      expect((phone.known, phone.states()), ('Ada, Bo', 'connected, off'));
+      await phone.own.letGo(phone.own.all.last);
+      expect((phone.known, await phone.held), ('Ada', 'Ada'));
+    });
+
+    test('of the last leaves an empty place that takes the next', () async {
+      final phone = await Phone.open(devices(), kept: [pocket]);
+      await phone.own.letGo(phone.own.all.single);
+      expect((phone.own.hasRadio, phone.own.all.length, await phone.remembered, await phone.held), (false, 1, '', ''));
+      await phone.add(box);
+      expect((phone.names, phone.own.all.length, phone.known), ('Lådan', 1, 'Bo'));
+    });
+
+    test('that the phone cannot save lets go of nothing', () async {
+      final store = FullSettings();
+      final phone = await Phone.open(devices(), store: store, kept: [pocket, box]);
+      store.full = true;
+      await expectLater(phone.own.letGo(phone.own.all.last), throwsStateError);
+      store.full = false;
+      expect((phone.names, phone.states(), await phone.remembered), ('Fickan, Lådan', 'connected, connected', 'Fickan, Lådan'));
+      await phone.own.letGo(phone.own.all.last);
+      expect(phone.names, 'Fickan', reason: 'what comes after a failure still runs');
+    });
+
+    test('of all at the same time ends with the empty place', () async {
+      final phone = await Phone.open(devices(), kept: [pocket, box, cable]);
+      await Future.wait([for (final radio in phone.own.all) phone.own.letGo(radio)]);
+      expect((phone.own.hasRadio, phone.own.all.length, await phone.remembered), (false, 1, ''));
+    });
+  });
+
+  group('what the app was stopped in the middle of', () {
+    test('a full phone keeps who the radio knew until the next start forgets them', () async {
+      final store = FullSettings();
+      final phone = await Phone.open(devices(), store: store, kept: [pocket, box, cable]);
+      store.noContacts = true;
+      await phone.own.letGo(phone.own.all[1]);
+      expect((phone.names, await phone.held), ('Fickan, Kabeln', 'Ada, Cia, Bo'));
+      store.noContacts = false;
+      final again = await Phone.open(devices(), store: store);
+      expect((again.names, await again.held), ('Fickan, Kabeln', 'Ada, Cia'));
+      expect(await store.setting(OwnRadios.keysSetting), isNot(contains(box.id)));
+    });
+
+    test('and a phone that is still full starts all the same', () async {
+      final store = FullSettings();
+      final phone = await Phone.open(devices(), store: store, kept: [pocket, box, cable]);
+      store.noContacts = true;
+      await phone.own.letGo(phone.own.all[1]);
+      final again = await Phone.open(devices(), store: store);
+      expect((again.names, await again.held), ('Fickan, Kabeln', 'Ada, Cia, Bo'));
+    });
+  });
+
+  group('the marks of the one radio left are its own', () {
+    test('also when the app was closed before that was done', () async {
+      final phone = await Phone.open(devices(), kept: [pocket, box]);
+      expect(await phone.store.setting(AppState.markedFromKey), isNotNull);
+      await phone.store.saveKeptRadios([pocket]);
+      await Phone.open(devices(), store: phone.store);
+      expect(await phone.store.setting(AppState.markedFromKey), isNull);
+    });
+  });
+
+  test('one put back after a setup that failed stays closed when the owner disconnected meanwhile', () async {
+    final phone = await Phone.open(devices(), kept: [pocket, box]);
+    for (final at in [0, 1]) {
+      final place = await phone.own.begin(cable, instead: phone.own.all[at]);
+      await phone.app.disconnect();
+      await phone.own.giveBack(place);
+      await phone.settle();
+      expect(phone.states(), 'off, off');
+      await phone.app.connect();
+      await phone.settle();
+      expect(phone.states(), 'connected, connected', reason: 'the next "Connect" opens it, whichever it is');
+    }
+  });
+
+  test('one that answered but was not kept leaves what the one before it knew', () async {
+    final phone = await Phone.open(devices(), kept: [pocket, box]);
+    final place = await phone.own.begin(cable, instead: phone.own.all.last);
+    await phone.app.connect(radio: place.parts);
+    await phone.settle();
+    await phone.own.giveBack(place);
+    expect(phone.names, 'Fickan, Lådan');
+    expect(await phone.held, contains('Bo'));
+  });
+
+  test('one that is remembered has its key noted at once, not first at its next start', () async {
+    final phone = await Phone.open(devices(), kept: [pocket]);
+    await phone.add(box);
+    expect(await phone.store.setting(OwnRadios.keysSetting), contains(box.id));
+  });
+
+  test('one that is picked again while it is still tried is set up in the same place', () async {
+    final phone = await Phone.open(devices(), kept: [pocket]);
+    final once = await phone.own.begin(box), again = await phone.own.begin(box);
+    expect((identical(once, again), phone.own.all.length), (true, 2));
+  });
+
+  group('on a full phone', () {
+    test('a radio that answered is the owner\'s until the app is closed', () async {
+      final store = FullSettings();
+      final phone = await Phone.open(devices(), store: store, kept: [pocket]);
+      store.full = true;
+      await phone.add(box);
+      expect((phone.names, phone.states(), await phone.remembered), ('Fickan, Lådan', 'connected, connected', 'Fickan'));
+      store.full = false;
+      await phone.own.order(phone.own.all);
+      expect(await phone.remembered, 'Fickan, Lådan');
+    });
+
+    test('a radio known twice, whose key could not be noted the second time, keeps who it knows', () async {
+      final store = FullSettings(), all = devices();
+      all[cable.id] = Device(0xB0, {9: 'Bo'});
+      final phone = await Phone.open(all, store: store, kept: [pocket, box]);
+      store.full = true;
+      await phone.add(cable);
+      store.full = false;
+      await phone.own.letGo(phone.own.all[1]);
+      expect(phone.names, 'Fickan, Kabeln');
+      expect(await phone.held, contains('Bo'));
+    });
+  });
+
+  test('one put back in the first place is tried by whoever makes its tries', () async {
+    final phone = await Phone.open(devices(), kept: [pocket]);
+    final place = await phone.own.begin(cable, instead: phone.own.all.single);
+    final starter = StartConnect(phone.app, timer: phone.timers.call)..start();
+    await pumpEventQueue();
+    phone.devices[cable.id]!.link.drop(LinkFault.pairingRefused);
+    await pumpEventQueue();
+    await phone.own.giveBack(place);
+    await phone.settle();
+    expect((phone.names, phone.states()), ('Fickan', 'connected'));
+    starter.stop();
+  });
+
+  test('the order is kept and counts at once', () async {
+    final phone = await Phone.open(devices(), kept: [pocket, box, cable]);
+    phone.timers.elapse(const Duration(seconds: 10));
+    final [a, b, c] = phone.own.all;
+    var said = 0;
+    phone.own.choices.listen((_) => said++);
+    await phone.own.order([c, a, b]);
+    expect((phone.names, await phone.remembered, phone.own.inUse.kept), ('Kabeln, Fickan, Lådan', 'Kabeln, Fickan, Lådan', cable));
+    expect((said, phone.states()), (1, 'connected, connected, connected'));
+    final again = await Phone.open(devices(), store: phone.store);
+    expect(again.names, 'Kabeln, Fickan, Lådan');
+  });
+
+  group('another radio in the same place', () {
+    test('a reset one: those the old identity knew are forgotten', () async {
+      final phone = await Phone.open(devices(), kept: [pocket, box]);
+      final reset = phone.devices[box.id]!
+        ..first = 0xD0
+        ..radio.contacts = [contactFrame(seed: 5, name: 'Eva')];
+      reset.link.drop();
+      await reset.link.open();
+      await phone.settle();
+      expect((phone.known, await phone.held), ('Ada, Eva', 'Ada, Eva'));
+    });
+
+    test('a cable plugged in again has another name: the same radio, and nobody is forgotten', () async {
+      const again = KeptRadio(RadioKind.usb, 'usb-7', name: 'Kabeln');
+      final all = devices();
+      all[again.id] = all[cable.id]!;
+      final phone = await Phone.open(all, kept: [pocket, cable]);
+      expect(phone.own.holds(again), isTrue, reason: 'one radio at most is on a cable');
+      await phone.add(again, instead: phone.own.all.last);
+      expect((phone.names, await phone.held), ('Fickan, Kabeln', 'Ada, Cia'));
+      final keys = await phone.store.setting(OwnRadios.keysSetting);
+      expect((keys!.contains('usb-7'), keys.contains('usb-1')), (true, false));
+    });
+
+    test('the same radio over Bluetooth and by its cable: letting go of one way forgets nobody', () async {
+      final all = devices();
+      all[cable.id]!
+        ..first = 0xB0
+        ..radio.contacts = [contactFrame(seed: 9, name: 'Bo')];
+      final phone = await Phone.open(all, kept: [pocket, box, cable]);
+      await phone.own.letGo(phone.own.all.last);
+      expect((phone.names, phone.known), ('Fickan, Lådan', 'Ada, Bo'));
+      all[box.id]!.link.drop();
+      await phone.add(cable);
+      await phone.own.letGo(phone.own.all.last);
+      expect(phone.known, 'Ada, Bo', reason: 'also while the other is away');
+    });
+  });
+}

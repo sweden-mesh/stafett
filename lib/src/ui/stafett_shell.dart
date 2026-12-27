@@ -4,13 +4,14 @@ import 'package:flutter/material.dart';
 
 import '../app/group_links.dart';
 import '../app/app_state.dart';
+import '../app/radio_parts.dart';
 import '../app/app_update.dart';
 import '../app/radio_map.dart';
 import '../background/background.dart';
 import '../firstrun/kept_radio.dart';
 import '../firstrun/nearby_hello.dart';
+import '../firstrun/own_radios.dart';
 import '../firstrun/start_connect.dart';
-import '../link/chosen_link.dart';
 import '../report/outside.dart';
 import '../report/reports.dart';
 import '../radio/channel_list.dart';
@@ -39,7 +40,7 @@ class StafettShell extends StatefulWidget {
   const StafettShell({
     super.key,
     required this.app,
-    required this.link,
+    required this.own,
     required this.firstRun,
     this.background,
     this.reports,
@@ -51,7 +52,7 @@ class StafettShell extends StatefulWidget {
   });
 
   final AppState app;
-  final ChosenLink link;
+  final OwnRadios own;
   final FirstRun firstRun;
 
   /// The service and the notifications. Null where there are none: "Settings" then has no switch.
@@ -94,7 +95,7 @@ class _StafettShellState extends State<StafettShell> {
   void initState() {
     super.initState();
     // A radio the person disconnected stays so, across a restart, until they tap "Connect".
-    if (widget.link.hasRadio && !widget.app.heldByYou) _starter.start();
+    if (widget.own.hasRadio && !widget.app.heldByYou) _starter.start();
     _taps = widget.background?.opened.listen(_openChat);
     _alarmTaps = widget.background?.alarmOpened.listen((_) => _openRadio(toAlarm: true));
     _names = widget.app.statuses.listen(_keepName);
@@ -180,19 +181,22 @@ class _StafettShellState extends State<StafettShell> {
     );
   }
 
-  Future<void> _pair() async {
+  /// [instead]: the radio the found one takes the place of. Without it, it is one more, or the first.
+  Future<void> _pair({OwnRadio? instead}) async {
     if (_pairing) return;
     _pairing = true;
     _starter.stop();
     await _navigator.currentState?.push(
       MaterialPageRoute<void>(
-        builder: (_) => FirstRunScreen(app: widget.app, link: widget.link, firstRun: widget.firstRun),
+        builder: (_) => FirstRunScreen(app: widget.app, own: widget.own, firstRun: widget.firstRun, instead: instead),
       ),
     );
     _pairing = false;
     if (!mounted) return;
     setState(() {});
-    if (widget.link.hasRadio && !widget.app.heldByYou) _starter.start();
+    // Left in the middle of a change of radio there is none behind the link just now, but one is remembered.
+    final some = widget.own.hasRadio || widget.own.all.any((radio) => radio.kept != null);
+    if (some && !widget.app.heldByYou) _starter.start();
   }
 
   /// Settings, over the list: from the list itself, or in place of what was over it, from a
@@ -202,12 +206,12 @@ class _StafettShellState extends State<StafettShell> {
       MaterialPageRoute<void>(
         builder: (_) => MyRadioScreen(
           app: widget.app,
-          link: widget.link,
           countryCode: widget.firstRun.countryCode,
           service: widget.background?.service,
           permissions: widget.firstRun.permissions,
-          onSearch: _searchFromRadio,
+          onSearch: () => _searchFromRadio(instead: widget.own.shown),
           onUseAnother: _useAnother,
+          kept: (radio) => widget.own.of(radio)?.kept,
           onDisconnect: _disconnect,
           onConnect: _connect,
           outside: widget.outside,
@@ -222,9 +226,12 @@ class _StafettShellState extends State<StafettShell> {
   }
 
   /// "Settings" closes and the pairing opens in its place.
-  void _searchFromRadio() {
-    _navigator.currentState?.pop();
-    _pair();
+  void _searchFromRadio({OwnRadio? instead}) {
+    // Opened from the list already, while the radio was let go of.
+    if (_pairing) return;
+    // Not one step: the page can have been left while a radio was let go of.
+    _navigator.currentState?.popUntil((route) => route.isFirst);
+    _pair(instead: instead);
   }
 
   /// "Disconnect": the tries from here end first, then the link closes, which ends its own.
@@ -238,22 +245,30 @@ class _StafettShellState extends State<StafettShell> {
     _starter.start();
   }
 
-  Future<void> _useAnother() async {
+  /// [radio] is let go of, the others stay, and the pairing opens. When the phone cannot save that, nothing has
+  /// changed.
+  Future<void> _useAnother(RadioParts radio) async {
+    final place = widget.own.of(radio);
     _starter.stop();
-    await widget.link.choose(null);
-    await widget.app.store.saveKeptRadio(null);
-    _keptName = null;
-    await widget.app.store.saveOwnName(null);
+    try {
+      if (place != null) await widget.own.letGo(place);
+    } catch (_) {
+      if (!widget.app.heldByYou) _starter.start();
+      rethrow;
+    }
+    _keptName = widget.own.hasRadio ? widget.app.status.radioName : null;
+    // A name that cannot be written keeps nobody here.
+    await widget.app.store.saveOwnName(_keptName).catchError((Object _) {});
     _searchFromRadio();
   }
 
   @override
   Widget build(BuildContext context) {
     return RebuildOn(
-      streams: [widget.link.states],
+      streams: [widget.own.choices, widget.app.link.states],
       builder: (context) => StafettApp(
         app: widget.app,
-        hasRadio: widget.link.hasRadio,
+        hasRadio: widget.own.hasRadio,
         onPairRadio: _pair,
         onOpenRadio: _openRadio,
         hello: _hello,

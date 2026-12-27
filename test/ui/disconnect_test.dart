@@ -49,7 +49,7 @@ void main() {
   testWidgets('after a restart the radio stays disconnected until Connect, which ends the hold', (tester) async {
     final rig = (await tester.runAsync(() => Rig.open(kept: kept, heldByYou: true)))!;
     final notifier = FakeNotifier();
-    final background = (await tester.runAsync(() => Background.start(rig.app, rig.link, notifier, newTimer: rig.timers.call)))!;
+    final background = (await tester.runAsync(() => Background.start(rig.app, rig.own, notifier, newTimer: rig.timers.call)))!;
     await showShell(tester, rig, background: background);
     rig.timers.elapse(const Duration(minutes: 1));
     await changed(tester);

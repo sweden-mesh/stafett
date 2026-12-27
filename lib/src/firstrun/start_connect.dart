@@ -18,6 +18,8 @@ import '../link/link.dart';
 ///   person need not act on is tried again from the first wait: the radio is opened when it is
 ///   plugged back in;
 /// - a link that is not off when [start] is called is left as it is, and watched;
+/// - with several radios it is one of them whose link this is about, and the app makes the tries of the others.
+///   When that one is let go of, the tries go on with the link that is [AppState.link] then;
 /// - [stop] ends the tries and the watching at once.
 class StartConnect {
   StartConnect(this.app, {TimerFactory timer = Timer.new, this.delays = BleLink.reconnectDelays}) : _newTimer = timer;
@@ -26,14 +28,19 @@ class StartConnect {
   final List<Duration> delays;
   final TimerFactory _newTimer;
   StreamSubscription<LinkState>? _watch;
+  StreamSubscription<void>? _change;
+
+  /// The wait before the next try.
   Timer? _timer;
-  int _run = 0;
+
+  /// The try under way. It outlives [stop]: nobody can call it back, and a [start] for the same link takes it
+  /// over, since a link that is opening cannot be opened once more.
+  _Try? _under;
   int _tries = 0;
   bool _asked = true;
 
   /// A try is running or waiting.
-  bool get trying => _trying;
-  bool _trying = false;
+  bool get trying => _watch != null && (_timer != null || _under != null);
 
   static bool needsPerson(LinkFault fault) => fault.needsPerson;
 
@@ -42,62 +49,87 @@ class StartConnect {
       state == LinkState.off && fault != null && !needsPerson(fault) && !reconnectsItself;
 
   void start() {
-    _watch ??= app.link.states.listen((_) => _dropped());
-    // "Disconnect" in the notification came while a try waited: that try is over, and this is a new start.
-    if (_timer != null && app.heldByYou) {
-      _timer!.cancel();
-      _timer = null;
-      _trying = false;
+    if (_watch == null) _follow();
+    // "Disconnect" in the notification came while a try ran or waited: that one is over, and this is a new start.
+    if (app.heldByYou) {
+      _stopWaiting();
+      _under = null;
     }
-    if (_trying || app.link.state != LinkState.off) return;
+    if (trying || app.link.state != LinkState.off) return;
     _begin();
   }
 
   void stop() {
-    _run++;
-    _trying = false;
-    _timer?.cancel();
-    _timer = null;
+    _stopWaiting();
     _watch?.cancel();
     _watch = null;
+    _change?.cancel();
+    _change = null;
+  }
+
+  void _stopWaiting() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  void _follow() {
+    // A try for a radio that was let go of says nothing about the next one.
+    if (!identical(_under?.link, app.link)) _under = null;
+    _watch = app.link.states.listen((_) => _dropped());
+    _change = app.firstChanged.listen((_) => _changed());
+  }
+
+  /// The link is another radio's now, or it is to be tried from here.
+  void _changed() {
+    stop();
+    _follow();
+    if (!app.heldByYou && !app.firstNeedsPerson && app.link.state == LinkState.off) _begin(asked: false);
   }
 
   /// [asked]: the person, or the start of the app, not a link that dropped.
   void _begin({bool asked = true}) {
     _asked = asked;
-    _trying = true;
     _tries = 0;
-    _try(++_run);
+    _try();
   }
 
   void _dropped() {
     final link = app.link;
-    if (_trying || app.heldByYou || !reopens(link.state, link.fault, reconnectsItself: link.reconnectsItself)) return;
+    if (trying || app.heldByYou || !reopens(link.state, link.fault, reconnectsItself: link.reconnectsItself)) return;
     _begin(asked: false);
   }
 
-  Future<void> _try(int run) async {
+  Future<void> _try() async {
     LinkFault? fault;
+    final mine = _under = _Try(app.link);
     try {
       await app.connect(again: _tries > 0 || !_asked);
     } on LinkException catch (error) {
       fault = error.fault;
     }
-    if (run != _run) return;
-    if (fault == null || needsPerson(fault)) {
-      _trying = false;
-      return;
-    }
+    // Another try took its place, or its radio was let go of.
+    if (!identical(mine, _under)) return;
+    _under = null;
+    // Stopped.
+    if (_watch == null) return;
+    // It can have opened and gone off again before the radio answered, and nobody else heard of that.
+    if (fault == null) return _dropped();
+    if (needsPerson(fault)) return;
+    // An old try of another radio behind the same link: this one is there already.
+    if (app.link.state != LinkState.off) return;
     final delay = delays[_tries < delays.length ? _tries : delays.length - 1];
     _tries++;
     _timer = _newTimer(delay, () {
       _timer = null;
-      // "Disconnect" in the notification can come between two tries.
-      if (app.heldByYou) {
-        _trying = false;
-        return;
-      }
-      _try(run);
+      // "Disconnect" in the notification can come between two tries, and a setup can have opened the link.
+      if (!app.heldByYou && app.link.state == LinkState.off) _try();
     });
   }
+}
+
+/// One try to open [link].
+class _Try {
+  _Try(this.link);
+
+  final Link link;
 }

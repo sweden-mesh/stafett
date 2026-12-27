@@ -16,7 +16,7 @@ export '../firstrun/support.dart';
 
 /// Lets the radio's answers come (they come on the real event loop) and the screen catch up.
 Future<void> settle(WidgetTester tester) async {
-  for (var i = 0; i < 4; i++) {
+  for (var i = 0; i < 6; i++) {
     await tester.runAsync(pumpEventQueue);
     await tester.pump();
   }
@@ -55,7 +55,7 @@ Future<void> showShell(
       ),
       child: StafettShell(
         app: rig.app,
-        link: rig.link,
+        own: rig.own,
         firstRun: rig.firstRun,
         background: background,
         links: links,
