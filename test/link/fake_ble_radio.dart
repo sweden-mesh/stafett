@@ -76,6 +76,9 @@ class FakeBleDevice implements BleDevice {
   /// When set, connect waits for it.
   Completer<void>? connectGate;
 
+  /// When set, disconnect waits for it.
+  Completer<void>? disconnectGate;
+
   /// How many times the app asked to connect.
   int connectCalls = 0;
 
@@ -135,6 +138,7 @@ class FakeBleDevice implements BleDevice {
   @override
   Future<void> disconnect() async {
     calls.add('disconnect');
+    await disconnectGate?.future;
     connected = false;
   }
 

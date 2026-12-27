@@ -42,6 +42,18 @@ class Others {
 
   int get waiting => _others.fold(0, (sum, one) => sum + one.waiting);
 
+  int get refused => _others.fold(0, (sum, one) => sum + one.refused);
+
+  /// At the app's start: what was refused is sent once more, from every radio.
+  Future<void> tryAgain() async {
+    for (final one in _senders.values) {
+      await tried(() async {
+        await one.shelf.tryAgain();
+        return one.count();
+      });
+    }
+  }
+
   /// One that fails is not in the way of the next.
   Future<void> send() async {
     for (final one in _others) {

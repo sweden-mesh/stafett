@@ -81,6 +81,7 @@ class GpsBridge extends ChangeNotifier {
   int _began = 0;
   int _n = 0;
   bool _on = false;
+  bool _stopped = false;
   bool _asking = false;
   bool _beginning = false;
   Future<void> _turn = Future<void>.value();
@@ -99,13 +100,16 @@ class GpsBridge extends ChangeNotifier {
   bool? hasPosition;
   bool phoneHasPosition = false;
 
+  /// Once: a bridge that was stopped stays so, also when the stop came before or during the start.
   Future<void> start() async {
-    _on = true;
     interval = int.parse(await shelf.setting('interval') ?? '$firstInterval');
+    if (_stopped) return;
+    _on = true;
     await phone.start();
     _began = (await phone.look()).elapsed;
-    await shelf.tryAgain();
-    await sender.count();
+    // A phone with a full disk measures and sends all the same: sending is what empties it.
+    await tried(shelf.tryAgain);
+    await tried(sender.count);
     unawaited(_open());
     _schedule();
     unawaited(_sendLoop());
@@ -113,6 +117,7 @@ class GpsBridge extends ChangeNotifier {
   }
 
   Future<void> stop() async {
+    _stopped = true;
     _on = false;
     _next?.cancel();
     await _states.cancel();

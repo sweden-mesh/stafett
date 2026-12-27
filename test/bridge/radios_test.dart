@@ -1,15 +1,18 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:stafett/bridge/gps_bridge.dart';
 import 'package:stafett/bridge/main.dart';
 import 'package:stafett/bridge/phone.dart';
 import 'package:stafett/bridge/radios.dart';
 import 'package:stafett/bridge/sender.dart';
 import 'package:stafett/bridge/server.dart';
 import 'package:stafett/bridge/shelf.dart';
+import 'package:stafett/src/link/ble_link.dart';
 import 'package:stafett/src/link/ble_radio.dart';
 
 import '../link/fake_ble_radio.dart';
@@ -36,10 +39,17 @@ class NamedServer extends GpsServer {
 
 class StillPhone implements Phone {
   int starts = 0;
+
+  /// Whether the phone's GPS is on.
+  bool on = false;
   @override
-  Future<void> start() async => starts++;
+  Future<void> start() async {
+    starts++;
+    on = true;
+  }
+
   @override
-  Future<void> stop() async {}
+  Future<void> stop() async => on = false;
   @override
   Future<Look> look() async => const Look(1);
 }
@@ -107,6 +117,19 @@ void main() {
       expect(await senders['mob3']!.shelf.oldestAnswer(), (id: 5, answer: 'said'));
       expect(has, [('t096', '{"n": 2}')]);
     });
+  });
+
+  test('a bridge that was stopped does not begin, whenever the stop came', () async {
+    for (final before in [true, false]) {
+      final bluetooth = FakeBleRadio(), phone = StillPhone();
+      final bridge = GpsBridge(link: BleLink('2', radio: bluetooth), sender: senders['t096']!, phone: phone);
+      if (before) await bridge.stop();
+      final start = bridge.start();
+      if (!before) await bridge.stop();
+      await start;
+      expect((phone.starts, phone.on), (0, false), reason: 'stopped before: $before');
+      expect(bridge.linkState.name, 'off');
+    }
   });
 
   group('the screen', () {
@@ -185,8 +208,7 @@ void main() {
 
     testWidgets('after a change of radio each pile still goes under its own name', (tester) async {
       await tester.runAsync(() async {
-        await choice.set('radio', '2');
-        await choice.set('name', 'MeshCore-T096');
+        await choice.set('chosen', '["2","MeshCore-T096"]');
       });
       await show(tester);
       await tester.tap(find.text('Another radio'));
@@ -199,11 +221,118 @@ void main() {
       await tester.runAsync(() async {
         await senders['t096']!.shelf.keep('b', 1, 'left behind');
         await senders['mob3']!.shelf.keep('a', 1, 'new');
-        expect((await choice.setting('radio'), await choice.setting('name')), ('1', 'MeshCore-Mob3'));
+        expect(await choice.setting('chosen'), '["1","MeshCore-Mob3"]');
       });
       await tester.pump(const Duration(seconds: 31));
       await rest(tester);
       expect(has, unorderedEquals([('t096', 'left behind'), ('mob3', 'new')]));
+      await close(tester);
+    });
+
+    testWidgets('two taps on another radio while Bluetooth lets go slowly are one', (tester) async {
+      await tester.runAsync(() => choice.set('chosen', '["2","MeshCore-T096"]'));
+      await show(tester);
+      final leaves = bluetooth.devices['2']!.disconnectGate = Completer<void>();
+      await tester.tap(find.text('Another radio'));
+      await rest(tester);
+      await tester.tap(find.text('Another radio'));
+      await rest(tester);
+      expect(find.text('Choose the radio to measure.'), findsNothing, reason: 'the first one is still held');
+      leaves.complete();
+      await rest(tester);
+      expect(phone.on, isFalse);
+
+      bluetooth.see(const FoundRadio(id: '1', name: 'MeshCore-Mob3', signal: -50));
+      await rest(tester);
+      // Both before the list is gone from the screen.
+      await tester.tap(find.text('MeshCore-Mob3'));
+      await tester.tap(find.text('MeshCore-Mob3'));
+      await rest(tester);
+      expect((phone.starts, phone.on), (2, true));
+      expect(find.text('MeshCore-Mob3'), findsOneWidget);
+      expect(bluetooth.devices['1']!.connected, isTrue);
+      await tester.tap(find.text('Another radio'));
+      await rest(tester);
+      expect(find.text('Choose the radio to measure.'), findsOneWidget, reason: 'the button works the second time too');
+      bluetooth.see(const FoundRadio(id: '2', name: 'MeshCore-T096', signal: -60));
+      await rest(tester);
+      await tester.tap(find.text('MeshCore-T096'));
+      await rest(tester);
+      expect(phone.on, isTrue);
+      await close(tester);
+      expect(phone.on, isFalse);
+      expect([for (final one in bluetooth.devices.values) one.connected], everyElement(isFalse));
+    });
+
+    testWidgets('a screen that is closed while its radio begins leaves nothing on', (tester) async {
+      await show(tester);
+      bluetooth.see(const FoundRadio(id: '2', name: 'MeshCore-T096', signal: -60));
+      await rest(tester);
+      await tester.tap(find.text('MeshCore-T096'));
+      await close(tester);
+      expect(phone.on, isFalse);
+      expect(bluetooth.calls.where((call) => call.contains('connect') && !call.contains('disconnect')), isEmpty);
+    });
+
+    testWidgets('on a phone whose disk is full a chosen radio is measured and its pile sent', (tester) async {
+      await tester.runAsync(() async {
+        await senders['t096']!.shelf.keep('b', 1, 'waits');
+        for (final (name, change) in [('choice', 'INSERT ON settings'), ('t096', 'UPDATE ON readings')]) {
+          final db = await databaseFactoryFfi.openDatabase('${folder.path}/$name.db');
+          await db.execute("CREATE TRIGGER full BEFORE $change BEGIN SELECT RAISE(ABORT, 'full'); END");
+        }
+      });
+      await show(tester);
+      bluetooth.see(const FoundRadio(id: '2', name: 'MeshCore-T096', signal: -60));
+      await rest(tester);
+      await tester.tap(find.text('MeshCore-T096'));
+      await rest(tester);
+      expect(bluetooth.devices['2']!.connected, isTrue);
+      expect(has, [('t096', 'waits')]);
+      await close(tester);
+    });
+
+    testWidgets('a screen that is closed while its choice is read does not search', (tester) async {
+      var asked = false;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('flutter.baseflow.com/permissions/methods'),
+        (call) async {
+          asked = true;
+          return {for (final one in call.arguments as List) one as int: 1};
+        },
+      );
+      await tester.pumpWidget(MaterialApp(
+        home: BridgeScreen(radios: Radios.parse('A=mob3'), choice: choice, senders: senders, radio: bluetooth, phone: phone),
+      ));
+      while (!asked) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1)));
+        await tester.pump();
+      }
+      await tester.pump(); // the answer comes, and the database is asked
+      await close(tester);
+      expect(bluetooth.scanning, isFalse);
+    });
+
+    testWidgets('what the server refused from either radio is sent again at the next start, and shown', (tester) async {
+      for (final one in senders.values) {
+        (one.server as NamedServer).taken = Taken.never;
+      }
+      await tester.runAsync(() async {
+        await choice.set('chosen', '["2","MeshCore-T096"]');
+        await senders['mob3']!.shelf.keep('a', 1, 'old');
+      });
+      await show(tester);
+      await tester.pump(const Duration(seconds: 31));
+      await rest(tester);
+      expect(find.text('Waiting from the other radio: 0, refused by the server: 1'), findsOneWidget);
+      await close(tester);
+
+      (senders['mob3']!.server as NamedServer).taken = Taken.yes;
+      await show(tester);
+      await tester.pump(const Duration(seconds: 31));
+      await rest(tester);
+      expect(has, [('mob3', 'old')]);
+      expect(find.textContaining('other radio:'), findsNothing);
       await close(tester);
     });
 
@@ -212,8 +341,7 @@ void main() {
         (one.server as NamedServer).taken = Taken.later;
       }
       await tester.runAsync(() async {
-        await choice.set('radio', '2');
-        await choice.set('name', 'MeshCore-T096');
+        await choice.set('chosen', '["2","MeshCore-T096"]');
         for (var n = 1; n <= 3; n++) {
           await senders['t096']!.shelf.keep('b', n, '{}');
         }
@@ -229,8 +357,7 @@ void main() {
 
     testWidgets('the chosen radio is kept over a restart, but not when the list has lost it', (tester) async {
       await tester.runAsync(() async {
-        await choice.set('radio', '2');
-        await choice.set('name', 'MeshCore-T096');
+        await choice.set('chosen', '["2","MeshCore-T096"]');
       });
       await show(tester);
       expect(phone.starts, 1);

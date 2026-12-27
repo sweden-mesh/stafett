@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -73,6 +74,7 @@ class _BridgeScreenState extends State<BridgeScreen> {
   late final Others _others = Others(widget.senders);
   late final Timer _emptying;
   GpsBridge? _bridge;
+  bool _leaving = false;
   String _shown = '';
   String _words = '';
 
@@ -95,6 +97,7 @@ class _BridgeScreenState extends State<BridgeScreen> {
   }
 
   Future<void> _begin() async {
+    await _others.tryAgain();
     final answers = await [
       Permission.locationWhenInUse,
       Permission.bluetoothScan,
@@ -105,10 +108,12 @@ class _BridgeScreenState extends State<BridgeScreen> {
     if (!answers[Permission.locationWhenInUse]!.isGranted || !answers[Permission.bluetoothConnect]!.isGranted) {
       return setState(() => _words = 'The app needs the exact location and Bluetooth. Allow both in the phone\'s settings.');
     }
-    final id = await widget.choice.setting('radio');
-    final shown = await widget.choice.setting('name');
-    if (id != null && shown != null && widget.radios.deviceOf(shown) != null) return _start(id, shown);
-    await _search();
+    if (await widget.choice.setting('chosen') case final chosen?) {
+      final [id, shown] = (jsonDecode(chosen) as List).cast<String>();
+      if (!mounted) return;
+      if (widget.radios.deviceOf(shown) != null) return _start(id, shown);
+    }
+    if (mounted) await _search();
   }
 
   Future<void> _search() async {
@@ -122,6 +127,7 @@ class _BridgeScreenState extends State<BridgeScreen> {
   }
 
   Future<void> _start(String id, String shown) async {
+    if (_bridge != null) return;
     final device = widget.radios.deviceOf(shown)!;
     final bridge = GpsBridge(link: BleLink(id, radio: widget.radio), sender: widget.senders[device]!, phone: widget.phone);
     _others.measured = device;
@@ -130,16 +136,22 @@ class _BridgeScreenState extends State<BridgeScreen> {
       _bridge = bridge;
       _shown = shown;
     });
-    await widget.choice.set('radio', id);
-    await widget.choice.set('name', shown);
+    // As one setting: an address kept with another radio's name would store its readings as the other's.
+    await tried(() => widget.choice.set('chosen', jsonEncode([id, shown])));
     await bridge.start();
   }
 
   Future<void> _other() async {
-    await _bridge?.stop();
+    // Bluetooth can take seconds to let go, and the next radio must not begin before that: the end of this
+    // one turns the phone's GPS off.
+    setState(() => _leaving = true);
+    await tried(() async => _bridge?.stop());
     _others.measured = null;
     if (!mounted) return;
-    setState(() => _bridge = null);
+    setState(() {
+      _bridge = null;
+      _leaving = false;
+    });
     await _search();
   }
 
@@ -178,10 +190,11 @@ class _BridgeScreenState extends State<BridgeScreen> {
       Text('Phone has a position: ${bridge.phoneHasPosition ? 'yes' : 'no'}'),
       Text('A reading every ${bridge.interval} s, ${bridge.taken} taken since the start'),
       Text('Waiting to be sent: ${bridge.waiting}${bridge.refused == 0 ? '' : ', refused by the server: ${bridge.refused}'}'),
-      if (_others.waiting > 0) Text('Waiting from the other radio: ${_others.waiting}'),
+      if (_others.waiting + _others.refused > 0)
+        Text('Waiting from the other radio: ${_others.waiting}${_others.refused == 0 ? '' : ', refused by the server: ${_others.refused}'}'),
       Text('Server: ${switch (bridge.server.status) { 0 => 'no answer', 200 => 'ok', final status => 'status $status' }}'),
       TextButton(onPressed: bridge.connect, child: const Text('Connect again')),
-      TextButton(onPressed: _other, child: const Text('Another radio')),
+      TextButton(onPressed: _leaving ? null : _other, child: const Text('Another radio')),
     ],
   );
 }
