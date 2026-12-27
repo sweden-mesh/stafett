@@ -12,6 +12,7 @@ import 'package:stafett/src/radio/channel_list.dart';
 import 'package:stafett/src/radio/contact.dart';
 import 'package:stafett/src/radio/incoming_message.dart';
 import 'package:stafett/src/radio/outbox.dart';
+import 'package:stafett/src/radio/radio_exception.dart';
 import 'package:stafett/src/radio/radio_session.dart';
 import 'package:stafett/src/scope/scope_engine.dart';
 import 'package:stafett/src/store/chat_store.dart';
@@ -1167,6 +1168,47 @@ void main() {
       expect(conversation.title, 'Nytt');
       expect(conversation.id, ConversationId.channel(b.app.channels.slots[3]));
       expect(b.app.unplaced, 0);
+    });
+
+    /// A radio with room for one group more than Public: #prat is in its last slot.
+    Radio full() => Radio()
+      ..slots[1] = channelFrame(1, 'Ett', secret: List.filled(16, 5))
+      ..slots[3] = channelFrame(3, 'Tre', secret: List.filled(16, 6));
+
+    test('a message that waits in the radio while its group gives its place to another is not put in that one', () async {
+      final b = await bench(radio: full(), autoGroups: false);
+      final prat = b.app.channels.slots[2];
+      // It came after the last question to the radio, and the radio has not told of it.
+      b.radio.waiting.add(channelMessageFrame(channel: 2, text: 'Bo: till prat'));
+      await b.app.channels.leave(prat);
+      final ny = await b.app.channels.joinHashtag('#ny');
+      await b.receive(channelMessageFrame(channel: 2, text: 'Bo: till ny', time: 1700000300));
+      expect(ny.index, 2);
+      expect(await b.texts(ConversationId.channel(ny)), ['till ny']);
+      expect(await b.texts(pratId), isEmpty);
+      expect(b.app.unplaced, 1);
+      expect(b.errors, isEmpty);
+    });
+
+    test('a message that waits for its turn at the store stays with the group it came to', () async {
+      final b = await bench(radio: full(), autoGroups: false);
+      final prat = b.app.channels.slots[2];
+      b.radio.waiting.add(channelMessageFrame(channel: 2, text: 'Bo: till prat'));
+      final came = b.app.inbox.drain(), left = b.app.channels.leave(prat), ny = b.app.channels.joinHashtag('#ny');
+      await Future.wait([came, left, ny]);
+      await b.settle();
+      expect(await b.texts(ConversationId.channel(await ny)), isEmpty);
+    });
+
+    test('a group is not joined when the radio fails while its waiting messages are taken', () async {
+      final b = await bench(radio: full(), autoGroups: false);
+      await b.app.channels.leave(b.app.channels.slots[2]);
+      final sets = b.count(cmdSetChannel);
+      b.radio.before = (f) => f[0] == cmdNextMessage ? [[1, 1]] : null;
+      await expectLater(b.app.channels.joinHashtag('#ny'), throwsA(isA<RadioRefused>()));
+      expect(b.count(cmdSetChannel), sets);
+      b.radio.before = null;
+      expect((await b.app.channels.joinHashtag('#ny')).index, 2);
     });
 
     test('a channel message whose slot is still empty or missing is counted and not kept', () async {

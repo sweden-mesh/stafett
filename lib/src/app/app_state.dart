@@ -199,7 +199,8 @@ class AppState {
   }) async {
     final session = RadioSession(link, now: now, timeout: timeout, newTimer: newTimer);
     final contacts = ContactBook(session);
-    final channels = ChannelList(session);
+    final inbox = Inbox(session);
+    final channels = ChannelList(session)..takeWaiting = inbox.drain;
     final outbox = Outbox(session)..atSlot = channels.atSlot;
     final scope = ScopeController(session, outbox, engine: ScopeEngine(countryCode: countryCode));
     scope.inFront = lifecycle.inFront;
@@ -209,7 +210,7 @@ class AppState {
       session,
       contacts,
       channels,
-      Inbox(session),
+      inbox,
       outbox,
       scope,
       now,
@@ -231,7 +232,10 @@ class AppState {
     app._last = app.status;
     app._subscriptions = [
       session.starts.listen((_) => app._onStart()),
-      app.inbox.messages.listen((message) => app._inTurn(() => app._place(message))),
+      app.inbox.messages.listen((message) {
+        final seen = message is ChannelMessage ? channels.seen(message.channelIndex) : null;
+        app._inTurn(() => app._place(message, seen));
+      }),
       outbox.updates.listen((message) => app._inTurn(() => app._follow(message))),
       contacts.changed.listen((_) => app._inTurn(app._mergeKnown)),
       contacts.changed.listen((_) => app._inTurn(app._retitle)),
@@ -762,20 +766,21 @@ class AppState {
     });
   }
 
-  Future<void> _place(IncomingMessage message) async {
+  /// [seen] is what was known of the message's slot when it came ([ChannelList.seen]), null for a direct one.
+  Future<void> _place(IncomingMessage message, SlotSeen? seen) async {
     await _lists;
     switch (message) {
       case ChannelMessage():
-        if (message.hops == 0) outbox.heardNearby(message.channelIndex);
-        var slot = _slot(message.channelIndex);
+        var slot = channels.channelOf(message.channelIndex, seen!);
         if (slot == null) {
           await _quietly(channels.read);
-          slot = _slot(message.channelIndex);
+          slot = channels.channelOf(message.channelIndex, seen);
         }
         if (slot == null) {
           _unplaced++;
           return;
         }
+        if (message.hops == 0) outbox.heardNearby(slot.index);
         await _keep(
           ConversationId.channel(slot),
           message,
@@ -803,13 +808,6 @@ class AppState {
     // frame has no RSSI.
     if (!await store.addIncoming(id, message, title: title, hops: way?.path, snr: way?.snr ?? message.snr, rssi: way?.rssi)) return;
     if (!_arrivals.isClosed) _arrivals.add(Arrival(id, title, senderNameOf(message), message.text));
-  }
-
-  ChannelSlot? _slot(int index) {
-    for (final slot in channels.slots) {
-      if (slot.index == index && !slot.isEmpty) return slot;
-    }
-    return null;
   }
 
   /// The contact an unknown sender's bytes belong to.

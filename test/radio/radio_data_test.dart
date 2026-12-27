@@ -694,6 +694,67 @@ void main() {
       expect(sent, 1, reason: 'the next one reads them anew');
     });
 
+    test('a message belongs to the channel its slot had when it came, wherever that is now', () async {
+      final (_, list, onRadio) = await held();
+      final ett = list.inUse.single, then = list.seen(0), frame = onRadio[0]!;
+      expect(list.channelOf(0, then)?.id, ett.id);
+      await list.leave(ett);
+      expect(list.channelOf(0, then), isNull);
+      final ny = await list.joinHashtag('#ny');
+      expect(ny.index, 0);
+      expect(list.channelOf(0, then), isNull);
+      expect(list.channelOf(0, list.seen(0))?.name, '#ny');
+      onRadio[3] = [frame.first, 3, ...frame.skip(2)];
+      await list.read();
+      expect(list.channelOf(0, then)?.index, 3);
+    });
+
+    test('a message from a slot not known is of the channel read later, and of none when the app gave it one since', () async {
+      final (link, list, onRadio) = await held();
+      final empty = list.seen(1);
+      expect(list.channelOf(1, empty), isNull);
+      onRadio[1] = channelFrame(1, 'Annan', secret: List.filled(16, 7));
+      await list.read();
+      expect(list.channelOf(1, empty)?.name, 'Annan');
+      final next = list.seen(2);
+      expect((await list.joinHashtag('#ny')).index, 2);
+      expect(list.channelOf(2, next), isNull);
+    });
+
+    test('a message that came through one radio is not read by the slots of another', () async {
+      final (link, list, _) = await held();
+      final answers = link.onSend!;
+      Future<void> start(int first) {
+        final other = radio({
+          cmdDeviceQuery: [deviceInfoFrame(channels: 4)],
+          cmdAppStart: [selfInfoFrame()..[4] = first],
+        });
+        link.onSend = (f) => f[0] == cmdGetChannel ? answers(f) : other(f);
+        return list.session.start();
+      }
+
+      await start(0xEE);
+      final came = list.seen(0);
+      await start(0x11);
+      expect(list.channelOf(0, came), isNull, reason: 'before the slots are read');
+      await list.read();
+      expect(list.channelOf(0, came), isNull, reason: 'after');
+      expect(list.channelOf(0, list.seen(0))?.name, 'Ett');
+      await start(0xEE);
+      await list.read();
+      expect(list.channelOf(0, came)?.name, 'Ett', reason: 'its own radio again');
+    });
+
+    test('the waiting messages are taken while the slot is empty, and only when a slot is written', () async {
+      final (link, list, _) = await held();
+      final asked = <List<int>>[];
+      list.takeWaiting = () async => asked.add(written(link).toList());
+      await list.joinHashtag('#ny');
+      expect(asked, [<int>[]]);
+      await list.joinHashtag('#ny');
+      expect(asked, hasLength(1));
+    });
+
     test('two joins of the same group write it once', () async {
       final (link, list, _) = await held();
       final slots = await Future.wait([list.joinHashtag('#ny'), list.joinHashtag('#ny')]);
