@@ -566,6 +566,15 @@ class _ChatScreenState extends State<ChatScreen> {
         then.difference(at).abs() <= ChatScreen.together;
   }
 
+  /// The radio that is away and that this person's next answer goes to: the one their last message came to, or that
+  /// the last one to them went through. Null in a group, which every radio hears. Looked at with every status: that
+  /// tells how many of the radios are here.
+  String? get _waitsFor {
+    if (widget.id.isChannel) return null;
+    final last = _messages.where((message) => message.state != DeliveryState.failed).lastOrNull;
+    return last == null ? null : widget.app.awayRadioOf(last);
+  }
+
   /// The radio to name under message [at]: once for those of a run that went the same way, and never under one
   /// that was not sent.
   String? _sentFrom(int at) {
@@ -781,6 +790,16 @@ class _ChatScreenState extends State<ChatScreen> {
                     itemBuilder: (context, i) => rows[i],
                   ),
           ),
+          if (_waitsFor case final radio?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Space.m, Space.xs, Space.m, 0),
+              child: Text(
+                strings.repliesWaitFor(radio.isEmpty ? strings.settingsRadio : radio),
+                key: const Key('replies-wait'),
+                textAlign: TextAlign.center,
+                style: StafettType.meta.copyWith(color: colors.inkMuted),
+              ),
+            ),
           _Input(
             controller: _text,
             left: _chat.remainingNearLimit(_text.text),

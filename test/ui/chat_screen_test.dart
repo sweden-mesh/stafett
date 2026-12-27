@@ -10,6 +10,7 @@ import 'package:zxing2/qrcode.dart';
 import 'package:stafett/src/app/android_version.dart';
 import 'package:stafett/src/app/app_state.dart';
 import 'package:stafett/src/link/link.dart';
+import 'package:stafett/src/link/scripted_link.dart';
 import 'package:stafett/src/radio/channel_list.dart';
 import 'package:stafett/src/radio/contact.dart';
 import 'package:stafett/src/radio/incoming_message.dart';
@@ -30,7 +31,7 @@ import '../radio/support.dart';
 import 'screens_test.dart' show really, show, showGroups, showPeople;
 import '../app/lou_console.dart';
 import 'support.dart';
-import '../app/app_state_test.dart' as app_test show Radio;
+import '../app/app_state_test.dart' as app_test show Radio, second;
 
 final hillId = ConversationId.contact(hillContact);
 final lakeId = ConversationId.contact(lakeContact);
@@ -755,6 +756,78 @@ void main() {
         await openChat(tester, await mixed(tester), hill, mode: mode, textScale: scale);
         expect(tester.takeException(), isNull);
         await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_sent_from_$name.png'));
+      });
+    }
+  });
+
+  group('replies that wait for a radio that is away', () {
+    final spareKey = ConversationId.contactKey(Uint8List.fromList([...selfInfoFrame()]..[4] = 0xB0).sublist(4, 36)).value.substring(2);
+    const words = 'Replies may wait until Spare is back.';
+    final line = find.byKey(const Key('replies-wait'));
+
+    Future<(Scene, ScriptedLink)> withSpare(WidgetTester tester, {ConversationId? id, DeliveryState state = DeliveryState.delivered}) async {
+      final scene = await really(tester, () => Scene.open());
+      final (link, _) = await really(tester, () => app_test.second(scene.bench, name: 'Spare'));
+      await scene.store.addOutgoing(
+        id ?? hillId,
+        OutgoingMessage(id: 1, channelIndex: id == null ? null : 2, text: 'Are you home?', senderTime: 1, state: state, attempts: 1),
+        title: id == null ? hill : '#vandring',
+        outbox: 'spare',
+        radio: spareKey,
+      );
+      return (scene, link);
+    }
+
+    testWidgets('are told of in one line while it is away, and not while it is there', (tester) async {
+      final (scene, link) = await withSpare(tester);
+      await openChat(tester, scene, hill);
+      expect(line, findsNothing);
+      link.drop();
+      await radioAnswers(tester);
+      expect(tester.widget<Text>(line).data, words);
+      expect(tester.getRect(line).bottom, lessThanOrEqualTo(tester.getRect(find.byType(TextField)).top));
+      await really(tester, link.open);
+      await radioAnswers(tester);
+      expect(line, findsNothing);
+    });
+
+    testWidgets('are not told of when the last message went through a radio that is there', (tester) async {
+      final (scene, link) = await withSpare(tester);
+      link.drop();
+      await openChat(tester, scene, hill);
+      expect(line, findsOneWidget);
+      await write(tester, 'I am back');
+      await pressSend(tester);
+      await radioAnswers(tester);
+      expect(line, findsNothing);
+    });
+
+    testWidgets('go by the last message that was sent, not by one that failed', (tester) async {
+      final (scene, link) = await withSpare(tester);
+      await scene.store.addOutgoing(
+        hillId,
+        const OutgoingMessage(id: 2, channelIndex: null, text: 'No', senderTime: 2, state: DeliveryState.failed, attempts: 1),
+        title: hill,
+      );
+      link.drop();
+      await openChat(tester, scene, hill);
+      expect(line, findsOneWidget);
+    });
+
+    testWidgets('are not told of in a group', (tester) async {
+      final (scene, link) = await withSpare(tester, id: ConversationId.channel(trailSlot));
+      link.drop();
+      await openChat(tester, scene, '#vandring');
+      expect(line, findsNothing);
+    });
+
+    for (final (name, mode, scale) in [('light', ThemeMode.light, 1.0), ('dark', ThemeMode.dark, 1.0), ('large', ThemeMode.light, 2.0)]) {
+      testWidgets('how it looks, $name', (tester) async {
+        final (scene, link) = await withSpare(tester);
+        link.drop();
+        await openChat(tester, scene, hill, mode: mode, textScale: scale);
+        expect(tester.takeException(), isNull);
+        await expectLater(find.byType(StafettApp), matchesGoldenFile('goldens/chat_replies_wait_$name.png'));
       });
     }
   });

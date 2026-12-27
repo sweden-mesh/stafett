@@ -11,6 +11,7 @@ import 'package:stafett/src/link/chosen_link.dart';
 import 'package:stafett/src/link/link.dart';
 import 'package:stafett/src/link/scripted_link.dart';
 import 'package:stafett/src/radio/contact.dart';
+import 'package:stafett/src/radio/outbox.dart';
 import 'package:stafett/src/radio/radio_session.dart';
 import 'package:stafett/src/store/chat_store.dart';
 import 'package:stafett/src/store/memory_chat_store.dart';
@@ -1031,6 +1032,66 @@ void main() {
         await phone.settle();
       }
       expect(store.asked, before);
+    });
+  });
+
+  group('a message that went through a radio that is away', () {
+    StoredMessage through(String? radio) => StoredMessage(
+      id: 1, conversation: ConversationId.contactKey(key(1)), outgoing: true, text: 'Hi', senderName: null,
+      senderTime: 0, localTime: DateTime(2026), state: DeliveryState.sent, attempts: 1, radio: radio,
+    );
+    String of(int first) => ConversationId.contactKey(Uint8List.fromList([...selfInfoFrame()]..[4] = first).sublist(4, 36)).value.substring(2);
+
+    test('names that radio, also after a restart, and not while it is there', () async {
+      final store = MemoryChatStore(), all = devices();
+      final phone = await Phone.open(all, store: store, kept: const [pocket, box]);
+      expect([phone.app.awayRadioOf(through(of(0xA0))), phone.app.awayRadioOf(through(of(0xB0)))], [null, null]);
+      all[box.id]!.link
+        ..refuseOpen = LinkFault.outOfRange
+        ..drop();
+      await phone.settle();
+      final name = phone.own.all.last.parts.session.lastSelfInfo!.name;
+      expect([phone.app.awayRadioOf(through(of(0xA0))), phone.app.awayRadioOf(through(of(0xB0)))], [null, name]);
+      // One that is none of the owner's, and a message from before radios were noted.
+      expect([phone.app.awayRadioOf(through(of(0xC0))), phone.app.awayRadioOf(through(null))], [null, null]);
+      await phone.app.dispose();
+      final again = await Phone.open(all, store: store);
+      expect(again.app.awayRadioOf(through(of(0xB0))), isNotNull);
+      expect(again.app.awayRadioOf(through(of(0xA0))), isNull);
+    });
+
+    test('names nothing while the same radio is there on a cable', () async {
+      final all = devices();
+      all[cable.id] = Device(0xB0, {9: 'Bo'});
+      final phone = await Phone.open(all, kept: const [pocket, box, cable]);
+      all[box.id]!.link
+        ..refuseOpen = LinkFault.outOfRange
+        ..drop();
+      await phone.settle();
+      expect(phone.app.awayRadioOf(through(of(0xB0))), isNull);
+      all[cable.id]!.link
+        ..refuseOpen = LinkFault.outOfRange
+        ..drop();
+      await phone.settle();
+      expect(phone.app.awayRadioOf(through(of(0xB0))), isNotNull);
+    });
+
+    test('names nothing when it is the only radio', () async {
+      final all = devices(), phone = await Phone.open(all, kept: const [pocket]);
+      all[pocket.id]!.link
+        ..refuseOpen = LinkFault.outOfRange
+        ..drop();
+      await phone.settle();
+      expect(phone.app.awayRadioOf(through(of(0xA0))), isNull);
+    });
+
+    test('names nothing, and the app starts, when the noted keys cannot be read', () async {
+      final store = MemoryChatStore(), all = devices();
+      await (await Phone.open(all, store: store, kept: const [pocket, box])).app.dispose();
+      await store.putSetting(OwnRadios.keysSetting, '{');
+      all[box.id]!.link.refuseOpen = LinkFault.outOfRange;
+      final again = await Phone.open(all, store: store, connect: false);
+      expect(again.app.awayRadioOf(through(of(0xB0))), isNull);
     });
   });
 }

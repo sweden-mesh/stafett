@@ -91,6 +91,15 @@ class RadioParts {
   /// The radio's public key as the store keeps it. Null while it is not started.
   String? get key => keyText(session.selfInfo?.publicKey);
 
+  /// Its key and name as the phone has noted them, for a radio that has not been there since the app's start.
+  ({String key, String name})? noted;
+
+  /// Its key and name as they were last known, to speak of it while it is away.
+  ({String key, String name})? get lastKnown => switch (session.lastSelfInfo) {
+    final self? => (key: keyText(self.publicKey)!, name: self.name.trim()),
+    null => noted,
+  };
+
   static String? keyText(Uint8List? key) => key == null ? null : ConversationId.contactKey(key).value.substring(2);
 
   /// The session last, as the others use it. The link is not closed: it is whoever gave it that does.

@@ -621,6 +621,15 @@ class AppState {
   }
 
   /// Whether [id] is the radio in use itself: another of the owner's radios can have it as a contact.
+  /// The name of the one of several radios that [message] went through or came to, when that radio is away: an answer
+  /// goes to the same one, and waits for it. Null otherwise.
+  String? awayRadioOf(StoredMessage message) {
+    if (_radios.length == 1 || message.radio == null) return null;
+    // The same radio can be two of them, one over Bluetooth and one on a cable.
+    final same = _radios.where((radio) => radio.lastKnown?.key == message.radio);
+    return same.any((radio) => radio.session.isStarted) ? null : same.firstOrNull?.lastKnown?.name;
+  }
+
   bool isOwnRadio(ConversationId id) => _radios.length > 1 && _isRadio(_main, id);
 
   static bool _isRadio(RadioParts radio, ConversationId id) {

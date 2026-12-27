@@ -57,6 +57,7 @@ class OwnRadios {
     }
     if (own._byParts.length == 1) app.onlyOneLeft();
     await own._forgetLeftovers();
+    await own._sayWho();
     return own;
   }
 
@@ -250,6 +251,19 @@ class OwnRadios {
   Future<Map<String, String>> _keys() async => {
     ...?(jsonDecode(await app.store.setting(keysSetting) ?? 'null') as Map<String, dynamic>?)?.cast<String, String>(),
   };
+
+  /// Tells the app the key and name of each radio, before any of them has been there.
+  Future<void> _sayWho() async {
+    try {
+      final keys = await _keys();
+      for (final place in all) {
+        final kept = place.kept, key = kept == null ? null : keys[_entry(kept)];
+        if (key != null) place.parts.noted = (key: key, name: kept!.name.trim());
+      }
+    } on Object {
+      // Not what is written here: a radio is then named when it has been there.
+    }
+  }
 
   Future<void> _saveKeys(Map<String, String> keys) =>
       app.store.putSetting(keysSetting, keys.isEmpty ? null : jsonEncode(keys));

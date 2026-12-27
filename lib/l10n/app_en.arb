@@ -229,6 +229,15 @@
       }
     }
   },
+  "repliesWaitFor": "Replies may wait until {radio} is back.",
+  "@repliesWaitFor": {
+    "description": "One quiet line over the field in a chat with one person. {radio} is the name of another of the person's own radios, the one the other person's replies go to.",
+    "placeholders": {
+      "radio": {
+        "type": "String"
+      }
+    }
+  },
   "today": "Today",
   "yesterday": "Yesterday",
   "lastHeardNow": "Last heard just now",

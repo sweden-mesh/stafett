@@ -110,6 +110,9 @@ class RadioSession {
   /// Who the radio is. Null while not started.
   SelfInfo? get selfInfo => isStarted ? _selfInfo : null;
 
+  /// What the radio last said of itself, also while it is away. Null until it has been there.
+  SelfInfo? get lastSelfInfo => _selfInfo;
+
   /// Whether the radio took the phone's time at the last [start]. The firmware refuses a time
   /// earlier than its own (MyMesh.cpp, CMD_SET_DEVICE_TIME), and that does not fail the start.
   bool get clockSet => isStarted && _clockSet;
