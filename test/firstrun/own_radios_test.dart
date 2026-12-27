@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stafett/connector/meshcore_protocol.dart' show pushCodeNewAdvert;
 import 'package:stafett/src/app/app_state.dart';
 import 'package:stafett/src/firstrun/kept_radio.dart';
 import 'package:stafett/src/firstrun/own_radios.dart';
@@ -61,6 +62,17 @@ class FullSettings extends MemoryChatStore {
   Future<void> putSetting(String key, String? value) async {
     if (full) throw StateError('full');
     await super.putSetting(key, value);
+  }
+}
+
+/// Counts how often the saved keys are asked for.
+class CountedSettings extends MemoryChatStore {
+  int asked = 0;
+
+  @override
+  Future<String?> setting(String key) {
+    if (key == OwnRadios.keysSetting) asked++;
+    return super.setting(key);
   }
 }
 
@@ -961,6 +973,64 @@ void main() {
       await phone.settle();
       expect(on(phone), 'Bo');
       expect('d:${await phone.store.setting(AppState.leftBehindKey)}', me.value);
+    });
+  });
+
+  group('a radio whose key could not be saved as the phone was full', () {
+    test('has it saved when its contacts change, and those it knew go with it', () async {
+      final store = FullSettings();
+      final all = devices(), phone = await Phone.open(all, store: store, kept: const [pocket, box], connect: false);
+      store.full = true;
+      await phone.app.connect().catchError((Object _) => false);
+      await phone.settle();
+      expect(await store.setting(OwnRadios.keysSetting), isNull);
+      store.full = false;
+      // Somebody new is heard by the second one.
+      all[box.id]!.radio.contacts.add(contactFrame(seed: 11, name: 'Dan'));
+      all[box.id]!.link.fromRadio([pushCodeNewAdvert, ...contactFrame(seed: 11, name: 'Dan').skip(1)]);
+      await phone.settle();
+      expect(await store.setting(OwnRadios.keysSetting), contains(box.id));
+      all[box.id]!.link
+        ..refuseOpen = LinkFault.outOfRange
+        ..drop();
+      await phone.settle();
+      await phone.app.dispose();
+      // It never comes back.
+      final again = await Phone.open(all, store: store);
+      expect(again.known, contains('Bo'));
+      await again.own.letGo(again.own.all.last);
+      await again.settle();
+      expect(await again.held, 'Ada');
+    });
+
+    test('has it saved also when it is the same radio, now on a cable', () async {
+      final store = FullSettings();
+      final all = devices();
+      all[cable.id] = Device(0xA0, {1: 'Ada'});
+      final phone = await Phone.open(all, store: store, kept: const [pocket]);
+      expect(await store.setting(OwnRadios.keysSetting), contains(pocket.id));
+      final place = phone.own.all.single;
+      await phone.own.begin(cable, instead: place);
+      await phone.app.connect(radio: place.parts);
+      store.full = true;
+      await phone.own.keep(place, cable);
+      await phone.settle();
+      expect(await store.setting(OwnRadios.keysSetting), isNot(contains(cable.id)));
+      store.full = false;
+      all[cable.id]!.link.fromRadio([pushCodeNewAdvert, ...contactFrame(seed: 11, name: 'Dan').skip(1)]);
+      await phone.settle();
+      expect(await store.setting(OwnRadios.keysSetting), contains(cable.id));
+    });
+
+    test('and is saved is not saved again with every change', () async {
+      final store = CountedSettings();
+      final all = devices(), phone = await Phone.open(all, store: store, kept: const [pocket]);
+      final before = store.asked;
+      for (var seed = 20; seed < 23; seed++) {
+        all[pocket.id]!.link.fromRadio([pushCodeNewAdvert, ...contactFrame(seed: seed, name: 'Ny').skip(1)]);
+        await phone.settle();
+      }
+      expect(store.asked, before);
     });
   });
 }

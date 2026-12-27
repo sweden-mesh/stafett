@@ -21,6 +21,9 @@ class OwnRadio {
   /// The radio its link is on while it is set up, in place of [kept].
   KeptRadio? _trying;
 
+  /// The public key that is saved for [kept]. Null until that is done.
+  String? _noted;
+
   /// Its link was there when it last said something.
   bool _there = false;
 }
@@ -116,6 +119,7 @@ class OwnRadios {
     if (!identical(place._trying, radio) || !_byParts.containsValue(place)) return false;
     place
       ..kept = radio
+      .._noted = null
       .._trying = null;
     // The cable can have gone since it answered.
     _reopen(place);
@@ -202,6 +206,11 @@ class OwnRadios {
       place.link.choices.listen(_choices.add),
       place.link.states.listen((state) => _onLink(place, state)),
       place.parts.session.starts.listen((_) => _inTurn(() => _noteKey(place)).ignore()),
+      // The phone can have been full at the start: tried again with its news, or those it knows could not be forgotten
+      // with it when it never comes back.
+      place.parts.contacts.changed.listen((_) {
+        if (place._noted != place.parts.key) _inTurn(() => _noteKey(place)).ignore();
+      }),
     ];
   }
 
@@ -249,10 +258,14 @@ class OwnRadios {
     final kept = place.kept, key = place.parts.key;
     if (kept == null || place._trying != null || key == null) return;
     final keys = await _keys(), entry = _entry(kept), before = keys[entry];
-    if (before == key) return;
+    if (before == key) {
+      place._noted = key;
+      return;
+    }
     // Before the new one takes its place: closed in between, the app does it again.
     if (before != null) await _forgetKey(before, keys..remove(entry));
     await _saveKeys({...keys, entry: key});
+    place._noted = key;
   }
 
   /// [key] when the radio is there to say it.
