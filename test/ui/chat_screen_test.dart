@@ -836,8 +836,7 @@ void main() {
       expect(scene.bench.count(cmdSendChannel), 0);
       await really(tester, () async {
         scene.bench.radio.before = (f) => f[0] == cmdAppStart ? [self] : null;
-        await scene.bench.app.channels.read();
-        await scene.bench.settle();
+        await scene.bench.pass(ChannelList.readAgainAfter);
       });
       await tester.pumpAndSettle();
       expect(said, findsNothing);

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/app/chat.dart';
+import 'package:stafett/src/radio/channel_list.dart';
 import 'package:stafett/src/radio/outbox.dart';
 import 'package:stafett/src/store/chat_store.dart';
 
@@ -140,6 +141,18 @@ void main() {
       expect(Chat(b.app, pratId).send('hej'), SendRefusal.channelGone);
       await b.settle();
       expect(b.count(cmdSendChannel), 0);
+    });
+
+    test('while the radio\'s groups could not be read, the chat waits for them: they are read again by themselves', () async {
+      final b = await bench(radio: Radio()..before = (f) => f[0] == cmdGetChannel ? [[1, 4]] : null);
+      expect((b.app.session.isStarted, b.app.channels.isCurrent), (true, false));
+      expect(Chat(b.app, pratId).send('hej'), SendRefusal.channelsUnread);
+      expect(b.count(cmdSendChannel), 0);
+      b.radio.before = null;
+      await b.pass(ChannelList.readAgainAfter);
+      expect(Chat(b.app, pratId).send('hej'), isNull);
+      await b.settle();
+      expect(b.count(cmdSendChannel), 1);
     });
 
     test('the reason given for a text is the one send gives', () async {

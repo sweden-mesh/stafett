@@ -102,13 +102,23 @@ class ChannelSlot {
 /// for: each decides from the whole list what to write, so two at once could take the same slot. One
 /// that waits when the link goes fails with [RadioNotStarted], and nothing of it reaches the radio
 /// that is started next: a start waits for the radio's answers, and its turn comes before them.
+///
+/// When one of them leaves the list not [isCurrent] while the radio is started, the slots are read again by
+/// themselves: after [readAgainAfter], then after twice as long each time, [readAgainMost] at most. It is a
+/// question to the owner's own radio, and nothing goes on the air.
 class ChannelList {
   ChannelList(this.session);
 
   /// The firmware's "not found": the answer for a slot index it does not have.
   static const int errorNotFound = 2;
 
+  static const Duration readAgainAfter = Duration(seconds: 10);
+  static const Duration readAgainMost = Duration(minutes: 5);
+
   final RadioSession session;
+
+  Timer? _again;
+  Duration _wait = readAgainAfter;
 
   final StreamController<void> _changed = StreamController<void>.broadcast();
   Future<void> _turn = Future<void>.value();
@@ -262,9 +272,26 @@ class ChannelList {
       if (!session.isStarted) throw const RadioNotStarted();
       return work();
     });
-    _turn = done.then((_) {}, onError: (Object _) {});
+    _turn = done.then((_) => _readAgain(), onError: (Object _) => _readAgain());
     return done;
   }
 
-  Future<void> dispose() => _changed.close();
+  void _readAgain() {
+    _again?.cancel();
+    _again = null;
+    if (isCurrent) _wait = readAgainAfter;
+    if (isCurrent || !session.isStarted || _changed.isClosed) return;
+    // With no radio there it fails, and whoever starts the next one reads it.
+    // Only a try of its own makes the next wait longer, not one that somebody else asked for.
+    _again = session.newTimer(_wait, () {
+      _wait *= 2;
+      if (_wait > readAgainMost) _wait = readAgainMost;
+      read().ignore();
+    });
+  }
+
+  Future<void> dispose() {
+    _again?.cancel();
+    return _changed.close();
+  }
 }
