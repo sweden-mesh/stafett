@@ -215,7 +215,8 @@ void main() {
     final talkers = Directory('lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'))
         .where((f) => ['HttpClient', 'package:http/', 'Socket.connect', 'WebSocket'].any(f.readAsStringSync().contains))
         .map((f) => f.path).toList()..sort();
-    expect(talkers, ['lib/src/app/app_update.dart', 'lib/src/app/map_tiles.dart']);
+    // The GPS bridge is a test app of its own, and Stafett holds nothing of it: test/bridge/ordinary_build_test.dart.
+    expect(talkers, ['lib/bridge/server.dart', 'lib/src/app/app_update.dart', 'lib/src/app/map_tiles.dart']);
     for (final file in Directory('android/app/src/main/kotlin/se').listSync(recursive: true).whereType<File>()) {
       final code = file.readAsStringSync();
       for (final way in ['java.net.', 'HttpURLConnection', 'okhttp', 'Socket(']) {

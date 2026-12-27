@@ -21,6 +21,9 @@ if (keyPropertiesFile.exists()) {
 // release build takes src/play/AndroidManifest.xml, which removes them.
 val playBuild = providers.gradleProperty("stafett.play").orNull == "true"
 
+// The GPS bridge (lib/bridge/main.dart): a test app of our own with its own id, beside Stafett.
+val bridgeBuild = providers.gradleProperty("stafett.bridge").orNull == "true"
+
 android {
     namespace = "se.telamon.stafett"
     compileSdk = flutter.compileSdkVersion
@@ -33,7 +36,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "se.telamon.stafett"
+        applicationId = if (bridgeBuild) "se.telamon.stafett.bridge" else "se.telamon.stafett"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -59,6 +62,10 @@ android {
 
     if (playBuild) {
         sourceSets.getByName("release").manifest.srcFile("src/play/AndroidManifest.xml")
+    }
+    if (bridgeBuild) {
+        sourceSets.getByName("release").manifest.srcFile("src/bridge/AndroidManifest.xml")
+        sourceSets.getByName("main").kotlin.directories.add("src/bridge/kotlin")
     }
     // The Play build's own StoreUpdate.kt asks Google Play; the sideloaded build's does nothing.
     sourceSets.getByName("main").kotlin.directories.add(if (playBuild) "src/play/kotlin" else "src/sideload/kotlin")
