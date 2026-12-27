@@ -12,7 +12,6 @@ import '../firstrun/kept_radio.dart';
 import '../firstrun/nearby_hello.dart';
 import '../firstrun/own_radios.dart';
 import '../firstrun/start_connect.dart';
-import '../link/link.dart';
 import '../report/outside.dart';
 import '../report/reports.dart';
 import '../radio/channel_list.dart';
@@ -200,14 +199,7 @@ class _StafettShellState extends State<StafettShell> {
     setState(() {});
     // Left in the middle of a change of radio there is none behind the link just now, but one is remembered.
     final some = widget.own.hasRadio || widget.own.all.any((radio) => radio.kept != null);
-    if (some && !widget.app.heldByYou) {
-      // Of several radios, one that waits for its "Connect" goes on waiting: this was about another.
-      _starter.start(asked: before < 2);
-      // But a permission that was given here is for all of them.
-      for (final radio in widget.own.all) {
-        if (radio.link.fault == LinkFault.permissionMissing) widget.app.reconnect(radio.parts);
-      }
-    }
+    if (some) _starter.afterSetup(several: before > 1);
     // One more was added: the list says which one is used, and what the others see.
     // Not over a chat a notification opened in the place of the setup.
     var onChats = false;

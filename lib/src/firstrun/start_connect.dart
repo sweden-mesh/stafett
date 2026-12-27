@@ -60,6 +60,18 @@ class StartConnect {
     _begin(asked: asked);
   }
 
+  /// A radio's setup is over, finished or left, for which the tries were stopped. [several]: there were several
+  /// radios before it.
+  void afterSetup({required bool several}) {
+    if (app.heldByYou) return;
+    // Of several radios, one that waits for its "Connect" goes on waiting: this was about another.
+    start(asked: !several);
+    // But a permission that was given here is for all of them.
+    for (final radio in app.radios) {
+      if (radio.link.fault == LinkFault.permissionMissing) app.reconnect(radio);
+    }
+  }
+
   void stop() {
     _stopWaiting();
     _watch?.cancel();
