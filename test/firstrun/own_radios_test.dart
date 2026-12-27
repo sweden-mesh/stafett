@@ -88,7 +88,7 @@ class Phone {
   /// As the first run does it.
   Future<OwnRadio> add(KeptRadio radio, {OwnRadio? instead}) async {
     final place = await own.begin(radio, instead: instead);
-    if (await app.connect(radio: place.parts)) await own.keep(place);
+    if (await app.connect(radio: place.parts)) await own.keep(place, radio);
     await settle();
     return place;
   }
@@ -151,19 +151,65 @@ void main() {
       phone.own.choices.listen((_) => said++);
       final place = await phone.own.begin(box);
       expect((phone.own.holds(box), phone.own.holds(box, but: place), await phone.remembered), (true, false, 'Fickan'));
-      await phone.own.giveBack(place);
+      await phone.own.giveBack(place, box);
       await phone.settle();
       expect((phone.names, phone.own.holds(box), phone.app.radios.length, phone.states()), ('Fickan', false, 1, 'connected'));
       expect(said, greaterThan(1));
-      await phone.own.giveBack(place);
-      await phone.own.keep(place);
+      await phone.own.giveBack(place, box);
+      await phone.own.keep(place, box);
       expect(await phone.remembered, 'Fickan', reason: 'it is over');
+    });
+
+    test('begun anew from another screen: what the first one learns ends nothing of the second', () async {
+      final phone = await Phone.open(devices(), kept: [pocket, box]);
+      final instead = phone.own.all.last;
+      // The same radio, chosen twice.
+      final first = KeptRadio(cable.kind, cable.id, name: cable.name), second = KeptRadio(cable.kind, cable.id, name: cable.name);
+      final place = await phone.own.begin(first, instead: instead);
+      expect(await phone.own.begin(second, instead: instead), same(place));
+      await phone.own.giveBack(place, first);
+      expect(await phone.own.keep(place, first), isFalse);
+      expect((phone.own.holds(cable), await phone.remembered), (true, 'Fickan, Lådan'));
+      expect(await phone.own.keep(place, second), isTrue);
+      expect(await phone.remembered, 'Fickan, Kabeln');
+    });
+
+    test('one more, while the same radio is tried in the place of another: that one is there again', () async {
+      final phone = await Phone.open(devices(), kept: [pocket, box]);
+      final first = KeptRadio(cable.kind, cable.id, name: cable.name), second = KeptRadio(cable.kind, cable.id, name: cable.name);
+      final old = await phone.own.begin(first, instead: phone.own.all.last);
+      final more = await phone.own.begin(second);
+      expect((identical(more, old), phone.own.all.length), (false, 3));
+      expect((await phone.own.keep(old, first), await phone.own.keep(more, second)), (false, true));
+      await phone.settle();
+      expect((phone.names, phone.known), ('Fickan, Lådan, Kabeln', 'Ada, Bo'));
+    });
+
+    test('in the place of another, while the same radio is tried as one more: only one place has it', () async {
+      final phone = await Phone.open(devices(), kept: [pocket, box]);
+      final first = KeptRadio(cable.kind, cable.id, name: cable.name), second = KeptRadio(cable.kind, cable.id, name: cable.name);
+      final more = await phone.own.begin(first);
+      final place = await phone.own.begin(second, instead: phone.own.all[1]);
+      expect((phone.own.all.length, await phone.own.keep(more, first), await phone.own.keep(place, second)), (2, false, true));
+      expect(phone.names, 'Fickan, Kabeln');
+    });
+
+    test('one that is remembered already is set up anew in its own place, whatever place was asked for', () async {
+      final phone = await Phone.open(devices(), kept: [pocket, box]);
+      for (final instead in [null, phone.own.all.first]) {
+        final again = KeptRadio(box.kind, box.id, name: box.name);
+        final place = await phone.own.begin(again, instead: instead);
+        expect(place, same(phone.own.all.last));
+        expect(await phone.own.keep(place, again), isTrue);
+        await phone.settle();
+        expect((phone.names, phone.known, await phone.remembered), ('Fickan, Lådan', 'Ada, Bo', 'Fickan, Lådan'));
+      }
     });
 
     test('the first of all that does not answer leaves the empty place', () async {
       final phone = await Phone.open(devices());
       final place = await phone.own.begin(box);
-      await phone.own.giveBack(place);
+      await phone.own.giveBack(place, box);
       expect((phone.own.hasRadio, phone.own.all.length, await phone.remembered), (false, 1, ''));
     });
   });
@@ -182,7 +228,7 @@ void main() {
       final phone = await Phone.open(devices(), kept: [pocket, box]);
       final place = await phone.own.begin(cable, instead: phone.own.all.last);
       expect((phone.own.holds(cable), phone.own.holds(box)), (true, true));
-      await phone.own.giveBack(place);
+      await phone.own.giveBack(place, cable);
       await phone.settle();
       expect((phone.names, phone.states(), await phone.remembered), ('Fickan, Lådan', 'connected, connected', 'Fickan, Lådan'));
       expect(await phone.held, 'Ada, Bo');
@@ -211,6 +257,14 @@ void main() {
       expect((await phone.held, phone.devices[box.id]!.link.state), ('Ada', LinkState.off));
       final again = await Phone.open(devices(), store: phone.store);
       expect((again.names, again.known), ('Fickan', 'Ada'));
+    });
+
+    test('of one is said at once, not when its connection is closed', () async {
+      final phone = await Phone.open(devices(), kept: [pocket, box]);
+      final gone = phone.own.all.last, seen = <String>[];
+      phone.own.choices.listen((_) => seen.add('${phone.names}, ${gone.link.state.name}'));
+      await phone.own.letGo(gone);
+      expect(seen, ['Fickan, connected', 'Fickan, off']);
     });
 
     test('of the first: the other is first, also after a restart', () async {
@@ -297,7 +351,7 @@ void main() {
     for (final at in [0, 1]) {
       final place = await phone.own.begin(cable, instead: phone.own.all[at]);
       await phone.app.disconnect();
-      await phone.own.giveBack(place);
+      await phone.own.giveBack(place, cable);
       await phone.settle();
       expect(phone.states(), 'off, off');
       await phone.app.connect();
@@ -311,7 +365,7 @@ void main() {
     final place = await phone.own.begin(cable, instead: phone.own.all.last);
     await phone.app.connect(radio: place.parts);
     await phone.settle();
-    await phone.own.giveBack(place);
+    await phone.own.giveBack(place, cable);
     expect(phone.names, 'Fickan, Lådan');
     expect(await phone.held, contains('Bo'));
   });
@@ -360,7 +414,7 @@ void main() {
     await pumpEventQueue();
     phone.devices[cable.id]!.link.drop(LinkFault.pairingRefused);
     await pumpEventQueue();
-    await phone.own.giveBack(place);
+    await phone.own.giveBack(place, cable);
     await phone.settle();
     expect((phone.names, phone.states()), ('Fickan', 'connected'));
     starter.stop();
@@ -377,6 +431,14 @@ void main() {
     expect((said, phone.states()), (1, 'connected, connected, connected'));
     final again = await Phone.open(devices(), store: phone.store);
     expect(again.names, 'Kabeln, Fickan, Lådan');
+  });
+
+  test('an order that leaves one out, as it came meanwhile, has it last', () async {
+    final phone = await Phone.open(devices(), kept: [pocket, box, cable]);
+    final [a, b, c] = phone.own.all;
+    await phone.own.order([c, a]);
+    expect((phone.names, await phone.remembered), ('Kabeln, Fickan, Lådan', 'Kabeln, Fickan, Lådan'));
+    expect(phone.own.all.last, same(b));
   });
 
   group('another radio in the same place', () {

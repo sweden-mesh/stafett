@@ -112,6 +112,28 @@ Future<void> closed(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 1));
 }
 
+/// Does [work] to its end while both clocks go on: what a tap started runs on the test's, and the radio's answers
+/// come on the real one. Waited for on the real one alone, the two can stand still for each other.
+Future<void> onBothClocks(WidgetTester tester, Future<void> Function() work) async {
+  var done = false;
+  Object? failed;
+  work().then((_) {}, onError: (Object error) {
+    failed = error;
+  }).whenComplete(() => done = true).ignore();
+  for (var i = 0; i < 200 && !done; i++) {
+    await settle(tester);
+  }
+  expect((done, failed), (true, null));
+}
+
+/// "Settings" from the menu: with several radios a tap on the status line opens their list instead.
+Future<void> openSettings(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('menu')));
+  await closed(tester);
+  await tester.tap(find.text('Settings'));
+  await closed(tester);
+}
+
 /// A tap on the status line opens "Settings", and "Search for radios" there opens the pairing with
 /// the remembered radio kept.
 Future<void> searchFromStatus(WidgetTester tester) async {

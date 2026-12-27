@@ -123,6 +123,10 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
   /// another of the owner's is in use.
   OwnRadio? _place;
 
+  /// The radio [_place] was begun with, when it is one more or in the place of one of several: leaving gives it up.
+  /// Null for the only radio, which goes on, as the app has nothing else to do.
+  KeptRadio? _optional;
+
   AppState get _app => widget.app;
   RadioSession get _session => (_place?.parts ?? _app.radioInUse).session;
   PhonePermissions get _permissions => widget.firstRun.permissions;
@@ -147,6 +151,7 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
     _pairingSubscription?.cancel();
     _scanner.stop();
     _name.dispose();
+    _giveUp().ignore();
     super.dispose();
   }
 
@@ -280,12 +285,25 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
 
   bool _picking = false;
 
+  /// The screen was left. It is still there while it slides away, or something slides over it.
+  bool get _left => !mounted || !(ModalRoute.of(context)?.isActive ?? true);
+
+  /// The screen is left: a radio that has not answered is then not wanted. [OwnRadios] knows whether the try is over
+  /// already.
+  Future<void> _giveUp() async {
+    final place = _place, radio = _optional;
+    if (place != null && radio != null) await widget.own.giveBack(place, radio);
+  }
+
   Future<void> _connectTo(KeptRadio radio) async {
     await _endSearch();
     _target = radio.name;
     _targetUsb = radio.kind == RadioKind.usb;
     _show(_Stage.connecting);
     final place = _place = await widget.own.begin(radio, instead: widget.instead);
+    _optional = widget.own.all.length > 1 ? radio : null;
+    // Left before there was a try to give up: the app is not told to connect either.
+    if (_left && _optional != null) return _giveUp();
     final chosen = place.link.chosen;
     if (chosen is BleLink) {
       _pairingSubscription = chosen.pairingChanges.listen((now) {
@@ -302,14 +320,14 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
     await _pairingSubscription?.cancel();
     _pairingSubscription = null;
     _pairing = false;
+    if (_left) await _giveUp();
     if (answered) {
-      await widget.own.keep(place);
-      await _afterConnect();
+      if (await widget.own.keep(place, radio)) await _afterConnect();
       return;
     }
     // Not this radio: the one chosen before, if there was one, is the app's radio again.
     _place = null;
-    await widget.own.giveBack(place);
+    await widget.own.giveBack(place, radio);
     if (failed == null) {
       _fault = _Fault(strings.faultSilentTitle, _targetUsb ? strings.faultRestart : strings.faultSilent);
       _show(_Stage.fault);
@@ -450,7 +468,11 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
   /// Setup is over: the advert goes out, and the list of chats shows, which says what to do first.
   void _finish() {
     unawaited(widget.firstRun.advert.send(_app, countryCode: widget.firstRun.countryCode, radio: _place?.parts));
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    final route = ModalRoute.of(context);
+    if (route == null) return;
+    // Something can lie over it by now, and somebody can have gone back: only this screen is closed.
+    route.isCurrent ? Navigator.of(context).pop() : Navigator.of(context).removeRoute(route);
   }
 
   // What each part looks like.
@@ -560,9 +582,14 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
       _Stage.area => _areaPage(colors, body),
     };
     final done = _done;
-    return Scaffold(
-      appBar: AppBar(titleSpacing: 0, title: done == null ? null : _Progress(done)),
-      body: SafeArea(child: page),
+    return PopScope(
+      onPopInvokedWithResult: (popped, _) {
+        if (popped) _giveUp().ignore();
+      },
+      child: Scaffold(
+        appBar: AppBar(titleSpacing: 0, title: done == null ? null : _Progress(done)),
+        body: SafeArea(child: page),
+      ),
     );
   }
 

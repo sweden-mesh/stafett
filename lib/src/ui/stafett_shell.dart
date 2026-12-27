@@ -21,6 +21,7 @@ import 'screens/join_group_dialog.dart';
 import 'screens/chat_screen.dart';
 import 'screens/first_run_screen.dart';
 import 'screens/my_radio_screen.dart';
+import 'screens/own_radios_list.dart';
 import 'stafett_app.dart';
 import 'widgets/rebuild_on.dart';
 import 'widgets/swipe_back.dart';
@@ -79,6 +80,7 @@ class StafettShell extends StatefulWidget {
 
 class _StafettShellState extends State<StafettShell> {
   final GlobalKey<NavigatorState> _navigator = GlobalKey<NavigatorState>();
+  final GlobalKey _header = GlobalKey();
   late final StartConnect _starter = StartConnect(widget.app, timer: widget.firstRun.radios.timer);
 
   /// A transmission, like the setup advert, and behind the same switch.
@@ -186,6 +188,7 @@ class _StafettShellState extends State<StafettShell> {
     if (_pairing) return;
     _pairing = true;
     _starter.stop();
+    final before = _remembered;
     await _navigator.currentState?.push(
       MaterialPageRoute<void>(
         builder: (_) => FirstRunScreen(app: widget.app, own: widget.own, firstRun: widget.firstRun, instead: instead),
@@ -197,6 +200,50 @@ class _StafettShellState extends State<StafettShell> {
     // Left in the middle of a change of radio there is none behind the link just now, but one is remembered.
     final some = widget.own.hasRadio || widget.own.all.any((radio) => radio.kept != null);
     if (some && !widget.app.heldByYou) _starter.start();
+    // One more was added: the list says which one is used, and what the others see.
+    // Not over a chat a notification opened in the place of the setup.
+    var onChats = false;
+    _navigator.currentState?.popUntil((route) {
+      onChats = route.isFirst;
+      return true;
+    });
+    if (onChats && before > 0 && _remembered > before) _openRadios();
+  }
+
+  int get _remembered => widget.own.all.where((radio) => radio.kept != null).length;
+
+  /// The list of the owner's radios, under the header.
+  void _openRadios() {
+    final navigator = _navigator.currentState;
+    if (navigator == null || !navigator.mounted) return;
+    final header = _header.currentContext?.findRenderObject() as RenderBox?;
+    final foot = header == null || !header.hasSize ? 0.0 : header.localToGlobal(Offset(0, header.size.height)).dy;
+    final above = MediaQuery.paddingOf(navigator.context).top;
+    OwnRadiosList.show(
+      navigator.overlay!.context,
+      (_) => OwnRadiosList(
+        app: widget.app,
+        own: widget.own,
+        under: foot > above ? foot - above : 0,
+        onAdd: _searchFromRadio,
+        onSetUp: (radio) => _searchFromRadio(instead: radio),
+        onRemove: _remove,
+        onConnectAll: _connect,
+      ),
+    );
+  }
+
+  /// [radio] is let go of from the list: the others go on as they are.
+  Future<void> _remove(OwnRadio radio) async {
+    await widget.own.letGo(radio);
+    if (mounted) await _keepShownName();
+  }
+
+  /// The name "Settings" shows while no radio is there: not that of one that was let go of.
+  Future<void> _keepShownName() async {
+    _keptName = widget.own.hasRadio ? widget.app.status.radioName : null;
+    // A name that cannot be written keeps nobody here.
+    await widget.app.store.saveOwnName(_keptName).catchError((Object _) {});
   }
 
   /// Settings, over the list: from the list itself, or in place of what was over it, from a
@@ -211,6 +258,7 @@ class _StafettShellState extends State<StafettShell> {
           permissions: widget.firstRun.permissions,
           onSearch: () => _searchFromRadio(instead: widget.own.shown),
           onUseAnother: _useAnother,
+          onAdd: _searchFromRadio,
           kept: (radio) => widget.own.of(radio)?.kept,
           onDisconnect: _disconnect,
           onConnect: _connect,
@@ -256,9 +304,7 @@ class _StafettShellState extends State<StafettShell> {
       if (!widget.app.heldByYou) _starter.start();
       rethrow;
     }
-    _keptName = widget.own.hasRadio ? widget.app.status.radioName : null;
-    // A name that cannot be written keeps nobody here.
-    await widget.app.store.saveOwnName(_keptName).catchError((Object _) {});
+    await _keepShownName();
     _searchFromRadio();
   }
 
@@ -271,6 +317,8 @@ class _StafettShellState extends State<StafettShell> {
         hasRadio: widget.own.hasRadio,
         onPairRadio: _pair,
         onOpenRadio: _openRadio,
+        onOpenRadios: widget.own.all.length > 1 ? _openRadios : null,
+        headerKey: _header,
         hello: _hello,
         reports: widget.reports,
         outside: widget.outside,

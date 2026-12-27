@@ -322,7 +322,7 @@ class AppState {
     // One that was let go of is replaced whatever else goes on, also by a radio that is away.
     final gone = !_radios.contains(_main);
     final main = next ?? (gone ? _radios.first.name : null);
-    if (main == null || main == _main.name || !gone && (_alarmStays || _lettingGo)) return false;
+    if (main == null || main == _main.name || !gone && (alarmStays || _lettingGo)) return false;
     final (region, at) = _main.scope.learnedRegion;
     _main = _radios.firstWhere((radio) => radio.name == main);
     if (region != null && at != null) _main.scope.learnedByAnother(region, at);
@@ -343,7 +343,7 @@ class AppState {
   /// An alarm that is not over stays with the radio that has it as long as that one is there: the one that
   /// comes back may not be able to send alarms, and could then not send the all-clear either. When the radio
   /// goes, the alarm is tried through the next one like everything else.
-  bool get _alarmStays => _since.containsKey(_main.name) && (_louSettings?.has('sos') ?? false) && alarm.unfinished;
+  bool get alarmStays => _since.containsKey(_main.name) && (_louSettings?.has('sos') ?? false) && alarm.unfinished;
 
   final StreamController<void> _contactsChanged = StreamController<void>.broadcast();
   final StreamController<void> _channelsChanged = StreamController<void>.broadcast();

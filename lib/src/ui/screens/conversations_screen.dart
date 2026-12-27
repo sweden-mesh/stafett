@@ -110,6 +110,8 @@ class ConversationsScreen extends StatefulWidget {
     required this.hasRadio,
     this.onPairRadio,
     this.onOpenRadio,
+    this.onOpenRadios,
+    this.headerKey,
     this.hello,
     this.reports,
     this.outside,
@@ -123,6 +125,13 @@ class ConversationsScreen extends StatefulWidget {
   final bool hasRadio;
   final VoidCallback? onPairRadio;
   final VoidCallback? onOpenRadio;
+
+  /// The list of the owner's radios: what a tap on the header opens in place of "Settings" when there are
+  /// several. Null with one.
+  final VoidCallback? onOpenRadios;
+
+  /// On the part of the header that is tapped, for the list that unfolds under it.
+  final GlobalKey? headerKey;
 
   /// "Tell people nearby I am here", for "New chat". Null where there is none.
   final NearbyHello? hello;
@@ -721,7 +730,9 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                         words,
                         tint: headerTint(widget.app.status, hasRadio: widget.hasRadio),
                         onPairRadio: widget.onPairRadio,
-                        onOpenRadio: widget.onOpenRadio,
+                        onOpenRadio: widget.onOpenRadios ?? widget.onOpenRadio,
+                        unfolds: widget.onOpenRadios != null,
+                        tapKey: widget.headerKey,
                         menu: _menu(),
                         band: _band(words),
                         // Nothing to find until there is a chat, or on the Repeaters tab a repeater.
@@ -953,6 +964,8 @@ class _Header extends StatelessWidget {
     required this.tint,
     required this.onPairRadio,
     required this.onOpenRadio,
+    this.unfolds = false,
+    this.tapKey,
     required this.menu,
     this.band,
     this.onSearch,
@@ -968,6 +981,10 @@ class _Header extends StatelessWidget {
   final HeaderTint tint;
   final VoidCallback? onPairRadio;
   final VoidCallback? onOpenRadio;
+
+  /// [onOpenRadio] unfolds a list under the header: an arrow says so.
+  final bool unfolds;
+  final Key? tapKey;
   final Widget menu;
 
   /// The one band, right under the line it adds to.
@@ -1049,6 +1066,7 @@ class _Header extends StatelessWidget {
                   )
                 else
                 InkWell(
+                  key: tapKey,
                   onTap: onTap,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, Space.s + Space.xs),
@@ -1080,6 +1098,8 @@ class _Header extends StatelessWidget {
                                 ),
                               ),
                             ),
+                            if (unfolds && status.tap == StatusTap.radio)
+                              ExcludeSemantics(child: Icon(Icons.expand_more, key: const Key('header-unfolds'), color: colors.ink)),
                           ],
                         ),
                       ],

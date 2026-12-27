@@ -298,6 +298,7 @@ class Rig {
       rig.store,
       now: () => phoneTime.add(timers.time),
       newTimer: timers.call,
+      elapsed: () => timers.time,
       countryCode: country,
       lifecycle: lifecycle,
     );

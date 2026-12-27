@@ -20,6 +20,8 @@ class StafettApp extends StatelessWidget {
     required this.hasRadio,
     this.onPairRadio,
     this.onOpenRadio,
+    this.onOpenRadios,
+    this.headerKey,
     this.hello,
     this.reports,
     this.outside,
@@ -35,6 +37,10 @@ class StafettApp extends StatelessWidget {
   final bool hasRadio;
   final VoidCallback? onPairRadio;
   final VoidCallback? onOpenRadio;
+
+  /// The list of the owner's radios, and where it unfolds from: see [ConversationsScreen].
+  final VoidCallback? onOpenRadios;
+  final GlobalKey? headerKey;
 
   /// "Tell people nearby I am here", for "New chat". Null where there is none.
   final NearbyHello? hello;
@@ -96,6 +102,8 @@ class StafettApp extends StatelessWidget {
         hasRadio: hasRadio,
         onPairRadio: onPairRadio,
         onOpenRadio: onOpenRadio,
+        onOpenRadios: onOpenRadios,
+        headerKey: headerKey,
         hello: hello,
         reports: reports,
         outside: outside,

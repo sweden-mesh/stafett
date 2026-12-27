@@ -86,7 +86,7 @@ void main() {
     await tester.runAsync(() async {
       final place = await rig.own.begin(spare);
       await rig.app.connect(radio: place.parts);
-      await rig.own.keep(place);
+      await rig.own.keep(place, spare);
     });
     await settle(tester);
   }
@@ -95,8 +95,7 @@ void main() {
   Future<void> openRadioPage(WidgetTester tester) async {
     tester.view.physicalSize = const Size(390, 2600);
     await tester.pump();
-    await tester.tap(find.byKey(const Key('status-line')));
-    await closed(tester);
+    await openSettings(tester);
     await openRadio(tester);
   }
 
@@ -169,10 +168,6 @@ void main() {
       await tester.tap(cable);
       await closed(tester);
       expect((await rig.store.loadKeptRadios()).map((radio) => radio.kind), [RadioKind.bluetooth, RadioKind.usb]);
-      await tester.tap(find.byKey(const Key('status-line')));
-      await closed(tester);
-      await tester.pageBack();
-      await closed(tester);
       await openPairing(tester, rig);
       expect(find.byType(FirstRunScreen), findsOneWidget);
       expect(cable, findsNothing);
@@ -185,7 +180,7 @@ void main() {
       await tester.runAsync(() async {
         final place = await rig.own.begin(spare);
         await rig.app.connect(radio: place.parts);
-        await rig.own.keep(place);
+        await rig.own.keep(place, spare);
       });
       await openPairing(tester, rig, instead: rig.own.inUse);
       seeTwo(rig);
@@ -201,7 +196,7 @@ void main() {
     await tester.runAsync(() async {
       final place = await rig.own.begin(spare);
       await rig.app.connect(radio: place.parts);
-      await rig.own.keep(place);
+      await rig.own.keep(place, spare);
     });
     await settle(tester);
     await openRadio(tester);
@@ -235,12 +230,10 @@ void main() {
     });
     await settle(tester);
     expect((rig.own.inUse.kept, rig.own.shown.kept), (spare, kept), reason: 'the first waits for the person');
-    await tester.tap(find.byKey(const Key('status-line')));
-    await closed(tester);
+    await openSettings(tester);
     expect(words(tester, 'radio-name'), boxName, reason: 'the name is that of the radio the page speaks of');
-    await tester.pageBack();
+    await press(tester, 'Search for radios');
     await closed(tester);
-    await searchFromStatus(tester);
     seeTwo(rig);
     await settle(tester);
     expect((find.text(boxName).evaluate().length, find.text(otherName).evaluate().length), (1, 0));
@@ -318,10 +311,10 @@ void main() {
     await showShell(tester, rig);
     await openRadioPage(tester);
     await press(tester, 'Use another radio');
-    await tester.runAsync(() async {
+    await onBothClocks(tester, () async {
       final place = await rig.own.begin(spare, instead: rig.own.inUse);
       await rig.app.connect(radio: place.parts);
-      await rig.own.keep(place);
+      await rig.own.keep(place, spare);
     });
     await settle(tester);
     await press(tester, 'Forget this radio');
@@ -396,7 +389,7 @@ void main() {
     await closed(tester);
     await tester.runAsync(() async {
       final place = await rig.own.begin(spare, instead: rig.own.inUse);
-      await rig.own.giveBack(place);
+      await rig.own.giveBack(place, spare);
       rig.timers.elapse(const Duration(seconds: 31));
       await pumpEventQueue();
     });

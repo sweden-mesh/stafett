@@ -85,22 +85,29 @@ class OwnRadios {
   static bool _isSame(KeptRadio? a, KeptRadio b) => a != null && a.kind == b.kind && (a.id == b.id || a.kind == RadioKind.usb);
 
   /// Puts [radio] behind a link of its own, or behind that of [instead], for whoever sets it up. Its link is not
-  /// opened here. [keep] or [giveBack] comes next.
+  /// opened here. [keep] or [giveBack] comes next, with the same [radio]: a place can have been begun anew
+  /// meanwhile, from another screen, and what the first one learns is then not about the second one's radio.
   Future<OwnRadio> begin(KeptRadio radio, {OwnRadio? instead}) => _inTurn(() async {
-    // One that is still being set up, from a screen that was left, is set up anew in its own place.
-    final place = instead != null && _byParts.containsValue(instead)
+    // One that is remembered already, as a list on a screen was old, is set up anew in its own place. So is one more
+    // that is still being set up, from a screen that was left.
+    final place = all.where((own) => _isSame(own.kept, radio)).firstOrNull ?? (instead != null && _byParts.containsValue(instead)
         ? instead
-        : all.where((own) => !own.link.hasRadio || _isSame(own._trying, radio)).firstOrNull;
+        : all.where((own) => !own.link.hasRadio || own.kept == null && _isSame(own._trying, radio)).firstOrNull);
+    // Any other try of the same radio is over: it is in one place at a time.
+    for (final other in all) {
+      if (!identical(other, place) && _isSame(other._trying, radio)) await _endTry(other);
+    }
     if (place == null) return _add(null, trying: radio);
     place._trying = radio;
     await place.link.choose(_linkFor(radio));
     return place;
   });
 
-  /// The radio [begin] gave [place] answered: it is remembered.
-  Future<void> keep(OwnRadio place) => _inTurn(() async {
-    final radio = place._trying, before = place.kept;
-    if (radio == null || !_byParts.containsValue(place)) return;
+  /// The [radio] [begin] gave [place] answered: it is remembered. False when that try is over: it was given back, or
+  /// the place was begun anew.
+  Future<bool> keep(OwnRadio place, KeptRadio radio) => _inTurn(() async {
+    final before = place.kept;
+    if (!identical(place._trying, radio) || !_byParts.containsValue(place)) return false;
     place
       ..kept = radio
       .._trying = null;
@@ -112,17 +119,22 @@ class OwnRadios {
       // A full phone: the radio answered, and is the owner's until the app is closed. What is left to forget
       // is forgotten at the app's next start.
     }
+    return true;
   });
 
-  /// The radio [begin] gave [place] did not answer: the one before it is there again, or none.
-  Future<void> giveBack(OwnRadio place) => _inTurn(() async {
-    if (place._trying == null || !_byParts.containsValue(place)) return;
+  /// The [radio] [begin] gave [place] did not answer, or is not wanted: the one before it is there again, or none.
+  /// Nothing when that try is over, also as the radio was kept.
+  Future<void> giveBack(OwnRadio place, KeptRadio radio) => _inTurn(() async {
+    if (identical(place._trying, radio) && _byParts.containsValue(place)) await _endTry(place);
+  });
+
+  Future<void> _endTry(OwnRadio place) async {
     place._trying = null;
     final before = place.kept;
     if (before == null && _byParts.length > 1) return _drop(place);
     await place.link.choose(before == null ? null : _linkFor(before));
     if (before != null) app.reconnect(place.parts);
-  });
+  }
 
   /// Lets go of [place]: it is not remembered, its link is closed, and those only it knew are forgotten. The
   /// others are left as they are. The last one leaves its place without a radio.
@@ -147,9 +159,11 @@ class OwnRadios {
     }
   });
 
-  /// Gives them the owner's order, the first choice first, and remembers it. It counts at once.
+  /// Gives them the owner's order, the first choice first, and remembers it. It counts at once. One that was let go
+  /// of meanwhile is left out, and one that came meanwhile is last.
   Future<void> order(List<OwnRadio> order) => _inTurn(() async {
-    app.orderRadios([for (final radio in order) radio.parts]);
+    final now = all;
+    app.orderRadios([for (final radio in {...order.where(now.contains), ...now}) radio.parts]);
     _choices.add(null);
     await _save();
   });
@@ -182,6 +196,8 @@ class OwnRadios {
 
   Future<void> _drop(OwnRadio place) async {
     _byParts.remove(place.parts);
+    // Now, not when its link is closed: that can take seconds, and it is nobody's radio from here on.
+    _choices.add(null);
     for (final subscription in _listening.remove(place.parts) ?? const <StreamSubscription<void>>[]) {
       await subscription.cancel();
     }

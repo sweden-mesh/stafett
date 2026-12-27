@@ -97,6 +97,7 @@ class MyRadioScreen extends StatefulWidget {
     this.permissions,
     required this.onSearch,
     required this.onUseAnother,
+    this.onAdd,
     this.kept,
     this.onDisconnect,
     this.onConnect,
@@ -123,6 +124,9 @@ class MyRadioScreen extends StatefulWidget {
 
   /// Disconnects and forgets the radio it is given, and opens the pairing.
   final Future<void> Function(RadioParts radio) onUseAnother;
+
+  /// "Add another radio": opens the pairing for one more, and lets go of none. Null where there is none.
+  final VoidCallback? onAdd;
 
   /// What is remembered of one of several radios. Null where only one is known of.
   final KeptRadio? Function(RadioParts radio)? kept;
@@ -696,6 +700,12 @@ class _MyRadioScreenState extends State<MyRadioScreen> {
         // While connected the radio does not show itself to other apps.
         const SizedBox(height: Space.xs),
         _Words(strings.disconnectForOtherApp, key: const Key('disconnect-why'), style: muted),
+      ],
+      // Nothing to add to before there is one.
+      if (widget.onAdd != null && widget.kept?.call(_app.radioShown) != null && _leaving == null) ...[
+        _Button(strings.addRadio, key: const Key('add-radio'), onTap: _busy ? null : widget.onAdd),
+        const SizedBox(height: Space.xs),
+        _Words(strings.addRadioWhat, key: const Key('add-radio-what'), style: muted),
       ],
       ..._forgetParts(colors, body),
       if (widget.service != null) ..._serviceParts(colors),

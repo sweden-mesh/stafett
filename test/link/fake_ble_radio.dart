@@ -10,6 +10,9 @@ class FakeBleRadio implements BleRadio {
 
   /// Holds the start of a search until it completes, when set.
   Completer<void>? scanGate;
+
+  /// Holds the end of a search until it completes, when set.
+  Completer<void>? stopGate;
   Object? scanError;
   Duration? scanTimeout;
 
@@ -54,6 +57,7 @@ class FakeBleRadio implements BleRadio {
   @override
   Future<void> stopScan() async {
     calls.add('stopScan');
+    await stopGate?.future;
     scanning = false;
   }
 
