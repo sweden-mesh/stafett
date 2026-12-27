@@ -490,6 +490,7 @@ class AppState {
         if (identical(radio, _main)) _channelsChanged.add(null);
       }),
       radio.scope.choices.listen(ifMain(_tell)),
+      radio.scope.firstReads.listen((_) => _scopesRead.add(null)),
       radio.scope.announcements.listen((announcement) {
         for (final other in _radios) {
           if (!identical(other, radio)) other.scope.heardByAnother(announcement);
@@ -1328,11 +1329,16 @@ class AppState {
     await _statuses.close();
     await _contactsChanged.close();
     await _channelsChanged.close();
+    await _scopesRead.close();
     await _firstChanged.close();
     await _errors.close();
     await _arrivals.close();
     await store.close();
   }
+
+  /// One of the radios has said its scope after a start ([ScopeController.radioWasRead]).
+  Stream<void> get scopesRead => _scopesRead.stream;
+  final StreamController<void> _scopesRead = StreamController<void>.broadcast();
 
   void _tell() {
     final now = status;

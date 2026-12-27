@@ -120,6 +120,9 @@ class ChannelList {
   Timer? _again;
   Duration _wait = readAgainAfter;
 
+  /// The [RadioSession.startCount] that [_wait] is about.
+  int? _waitIn;
+
   final StreamController<void> _changed = StreamController<void>.broadcast();
   Future<void> _turn = Future<void>.value();
   List<ChannelSlot> _slots = const [];
@@ -279,14 +282,19 @@ class ChannelList {
   void _readAgain() {
     _again?.cancel();
     _again = null;
-    if (isCurrent) _wait = readAgainAfter;
+    final start = session.startCount;
+    if (isCurrent || _waitIn != start) _wait = readAgainAfter;
+    _waitIn = start;
     if (isCurrent || !session.isStarted || _changed.isClosed) return;
-    // With no radio there it fails, and whoever starts the next one reads it.
     // Only a try of its own makes the next wait longer, not one that somebody else asked for.
     _again = session.newTimer(_wait, () {
+      // Whoever starts the radio reads it.
+      if (!session.isStarted || session.startCount != start) return;
       _wait *= 2;
       if (_wait > readAgainMost) _wait = readAgainMost;
-      read().ignore();
+      _inTurn(() async {
+        if (!isCurrent) await _read();
+      }).ignore();
     });
   }
 

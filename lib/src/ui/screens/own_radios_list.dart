@@ -221,7 +221,7 @@ class _OwnRadiosListState extends State<OwnRadiosList> {
                   top: false,
                   bottom: false,
                   child: RebuildOn(
-                    streams: [widget.app.statuses, widget.own.choices, widget.app.alarm.changed, widget.app.louChanged],
+                    streams: [widget.app.statuses, widget.own.choices, widget.app.alarm.changed, widget.app.louChanged, widget.app.scopesRead],
                     builder: (context) => _list(colors),
                   ),
                 ),

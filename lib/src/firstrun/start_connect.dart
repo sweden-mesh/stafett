@@ -48,15 +48,16 @@ class StartConnect {
   static bool reopens(LinkState state, LinkFault? fault, {required bool reconnectsItself}) =>
       state == LinkState.off && fault != null && !needsPerson(fault) && !reconnectsItself;
 
-  void start() {
+  /// [asked]: the person, or the start of the app. Without it nothing is opened that waits for the person.
+  void start({bool asked = true}) {
     if (_watch == null) _follow();
     // "Disconnect" in the notification came while a try ran or waited: that one is over, and this is a new start.
     if (app.heldByYou) {
       _stopWaiting();
       _under = null;
     }
-    if (trying || app.link.state != LinkState.off) return;
-    _begin();
+    if (trying || app.link.state != LinkState.off || !asked && (app.link.fault?.needsPerson ?? false)) return;
+    _begin(asked: asked);
   }
 
   void stop() {

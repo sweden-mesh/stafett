@@ -893,32 +893,32 @@ void main() {
     });
   });
 
+  /// A started radio with one slot, and the clock its session keeps. [broken]: it refuses to say what it has.
+  Future<({ScriptedLink link, RadioSession session, ChannelList list, FakeTimers timers, List<bool> broken})> refusing() async {
+    final timers = FakeTimers(), broken = [true];
+    final answers = radio({
+      cmdDeviceQuery: [deviceInfoFrame(channels: 1)],
+    });
+    final link = ScriptedLink();
+    link.onSend = (f) => switch (f[0]) {
+      cmdGetChannel => [broken[0] ? [1, 4] : channelFrame(0, '')],
+      cmdSetChannel => [ok],
+      _ => answers(f),
+    };
+    await link.open();
+    final session = RadioSession(link, now: () => phoneTime, newTimer: timers.call);
+    await session.start();
+    return (link: link, session: session, list: ChannelList(session), timers: timers, broken: broken);
+  }
+
+  int asked(ScriptedLink link) => link.sent.where((f) => f[0] == cmdGetChannel).length;
+
+  Future<void> pass(FakeTimers timers, Duration span) async {
+    timers.elapse(span);
+    await pumpEventQueue();
+  }
+
   group('a channel list that could not be read', () {
-    /// A started radio with one slot, and the clock its session keeps. [broken]: it refuses to say what it has.
-    Future<({ScriptedLink link, RadioSession session, ChannelList list, FakeTimers timers, List<bool> broken})> refusing() async {
-      final timers = FakeTimers(), broken = [true];
-      final answers = radio({
-        cmdDeviceQuery: [deviceInfoFrame(channels: 1)],
-      });
-      final link = ScriptedLink();
-      link.onSend = (f) => switch (f[0]) {
-        cmdGetChannel => [broken[0] ? [1, 4] : channelFrame(0, '')],
-        cmdSetChannel => [ok],
-        _ => answers(f),
-      };
-      await link.open();
-      final session = RadioSession(link, now: () => phoneTime, newTimer: timers.call);
-      await session.start();
-      return (link: link, session: session, list: ChannelList(session), timers: timers, broken: broken);
-    }
-
-    int asked(ScriptedLink link) => link.sent.where((f) => f[0] == cmdGetChannel).length;
-
-    Future<void> pass(FakeTimers timers, Duration span) async {
-      timers.elapse(span);
-      await pumpEventQueue();
-    }
-
     test('is read again by itself after 10 seconds, then after twice as long each time, five minutes at most', () async {
       final t = await refusing();
       await expectLater(t.list.read(), throwsA(isA<RadioRefused>()));
@@ -965,6 +965,38 @@ void main() {
       expect(closed.timers.pending, 0);
       await expectLater(closed.list.read(), throwsA(isA<RadioRefused>()));
       expect(closed.timers.pending, 0);
+    });
+  });
+
+  group('a channel list that is read again by itself', () {
+    test('begins from 10 seconds after a new start, and the wait from before it asks nothing', () async {
+      final t = await refusing();
+      await expectLater(t.list.read(), throwsA(isA<RadioRefused>()));
+      for (final wait in [10, 20, 40]) {
+        await pass(t.timers, Duration(seconds: wait));
+      }
+      expect(asked(t.link), 4);
+      t.link.drop();
+      await pumpEventQueue();
+      await t.link.open();
+      await t.session.start();
+      // The 80 seconds from before the drop: whoever started the radio reads it.
+      await pass(t.timers, const Duration(seconds: 80));
+      expect(asked(t.link), 4);
+      await expectLater(t.list.read(), throwsA(isA<RadioRefused>()));
+      await pass(t.timers, const Duration(seconds: 10));
+      expect(asked(t.link), 6);
+    });
+
+    test('does not read once more when somebody else is reading it just then', () async {
+      final t = await refusing();
+      await expectLater(t.list.read(), throwsA(isA<RadioRefused>()));
+      t.broken[0] = false;
+      final other = t.list.read();
+      t.timers.elapse(const Duration(seconds: 10));
+      await other;
+      await pumpEventQueue();
+      expect((asked(t.link), t.list.isCurrent), (2, true));
     });
   });
 

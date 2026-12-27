@@ -566,6 +566,18 @@ class _ChatScreenState extends State<ChatScreen> {
         then.difference(at).abs() <= ChatScreen.together;
   }
 
+  /// The radio to name under message [at]: once for those of a run that went the same way, and never under one
+  /// that was not sent.
+  String? _sentFrom(int at) {
+    final message = _messages[at];
+    if (message.sentFrom == null || message.state == DeliveryState.failed) return null;
+    for (var i = at + 1; i < _messages.length && _sameRun(_messages[i - 1], _messages[i]); i++) {
+      if (_messages[i].state == DeliveryState.failed) continue;
+      return _messages[i].sentFrom == message.sentFrom ? null : message.sentFrom;
+    }
+    return message.sentFrom;
+  }
+
   /// The messages with a label for each new day, the newest first: the order the turned list wants.
   List<Widget> _rows(BuildContext context) {
     final now = widget.now();
@@ -596,7 +608,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 time: time,
                 first: first,
                 last: last,
-                sentFrom: last || _messages[i + 1].sentFrom != message.sentFrom ? message.sentFrom : null,
+                sentFrom: _sentFrom(i),
                 channel: widget.id.isChannel,
                 explained: _explained.contains(message.id),
                 onExplain: () => setState(() {

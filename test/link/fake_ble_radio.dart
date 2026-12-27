@@ -71,6 +71,9 @@ class FakeBleDevice implements BleDevice {
   final List<String> calls;
   bool isBonded = false;
   bool connected = false;
+
+  /// How many times it was asked to connect.
+  int connectCalls = 0;
   int agreedMtu = 185;
   int? askedMtu;
   Duration? connectTimeout, discoverTimeout, subscribeTimeout, writeTimeout;
@@ -125,6 +128,7 @@ class FakeBleDevice implements BleDevice {
   @override
   Future<void> connect(Duration timeout) async {
     calls.add('connect');
+    connectCalls++;
     connectTimeout = timeout;
     final takes = connectTakes;
     if (takes != null) {

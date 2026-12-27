@@ -199,7 +199,8 @@ class _StafettShellState extends State<StafettShell> {
     setState(() {});
     // Left in the middle of a change of radio there is none behind the link just now, but one is remembered.
     final some = widget.own.hasRadio || widget.own.all.any((radio) => radio.kept != null);
-    if (some && !widget.app.heldByYou) _starter.start();
+    // Of several radios, one that waits for "Connect" goes on waiting: this was about another.
+    if (some && !widget.app.heldByYou) _starter.start(asked: before < 2);
     // One more was added: the list says which one is used, and what the others see.
     // Not over a chat a notification opened in the place of the setup.
     var onChats = false;

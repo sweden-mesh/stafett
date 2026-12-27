@@ -224,6 +224,10 @@ class ScopeController {
   /// The radio of this start has said which scope it holds, and whether it learns.
   bool get radioWasRead => session.isStarted && !_unread;
 
+  /// [radioWasRead] became true, also when [choice] stayed as it was.
+  Stream<void> get firstReads => _firstReads.stream;
+  final StreamController<void> _firstReads = StreamController<void>.broadcast();
+
   /// The owner chose "let the radio decide", whether this radio can or not.
   bool get radioDecides => _radioDecides;
 
@@ -436,6 +440,7 @@ class ScopeController {
       await subscription.cancel();
     }
     await _choices.close();
+    await _firstReads.close();
     await _heard.close();
   }
 
@@ -578,6 +583,7 @@ class ScopeController {
       if (error is RadioRefused && _unread) {
         _unread = _canLearn = _handedOver = false;
         _radioScope = null;
+        _sayRead();
       }
       if (keepOnFailure) _known = wasKnown;
       rethrow;
@@ -587,6 +593,7 @@ class ScopeController {
     final saysLearning = answer.length > _learningAt;
     // One that was lent no region answers with the code alone too, and can learn as before.
     if (answer.length > 1 || _unread) _canLearn = saysLearning || (answer.length == 1 && (_debts[_radioKey]?.learns ?? false));
+    final first = _unread;
     _unread = false;
     _handedOver = held != null && saysLearning && answer[_learningAt] == 1;
     _radioScope = held == radioDecidesWord ? null : held;
@@ -596,6 +603,11 @@ class ScopeController {
         : Uint8List.fromList([cmdSetDefaultFloodScope, ...answer.sublist(1, _learningAt)]);
     _onRadio = held;
     _known = true;
+    if (first) _sayRead();
+  }
+
+  void _sayRead() {
+    if (!_firstReads.isClosed) _firstReads.add(null);
   }
 
   /// Where the answer to command 64 says whether the radio learns: the byte after name and key.

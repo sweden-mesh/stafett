@@ -730,6 +730,37 @@ void main() {
       expect(list, findsNothing, reason: 'none was added');
     });
 
+    testWidgets('one that waits for its PIN goes on waiting when a setup of another is left', (tester) async {
+      for (final firstToo in [false, true]) {
+        final rig = await withTwo(tester);
+        const pin = BleFailure(BleFailureKind.pairing);
+        await lose(tester, rig, device(rig), pin);
+        await lose(tester, rig, rig.box, firstToo ? pin : away);
+        final before = (device(rig).connectCalls, rig.box.connectCalls);
+        await tapHeader(tester);
+        await tapKey(tester, 'add-radio');
+        await tester.pageBack();
+        await closed(tester);
+        expect(device(rig).connectCalls, before.$1, reason: 'the phone would ask for its PIN');
+        expect(rig.box.connectCalls > before.$2, !firstToo, reason: 'the first is looked for, unless it waits too');
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('the only radio is asked for again when a setup is left, as before there were several', (tester) async {
+      final rig = await openRig(tester, kept: kept);
+      await showShell(tester, rig);
+      await lose(tester, rig, rig.box, const BleFailure(BleFailureKind.pairing));
+      final before = rig.box.connectCalls;
+      await tapHeader(tester);
+      await tester.tap(find.text('Search for radios'));
+      await closed(tester);
+      expect(find.byType(FirstRunScreen), findsOneWidget);
+      await tester.pageBack();
+      await closed(tester);
+      expect(rig.box.connectCalls, greaterThan(before));
+    });
+
     testWidgets('Bluetooth that was off has a "Connect" that tries that radio again', (tester) async {
       final rig = await withTwo(tester);
       await lose(tester, rig, device(rig), const BleFailure(BleFailureKind.adapterOff));
@@ -938,6 +969,13 @@ void main() {
         await until(tester, () => rig.app.radios.every((radio) => radio.session.isStarted));
         await settle(tester);
         expect(rows(tester).join(), isNot(contains('Not set like')), reason: first ? 'the first' : 'the second');
+        // Its answer is the same as before: nothing is chosen anew, and still the two are compared again.
+        back.radio.silentGetScope = false;
+        for (var i = 0; i < 4 && !rows(tester).join().contains('Not set like'); i++) {
+          await tester.runAsync(() async => rig.timers.elapse(const Duration(seconds: 30)));
+          await settle(tester);
+        }
+        expect(rows(tester).last, contains('This one: se-ost. Ida Lund: se.'), reason: first ? 'the first' : 'the second');
         await tester.pumpWidget(const SizedBox());
       }
     });

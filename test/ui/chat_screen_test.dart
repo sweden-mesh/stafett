@@ -723,6 +723,26 @@ void main() {
       expect(find.text('Sent from Spare'), findsNWidgets(2));
     });
 
+    testWidgets('is not said under one that was not sent, and is then said under the last that was', (tester) async {
+      final scene = await really(tester, () => Scene.open());
+      for (final (id, text, state) in [
+        (1, 'Out', DeliveryState.delivered),
+        (2, 'Out too', DeliveryState.delivered),
+        (3, 'Stopped', DeliveryState.failed),
+      ]) {
+        await scene.store.addOutgoing(
+          hillId,
+          OutgoingMessage(id: id, channelIndex: null, text: text, senderTime: id, state: state, attempts: 1),
+          title: hill,
+          sentFrom: 'Spare',
+        );
+      }
+      await openChat(tester, scene, hill);
+      final said = tester.getRect(find.text('Sent from Spare'));
+      expect(said.top, greaterThanOrEqualTo(tester.getRect(blockOf('Out too')).bottom));
+      expect(said.bottom, lessThanOrEqualTo(tester.getRect(blockOf('Stopped')).top));
+    });
+
     testWidgets('is not said when every message went through the first', (tester) async {
       final scene = await really(tester, () => Scene.open());
       await everyState(scene);
