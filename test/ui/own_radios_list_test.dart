@@ -747,6 +747,47 @@ void main() {
       }
     });
 
+    testWidgets('a permission given in the setup of another is for all of them', (tester) async {
+      final rig = await withTwo(tester);
+      const missing = BleFailure(BleFailureKind.permission);
+      await lose(tester, rig, device(rig), missing);
+      await lose(tester, rig, rig.box, missing);
+      await tapHeader(tester);
+      await tapKey(tester, 'add-radio');
+      device(rig).connectError = rig.box.connectError = null;
+      await tester.pageBack();
+      await closed(tester);
+      await until(tester, () => rig.app.radios.every((radio) => radio.session.isStarted));
+      expect((rig.box.connected, device(rig).connected), (true, true));
+    });
+
+    testWidgets('a permission given in a setup reaches the others beside one that is there, and one that waits for its PIN', (tester) async {
+      for (final pin in [false, true]) {
+        final rig = await withTwo(tester);
+        await lose(tester, rig, device(rig), const BleFailure(BleFailureKind.permission));
+        if (pin) await lose(tester, rig, rig.box, const BleFailure(BleFailureKind.pairing));
+        final asked = rig.box.connectCalls;
+        await tapHeader(tester);
+        await tapKey(tester, 'add-radio');
+        device(rig).connectError = null;
+        await tester.pageBack();
+        await closed(tester);
+        await until(tester, () => rig.app.radios.last.session.isStarted);
+        expect((device(rig).connected, rig.box.connectCalls), (true, asked), reason: pin ? 'no PIN is asked for' : 'it was there');
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('"Connect" after everything was lost is for each that waits, also one that was connected before', (tester) async {
+      final rig = await withTwo(tester);
+      const missing = BleFailure(BleFailureKind.permission);
+      await lose(tester, rig, device(rig), missing);
+      await lose(tester, rig, rig.box, missing);
+      device(rig).connectError = rig.box.connectError = null;
+      await onBothClocks(tester, () => rig.app.connect());
+      await until(tester, () => rig.app.radios.every((radio) => radio.session.isStarted));
+    });
+
     testWidgets('the only radio is asked for again when a setup is left, as before there were several', (tester) async {
       final rig = await openRig(tester, kept: kept);
       await showShell(tester, rig);

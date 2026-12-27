@@ -491,6 +491,7 @@ class AppState {
       }),
       radio.scope.choices.listen(ifMain(_tell)),
       radio.scope.firstReads.listen((_) => _scopesRead.add(null)),
+      radio.scope.choices.listen((_) => _scopesRead.add(null)),
       radio.scope.announcements.listen((announcement) {
         for (final other in _radios) {
           if (!identical(other, radio)) other.scope.heardByAnother(announcement);
@@ -1204,7 +1205,12 @@ class AppState {
     // Bluetooth links are made one at a time, in the order they are asked for.
     _again.remove(asked)?.cancel();
     final opened = asked.link.open();
-    final others = {..._closed, if (!again && radio == null) ..._needPerson}..remove(asked);
+    final others = {
+      ..._closed,
+      // Also one that was connected, and that its own link stopped trying.
+      if (!again && radio == null)
+        ..._radios.where((radio) => radio.link.state == LinkState.off && (radio.link.fault?.needsPerson ?? false)),
+    }..remove(asked);
     _closed.clear();
     _needPerson
       ..remove(asked)
@@ -1336,7 +1342,7 @@ class AppState {
     await store.close();
   }
 
-  /// One of the radios has said its scope after a start ([ScopeController.radioWasRead]).
+  /// One of the radios has said its scope after a start ([ScopeController.radioWasRead]), or has another one now.
   Stream<void> get scopesRead => _scopesRead.stream;
   final StreamController<void> _scopesRead = StreamController<void>.broadcast();
 
