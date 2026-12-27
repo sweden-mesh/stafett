@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../app/app_state.dart';
-import '../../firstrun/kept_radio.dart';
 import '../../firstrun/own_radios.dart';
 import '../../link/link.dart';
 import '../../radio/preset.dart';
@@ -68,11 +67,9 @@ String ownRadioName(OwnRadio radio) {
 }
 
 /// Whether [radio] waits for the person to ask for it. One that is only out of reach is tried again by the
-/// app, except on a cable, and while everything is disconnected one "Connect" is for all of them.
+/// app, and while everything is disconnected one "Connect" is for all of them.
 bool _waitsForPerson(AppState app, OwnRadio radio) =>
-    !app.heldByYou &&
-    radio.link.state == LinkState.off &&
-    ((radio.link.fault?.needsPerson ?? true) || radio.kept?.kind == RadioKind.usb);
+    !app.heldByYou && radio.link.state == LinkState.off && (radio.link.fault?.needsPerson ?? true);
 
 /// The owner's radios, unfolded from the header they were tapped in (operator 2026-12-19): one row for each, in
 /// the order the app takes them. The one in use stands on the header's green with a check mark. The handle at

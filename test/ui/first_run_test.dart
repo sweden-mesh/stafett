@@ -1202,6 +1202,40 @@ void main() {
       expect(((await rig.store.loadKeptRadio())?.name, statusLine(tester)), (boxName, 'Connected'));
     });
 
+    testWidgets('while the one that was forgotten still closes, with a radio on a cable: it is opened again when the cable has been out', (tester) async {
+      final rig = await openRig(tester);
+      rig.usbPorts = [usbPort];
+      final slow = SlowToClose();
+      late Future<void> letting;
+      await tester.runAsync(() async {
+        await rig.link.choose(slow);
+        letting = rig.own.letGo(rig.own.all.single);
+        await pumpEventQueue();
+      });
+      await startPairing(tester, rig);
+      await press(tester, 'Radio on the USB cable');
+      expect(rig.own.hasRadio, isFalse);
+      await tester.pageBack();
+      await closed(tester);
+      await tester.runAsync(() async {
+        slow.gone.complete();
+        await letting;
+      });
+      await settle(tester);
+      await settle(tester);
+      expect(statusLine(tester), 'Connected');
+      rig.usbLinks.single.drop(LinkFault.radioGone);
+      await settle(tester);
+      for (var i = 0; i < 3; i++) {
+        await tester.runAsync(() async {
+          rig.timers.elapse(const Duration(seconds: 5));
+          await pumpEventQueue();
+        });
+        await settle(tester);
+      }
+      expect(statusLine(tester), 'Connected');
+    });
+
     testWidgets('and fails: the radio from before is connected again', (tester) async {
       final rig = await openRig(tester, kept: const KeptRadio(RadioKind.bluetooth, otherId, name: otherName));
       final old = rig.ble.devices[otherId] = AnsweringDevice(rig.ble.calls, rig.radio);
@@ -1221,6 +1255,26 @@ void main() {
       await settle(tester);
       await settle(tester);
       expect((statusLine(tester), old.connected), ('Connected', true));
+    });
+
+    testWidgets('and is still open when it fails: the radio from before is left alone until it is closed', (tester) async {
+      final rig = await openRig(tester, kept: const KeptRadio(RadioKind.bluetooth, otherId, name: otherName));
+      final old = rig.ble.devices[otherId] = AnsweringDevice(rig.ble.calls, rig.radio);
+      await showShell(tester, rig);
+      await settle(tester);
+      old
+        ..connectError = const BleFailure(BleFailureKind.pairing)
+        ..drop();
+      await settle(tester);
+      await searchFromStatus(tester);
+      rig.box.connectError = const BleFailure(BleFailureKind.pairing);
+      seeTwo(rig);
+      await settle(tester);
+      final before = old.connectCalls;
+      await press(tester, boxName);
+      await settle(tester);
+      expect(find.byType(FirstRunScreen), findsOneWidget);
+      expect(old.connectCalls, before);
     });
 
     testWidgets('and forgotten: the radio from before does not come back in its place', (tester) async {

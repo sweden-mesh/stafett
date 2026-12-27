@@ -191,7 +191,7 @@ void main() {
       dropped: true,
       act: (_, _) {},
       first: (it) => it == Is.cableOut ? fromNow : none,
-      // The other one's cable: NEWCOMER-APP-99.
+      // The other one's cable is `OwnRadios`' to ask for, see its test.
       other: (it, _) => none,
     );
   });

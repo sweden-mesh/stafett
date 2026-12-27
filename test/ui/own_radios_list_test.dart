@@ -813,18 +813,25 @@ void main() {
       expect(connect(1), findsNothing);
     });
 
-    testWidgets('one on a cable that was pulled out has a "Connect": nothing else tries it', (tester) async {
+    testWidgets('one on a cable that was pulled out has none either: it is there again when the cable is', (tester) async {
       final rig = await openRig(tester, kept: kept);
       await showShell(tester, rig);
       await add(tester, rig, cable);
       await tapHeader(tester);
       await tester.runAsync(() async {
-        rig.usbLinks.last.drop();
+        rig.usbLinks.last
+          ..refuseOpen = LinkFault.other
+          ..drop();
         await pumpEventQueue();
       });
       await settle(tester);
-      expect(rows(tester).last, 'Heltec V3|Radio out of reach');
-      await tapKey(tester, 'own-radio-connect-1');
+      expect((rows(tester).last, connect(1).evaluate().length), ('Heltec V3|Radio out of reach', 0));
+      rig.usbLinks.last.refuseOpen = null;
+      await tester.runAsync(() async {
+        rig.timers.elapse(const Duration(seconds: 1));
+        await pumpEventQueue();
+      });
+      await settle(tester);
       expect(rig.own.all.last.link.state, LinkState.connected);
     });
 

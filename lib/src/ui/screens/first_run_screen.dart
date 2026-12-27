@@ -70,7 +70,7 @@ enum _Settings { app, bluetooth }
 /// At its end the setup advert is sent, if it is switched on and this radio's has not gone out.
 /// The screen closes itself when it is done.
 class FirstRunScreen extends StatefulWidget {
-  const FirstRunScreen({super.key, required this.app, required this.own, required this.firstRun, this.instead});
+  const FirstRunScreen({super.key, required this.app, required this.own, required this.firstRun, this.instead, this.onSettled});
 
   final AppState app;
   final OwnRadios own;
@@ -78,6 +78,9 @@ class FirstRunScreen extends StatefulWidget {
 
   /// The radio the found one takes the place of. Null for one more, and for the first.
   final OwnRadio? instead;
+
+  /// The choice of radio is made, also when the screen was left meanwhile.
+  final VoidCallback? onSettled;
 
   /// How long a search may find nothing before one line says what to do with the radio.
   static const Duration sayHoldCloseAfter = Duration(seconds: 4);
@@ -322,12 +325,15 @@ class _FirstRunScreenState extends State<FirstRunScreen> with WidgetsBindingObse
     _pairing = false;
     if (_left) await _giveUp();
     if (answered) {
-      if (await widget.own.keep(place, radio)) await _afterConnect();
+      final kept = await widget.own.keep(place, radio);
+      widget.onSettled?.call();
+      if (kept) await _afterConnect();
       return;
     }
     // Not this radio: the one chosen before, if there was one, is the app's radio again.
     _place = null;
     await widget.own.giveBack(place, radio);
+    widget.onSettled?.call();
     if (failed == null) {
       _fault = _Fault(strings.faultSilentTitle, _targetUsb ? strings.faultRestart : strings.faultSilent);
       _show(_Stage.fault);

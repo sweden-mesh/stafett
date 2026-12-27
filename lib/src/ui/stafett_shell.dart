@@ -183,6 +183,11 @@ class _StafettShellState extends State<StafettShell> {
     );
   }
 
+  /// A setup is done with the choice of radio. When it was left meanwhile, nobody else opens or watches the first one.
+  void _settled() {
+    if (mounted && !_pairing && widget.own.hasRadio && !widget.app.heldByYou) _starter.start(asked: false);
+  }
+
   /// [instead]: the radio the found one takes the place of. Without it, it is one more, or the first.
   Future<void> _pair({OwnRadio? instead}) async {
     if (_pairing) return;
@@ -191,7 +196,7 @@ class _StafettShellState extends State<StafettShell> {
     final before = _remembered;
     await _navigator.currentState?.push(
       MaterialPageRoute<void>(
-        builder: (_) => FirstRunScreen(app: widget.app, own: widget.own, firstRun: widget.firstRun, instead: instead),
+        builder: (_) => FirstRunScreen(app: widget.app, own: widget.own, firstRun: widget.firstRun, instead: instead, onSettled: _settled),
       ),
     );
     _pairing = false;

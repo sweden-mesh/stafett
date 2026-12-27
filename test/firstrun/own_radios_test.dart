@@ -19,14 +19,25 @@ const cable = KeptRadio(RadioKind.usb, 'usb-1', name: 'Kabeln');
 
 /// A radio that says it has a public key beginning with [first] and knows [people] (seed and name).
 class Device {
-  Device(this.first, Map<int, String> people) {
+  Device(this.first, Map<int, String> people, {ScriptedLink? link}) : link = link ?? ScriptedLink() {
     radio.contacts = [for (final MapEntry(:key, :value) in people.entries) contactFrame(seed: key, name: value)];
-    link.onSend = (f) => f[0] == cmdAppStart ? [selfInfoFrame()..[4] = first] : radio.answer(f);
+    this.link.onSend = (f) => f[0] == cmdAppStart ? [selfInfoFrame()..[4] = first] : radio.answer(f);
   }
 
   int first;
   final Radio radio = Radio();
-  final ScriptedLink link = ScriptedLink();
+  final ScriptedLink link;
+}
+
+/// On a cable, and counts how often it is opened.
+class CountedCable extends ScriptedLink {
+  int opened = 0;
+
+  @override
+  Future<void> open() {
+    opened++;
+    return super.open();
+  }
 }
 
 /// A phone whose settings cannot be written while [full].
@@ -620,6 +631,122 @@ void main() {
       await pumpEventQueue();
       expect((begun, radio.link.state), (true, LinkState.off));
       await next;
+    });
+  });
+
+  group('a second radio on a cable', () {
+    /// How often the app opened the cable's link, and its link.
+    Future<(Phone, ScriptedLink, int Function())> open({List<KeptRadio> kept = const [pocket, cable]}) async {
+      final link = CountedCable();
+      final all = devices()..[cable.id] = Device(0xC0, {2: 'Cia'}, link: link);
+      return (await Phone.open(all, kept: kept), link, () => link.opened);
+    }
+
+    test('is opened again on the app\'s own schedule until the cable is back', () async {
+      final (phone, link, opened) = await open();
+      final before = opened();
+      link
+        ..refuseOpen = LinkFault.other
+        ..drop();
+      await phone.settle();
+      expect(opened() - before, 1);
+      for (final (at, wait) in [1, 2, 5, 10, 30, 30].indexed) {
+        phone.timers.elapse(Duration(seconds: wait));
+        await phone.settle();
+        expect(opened() - before, at + 2, reason: 'after $wait s');
+      }
+      link.refuseOpen = null;
+      phone.timers.elapse(const Duration(seconds: 30));
+      await phone.settle();
+      expect(phone.states(), 'connected, connected');
+      expect(phone.app.radios.last.session.isStarted, isTrue);
+      // And there it stays.
+      final then = opened();
+      phone.timers.elapse(const Duration(minutes: 5));
+      await phone.settle();
+      expect(opened(), then);
+    });
+
+    test('that goes twice in a row has one set of tries', () async {
+      final (phone, link, opened) = await open();
+      link.drop();
+      await phone.settle();
+      expect(phone.states(), 'connected, connected');
+      link
+        ..refuseOpen = LinkFault.other
+        ..drop();
+      await phone.settle();
+      final before = opened();
+      phone.timers.elapse(const Duration(seconds: 1));
+      await phone.settle();
+      expect(opened() - before, 1);
+    });
+
+    test('is left alone when it is closed on purpose, disconnected or let go of', () async {
+      for (final (what, act) in <(String, Future<void> Function(Phone))>[
+        ('closed', (phone) => phone.own.all.last.link.close()),
+        ('disconnected', (phone) => phone.app.disconnect()),
+        ('let go of', (phone) => phone.own.letGo(phone.own.all.last)),
+      ]) {
+        final (phone, _, opened) = await open();
+        final before = opened();
+        await act(phone);
+        phone.timers.elapse(const Duration(minutes: 1));
+        await phone.settle();
+        expect(opened() - before, 0, reason: what);
+      }
+    });
+
+    test('pulled out while the owner has disconnected is there with the next "Connect"', () async {
+      final (phone, link, opened) = await open();
+      await phone.app.disconnect();
+      final before = opened();
+      link.drop();
+      await phone.settle();
+      expect(opened() - before, 0);
+      await phone.app.connect();
+      await phone.settle();
+      expect(phone.states(), 'connected, connected');
+    });
+
+    test('is not opened behind the back of its own setup', () async {
+      final (phone, link, opened) = await open(kept: const [pocket]);
+      final place = await phone.own.begin(cable);
+      await phone.app.connect(radio: place.parts);
+      final before = opened();
+      link.drop();
+      phone.timers.elapse(const Duration(minutes: 1));
+      await phone.settle();
+      expect(opened() - before, 0);
+    });
+
+    test('pulled out after it answered and before it is remembered is opened again', () async {
+      final (phone, link, opened) = await open(kept: const [pocket]);
+      final place = await phone.own.begin(cable);
+      await phone.app.connect(radio: place.parts);
+      final before = opened();
+      link.drop();
+      await phone.settle();
+      expect(await phone.own.keep(place, cable), isTrue);
+      await phone.settle();
+      expect((opened() - before, phone.states()), (1, 'connected, connected'));
+    });
+
+    test('is looked after by one only when the owner puts it first', () async {
+      final (phone, link, opened) = await open();
+      final starter = StartConnect(phone.app, timer: phone.timers.call)..start();
+      await phone.own.order(phone.own.all.reversed.toList());
+      final before = opened();
+      link
+        ..refuseOpen = LinkFault.other
+        ..drop();
+      await phone.settle();
+      for (final wait in [1, 2, 5]) {
+        phone.timers.elapse(Duration(seconds: wait));
+        await phone.settle();
+      }
+      expect(opened() - before, 4);
+      starter.stop();
     });
   });
 }

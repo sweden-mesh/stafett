@@ -6,6 +6,7 @@ import '../app/radio_parts.dart';
 import '../link/chosen_link.dart';
 import '../link/link.dart';
 import 'kept_radio.dart';
+import 'start_connect.dart';
 
 /// One of the owner's radios: what the app holds of it, its link, and what is remembered.
 class OwnRadio {
@@ -19,6 +20,9 @@ class OwnRadio {
 
   /// The radio its link is on while it is set up, in place of [kept].
   KeptRadio? _trying;
+
+  /// Its link was there when it last said something.
+  bool _there = false;
 }
 
 /// The owner's radios: those the app holds ([AppState.radios]) together with those remembered
@@ -34,6 +38,7 @@ class OwnRadio {
 ///   done at its next start;
 /// - one radio at most is on a cable: the phone names a cable anew each time it is plugged in, so two could not be
 ///   told apart, and the phone's serial service holds one;
+/// - a radio on a cable that is pulled out is opened again when it is back, also when it is not the first;
 /// - one thing at a time, in the order they are asked for.
 class OwnRadios {
   OwnRadios._(this.app, this._linkFor);
@@ -112,6 +117,8 @@ class OwnRadios {
     place
       ..kept = radio
       .._trying = null;
+    // The cable can have gone since it answered.
+    _reopen(place);
     try {
       await _save();
       if (before != null && _entry(before) != _entry(radio)) await _forget(before);
@@ -193,8 +200,24 @@ class OwnRadios {
     _byParts[place.parts] = place;
     _listening[place.parts] = [
       place.link.choices.listen(_choices.add),
+      place.link.states.listen((state) => _onLink(place, state)),
       place.parts.session.starts.listen((_) => _inTurn(() => _noteKey(place)).ignore()),
     ];
+  }
+
+  /// The app opens a radio again when its link was there, went off and does not try by itself: one on a cable, when
+  /// that is plugged in again. Not one that is being set up, and not the first,
+  /// which `StartConnect` opens: told by both, it would be tried twice.
+  void _onLink(OwnRadio place, LinkState state) {
+    final wasThere = place._there;
+    place._there = state == LinkState.connected;
+    if (wasThere && place._trying == null) _reopen(place);
+  }
+
+  void _reopen(OwnRadio place) {
+    final link = place.link;
+    if (identical(app.link, link)) return;
+    if (StartConnect.reopens(link.state, link.fault, reconnectsItself: link.reconnectsItself)) app.reconnect(place.parts);
   }
 
   Future<void> _drop(OwnRadio place) async {
