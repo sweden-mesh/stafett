@@ -26,15 +26,32 @@ class UsbLink extends LinkBase {
 
   static Future<List<String>> ports() => UsbSerialService().listPorts();
 
+  /// Counts what was asked for, so that an [open] knows when something else was asked for meanwhile.
+  int _run = 0;
+
+  /// The latest [open] that is not over.
+  Future<void>? _opening;
+
+  /// Opening can take as long as Android asks the person for the permission. When [close] comes meanwhile, the
+  /// port is closed as soon as it is open. The service has one connection, so the next open waits for that.
   @override
   Future<void> open() async {
+    if (state != LinkState.off) return;
+    final run = ++_run, before = _opening, over = Completer<void>();
+    _opening = over.future;
     setState(LinkState.connecting);
     try {
+      await before;
+      _stillWanted(run);
       final present = [for (final label in await _service.listPorts()) normalizeUsbPortName(label)];
       await _service.connect(portName: portToOpen(portName, present));
+      if (run != _run) await _service.disconnect();
+      _stillWanted(run);
     } catch (error) {
-      setState(LinkState.off, fault: LinkFault.other);
+      if (run == _run) setState(LinkState.off, fault: LinkFault.other);
       throw LinkException(LinkFault.other, '$error');
+    } finally {
+      over.complete();
     }
     _subscription = _service.frameStream.listen(
       deliver,
@@ -42,6 +59,10 @@ class UsbLink extends LinkBase {
       onDone: _gone,
     );
     setState(LinkState.connected);
+  }
+
+  void _stillWanted(int run) {
+    if (run != _run) throw StateError('closed');
   }
 
   void _gone() {
@@ -65,6 +86,7 @@ class UsbLink extends LinkBase {
 
   @override
   Future<void> close() async {
+    _run++;
     await _subscription?.cancel();
     _subscription = null;
     await _service.disconnect();

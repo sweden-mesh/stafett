@@ -346,12 +346,86 @@ void main() {
       expect(phone.names, 'Fickan', reason: 'what comes after a failure still runs');
     });
 
+    test('that went away before its key was noted forgets those it knew', () async {
+      final all = devices(), phone = await Phone.open(all, kept: [pocket]);
+      final place = await phone.own.begin(box);
+      await phone.app.connect(radio: place.parts);
+      await phone.settle();
+      all[box.id]!.link
+        ..refuseOpen = LinkFault.outOfRange
+        ..drop();
+      await phone.settle();
+      await phone.own.keep(place, box);
+      await phone.settle();
+      expect(await phone.held, contains('Bo'));
+      await phone.own.letGo(place);
+      await phone.settle();
+      expect(await phone.held, 'Ada');
+    });
+
     test('of all at the same time ends with the empty place', () async {
       final phone = await Phone.open(devices(), kept: [pocket, box, cable]);
       await Future.wait([for (final radio in phone.own.all) phone.own.letGo(radio)]);
       expect((phone.own.hasRadio, phone.own.all.length, await phone.remembered), (false, 1, ''));
     });
   });
+
+  for (final slow in [pocket, box]) {
+    test('"Connect" while "Disconnect" waits for ${slow.name} brings every radio back', () async {
+      final all = devices(), phone = await Phone.open(all, kept: [pocket, box]);
+      final starter = StartConnect(phone.app, timer: phone.timers.call)..start();
+      final radio = all[slow.id]!;
+      radio.radio.before = (f) => f[0] == cmdNextMessage ? const [] : null;
+      radio.link.fromRadio([0x83]);
+      await pumpEventQueue();
+      final closing = phone.app.disconnect();
+      await pumpEventQueue();
+      expect(radio.link.state, LinkState.connected, reason: 'the answer is on its way');
+      starter.start();
+      await pumpEventQueue();
+      radio.radio.before = null;
+      radio.link.fromRadio(noMoreMessages);
+      await closing;
+      await phone.settle();
+      expect((phone.states(), phone.app.heldByYou), ('connected, connected', false));
+      expect([for (final one in phone.app.radios) one.session.isStarted], [true, true]);
+      starter.stop();
+    });
+  }
+
+  for (final (slow, pressed) in [(pocket, box), (box, pocket)]) {
+    test('"Connect" for ${pressed.name} alone while the common one waits for ${slow.name} opens it once', () async {
+      final all = devices(), phone = await Phone.open(all, kept: [pocket, box]);
+      final starter = StartConnect(phone.app, timer: phone.timers.call)..start();
+      final radio = all[slow.id]!, other = all[pressed.id]!, seen = <LinkState>[];
+      radio.radio.before = (f) => f[0] == cmdNextMessage ? const [] : null;
+      radio.link.fromRadio([0x83]);
+      await pumpEventQueue();
+      final closing = phone.app.disconnect();
+      await pumpEventQueue();
+      starter.start();
+      await pumpEventQueue();
+      expect(other.link.state, LinkState.off);
+      other.link
+        ..states.listen(seen.add)
+        ..refuseOpen = LinkFault.outOfRange;
+      phone.app.reconnect(phone.own.all.firstWhere((one) => one.kept!.id == pressed.id).parts);
+      await pumpEventQueue();
+      expect(seen, isEmpty, reason: 'not before the other has gone');
+      radio.radio.before = null;
+      radio.link.fromRadio(noMoreMessages);
+      await closing;
+      await phone.settle();
+      expect(seen, [LinkState.connecting, LinkState.off]);
+      other.link.refuseOpen = null;
+      for (var i = 0; i < 4; i++) {
+        phone.timers.elapse(const Duration(seconds: 30));
+        await phone.settle();
+      }
+      expect(phone.states(), 'connected, connected', reason: 'it is tried until it is there');
+      starter.stop();
+    });
+  }
 
   group('what the app was stopped in the middle of', () {
     test('a full phone keeps who the radio knew until the next start forgets them', () async {

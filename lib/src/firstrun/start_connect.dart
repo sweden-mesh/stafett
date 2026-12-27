@@ -17,7 +17,8 @@ import '../link/link.dart';
 /// - a link that does not ([Link.reconnectsItself], a USB cable's) and goes off by a fault the
 ///   person need not act on is tried again from the first wait: the radio is opened when it is
 ///   plugged back in;
-/// - a link that is not off when [start] is called is left as it is, and watched;
+/// - a link that is not off when [start] is called is left as it is, and watched, unless a "Disconnect" is on its
+///   way: it is opened after that;
 /// - with several radios it is one of them whose link this is about, and the app makes the tries of the others.
 ///   When that one is let go of, the tries go on with the link that is [AppState.link] then;
 /// - [stop] ends the tries and the watching at once.
@@ -56,7 +57,7 @@ class StartConnect {
       _stopWaiting();
       _under = null;
     }
-    if (trying || app.link.state != LinkState.off || !asked && (app.link.fault?.needsPerson ?? false)) return;
+    if (trying || app.link.state != LinkState.off && !app.isLeaving || !asked && (app.link.fault?.needsPerson ?? false)) return;
     _begin(asked: asked);
   }
 

@@ -154,7 +154,7 @@ class OwnRadios {
   /// others are left as they are. The last one leaves its place without a radio.
   Future<void> letGo(OwnRadio place) => _inTurn(() async {
     if (!_byParts.containsValue(place)) return;
-    final kept = place.kept, key = place.parts.key;
+    final kept = place.kept, key = place.parts.lastKnown?.key;
     // First: a phone that cannot save it lets go of nothing.
     await _save(but: place);
     place
@@ -282,7 +282,7 @@ class OwnRadios {
     place._noted = key;
   }
 
-  /// [key] when the radio is there to say it.
+  /// [key]: what the radio last said it was, as the phone may not have noted it.
   Future<void> _forget(KeptRadio radio, {String? key}) async {
     final keys = await _keys(), noted = keys.remove(_entry(radio));
     for (final gone in {?key, ?noted}) {

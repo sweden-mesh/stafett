@@ -620,7 +620,6 @@ class AppState {
     await _leaveBehind((left) => {for (final key in left) if (now.contains('d:$key')) key});
   }
 
-  /// Whether [id] is the radio in use itself: another of the owner's radios can have it as a contact.
   /// The name of the one of several radios that [message] went through or came to, when that radio is away: an answer
   /// goes to the same one, and waits for it. Null otherwise.
   String? awayRadioOf(StoredMessage message) {
@@ -630,6 +629,7 @@ class AppState {
     return same.any((radio) => radio.session.isStarted) ? null : same.firstOrNull?.lastKnown?.name;
   }
 
+  /// Whether [id] is the radio in use itself: another of the owner's radios can have it as a contact.
   bool isOwnRadio(ConversationId id) => _radios.length > 1 && _isRadio(_main, id);
 
   static bool _isRadio(RadioParts radio, ConversationId id) {
@@ -1232,8 +1232,21 @@ class AppState {
   /// remembers it, so that the next start of the app does not open it either. The tries from
   /// outside (`StartConnect`) end by [heldByYou]. The radio stays remembered, and it is let go also
   /// when the phone cannot save that it was.
-  Future<void> disconnect() async {
+  Future<void> disconnect() {
     _held = true;
+    final before = _disconnecting;
+    late final Future<void> mine;
+    mine = _disconnecting = Future.wait([?before, _disconnect()]).whenComplete(() {
+      if (identical(_disconnecting, mine)) _disconnecting = null;
+    });
+    return mine;
+  }
+
+  /// "Disconnect" on its way: it waits for a message that is just coming in.
+  Future<void>? _disconnecting;
+  bool get isLeaving => _disconnecting != null;
+
+  Future<void> _disconnect() async {
     try {
       await store.putSetting(heldKey, 'on');
     } finally {
@@ -1252,6 +1265,17 @@ class AppState {
         // One that was connected again before the last had gone is not in use yet.
         _choose();
         _tell();
+      }
+    }
+  }
+
+  /// When no "Disconnect" is on its way: a link that is being let go of cannot be opened.
+  Future<void> _left() async {
+    while (_disconnecting != null) {
+      try {
+        await _disconnecting;
+      } catch (_) {
+        // Told to the one who asked for it.
       }
     }
   }
@@ -1280,6 +1304,9 @@ class AppState {
       }
       _tell();
     }
+    await _left();
+    // Disconnected once more, or the app closed, while this waited.
+    if (_held || _disposed) return false;
     final asked = radio ?? _first;
     // Let go of meanwhile.
     if (!_radios.contains(asked)) return false;
@@ -1303,9 +1330,9 @@ class AppState {
 
   /// "Connect" for [radio] alone: it is tried until it is there, and nobody waits for it. The others are left
   /// as they are, also one that waits for the person. While the owner has disconnected ([heldByYou]) it is opened
-  /// with the next [connect].
+  /// with the next [connect], and while a "Disconnect" is on its way with the one that waits for that.
   void reconnect(RadioParts radio) {
-    if (_held) {
+    if (_held || isLeaving) {
       _closed.add(radio);
       return;
     }
