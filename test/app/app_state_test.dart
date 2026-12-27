@@ -1185,6 +1185,70 @@ void main() {
       expect(b.app.unplaced, 0);
     });
 
+    for (final at in [0, 1, 2]) {
+      test('the first start cut off when group $at is asked for: the messages are still in the radio, and come at the next', () async {
+        final radio = Radio()..waiting.addAll([channelMessageFrame(channel: 2, text: 'Ada: på kanalen'), directFrame(text: 'till dig')]);
+        final b = await bench(radio: radio, connect: false, autoGroups: false);
+        radio.before = (f) {
+          if (f[0] != cmdGetChannel || f[1] != at) return null;
+          b.link.drop();
+          return const [];
+        };
+        await b.app.connect();
+        await b.settle();
+        expect((radio.waiting.length, b.app.unplaced), (2, 0));
+        radio.before = null;
+        await b.app.connect();
+        await b.settle();
+        expect(await b.texts(pratId), ['på kanalen']);
+        expect(await b.texts(adaId), ['till dig']);
+        expect((radio.waiting.length, b.app.unplaced), (0, 0));
+      });
+    }
+
+    for (final lost in [1, 2]) {
+      test('$lost of the answers about the groups lost at the first start: ${lost == 1 ? 'they are read again before' : 'then'} the messages come', () async {
+        final radio = Radio()..waiting.addAll([channelMessageFrame(channel: 2, text: 'Ada: på kanalen'), directFrame(text: 'till dig')]);
+        final b = await bench(radio: radio, connect: false, autoGroups: false);
+        var left = lost;
+        radio.before = (f) => f[0] == cmdGetChannel && f[1] == 1 && left-- > 0 ? const [] : null;
+        await b.app.connect();
+        for (var i = 0; i < 40; i++) {
+          await pumpEventQueue();
+          b.timers.elapse(const Duration(seconds: 1));
+        }
+        await b.settle();
+        final sent = b.link.sent.map((f) => f[0]).toList();
+        final before = sent.sublist(0, sent.indexOf(cmdNextMessage)).where((code) => code == cmdGetChannel).length;
+        // Two questions until the lost answer each time, five in a whole reading.
+        expect(before, lost == 1 ? 2 + 5 : inInclusiveRange(2 + 2, 2 + 2 + 4), reason: 'not after a third whole reading');
+        expect(await b.texts(pratId), ['på kanalen']);
+        expect(await b.texts(adaId), ['till dig']);
+      });
+    }
+
+    test('groups that cannot be read hold no message to the owner back', () async {
+      // [1, 1]: the radio refuses.
+      final radio = Radio()..waiting.add(directFrame(text: 'till dig'));
+      final b = await bench(radio: radio, connect: false, autoGroups: false);
+      radio.before = (f) => f[0] == cmdGetChannel ? [[1, 1]] : null;
+      await b.app.connect();
+      await b.settle();
+      await b.receive(directFrame(text: 'och en till', time: 1700000300));
+      expect(await b.texts(adaId), ['till dig', 'och en till']);
+    });
+
+    test('at a later start the messages do not wait for the groups', () async {
+      final b = await bench(autoGroups: false);
+      b.link.drop();
+      await b.settle();
+      b.link.sent.clear();
+      await b.app.connect();
+      await b.settle();
+      final codes = b.link.sent.map((f) => f[0]).toList();
+      expect(codes.indexOf(cmdNextMessage), lessThan(codes.indexOf(cmdGetChannel)));
+    });
+
     /// A radio with room for one group more than Public: #prat is in its last slot.
     Radio full() => Radio()
       ..slots[1] = channelFrame(1, 'Ett', secret: List.filled(16, 5))

@@ -1417,7 +1417,7 @@ void main() {
       expect(find.text(strings.regionRadioWhat), findsNothing);
       final sent = rig.sent.length;
       await tapKey(tester, 'region-radio');
-      expect(rig.sent.length, sent);
+      expect(rig.sent.skip(sent).where((f) => f[0] != cmdNextMessage), isEmpty);
       expect(rig.sent.where((f) => f[0] == cmdSetScope), isNot(contains(setScope('<auto>'))));
       expect(rig.app.scope.radioDecides, isFalse, reason: 'the row takes no tap');
       expect(rig.radio.scope, 'se');

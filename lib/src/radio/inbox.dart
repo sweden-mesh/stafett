@@ -16,6 +16,8 @@ import 'radio_session.dart';
 ///   "no more messages", so nothing is left behind and no two drains run side by side;
 /// - each request goes through the session's one-at-a-time core, so a drain never takes another
 ///   command's answer;
+/// - while [waitAtStart] says so at a start, neither the start nor a push drains, until [release]: the radio
+///   keeps its messages for as long as what they are about is not known;
 /// - only plain text goes out on [messages]. A direct message of the CLI data type is a repeater's
 ///   answer to a command sent to it, and goes out on [cliReplies] instead. Other text types (signed,
 ///   CLI command) are counted in [dropped]; frames too short to read are counted in [malformed].
@@ -23,11 +25,12 @@ import 'radio_session.dart';
 class Inbox {
   Inbox(this.session) {
     _pushes = session.pushes.listen((frame) {
-      if (frame[0] == pushCodeMsgWaiting) _quietly();
+      if (frame[0] == pushCodeMsgWaiting && !_held) _quietly();
     });
     _starts = session.starts.listen((_) {
       _ending = false;
-      _quietly();
+      _held = waitAtStart();
+      if (!_held) _quietly();
     });
   }
 
@@ -40,6 +43,17 @@ class Inbox {
   };
 
   final RadioSession session;
+
+  /// Asked at every start of the session.
+  bool Function() waitAtStart = () => false;
+  bool _held = false;
+
+  /// Ends the wait of [waitAtStart], and takes what came meanwhile.
+  void release() {
+    if (!_held) return;
+    _held = false;
+    _quietly();
+  }
 
   final StreamController<IncomingMessage> _messages = StreamController<IncomingMessage>.broadcast();
   final StreamController<DirectMessage> _cliReplies = StreamController<DirectMessage>.broadcast();

@@ -1202,6 +1202,44 @@ void main() {
       expect(link.sent.last, [cmdNextMessage]);
     });
 
+    test('told to wait at the start, it leaves the messages in the radio until it is released, once', () async {
+      final (link, inbox, got, queue) = await inboxWith([]);
+      var wait = true;
+      inbox.waitAtStart = () => wait;
+      queue.add(directFrame(text: 'ett'));
+      link.sent.clear();
+      await inbox.session.start();
+      link.fromRadio([0x83]);
+      await pumpEventQueue();
+      expect(link.sent.where((f) => f[0] == cmdNextMessage), isEmpty);
+      inbox.release();
+      inbox.release();
+      await pumpEventQueue();
+      expect(got.map((m) => m.text), ['ett']);
+      expect(link.sent.where((f) => f[0] == cmdNextMessage), hasLength(2), reason: 'the message, and "no more"');
+      queue.add(directFrame(text: 'två'));
+      link.fromRadio([0x83]);
+      await pumpEventQueue();
+      expect(got.map((m) => m.text), ['ett', 'två']);
+      await inbox.session.start();         // never released: the link closed before
+      await pumpEventQueue();
+      wait = false;
+      queue.add(directFrame(text: 'tre'));
+      await inbox.session.start();
+      await pumpEventQueue();
+      expect(got.map((m) => m.text), ['ett', 'två', 'tre'], reason: 'asked at every start');
+    });
+
+    test('one who asks for the messages gets them also while it waits', () async {
+      final (_, inbox, got, queue) = await inboxWith([]);
+      inbox.waitAtStart = () => true;
+      queue.add(directFrame(text: 'ett'));
+      await inbox.session.start();
+      await inbox.drain();
+      await pumpEventQueue();
+      expect(got.map((m) => m.text), ['ett']);
+    });
+
     test('asks once at the start of a radio with nothing waiting, and gives nothing', () async {
       final (link, inbox, got, _) = await inboxWith([]);
       expect(got, isEmpty);

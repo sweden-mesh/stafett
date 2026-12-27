@@ -201,6 +201,8 @@ class AppState {
     final contacts = ContactBook(session);
     final inbox = Inbox(session);
     final channels = ChannelList(session)..takeWaiting = inbox.drain;
+    // A group's message says only its place on the radio: until the groups were read once, the radio keeps it.
+    inbox.waitAtStart = () => channels.slots.isEmpty;
     final outbox = Outbox(session)..atSlot = channels.atSlot;
     final scope = ScopeController(session, outbox, engine: ScopeEngine(countryCode: countryCode));
     scope.inFront = lifecycle.inFront;
@@ -697,7 +699,9 @@ class AppState {
     _tell();
     _lists = () async {
       final read = await _quietly(contacts.refresh);
-      await _quietly(channels.read);
+      // An answer can be lost on the way. Twice, and the messages wait no longer.
+      if (!await _quietly(channels.read) && channels.slots.isEmpty) await _quietly(channels.read);
+      inbox.release();
       await _quietly(_askLou);
       await copyGroups();
       if (read) _tidy();
