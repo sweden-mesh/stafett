@@ -8,6 +8,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:stafett/bridge/gps_bridge.dart';
 import 'package:stafett/bridge/guarded_link.dart';
 import 'package:stafett/bridge/phone.dart';
+import 'package:stafett/bridge/sender.dart';
 import 'package:stafett/bridge/server.dart';
 import 'package:stafett/bridge/shelf.dart';
 import 'package:stafett/src/link/link.dart';
@@ -190,8 +191,7 @@ void main() {
 
   GpsBridge make({String run = 'run1'}) => GpsBridge(
     link: radio,
-    shelf: shelf,
-    server: server,
+    sender: Sender(shelf, server),
     phone: phone,
     run: run,
     now: () => DateTime.fromMillisecondsSinceEpoch(1798372800400),
@@ -412,7 +412,7 @@ void main() {
       }
       server.bad = '{';
       expect(await bridge.send(), isFalse);
-      expect((bridge.refused, bridge.waiting), (GpsBridge.mostAside, 200 - GpsBridge.mostAside));
+      expect((bridge.refused, bridge.waiting), (Sender.mostAside, 200 - Sender.mostAside));
       expect(server.requests, lessThan(12));
       server.bad = null;
       await started();
@@ -741,7 +741,7 @@ void main() {
   });
 
   test('each start has a run of its own, in letters the server takes', () {
-    final runs = {for (var i = 0; i < 50; i++) GpsBridge(link: ScriptedLink(), shelf: shelf, server: server, phone: phone).run};
+    final runs = {for (var i = 0; i < 50; i++) GpsBridge(link: ScriptedLink(), sender: Sender(shelf, server), phone: phone).run};
     expect(runs, hasLength(50));
     expect(runs.every(RegExp(r'^[0-9a-z]{16}$').hasMatch), isTrue);
   });

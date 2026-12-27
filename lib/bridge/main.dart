@@ -10,6 +10,8 @@ import '../src/link/link.dart';
 import '../src/link/universal_ble_radio.dart';
 import 'gps_bridge.dart';
 import 'phone.dart';
+import 'radios.dart';
+import 'sender.dart';
 import 'server.dart';
 import 'shelf.dart';
 
@@ -18,21 +20,47 @@ import 'shelf.dart';
 ///
 ///     flutter build apk --release -t lib/bridge/main.dart -Pstafett.bridge=true --dart-define-from-file=FILE
 ///
-/// FILE holds GPS_ADDRESS, GPS_KEY and GPS_DEVICE. The app holds the key, so it is never published.
+/// FILE holds GPS_ADDRESS, GPS_KEY and GPS_RADIOS (radios.dart). The app holds the key, so it is never published.
 const String _address = String.fromEnvironment('GPS_ADDRESS');
 const String _key = String.fromEnvironment('GPS_KEY');
-const String _device = String.fromEnvironment('GPS_DEVICE');
+const String _radios = String.fromEnvironment('GPS_RADIOS');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final shelf = await Shelf.open(databaseFactory, '${await getDatabasesPath()}/bridge.db');
-  runApp(MaterialApp(title: 'GPS bridge', home: BridgeScreen(shelf: shelf, radio: UniversalBleRadio())));
+  final folder = await getDatabasesPath();
+  Widget home;
+  try {
+    final radios = Radios.parse(_radios);
+    home = BridgeScreen(
+      radios: radios,
+      // Which radio was chosen. The readings, the interval and the last command are each radio's own.
+      choice: await Shelf.open(databaseFactory, '$folder/choice.db'),
+      senders: {
+        for (final device in radios.devices)
+          device: Sender(await Shelf.open(databaseFactory, '$folder/radio-$device.db'), GpsServer(_address, _key, device)),
+      },
+      radio: UniversalBleRadio(),
+    );
+  } on ArgumentError catch (error) {
+    home = Scaffold(body: Center(child: Text('${error.message}')));
+  }
+  runApp(MaterialApp(title: 'GPS bridge', home: home));
 }
 
 class BridgeScreen extends StatefulWidget {
-  const BridgeScreen({super.key, required this.shelf, required this.radio});
+  const BridgeScreen({
+    super.key,
+    required this.radios,
+    required this.choice,
+    required this.senders,
+    required this.radio,
+    this.phone = const AndroidPhone(),
+  });
 
-  final Shelf shelf;
+  final Radios radios;
+  final Shelf choice;
+  final Map<String, Sender> senders;
+  final Phone phone;
   final BleRadio radio;
 
   @override
@@ -42,17 +70,25 @@ class BridgeScreen extends StatefulWidget {
 class _BridgeScreenState extends State<BridgeScreen> {
   final Map<String, FoundRadio> _found = {};
   StreamSubscription<FoundRadio>? _finds;
+  late final Others _others = Others(widget.senders);
+  late final Timer _emptying;
   GpsBridge? _bridge;
+  String _shown = '';
   String _words = '';
 
   @override
   void initState() {
     super.initState();
+    _emptying = Timer.periodic(GpsBridge.afterFailure, (_) async {
+      await _others.send();
+      if (mounted) setState(() {});
+    });
     unawaited(_begin());
   }
 
   @override
   void dispose() {
+    _emptying.cancel();
     unawaited(_finds?.cancel());
     unawaited(_bridge?.stop());
     super.dispose();
@@ -69,8 +105,9 @@ class _BridgeScreenState extends State<BridgeScreen> {
     if (!answers[Permission.locationWhenInUse]!.isGranted || !answers[Permission.bluetoothConnect]!.isGranted) {
       return setState(() => _words = 'The app needs the exact location and Bluetooth. Allow both in the phone\'s settings.');
     }
-    final kept = await widget.shelf.setting('radio');
-    if (kept != null) return _start(kept);
+    final id = await widget.choice.setting('radio');
+    final shown = await widget.choice.setting('name');
+    if (id != null && shown != null && widget.radios.deviceOf(shown) != null) return _start(id, shown);
     await _search();
   }
 
@@ -84,25 +121,23 @@ class _BridgeScreenState extends State<BridgeScreen> {
     }
   }
 
-  Future<void> _start(String radio) async {
-    try {
-      final server = GpsServer(_address, _key, _device);
-      final bridge = GpsBridge(
-        link: BleLink(radio, radio: widget.radio),
-        shelf: widget.shelf,
-        server: server,
-        phone: const AndroidPhone(),
-      );
-      await widget.shelf.set('radio', radio);
-      setState(() => _bridge = bridge);
-      await bridge.start();
-    } on ArgumentError catch (error) {
-      setState(() => _words = '${error.message}');
-    }
+  Future<void> _start(String id, String shown) async {
+    final device = widget.radios.deviceOf(shown)!;
+    final bridge = GpsBridge(link: BleLink(id, radio: widget.radio), sender: widget.senders[device]!, phone: widget.phone);
+    _others.measured = device;
+    // At once, so that the list is gone before a second tap.
+    setState(() {
+      _bridge = bridge;
+      _shown = shown;
+    });
+    await widget.choice.set('radio', id);
+    await widget.choice.set('name', shown);
+    await bridge.start();
   }
 
   Future<void> _other() async {
     await _bridge?.stop();
+    _others.measured = null;
     if (!mounted) return;
     setState(() => _bridge = null);
     await _search();
@@ -120,7 +155,12 @@ class _BridgeScreenState extends State<BridgeScreen> {
           if (bridge == null) ...[
             const Text('Choose the radio to measure.'),
             for (final radio in _found.values)
-              ListTile(title: Text(radio.name), subtitle: Text('${radio.signal} dBm'), onTap: () => _start(radio.id)),
+              ListTile(
+                enabled: widget.radios.deviceOf(radio.name) != null,
+                title: Text(radio.name),
+                subtitle: Text(widget.radios.deviceOf(radio.name) == null ? 'Not one of ours to measure' : '${radio.signal} dBm'),
+                onTap: () => _start(radio.id, radio.name),
+              ),
             TextButton(onPressed: _search, child: const Text('Search again')),
           ] else
             ListenableBuilder(listenable: bridge, builder: (context, _) => _state(bridge)),
@@ -132,11 +172,13 @@ class _BridgeScreenState extends State<BridgeScreen> {
   Widget _state(GpsBridge bridge) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
+      Text(_shown, style: Theme.of(context).textTheme.titleLarge),
       Text('Radio: ${bridge.linkState.name}${bridge.fault == null ? '' : ', ${bridge.fault!.name}'}'),
       Text('Radio has a position: ${switch (bridge.hasPosition) { null => 'not asked yet', true => 'yes', false => 'no' }}'),
       Text('Phone has a position: ${bridge.phoneHasPosition ? 'yes' : 'no'}'),
       Text('A reading every ${bridge.interval} s, ${bridge.taken} taken since the start'),
       Text('Waiting to be sent: ${bridge.waiting}${bridge.refused == 0 ? '' : ', refused by the server: ${bridge.refused}'}'),
+      if (_others.waiting > 0) Text('Waiting from the other radio: ${_others.waiting}'),
       Text('Server: ${switch (bridge.server.status) { 0 => 'no answer', 200 => 'ok', final status => 'status $status' }}'),
       TextButton(onPressed: bridge.connect, child: const Text('Connect again')),
       TextButton(onPressed: _other, child: const Text('Another radio')),
