@@ -802,6 +802,35 @@ void main() {
       expect(rig.box.connectCalls, greaterThan(before));
     });
 
+    testWidgets('Bluetooth switched off with every radio out of reach: each says so, and has a "Connect"', (tester) async {
+      final rig = await withTwo(tester);
+      for (final box in [rig.box, device(rig)]) {
+        await lose(tester, rig, box, away);
+      }
+      await tapHeader(tester);
+      expect(rows(tester), ['$boxName|Radio out of reach', '$otherName|Radio out of reach']);
+      expect(find.text('Connect'), findsNothing);
+      await tester.runAsync(() async {
+        rig.ble.switchAdapter(BleAdapter.off);
+        await pumpEventQueue();
+      });
+      await settle(tester);
+      expect(rows(tester), ['$boxName|Bluetooth is off', '$otherName|Bluetooth is off']);
+      expect((connect(0).evaluate().length, connect(1).evaluate().length), (1, 1));
+      // Switched on again, both are tried as before.
+      for (final box in [rig.box, device(rig)]) {
+        box.connectError = null;
+      }
+      await tester.runAsync(() async {
+        rig.ble.switchAdapter(BleAdapter.on);
+        await pumpEventQueue();
+        rig.timers.elapse(const Duration(seconds: 1));
+        await pumpEventQueue();
+      });
+      await settle(tester);
+      expect(rows(tester), ['Ida Lund|In use|*', 'Spare|Connected']);
+    });
+
     testWidgets('Bluetooth that was off has a "Connect" that tries that radio again', (tester) async {
       final rig = await withTwo(tester);
       await lose(tester, rig, device(rig), const BleFailure(BleFailureKind.adapterOff));

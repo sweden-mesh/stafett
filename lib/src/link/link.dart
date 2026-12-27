@@ -22,7 +22,8 @@ enum LinkFault {
 abstract class Link {
   LinkState get state;
 
-  /// Every change of [state], and nothing else.
+  /// Every change of [state]. While it is off, also every change of [fault]: Bluetooth that is switched off is
+  /// something to say about a radio that was out of reach already.
   Stream<LinkState> get states;
 
   /// Why the link went off by itself, if it did.
@@ -106,8 +107,9 @@ abstract class LinkBase implements Link {
   bool get reconnectsItself => false;
 
   void setState(LinkState next, {LinkFault? fault}) {
+    final before = _fault;
     _fault = next == LinkState.off ? fault : null;
-    if (next == _state) return;
+    if (next == _state && _fault == before) return;
     _state = next;
     _states.add(next);
   }

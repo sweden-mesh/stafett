@@ -737,11 +737,16 @@ void main() {
       b.radio.drop(22);
       await pumpEventQueue();
       expect(b.timers.waiting, 1);
+      b.states.clear();
       b.phone.switchAdapter(BleAdapter.off);
       await pumpEventQueue();
       expect(b.timers.waiting, 0);
       expect(b.link.reconnecting, isFalse);
       expect(b.link.fault, LinkFault.bluetoothOff);
+      expect(b.states, [LinkState.off], reason: 'the reason is another one, and is told');
+      b.phone.switchAdapter(BleAdapter.off);
+      await pumpEventQueue();
+      expect(b.states, hasLength(1), reason: 'the same once more is not');
     });
 
     test('a retry that finds Bluetooth off stops the retries', () async {
