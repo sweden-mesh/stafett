@@ -48,6 +48,9 @@ class Inbox {
   bool Function() waitAtStart = () => false;
   bool _held = false;
 
+  /// Whether the messages stay in the radio until [release].
+  bool get isHeld => _held;
+
   /// Ends the wait of [waitAtStart], and takes what came meanwhile.
   void release() {
     if (!_held) return;

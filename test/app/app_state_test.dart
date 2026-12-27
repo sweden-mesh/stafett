@@ -1227,6 +1227,25 @@ void main() {
       });
     }
 
+    test('"contacts full" while the groups are read lets no message out before them', () async {
+      final radio = Radio()..waiting.add(channelMessageFrame(channel: 2, text: 'Ada: på kanalen'));
+      final b = await bench(radio: radio, connect: false, autoGroups: false);
+      radio.before = (f) {
+        if (f[0] != cmdGetChannel) return null;
+        // 0x90: "contacts full".
+        if (f[1] == 0) return [[0x90], radio.slots[0]!];
+        b.link.drop();
+        return const [];
+      };
+      await b.app.connect();
+      await b.settle();
+      expect((radio.waiting.length, b.app.unplaced), (1, 0));
+      radio.before = null;
+      await b.app.connect();
+      await b.settle();
+      expect(await b.texts(pratId), ['på kanalen']);
+    });
+
     test('groups that cannot be read hold no message to the owner back', () async {
       // [1, 1]: the radio refuses.
       final radio = Radio()..waiting.add(directFrame(text: 'till dig'));

@@ -777,7 +777,8 @@ class AppState {
 
   /// One pass of the tidier, once the waiting messages are in the store.
   Future<void> _tidy() async {
-    if (!await _quietly(inbox.drain)) return;
+    // The start tidies when the messages are let go.
+    if (inbox.isHeld || !await _quietly(inbox.drain)) return;
     _inTurn(tidier.pass);
   }
 
