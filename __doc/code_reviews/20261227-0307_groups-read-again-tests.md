@@ -15,6 +15,10 @@ same text sent when the groups are there.
 ## [QA Architect] Second review
 Of 10 deliberate faults 9 were caught. The tenth was a check in the timer that changed nothing, and it was removed.
 
+## [QA Architect] Third review
+Merged into the version with several radios, one test failed: there two parts of the app ask for the groups at a connect, and the second
+failure made the wait 20 seconds. Only the list's own tries make the wait longer now, and the test asks twice.
+
 ## Result
 | Check | Result |
 | --- | --- |
