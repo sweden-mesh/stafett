@@ -279,9 +279,12 @@ class ChannelList {
     if (isCurrent) _wait = readAgainAfter;
     if (isCurrent || !session.isStarted || _changed.isClosed) return;
     // With no radio there it fails, and whoever starts the next one reads it.
-    _again = session.newTimer(_wait, () => read().ignore());
-    _wait *= 2;
-    if (_wait > readAgainMost) _wait = readAgainMost;
+    // Only a try of its own makes the next wait longer, not one that somebody else asked for.
+    _again = session.newTimer(_wait, () {
+      _wait *= 2;
+      if (_wait > readAgainMost) _wait = readAgainMost;
+      read().ignore();
+    });
   }
 
   Future<void> dispose() {

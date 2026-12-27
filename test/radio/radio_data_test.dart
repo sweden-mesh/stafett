@@ -807,7 +807,9 @@ void main() {
     test('is read again by itself after 10 seconds, then after twice as long each time, five minutes at most', () async {
       final t = await refusing();
       await expectLater(t.list.read(), throwsA(isA<RadioRefused>()));
-      var count = 1;
+      // Asked for once more by somebody else: that makes the wait no longer.
+      await expectLater(t.list.read(), throwsA(isA<RadioRefused>()));
+      var count = 2;
       for (final wait in [10, 20, 40, 80, 160, 300, 300]) {
         await pass(t.timers, Duration(seconds: wait - 1));
         expect(asked(t.link), count, reason: 'not before $wait s');
