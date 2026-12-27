@@ -13,7 +13,6 @@ class Service implements UsbSerialService {
   final asking = <Completer<void>>[];
   bool asks = true;
   bool open = false;
-  Completer<void>? closing;
   final log = <String>[];
   StreamController<Uint8List> frames = StreamController<Uint8List>.broadcast();
 
@@ -35,7 +34,6 @@ class Service implements UsbSerialService {
   @override
   Future<void> disconnect() async {
     log.add('disconnect');
-    await closing?.future;
     open = false;
   }
 
@@ -126,23 +124,16 @@ void main() {
     expect(service.log, ['connect usb1', 'disconnect', 'disconnect', 'connect usb1']);
   });
 
-  test('opened again while the port is still closing, it does not end as closed', () async {
-    service.asks = false;
-    await link.open();
-    service.closing = Completer();
-    final closed = link.close();
-    await pumpEventQueue();
-    service
-      ..open = false
-      ..asks = true;
+  test('one that is open or opening is left as it is by another open', () async {
     final opening = link.open();
     await pumpEventQueue();
-    service.closing!.complete();
-    await closed;
+    await link.open();
     expect(link.state, LinkState.connecting);
     service.asking.single.complete();
     await opening;
-    expect(link.state, LinkState.connected);
+    await link.open();
+    expect((link.state, link.fault), (LinkState.connected, null));
+    expect(service.log, ['connect usb1']);
   });
 
   test('closed while it waits for the first, it asks for no port', () async {

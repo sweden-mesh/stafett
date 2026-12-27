@@ -36,6 +36,7 @@ class UsbLink extends LinkBase {
   /// port is closed as soon as it is open. The service has one connection, so the next open waits for that.
   @override
   Future<void> open() async {
+    if (state != LinkState.off) return;
     final run = ++_run, before = _opening, over = Completer<void>();
     _opening = over.future;
     setState(LinkState.connecting);
@@ -85,10 +86,10 @@ class UsbLink extends LinkBase {
 
   @override
   Future<void> close() async {
-    final run = ++_run;
+    _run++;
     await _subscription?.cancel();
     _subscription = null;
     await _service.disconnect();
-    if (run == _run) setState(LinkState.off);
+    setState(LinkState.off);
   }
 }
