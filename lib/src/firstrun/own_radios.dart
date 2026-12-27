@@ -99,6 +99,7 @@ class OwnRadios {
     }
     if (place == null) return _add(null, trying: radio);
     place._trying = radio;
+    await app.handOver(place.parts);
     await place.link.choose(_linkFor(radio));
     return place;
   });
@@ -132,6 +133,7 @@ class OwnRadios {
     place._trying = null;
     final before = place.kept;
     if (before == null && _byParts.length > 1) return _drop(place);
+    await app.handOver(place.parts);
     await place.link.choose(before == null ? null : _linkFor(before));
     if (before != null) app.reconnect(place.parts);
   }
@@ -149,6 +151,7 @@ class OwnRadios {
     if (_byParts.length > 1) {
       await _drop(place);
     } else {
+      await app.handOver(place.parts);
       await place.link.choose(null);
     }
     if (kept == null) return;

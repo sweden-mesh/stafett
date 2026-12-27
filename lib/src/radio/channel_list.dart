@@ -96,6 +96,16 @@ class ChannelSlot {
   String toString() => isEmpty ? 'ChannelSlot($index, empty)' : 'ChannelSlot($index, $name)';
 }
 
+/// What was known of a slot when a message was taken from the radio ([ChannelList.seen]): the channel in it, null
+/// when that was not known or there was none, how many times the app had given the slot a channel, and the
+/// public key of the radio.
+class SlotSeen {
+  const SlotSeen(this.channel, this.given, this.radio);
+  final ChannelSlot? channel;
+  final int given;
+  final Uint8List? radio;
+}
+
 /// The radio's channel slots.
 ///
 /// [read], [joinHashtag], [joinPrivate], [leave] and [atSlot] run one at a time, in the order they were asked
@@ -122,6 +132,17 @@ class ChannelList {
 
   /// The [RadioSession.startCount] that [_wait] is about.
   int? _waitIn;
+
+  /// Takes every message that waits in the radio, before a free slot gets a channel. A message says only which
+  /// slot it came in on: one from the slot's last channel would else be read as one from the new. While the slot
+  /// is empty no more of them come.
+  Future<void> Function() takeWaiting = () async {};
+
+  /// How many times each slot of each radio was given a channel here. The app gives all its lists the same one: a
+  /// message can wait while another radio is behind its list, and its own radio come back behind another.
+  Map<(String, int), int> given = {};
+
+  static (String, int) _place(Uint8List? radio, int index) => (base64.encode(radio ?? const []), index);
 
   final StreamController<void> _changed = StreamController<void>.broadcast();
   Future<void> _turn = Future<void>.value();
@@ -151,6 +172,25 @@ class ChannelList {
 
   /// The slots that hold a channel.
   List<ChannelSlot> get inUse => List.unmodifiable(slots.where((s) => !s.isEmpty));
+
+  ChannelSlot? _channelIn(int index) => slots.where((slot) => slot.index == index && !slot.isEmpty).firstOrNull;
+
+  /// To be asked for when a message is taken from the radio, and given to [channelOf] when it is stored. [from] is
+  /// the public key of the radio it came from: the link can be gone when it is handed on, and the key with it.
+  SlotSeen seen(int index, {Uint8List? from}) {
+    final radio = from ?? session.selfInfo?.publicKey;
+    return SlotSeen(isCurrent ? _channelIn(index) : null, given[_place(radio, index)] ?? 0, radio);
+  }
+
+  /// The channel of a message that came in on slot [index] when that was as [then]. Null when the radio no longer
+  /// has that channel, when the slot is empty, when the slot got another channel after the message, and when the slots are
+  /// another radio's.
+  ChannelSlot? channelOf(int index, SlotSeen then) {
+    final channel = then.channel;
+    if (channel != null) return inUse.where((slot) => slot.id == channel.id).firstOrNull;
+    if (then.radio == null || !listEquals(then.radio, _readFrom)) return null;
+    return then.given == (given[_place(then.radio, index)] ?? 0) ? _channelIn(index) : null;
+  }
 
   /// One event each time [slots] changed.
   Stream<void> get changed => _changed.stream;
@@ -231,6 +271,8 @@ class ChannelList {
     final free = _slots.indexWhere((slot) => slot.isEmpty);
     if (free < 0) throw const RadioNoRoom();
     final index = _slots[free].index;
+    await takeWaiting();
+    given.update(_place(session.selfInfo?.publicKey, index), (times) => times + 1, ifAbsent: () => 1);
     final set = await _write(index, name, secret);
     _slots = List.unmodifiable([..._slots]..[free] = set);
     _changed.add(null);

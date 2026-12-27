@@ -381,6 +381,18 @@ class AppState {
     return radio;
   }
 
+  /// Before the link of [radio] is closed for another: what it has begun to hand over is stored, while it can still
+  /// say who and which group it is from. A radio that has stopped answering is not waited for longer than two
+  /// questions may take.
+  Future<void> handOver(RadioParts radio) async {
+    if (radio.link.state != LinkState.connected) return;
+    await radio.inbox.finish();
+    final enough = Completer<void>();
+    final timer = radio.session.newTimer(radio.session.timeout, enough.complete);
+    await Future.any([radio.work, enough.future]);
+    timer.cancel();
+  }
+
   /// Lets go of [radio], one of several. The others keep their links and what they are doing. When it was the
   /// one in use, the next takes over at once, also one that is away. What it has handed over is put in the store
   /// first, while it can still say who and which group it is from; then its link is closed and it is forgotten.
@@ -394,10 +406,7 @@ class AppState {
     _choose();
     // Now, not when the old one is gone: its link can take seconds to close, and the next one has no tries.
     if (wasFirst) _firstChanged.add(null);
-    if (radio.link.state == LinkState.connected) {
-      await radio.inbox.finish();
-      await radio.work;
-    }
+    await handOver(radio);
     await _butSay(radio.link.close);
     // What it was doing for the store ends now that nothing answers.
     Future<void> before;
@@ -591,20 +600,26 @@ class AppState {
   }
 
   /// Everything that brings what [radio] hears and sends into the store.
-  List<StreamSubscription<Object?>> _storeFrom(RadioParts radio) => [
-    radio.inbox.messages.listen((message) => _inTurn(() => _place(radio, message, RadioParts.keyText(message.radio)), radio)),
-    // The key is read when the news comes: its turn at the store can be after the link is gone.
-    radio.outbox.updates.listen((message) {
-      final key = radio.key, name = radio.session.selfInfo?.name, where = radio.sent[message.id];
-      if (message.isChannel && where != null && key != null && name != null) {
-        if (_own.sent(where.$1, message.senderTime, message.text, radio: key, name: name)) _inTurn(_own.keepNames, radio);
-      }
-      _inTurn(() => _follow(radio, message, key), radio);
-    }),
-    radio.contacts.changed.listen((_) => _inTurn(() => _mergeKnown(), radio)),
-    radio.channels.changed.listen((_) => _inTurn(() => _placeWaiting(radio), radio)),
-    radio.session.pushes.listen(radio.ways.take),
-  ];
+  List<StreamSubscription<Object?>> _storeFrom(RadioParts radio) {
+    radio.channels.given = _given;
+    return [
+      radio.inbox.messages.listen((message) {
+        final seen = message is ChannelMessage ? radio.channels.seen(message.channelIndex, from: message.radio) : null;
+        _inTurn(() => _place(radio, message, RadioParts.keyText(message.radio), seen), radio);
+      }),
+      // The key is read when the news comes: its turn at the store can be after the link is gone.
+      radio.outbox.updates.listen((message) {
+        final key = radio.key, name = radio.session.selfInfo?.name, where = radio.sent[message.id];
+        if (message.isChannel && where != null && key != null && name != null) {
+          if (_own.sent(where.$1, message.senderTime, message.text, radio: key, name: name)) _inTurn(_own.keepNames, radio);
+        }
+        _inTurn(() => _follow(radio, message, key), radio);
+      }),
+      radio.contacts.changed.listen((_) => _inTurn(() => _mergeKnown(), radio)),
+      radio.channels.changed.listen((_) => _inTurn(() => _placeWaiting(radio), radio)),
+      radio.session.pushes.listen(radio.ways.take),
+    ];
+  }
 
   /// The link of the one radio whose tries are made from outside the app (`StartConnect`), whichever is in
   /// use. The app itself makes those of the others.
@@ -673,7 +688,10 @@ class AppState {
   /// Group messages, by the key of the radio they came through, that wait until its slots are read
   /// again: only they tell which group a message is in. In memory only: they are lost when the app is closed
   /// before the radio is back.
-  final Map<String, List<ChannelMessage>> _waiting = {};
+  final Map<String, List<(ChannelMessage, SlotSeen)>> _waiting = {};
+
+  /// [ChannelList.given] of all the radios.
+  final Map<(String, int), int> _given = {};
 
   /// Of the radio in use. When that one is not connected: of one that is, or is on its way, then of one the
   /// person has to do something about, then of one that is out of reach. The one in use last comes first
@@ -1165,9 +1183,11 @@ class AppState {
       // All at once: the phone can take seconds to end each. No other radio is to take over on the way.
       _lettingGo = true;
       try {
-        await Future.wait([for (final radio in _radios) radio.link.close()]);
+        await Future.wait([for (final radio in _radios) radio.inbox.finish().then((_) => radio.link.close())]);
       } finally {
         _lettingGo = false;
+        // The news of the last one may still be on its way.
+        _since.removeWhere((name, _) => _radios.any((radio) => radio.name == name && radio.link.state != LinkState.connected));
         // One that was connected again before the last had gone is not in use yet.
         _choose();
         _tell();
@@ -1530,22 +1550,23 @@ class AppState {
   bool get groupsKnown => session.isStarted && channels.isCurrent;
 
   /// Puts a message [radio] handed over in its conversation. [key] is the radio's at that time: another
-  /// one can have been connected on the same link since.
-  Future<void> _place(RadioParts radio, IncomingMessage message, String? key) async {
+  /// one can have been connected on the same link since. [seen] is what was known of the message's slot when it
+  /// came ([ChannelList.seen]), null for a direct one.
+  Future<void> _place(RadioParts radio, IncomingMessage message, String? key, SlotSeen? seen) async {
     await radio.lists;
     switch (message) {
       case ChannelMessage():
+        var slot = _slot(radio, message.channelIndex, key, seen!);
         void nearby() {
-          if (message.hops == 0 && key == radio.key) radio.outbox.heardNearby(message.channelIndex);
+          if (message.hops == 0 && key == radio.key) radio.outbox.heardNearby(slot?.index ?? message.channelIndex);
         }
-        var slot = _slot(radio, message.channelIndex, key);
         if (slot == null && key == radio.key) {
           await _quietly(radio.channels.read);
-          slot = _slot(radio, message.channelIndex, key);
+          slot = _slot(radio, message.channelIndex, key, seen);
         }
         if (slot == null && key != null && !_slotsKnown(radio, key)) {
           nearby();
-          (_waiting[key] ??= []).add(message);
+          (_waiting[key] ??= []).add((message, seen));
           return;
         }
         await _placeWaiting(radio);
@@ -1575,7 +1596,6 @@ class AppState {
   /// radios is always near, and says nothing of who else is.
   Future<void> _placeInGroup(ChannelMessage message, ChannelSlot? slot, HeardWay? way, String? radio, {void Function()? notOwn}) async {
     if (slot == null) {
-      notOwn?.call();
       _unplaced++;
       return;
     }
@@ -1599,9 +1619,9 @@ class AppState {
     final key = RadioParts.keyText(radio.channels.readFrom), waiting = _waiting[key];
     // Another radio can be started meanwhile: the rest then go on waiting.
     while (key != null && waiting != null && waiting.isNotEmpty && _slotsKnown(radio, key)) {
-      final message = waiting.removeAt(0);
+      final (message, seen) = waiting.removeAt(0);
       try {
-        await _placeInGroup(message, _slot(radio, message.channelIndex, key), null, key);
+        await _placeInGroup(message, _slot(radio, message.channelIndex, key, seen), null, key);
       } catch (error) {
         _unplaced++;
         if (!_errors.isClosed) _errors.add(error);
@@ -1625,12 +1645,9 @@ class AppState {
   /// empty, and when the slots known are another radio's or from before this start: the message can
   /// wait its turn here while its radio goes and another one comes, or another phone can have put
   /// another group in the slot, and it must not be kept in a wrong one.
-  ChannelSlot? _slot(RadioParts radio, int index, String? key) {
-    if (key == null || !_slotsKnown(radio, key)) return null;
-    for (final slot in radio.channels.slots) {
-      if (slot.index == index && !slot.isEmpty) return slot;
-    }
-    return null;
+  ChannelSlot? _slot(RadioParts radio, int index, String? key, SlotSeen seen) {
+    if (seen.channel == null && (key == null || !_slotsKnown(radio, key))) return null;
+    return radio.channels.channelOf(index, seen);
   }
 
   /// The contact an unknown sender's bytes belong to. The main radio's come first, for its name,

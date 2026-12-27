@@ -128,13 +128,13 @@ class FakeBleDevice implements BleDevice {
   @override
   Future<void> connect(Duration timeout) async {
     calls.add('connect');
-    connectCalls++;
     connectTimeout = timeout;
     final takes = connectTakes;
     if (takes != null) {
       await Future<void>.delayed(takes < timeout ? takes : timeout);
       if (takes >= timeout) throw const BleFailure(BleFailureKind.timeout);
     }
+    connectCalls++;
     await connectGate?.future;
     if (connectError != null) throw connectError!;
     connected = true;

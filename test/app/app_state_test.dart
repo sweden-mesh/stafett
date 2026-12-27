@@ -15,6 +15,7 @@ import 'package:stafett/src/radio/channel_list.dart';
 import 'package:stafett/src/radio/contact.dart';
 import 'package:stafett/src/radio/incoming_message.dart';
 import 'package:stafett/src/radio/outbox.dart';
+import 'package:stafett/src/radio/radio_exception.dart';
 import 'package:stafett/src/radio/radio_session.dart';
 import 'package:stafett/src/scope/group_region.dart';
 import 'package:stafett/src/scope/scope_engine.dart';
@@ -1757,6 +1758,111 @@ void main() {
       expect(b.app.unplaced, 0);
     });
 
+    /// A radio with room for one group more than Public: #prat is in its last slot.
+    Radio full() => Radio()
+      ..slots[1] = channelFrame(1, 'Ett', secret: List.filled(16, 5))
+      ..slots[3] = channelFrame(3, 'Tre', secret: List.filled(16, 6));
+
+    test('a message that waits in the radio while its group gives its place to another is not put in that one', () async {
+      final b = await bench(radio: full(), autoGroups: false);
+      final prat = b.app.channels.slots[2];
+      // It came after the last question to the radio, and the radio has not told of it.
+      b.radio.waiting.add(channelMessageFrame(channel: 2, text: 'Bo: till prat'));
+      await b.app.channels.leave(prat);
+      final ny = await b.app.channels.joinHashtag('#ny');
+      await b.receive(channelMessageFrame(channel: 2, text: 'Bo: till ny', time: 1700000300));
+      expect(ny.index, 2);
+      expect(await b.texts(ConversationId.channel(ny)), ['till ny']);
+      expect(await b.texts(pratId), isEmpty);
+      expect(b.app.unplaced, 1);
+      expect(b.errors, isEmpty);
+    });
+
+    test('a message that waits for its turn at the store stays with the group it came to', () async {
+      final b = await bench(radio: full(), autoGroups: false);
+      final prat = b.app.channels.slots[2];
+      b.radio.waiting.add(channelMessageFrame(channel: 2, text: 'Bo: till prat'));
+      final came = b.app.inbox.drain(), left = b.app.channels.leave(prat), ny = b.app.channels.joinHashtag('#ny');
+      await Future.wait([came, left, ny]);
+      await b.settle();
+      expect(await b.texts(ConversationId.channel(await ny)), isEmpty);
+    });
+
+    test('a group is not joined when the radio fails while its waiting messages are taken', () async {
+      final b = await bench(radio: full(), autoGroups: false);
+      await b.app.channels.leave(b.app.channels.slots[2]);
+      final sets = b.count(cmdSetChannel);
+      b.radio.before = (f) => f[0] == cmdNextMessage ? [[1, 1]] : null;
+      await expectLater(b.app.channels.joinHashtag('#ny'), throwsA(isA<RadioRefused>()));
+      expect(b.count(cmdSetChannel), sets);
+      b.radio.before = null;
+      expect((await b.app.channels.joinHashtag('#ny')).index, 2);
+    });
+
+    test('a message the radio has let go of is stored before "Disconnect" closes the link, and the rest come later', () async {
+      final b = await bench();
+      b.radio.before = (f) => f[0] == cmdNextMessage ? const [] : null;
+      b.link.fromRadio([0x83]);
+      await pumpEventQueue();
+      final asked = b.count(cmdNextMessage);
+      final closing = b.app.disconnect();
+      await pumpEventQueue();
+      expect(b.link.state, LinkState.connected, reason: 'the answer is on its way');
+      b.link.fromRadio(channelMessageFrame(channel: 2, text: 'Bo: ett', time: 1700000300));
+      await closing;
+      await b.settle();
+      expect((b.link.state, b.count(cmdNextMessage)), (LinkState.off, asked));
+      expect(await b.texts(pratId), ['ett']);
+      b.radio
+        ..before = null
+        ..waiting.add(channelMessageFrame(channel: 2, text: 'Bo: två', time: 1700000301));
+      await b.app.connect();
+      await b.settle();
+      expect(await b.texts(pratId), ['ett', 'två']);
+      expect(b.errors, isEmpty);
+    });
+
+    test('a radio that does not answer holds "Disconnect" up no longer than a question may take', () async {
+      final b = await bench();
+      b.radio.before = (f) => f[0] == cmdNextMessage ? const [] : null;
+      b.link.fromRadio([0x83]);
+      await pumpEventQueue();
+      final closing = b.app.disconnect();
+      await b.pass(RadioSession.defaultTimeout);
+      await closing;
+      expect(b.link.state, LinkState.off);
+    });
+
+    test('commands ahead of the question do not make "Disconnect" wait longer either', () async {
+      final b = await bench();
+      b.radio.before = (_) => const [];
+      final ahead = expectLater(b.app.channels.read(), throwsA(isA<RadioException>()));
+      b.link.fromRadio([0x83]);
+      await pumpEventQueue();
+      final closing = b.app.disconnect();
+      await pumpEventQueue();
+      await b.pass(RadioSession.defaultTimeout);
+      await closing;
+      expect(b.link.state, LinkState.off);
+      await ahead;
+    });
+
+    test('a group is not written to a free slot while the radio is let go of: messages may wait there', () async {
+      final b = await bench();
+      b.radio.before = (f) => f[0] == cmdNextMessage ? const [] : null;
+      final writes = b.count(cmdSetChannel);
+      final join = expectLater(b.app.channels.joinHashtag('#ny'), throwsA(isA<RadioLinkLost>()));
+      await pumpEventQueue();
+      final closing = b.app.disconnect();
+      await pumpEventQueue();
+      b.link.fromRadio(channelMessageFrame(channel: 2, text: 'Bo: ett', time: 1700000300));
+      await closing;
+      await join;
+      await b.settle();
+      expect(b.count(cmdSetChannel), writes);
+      expect(await b.texts(pratId), ['ett']);
+    });
+
     test('a channel message whose slot is still empty or missing is counted and not kept', () async {
       final b = await bench(autoGroups: false);
       await b.receive(channelMessageFrame(channel: 3, text: 'Ada: tom plats'));
@@ -1870,6 +1976,15 @@ void main() {
         expect((await b.store.messages(pratId)).firstWhere((m) => m.outgoing).state, state);
       });
     }
+
+    test('one that belongs to no group says nothing about who is near', () async {
+      final b = await bench();
+      b.app.sendChannel(prat, 'Ping');
+      await b.settle();
+      await b.app.channels.leave(b.app.channels.slots[2]);
+      await b.receive(channelMessageFrame(channel: 2, text: 'Bo: pong!', pathLength: 0));
+      expect((await b.store.messages(pratId)).single.state, DeliveryState.sent);
+    });
 
     test('a direct message is stored in the contact\'s conversation and follows the outbox to "delivered"', () async {
       final b = await bench();

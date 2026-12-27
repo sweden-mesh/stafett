@@ -6,10 +6,11 @@ import 'package:stafett/src/firstrun/start_connect.dart';
 import 'package:stafett/src/link/chosen_link.dart';
 import 'package:stafett/src/link/link.dart';
 import 'package:stafett/src/link/scripted_link.dart';
+import 'package:stafett/src/radio/radio_session.dart';
 import 'package:stafett/src/store/chat_store.dart';
 import 'package:stafett/src/store/memory_chat_store.dart';
 
-import '../app/app_state_test.dart' show Radio;
+import '../app/app_state_test.dart' show Radio, pratId;
 import '../radio/support.dart';
 
 const pocket = KeptRadio(RadioKind.bluetooth, 'AA:01', name: 'Fickan');
@@ -477,6 +478,148 @@ void main() {
       await phone.add(cable);
       await phone.own.letGo(phone.own.all.last);
       expect(phone.known, 'Ada, Bo', reason: 'also while the other is away');
+    });
+  });
+
+  group('a message on its way when the link is closed on purpose', () {
+    /// [device] is asked for a message and has not answered yet.
+    Future<void> asked(Device device) async {
+      device.radio.before = (f) => f[0] == cmdNextMessage ? const [] : null;
+      device.link.fromRadio([0x83]);
+      await pumpEventQueue();
+    }
+
+    void answers(Device device, String text) {
+      device.radio.before = null;
+      device.link.fromRadio(channelMessageFrame(channel: 2, text: text));
+    }
+
+    Future<List<String>> texts(Phone phone) async => [for (final message in await phone.store.messages(pratId)) message.text];
+
+    for (final (what, close) in <(String, Future<void> Function(Phone))>[
+      ('the only radio is let go of', (phone) => phone.own.letGo(phone.own.all.single)),
+      ('another takes its place', (phone) => phone.own.begin(box, instead: phone.own.all.single)),
+      ('the owner disconnects', (phone) => phone.app.disconnect()),
+    ]) {
+      test('$what: it is stored first, and the same place receives again', () async {
+        final all = devices(), phone = await Phone.open(all, kept: [pocket]);
+        await asked(all[pocket.id]!);
+        final closing = close(phone);
+        await pumpEventQueue();
+        expect(all[pocket.id]!.link.state, LinkState.connected, reason: 'the answer is on its way');
+        answers(all[pocket.id]!, 'Bo: ett');
+        await closing;
+        await phone.settle();
+        expect(all[pocket.id]!.link.state, LinkState.off);
+        expect(await texts(phone), ['ett']);
+        all[box.id]!.radio.waiting.add(channelMessageFrame(channel: 2, text: 'Bo: två', time: 1700000301));
+        await phone.add(box, instead: phone.own.all.single);
+        expect((phone.names, phone.own.all.length), ('Lådan', 1));
+        expect(await texts(phone), ['ett', 'två']);
+      });
+    }
+
+    test('of one of two that are disconnected: the other closes meanwhile', () async {
+      final all = devices(), phone = await Phone.open(all, kept: [pocket, box]);
+      await asked(all[box.id]!);
+      final closing = phone.app.disconnect();
+      await pumpEventQueue();
+      expect(phone.states(), 'off, connected');
+      answers(all[box.id]!, 'Bo: ett');
+      await closing;
+      await phone.settle();
+      expect(phone.states(), 'off, off');
+      expect(await texts(phone), ['ett']);
+    });
+
+    test('of a radio whose setup is given up as it answers', () async {
+      final all = devices(), phone = await Phone.open(all, kept: [pocket]);
+      final place = await phone.own.begin(box, instead: phone.own.all.single);
+      await phone.app.connect(radio: place.parts);
+      await phone.settle();
+      await asked(all[box.id]!);
+      final back = phone.own.giveBack(place, box);
+      await pumpEventQueue();
+      answers(all[box.id]!, 'Bo: ett');
+      await back;
+      await phone.settle();
+      expect(phone.names, 'Fickan');
+      expect(await texts(phone), ['ett']);
+    });
+
+    test('and its groups are just being read: the link closes when it is stored', () async {
+      final all = devices(), phone = await Phone.open(all, connect: false, kept: [pocket]), radio = all[pocket.id]!;
+      radio.radio.before = (f) => f[0] == cmdGetChannel ? [[1, 1]] : null;
+      await phone.app.connect();
+      await phone.settle();
+      radio.radio
+        ..before = ((f) => f[0] == cmdGetChannel && f[1] == 0 ? const [] : null)
+        ..waiting.add(channelMessageFrame(channel: 2, text: 'Bo: ett'));
+      radio.link.fromRadio([0x83]);
+      await pumpEventQueue();
+      final begun = phone.own.begin(box, instead: phone.own.all.single);
+      await pumpEventQueue();
+      expect(radio.link.state, LinkState.connected);
+      radio.radio.before = null;
+      radio.link.fromRadio(radio.radio.slots[0]!);
+      await begun;
+      await phone.settle();
+      expect(await texts(phone), ['ett']);
+    });
+
+    test('and the link drops as it is handed on, before the groups were read: it is stored when the radio is back', () async {
+      final all = devices(), phone = await Phone.open(all, connect: false, kept: [pocket]), radio = all[pocket.id]!;
+      radio.radio.before = (f) => f[0] == cmdGetChannel ? [[1, 1]] : null;
+      await phone.app.connect();
+      await phone.settle();
+      radio.radio.before = (f) {
+        if (f[0] != cmdNextMessage) return null;
+        radio.link
+          ..fromRadio(channelMessageFrame(channel: 2, text: 'Bo: ett'))
+          ..drop();
+        return const [];
+      };
+      radio.link.fromRadio([0x83]);
+      await phone.settle();
+      expect(await texts(phone), isEmpty);
+      radio.radio.before = null;
+      await phone.app.connect();
+      await phone.settle();
+      expect(await texts(phone), ['ett']);
+    });
+
+    test('and it waits while another radio behind the same link gets a group in that place', () async {
+      final all = devices(), phone = await Phone.open(all, connect: false, kept: [pocket]), radio = all[pocket.id]!;
+      radio.radio
+        ..before = ((f) => f[0] == cmdGetChannel ? [[1, 1]] : null)
+        ..waiting.add(channelMessageFrame(channel: 2, text: 'Bo: ett'));
+      await phone.app.connect();
+      await phone.settle();
+      all[box.id]!.radio.slots
+        ..clear()
+        ..addAll({0: channelFrame(0, 'Ett', secret: List.filled(16, 5)), 1: channelFrame(1, 'Tre', secret: List.filled(16, 6))});
+      await phone.add(box, instead: phone.own.all.single);
+      expect((await phone.app.channels.joinHashtag('#ny')).index, 2);
+      radio.radio.before = null;
+      await phone.add(pocket, instead: phone.own.all.single);
+      expect(await texts(phone), ['ett']);
+    });
+
+    test('and the radio stops answering with six from somebody unknown: the next one waits two questions, not twelve', () async {
+      final all = devices(), phone = await Phone.open(all, kept: [pocket]), radio = all[pocket.id]!;
+      radio.radio.before = (f) => f[0] == cmdNextMessage && radio.radio.waiting.isNotEmpty ? null : const [];
+      radio.radio.waiting.addAll([for (var i = 0; i < 6; i++) directFrame(seed: 77, text: '$i', time: 1700000300 + i)]);
+      radio.link.fromRadio([0x83]);
+      await pumpEventQueue();
+      var begun = false;
+      final next = phone.own.begin(box, instead: phone.own.all.single).then((_) => begun = true);
+      for (var i = 0; i < 2; i++) {
+        await pumpEventQueue();
+        phone.timers.elapse(RadioSession.defaultTimeout);
+      }
+      await pumpEventQueue();
+      expect((begun, radio.link.state), (true, LinkState.off));
+      await next;
     });
   });
 }
