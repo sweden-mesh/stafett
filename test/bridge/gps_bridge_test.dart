@@ -40,6 +40,9 @@ class FakeServer extends GpsServer {
   String? bad;
   Completer<void>? held;
   int requests = 0;
+
+  /// The connection is so slow that no more than this many come over in time.
+  int? most;
   final has = <(String, Map<String, Object?>)>[];
   final answers = <int, String>{};
   List<Command>? queue = [];
@@ -49,7 +52,7 @@ class FakeServer extends GpsServer {
   Future<Taken> sendReadings(String run, List<String> readings) async {
     requests++;
     await held?.future;
-    if (taken != Taken.yes) return taken;
+    if (taken != Taken.yes || readings.length > (most ?? 60)) return Taken.later;
     if (bad != null && readings.any((reading) => reading.contains(bad!))) return Taken.never;
     has.addAll([for (final reading in readings) (run, jsonDecode(reading) as Map<String, Object?>)]);
     return Taken.yes;
@@ -382,6 +385,27 @@ void main() {
       expect([for (final (run, reading) in server.has) (run, reading['n'])], [for (var n = 1; n <= 150; n++) ('old', n), ('new', 1)]);
     });
 
+    test('goes in smaller parts over a slow connection, and in large ones again after it', () async {
+      for (var n = 1; n <= 100; n++) {
+        await shelf.keep('r', n, '{"n":$n}');
+      }
+      server.most = 10;
+      expect([for (var i = 0; i < 3; i++) await bridge.send()], [false, false, false]);
+      expect(server.has, isEmpty, reason: '60, 30 and 15 were too many');
+      expect(await bridge.send(), isFalse);
+      expect(server.has, hasLength(7));
+      server.most = null;
+      final before = server.requests;
+      expect(await bridge.send(), isTrue);
+      expect(server.has, hasLength(100));
+      expect(server.requests - before, 4, reason: '7, 14, 28 and the 44 that are left');
+      server.taken = Taken.later;
+      await shelf.keep('r', 101, '{"n":101}');
+      expect(await bridge.send(), isFalse);
+      server.taken = Taken.yes;
+      expect(await bridge.send(), isTrue, reason: 'one at least');
+    });
+
     test('that is refused altogether stops after a few, and all of it is tried again at the next start', () async {
       for (var n = 1; n <= 200; n++) {
         await shelf.keep('r', n, '{"n":$n}');
@@ -669,13 +693,13 @@ void main() {
       radio.refuse = true;
       await bridge.start();
       int pauses() => timers.where((timer) => timer.isActive && timer.time == GpsBridge.beforeRetry).length;
-      await until(() => pauses() == 2); // the next reading's, and the pause
+      await until(() => pauses() == 1);
       expect((bridge.linkState, bridge.session.isStarted), (LinkState.connected, false));
       radio.drop();
       radio.refuse = false;
       await radio.open();
       await rest();
-      expect(pauses(), 2, reason: 'one loop');
+      expect(pauses(), 1, reason: 'one loop');
       pass(GpsBridge.beforeRetry); // also when a second loop has begun the session already
       await until(() => bridge.session.isStarted);
       await rest();

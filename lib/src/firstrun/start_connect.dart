@@ -17,7 +17,8 @@ import '../link/link.dart';
 /// - a link that does not ([Link.reconnectsItself], a USB cable's) and goes off by a fault the
 ///   person need not act on is tried again from the first wait: the radio is opened when it is
 ///   plugged back in;
-/// - a link that is not off when [start] is called is left as it is, and watched;
+/// - a link that is not off when [start] is called is left as it is, and watched, unless a "Disconnect" is on its
+///   way: it is opened after that;
 /// - [stop] ends the tries and the watching at once.
 class StartConnect {
   StartConnect(this.app, {TimerFactory timer = Timer.new, this.delays = BleLink.reconnectDelays}) : _newTimer = timer;
@@ -52,7 +53,7 @@ class StartConnect {
       _timer = null;
       _trying = false;
     }
-    if (_trying || app.link.state != LinkState.off) return;
+    if (_trying || app.link.state != LinkState.off && !app.isLeaving) return;
     _begin();
   }
 

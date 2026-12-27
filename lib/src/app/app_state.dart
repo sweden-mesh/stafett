@@ -551,14 +551,38 @@ class AppState {
   /// remembers it, so that the next start of the app does not open it either. The tries from
   /// outside (`StartConnect`) end by [heldByYou]. The radio stays remembered, and it is let go also
   /// when the phone cannot save that it was.
-  Future<void> disconnect() async {
+  Future<void> disconnect() {
     _held = true;
+    final before = _leaving;
+    late final Future<void> mine;
+    mine = _leaving = Future.wait([?before, _disconnect()]).whenComplete(() {
+      if (identical(_leaving, mine)) _leaving = null;
+    });
+    return mine;
+  }
+
+  /// "Disconnect" on its way: it waits for a message that is just coming in.
+  Future<void>? _leaving;
+  bool get isLeaving => _leaving != null;
+
+  Future<void> _disconnect() async {
     try {
       await store.putSetting(heldKey, 'on');
     } finally {
       await inbox.finish();
       await link.close();
       _tell();
+    }
+  }
+
+  /// When no "Disconnect" is on its way: a link that is being let go of cannot be opened.
+  Future<void> _left() async {
+    while (_leaving != null) {
+      try {
+        await _leaving;
+      } catch (_) {
+        // Told to the one who asked for it.
+      }
     }
   }
 
@@ -578,6 +602,9 @@ class AppState {
       }
       _tell();
     }
+    await _left();
+    // Disconnected once more while this waited.
+    if (_held) return false;
     await link.open();
     return _startSession();
   }

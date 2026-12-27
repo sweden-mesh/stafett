@@ -38,7 +38,9 @@ class GpsBridge extends ChangeNotifier {
   static const Duration sendEvery = Duration(seconds: 10);
   static const Duration afterFailure = Duration(seconds: 30);
   static const Duration beforeRetry = Duration(seconds: 5);
-  static const int firstInterval = 5;
+  /// Seconds. The phone's position is compared for the radio's own second, between two readings that may be
+  /// five seconds apart at most.
+  static const int firstInterval = 2;
 
   /// So many readings are set aside before the server gets a rest.
   static const int mostAside = 3;
@@ -250,6 +252,9 @@ class GpsBridge extends ChangeNotifier {
   /// while one is running gets that one's end.
   Future<bool> send() => _sending ??= _send().whenComplete(() => _sending = null);
 
+  /// How many readings go in the next part.
+  int _most = GpsServer.most;
+
   Future<bool> _send() async {
     while (true) {
       final answer = await shelf.oldestAnswer();
@@ -265,14 +270,14 @@ class GpsBridge extends ChangeNotifier {
     }
     // One reading that the server refuses makes it refuse all it came with: then half as many, down
     // to that one, which is set aside.
-    var most = GpsServer.most, aside = 0;
+    var aside = 0;
     while (true) {
-      final batch = await shelf.oldest(most);
+      final batch = await shelf.oldest(_most);
       if (batch == null) return true;
       switch (await server.sendReadings(batch.run, [for (final reading in batch.readings) reading.body])) {
         case Taken.yes:
           await shelf.forget(batch);
-          most = min(most * 2, GpsServer.most);
+          _most = min(_most * 2, GpsServer.most);
         case Taken.never when batch.readings.length == 1:
           await shelf.setAside(batch.run, batch.readings.single.n);
           if (++aside == mostAside) {
@@ -280,8 +285,10 @@ class GpsBridge extends ChangeNotifier {
             return false;
           }
         case Taken.never:
-          most = batch.readings.length ~/ 2;
+          _most = batch.readings.length ~/ 2;
         case Taken.later:
+          // On a slow connection the server hangs up before a large part is over.
+          _most = max(1, batch.readings.length ~/ 2);
           return false;
       }
       await _count();

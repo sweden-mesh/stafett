@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stafett/src/app/app_state.dart';
 import 'package:stafett/src/app/secrets.dart';
+import 'package:stafett/src/firstrun/start_connect.dart';
 import 'package:stafett/src/link/link.dart';
 import 'package:stafett/src/link/scripted_link.dart';
 import 'package:stafett/src/radio/channel_list.dart';
@@ -174,7 +175,21 @@ class Bench {
 
 /// [autoGroups] false: "Auto-add groups" was switched off, so the only conversations are the ones a
 /// test makes.
+/// A link that takes its time to close, as Bluetooth does.
+class SlowlyClosed extends ScriptedLink {
+  final closing = <Completer<void>>[];
+
+  @override
+  Future<void> close() async {
+    final over = Completer<void>();
+    closing.add(over);
+    await over.future;
+    await super.close();
+  }
+}
+
 Future<Bench> bench({
+  ScriptedLink? link,
   ChatStore? store,
   String? country,
   bool connect = true,
@@ -183,7 +198,7 @@ Future<Bench> bench({
   Secrets? secrets,
 }) async {
   final timers = FakeTimers();
-  final link = ScriptedLink();
+  link ??= ScriptedLink();
   radio ??= Radio();
   link.onSend = radio.answer;
   store ??= MemoryChatStore(now: () => phoneTime.add(timers.time));
@@ -1232,6 +1247,83 @@ void main() {
       await b.settle();
       expect(await b.texts(pratId), ['ett', 'två']);
       expect(b.errors, isEmpty);
+    });
+
+    test('"Connect" while "Disconnect" still waits comes after it', () async {
+      final b = await bench();
+      final seen = <LinkState>[];
+      b.link.states.listen(seen.add);
+      b.radio.before = (f) => f[0] == cmdNextMessage ? const [] : null;
+      b.link.fromRadio([0x83]);
+      await pumpEventQueue();
+      final closing = b.app.disconnect();
+      await pumpEventQueue();
+      final starter = StartConnect(b.app, timer: b.timers.call)..start();
+      expect(b.app.heldByYou, isFalse);
+      b.radio.before = null;
+      b.link.fromRadio(channelMessageFrame(channel: 2, text: 'Bo: ett', time: 1700000300));
+      await closing;
+      await b.settle();
+      expect((b.link.state, b.app.session.isStarted, starter.trying), (LinkState.connected, true, false));
+      expect(seen, [LinkState.off, LinkState.connecting, LinkState.connected]);
+      starter.stop();
+    });
+
+    test('"Connect" and then "Disconnect" again while the first one waits ends disconnected', () async {
+      final b = await bench();
+      final seen = <LinkState>[];
+      b.link.states.listen(seen.add);
+      b.radio.before = (f) => f[0] == cmdNextMessage ? const [] : null;
+      b.link.fromRadio([0x83]);
+      await pumpEventQueue();
+      final closing = b.app.disconnect();
+      await pumpEventQueue();
+      final connecting = b.app.connect();
+      final again = b.app.disconnect();
+      b.link.fromRadio(channelMessageFrame(channel: 2, text: 'Bo: ett', time: 1700000300));
+      await Future.wait([closing, again]);
+      expect(await connecting, isFalse);
+      await b.settle();
+      expect((b.link.state, b.app.heldByYou), (LinkState.off, true));
+      expect(seen, [LinkState.off]);
+    });
+
+    for (final first in [0, 1]) {
+      test('"Connect" waits for two "Disconnect" that overlap, the one that ends first being number $first', () async {
+        final link = SlowlyClosed();
+        final b = await bench(link: link);
+        final leaving = [b.app.disconnect(), b.app.disconnect()];
+        await pumpEventQueue();
+        final connecting = b.app.connect();
+        await pumpEventQueue();
+        link.closing[first].complete();
+        await pumpEventQueue();
+        expect((link.state, b.app.isLeaving), (LinkState.off, true));
+        link.closing[1 - first].complete();
+        await Future.wait(leaving);
+        expect(await connecting, isTrue);
+        await b.settle();
+        expect((link.state, b.app.isLeaving), (LinkState.connected, false));
+      });
+    }
+
+    test('"Connect" works after a "Disconnect" the phone could not save', () async {
+      final store = FullStore();
+      final b = await bench(store: store);
+      b.radio.before = (f) => f[0] == cmdNextMessage ? const [] : null;
+      b.link.fromRadio([0x83]);
+      await pumpEventQueue();
+      store.full = true;
+      final closing = expectLater(b.app.disconnect(), throwsStateError);
+      final connecting = b.app.connect();
+      await pumpEventQueue();
+      expect(b.app.isLeaving, isTrue);
+      store.full = false;
+      b.radio.before = null;
+      b.link.fromRadio(channelMessageFrame(channel: 2, text: 'Bo: ett', time: 1700000300));
+      await closing;
+      expect(await connecting, isTrue);
+      expect((b.link.state, b.app.isLeaving), (LinkState.connected, false));
     });
 
     test('a radio that does not answer holds "Disconnect" up no longer than a question may take', () async {
