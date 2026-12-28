@@ -11,7 +11,7 @@ closed test). Anything marked "check in Play Console" may differ today.
 - [ ] Publish the privacy policy (`privacy-policy.md`) at https://telamon-it.github.io/stafett/privacy/.
 - [ ] Screenshots and graphics (`screenshots.md`), and the foreground-service video (`permissions.md`).
 - [x] Release key: `~/.config/stafett/stafett-release.jks` with `key.properties`, backed up in
-      `/srv/share/hosting/stafett/` (2026-12-12). It is the key Play signs with (see below).
+      `~/.secrets/meshcore/stafett/` (since 2026-12-28). It is the key Play signs with (see below).
       SHA-256 of its certificate: `d5b7ebd1a4fdc8815b0b6923facf35607e0e2659da9f7d442ac727e62b495dc8`.
       The GitHub betas are signed with the same key, so a GitHub install and a Play install are
       the same signature on Play only if Play signs with it: decided 2026-12-12 ("3 yes"), upload this key
