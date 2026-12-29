@@ -347,8 +347,8 @@ class _LouSectionState extends State<LouSection> {
 }
 
 /// A button that does its work only when it was held for [hold]: a tap, or a finger that slips
-/// off, does nothing. A bar under the words fills while it is held. With animations switched off
-/// on the phone the bar jumps; the time held is the same.
+/// off, does nothing. A bar under the words fills while it is held, also with animations switched off
+/// on the phone: Flutter would otherwise cut the time to a twentieth.
 class _HoldButton extends StatefulWidget {
   const _HoldButton({super.key, required this.words, required this.hold, required this.onHeld});
 
@@ -361,7 +361,7 @@ class _HoldButton extends StatefulWidget {
 }
 
 class _HoldButtonState extends State<_HoldButton> with SingleTickerProviderStateMixin {
-  late final AnimationController _held = AnimationController(vsync: this, duration: widget.hold)
+  late final AnimationController _held = AnimationController(vsync: this, duration: widget.hold, animationBehavior: AnimationBehavior.preserve)
     ..addStatusListener((status) {
       if (status != AnimationStatus.completed) return;
       _held.value = 0;

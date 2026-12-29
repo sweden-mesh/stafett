@@ -208,6 +208,16 @@ void main() {
       expect(find.byKey(const Key('alarm-said')), findsNothing);
     });
 
+    testWidgets('with animations switched off on the phone it must be held just as long', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      final (console, _) = await show(tester, LouPart.plain);
+      await hold(tester, const Duration(milliseconds: 2900));
+      expect(console.lines, isEmpty);
+      await hold(tester, heldLongEnough);
+      expect(console.lines, ['sos']);
+    });
+
     testWidgets('held for 3 seconds it sends one alarm, says so, and offers the all-clear', (tester) async {
       final (console, _) = await show(tester, LouPart.plain);
       await hold(tester, heldLongEnough);
