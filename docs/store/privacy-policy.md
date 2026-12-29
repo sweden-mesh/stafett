@@ -64,7 +64,7 @@ Stafett is not directed at children.
 
 If a future version handles data differently, this page will be updated before that version is released, and the date above will change.
 
-26 December 2026: this page said that Stafett does not use the internet. That has not been true since test version 0.1.0-beta.9 of 20 December 2026. The page now says what the app does. The part about "Send where I am" applies from the version after 0.1.0-beta.21.
+26 December 2026: this page said that Stafett does not use the internet. That has not been true since test version 0.1.0-beta.9 of 20 December 2026. The page now says what the app does. The part about "Send where I am" applies from version 0.1.0-beta.23.
 
 ### Contact
 
